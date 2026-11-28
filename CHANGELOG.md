@@ -9,7 +9,8 @@ single source of truth; `make version-check` enforces it.
 
 ### Added
 
-- A failed scheduled origin check is confirmed by one other edge before it counts. The result separates a worker failure (healthy), a regional failure and an unconfirmed failure (degraded), and a confirmed origin failure (unhealthy), and lists groups nobody could probe as not monitored.
+- Cell heartbeats report the SHA-256 fingerprint of their active named IP lists, without list contents or client addresses. Invalid version reports preserve the last valid report.
+- A failed scheduled origin check is confirmed by one other edge before it counts. The result separates a worker failure (unknown), a regional failure and an unconfirmed failure (degraded), and a confirmed origin failure (unhealthy), and lists groups nobody could probe as not monitored.
 - Origin checks use one representative edge from each of a few reachability groups (an optional edge Probe group label, else the continent) instead of every edge: a scheduled check uses at most the configured number of groups, a manual test uses one edge, and a group with no usable edge is reported as not monitored.
 - A platform switch for active origin monitoring (`origin_monitoring`): off for new installations, on after an upgrade only where a scheduled check already existed. Off stops scheduling, cancels queued checks, refuses manual tests unless allowed, and shows each origin's active signal as disabled; passive detection and failover are unchanged. The group also holds the shortest interval, the representatives per origin and the probes per account per minute.
 - Diagnostic headers have a per-domain choice (Inherit, On, Off) and a platform force-off override. The effective decision travels in the signed snapshot, and a rollback restores the domain's choice. Diagnostics add `cdnf-diag-origin-status`; the origin role, transitions, errors and the security reason are no longer sent in any response header.
@@ -42,7 +43,7 @@ single source of truth; `make version-check` enforces it.
 - Named IP lists: up to 5 per domain with 10,000 addresses or networks each, managed in the panel and at `/api/domains/{id}/security/ip-lists`, and used from firewall rules with the field `client_ip_list`. Cells search compiled ranges in 1 to 3 µs at p99, and the agent refuses a corrupt or over-budget list while the previous one keeps matching.
 - Platform rulesets roll out in stages: `shadow`, then a chosen subset of domains, then all (`rollout_stage` and `enforced_domain_ids`).
 
-- Rate-limit rules count in sliding windows (`window`), by cookie value, query argument, ASN, country or a combination of two keys (`key_name`, `second_key`, `second_name`), over periods up to 24 hours, and can count only responses with chosen statuses (`count_statuses`) so failed logins are counted and successful ones never are. `scope: shared` divides the threshold by the number of cells serving the domain. A limited request answers 429 with `Retry-After`, and a JSON body for clients that do not ask for HTML. Control-plane aggregation of the 1 hour and 24 hour windows across cells is not part of this release.
+- Rate-limit rules count in sliding windows (`window`), by cookie value, query argument, ASN, country or a combination of two keys (`key_name`, `second_key`, `second_name`), over periods up to 24 hours, and can count only responses with chosen statuses (`count_statuses`) so failed logins are counted and successful ones never are. `scope: shared` divides the threshold by the number of cells serving the domain. A limited request answers 429 with `Retry-After`, and a JSON body for clients that do not ask for HTML. Shared 1-hour and 24-hour windows aggregate bounded heartbeat summaries into expiring client-key mitigations; propagation and counts remain approximate.
 
 - Shadow platform reputation: a domain can opt in (`PUT /api/domains/{id}/reputation-sharing`), cells report their heaviest offending clients, and the control plane keeps a decaying band per client for administrators (`GET /api/admin/client-reputation`). It changes no request. Migration `2026_11_29_000100_create_client_reputation_shadow_tables` is expand-only.
 
@@ -51,6 +52,10 @@ single source of truth; `make version-check` enforces it.
 - JWT validation at the edge for chosen paths: RS256 and ES256 public keys uploaded by the customer (no key fetching), expiry, not-before, issuer and audience checks, per-key end times, the rule field `jwt_valid`, the event `jwt_invalid` and the rate-limit key `jwt_subject`. Migration `2026_11_29_000200_add_jwt_validation_to_domains` is expand-only.
 
 ### Fixed
+
+- Fleet control-plane startup waits up to 300 seconds for recovered upstreams to clear an existing unhealthy status, while stopped services, failed Docker queries and deadline expiry still fail activation.
+
+- Domains with no named IP lists now activate correctly when the control plane encodes the empty set as `[]`. Solved challenges are explicitly non-escalating telemetry.
 
 - Rate-limit rules that count responses now count: the pending count was lost when the request moved to the cache or proxy location, and a key whose mitigation marker found no room in the domain's share was not blocked before the request.
 

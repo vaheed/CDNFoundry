@@ -66,9 +66,17 @@ Both Dockerfiles also run `go test ./...` during the image build.
 
 The Go CI job propagates a failure from either module through its logging pipeline. `tests/qualification/test_go_ci.py` runs that job's shell with controlled tool failures in the first and last module. It covers formatting, vet, tests, and build, so a later success cannot hide an earlier failure. These shell regressions add to the real Go tests and origin-runtime checks.
 
+The combined client-containment check is
+`python3 tests/e2e/client_containment.py --control-plane`. It creates only its
+own generated domain, edge and placement and removes them afterward. A real
+cell handles 1,000 requests from one client and requests from 500 clients;
+the deployed report action consumes its summaries. The distinct-client count
+is intentionally capped at 16. This checks cell evidence and automatic domain
+state together; heartbeat authentication/transport is qualified separately.
+
 ## Browser suite
 
-Run `tests/browser/run.sh` for any UI change. It starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL.
+Run `tests/browser/run.sh` for any UI change. It starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL. Dependencies are copied from the built image into private tmpfs before startup, so development dependency refreshes cannot interrupt a browser run. Compose starts one deterministic ClickHouse stand-in on loopback; do not start a second router on the same port. Finish HA, the full Fleet suite (which includes real firewall and activation fixtures), and other Docker network changes before starting Chromium. Host network changes can abort loopback requests with `ERR_NETWORK_CHANGED`; such a run is failed evidence and needs a clean rerun.
 
 See [Frontend development](frontend.md#browser-suite) for the details and for what to do after an intended design change. Rendered UI is tested only here, not in `tests/e2e`.
 
