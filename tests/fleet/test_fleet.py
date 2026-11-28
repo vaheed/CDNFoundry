@@ -459,7 +459,7 @@ def test_control_start_waits_only_on_services_with_active_healthchecks(store: Fl
     assert "--profile control --profile telemetry --profile logs up -d\n" in start or "up -d\n" in start
     assert 'if [ -n "$healthy_services" ]; then' in start
     assert 'and not (service.get("healthcheck") or {}).get("disable")' in start
-    wait_line = [line for line in start.splitlines() if "up -d --wait --wait-timeout 300 $healthy_services" in line]
+    wait_line = [line for line in start.splitlines() if 'python3 - "$healthy_services"' in line]
     assert wait_line, "activation must wait on the healthy-service list, not on every service"
 
 
@@ -474,7 +474,8 @@ def test_control_start_restricts_identity_ca_key_for_php_worker(store: FleetStat
     assert "chmod 0640 pki/edge-identity-ca.key" in start
     assert "chown 0:82 secrets/metrics-token" in start
     assert "chmod 0640 secrets/metrics-token" in start
-    assert "docker compose --env-file .env.prod --profile control up -d --wait" in start
+    assert "docker compose --env-file .env.prod --profile control up -d\n" in start
+    assert 'python3 - "$healthy_services" --profile control' in start
     assert start.index("chmod 0640 pki/edge-identity-ca.key") < start.index("./validate.sh")
     stop = (output / "control-1/stop.sh").read_text(encoding="utf-8")
     assert "--profile '*' stop" in stop
@@ -492,7 +493,8 @@ def test_combined_node_starts_dns_before_edge_registration(store: FleetState, so
     start = (output / "pop-1/start.sh").read_text(encoding="utf-8")
     compose = yaml.safe_load((output / "pop-1/compose.yml").read_text(encoding="utf-8"))
     subprocess.run(["sh", "-n", str(output / "pop-1/start.sh")], check=True)
-    assert "docker compose --env-file .env.prod --profile dns up -d --wait" in start
+    assert "docker compose --env-file .env.prod --profile dns up -d\n" in start
+    assert 'python3 - "$healthy_services" --profile dns' in start
     assert "ensure-pdns-runtime.sh" not in start, "a DNS node keeps no PowerDNS database to prepare"
     assert 'if [ "$edge_identity_state" = "configured" ]; then' in start
     assert '"--profile", "edge", "config", "--format", "json"' in start

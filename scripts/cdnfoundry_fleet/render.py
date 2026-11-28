@@ -23,6 +23,35 @@ from .compose import (
 )
 from .state import FleetState
 
+HEALTH_WAIT_PY = '''import json, subprocess, sys, time
+targets = set(sys.argv[1].split())
+compose = ["docker", "compose", "--env-file", ".env.prod", *sys.argv[2:]]
+deadline = time.monotonic() + 300
+pending = sorted(targets)
+while pending:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        sys.exit("Services did not become healthy within 300s: " + ", ".join(pending))
+    raw = subprocess.check_output([*compose, "ps", "--all", "--format", "json", *sorted(targets)],
+                                  text=True, timeout=min(20, remaining))
+    rows = []
+    for line in raw.splitlines():
+        if line.strip():
+            value = json.loads(line)
+            rows.extend(value if isinstance(value, list) else [value])
+    states = {name: [] for name in targets}
+    for row in rows:
+        name = row.get("Service")
+        if name in states:
+            if row.get("State") in {"exited", "dead"}:
+                sys.exit("Service stopped before becoming healthy: " + name)
+            states[name].append(row.get("State") == "running" and row.get("Health") == "healthy")
+    pending = sorted(name for name, values in states.items() if not values or not all(values))
+    if pending:
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+'''
+
+
 class Renderer:
     def __init__(self, repo_root: Path, store: FleetState, output_dir: Path, *, dry_run: bool = False) -> None:
         self.repo_root = repo_root.resolve()
@@ -1144,7 +1173,8 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             f"""docker compose --env-file .env.prod {profiles} up -d
 # Compose --wait fails on services whose healthcheck is explicitly disabled
 # (for example Loki, whose image has no probe binary). Start every service,
-# then wait only for services that define an active healthcheck.
+# then wait only for services that define an active healthcheck. An existing
+# unhealthy container gets the same bounded recovery window as a new one.
 healthy_services="$(docker compose --env-file .env.prod {profiles} config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
@@ -1154,7 +1184,8 @@ print(" ".join(sorted(
 )))
 ')"
 if [ -n "$healthy_services" ]; then
-    docker compose --env-file .env.prod {profiles} up -d --wait --wait-timeout 300 $healthy_services
+    python3 - "$healthy_services" {profiles} <<'PY'
+{HEALTH_WAIT_PY}PY
 fi"""
             if profiles
             else ":"

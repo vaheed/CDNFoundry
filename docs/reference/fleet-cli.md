@@ -68,7 +68,7 @@ Import the credentials of an existing host.
 
 ## apply-config
 
-Deploy re-rendered configs to the nodes whose bundle changed.
+Deploy re-rendered configs to the nodes whose bundle changed. Control-plane role activation allows up to 300 seconds for services with active health checks to become healthy, including a container with an unhealthy status left over from an unavailable upstream. Missing or persistently unhealthy services fail the gate; a stopped service or Docker query failure fails immediately. Failed activation still follows the normal rollback path.
 
 | Option | Meaning |
 | --- | --- |
