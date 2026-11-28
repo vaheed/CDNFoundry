@@ -39,6 +39,10 @@ func validateIPLists(raw any) (int, error) {
 	if raw == nil {
 		return 0, nil
 	}
+	// PHP encodes an empty associative array as []; populated lists remain objects.
+	if empty, ok := raw.([]any); ok && len(empty) == 0 {
+		return 0, nil
+	}
 	lists, ok := raw.(map[string]any)
 	if !ok || len(lists) > maximumIPListsPerDomain {
 		return 0, errors.New("invalid ip lists")

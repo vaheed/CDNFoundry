@@ -146,3 +146,16 @@ func TestAnUnchangedRuntimeWithListsIsDeterministic(t *testing.T) {
 		t.Fatal("the runtime changed between identical compiles")
 	}
 }
+
+func TestEmptyNamedListsFromControlPlaneJSON(t *testing.T) {
+	for _, lists := range []string{"[]", "{}", "null"} {
+		if _, _, err := compileRuntime(state{Sequence: 1, Domains: map[string]json.RawMessage{"1": domainWithLists(1, "cell-01", lists, "empty.test")}}, nil); err != nil {
+			t.Fatalf("empty lists %s rejected: %v", lists, err)
+		}
+	}
+	for _, lists := range []string{`[{}]`, `[[1,2]]`, `"empty"`} {
+		if _, _, err := compileRuntime(state{Sequence: 1, Domains: map[string]json.RawMessage{"1": domainWithLists(1, "cell-01", lists, "empty.test")}}, nil); err == nil {
+			t.Fatalf("invalid lists %s accepted", lists)
+		}
+	}
+}
