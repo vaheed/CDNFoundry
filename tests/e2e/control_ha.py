@@ -75,7 +75,20 @@ class Lab:
                         "--non-interactive", "--yes", *arguments, check=check)
 
     def control(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return self.fleet("control", *arguments, "--ssh-command", f"{sys.executable} {SHELL}", check=check)
+        # This lab replaces SSH with local node directories. Use the same HA
+        # actions directly; the public CLI requires real pinned vault logins.
+        harness = (
+            "import json,sys; from pathlib import Path; "
+            "sys.path.insert(0,'scripts'); "
+            "from cdnfoundry_fleet.cli import parser; "
+            "from cdnfoundry_fleet.control_cli import execute; "
+            "from cdnfoundry_fleet.state import FleetState; "
+            "args=parser().parse_args(sys.argv[1:]); "
+            "print(json.dumps(execute(args,FleetState(Path(args.state_dir)),Path(args.output_dir))))"
+        )
+        return self.run(sys.executable, "-c", harness, "--state-dir", str(self.state),
+                        "--output-dir", str(self.bundles), "--repo-root", str(ROOT),
+                        "control", *arguments, "--ssh-command", f"{sys.executable} {SHELL}", check=check)
 
     def on(self, node: str, command: str, check: bool = True, timeout: int = 1800) -> subprocess.CompletedProcess[str]:
         return self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", f"cd /opt/cdnfoundry && {command}", check=check, timeout=timeout)
@@ -218,7 +231,7 @@ class Lab:
         if self.status_server:
             self.status_server.shutdown()
         for node in ADDRESS:
-            self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", "cd /opt/cdnfoundry 2>/dev/null && docker compose --env-file .env.prod down --remove-orphans", check=False)
+            self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", "cd /opt/cdnfoundry 2>/dev/null && docker compose --env-file .env.prod --profile control down --remove-orphans", check=False)
         for address in ADDRESS.values():
             self.run("ip", "addr", "del", f"{address}/32", "dev", "lo", check=False)
         for address in ADDRESS6.values():
@@ -359,9 +372,16 @@ def step_old_node_returns(lab: Lab) -> None:
     guard = lab.on("control-a", "docker compose --env-file .env.prod run --rm --no-deps -T core php artisan cdnf:control:guard", check=False)
     assert guard.returncode != 0 and "superseded_by_higher_epoch" in guard.stderr + guard.stdout, guard.stdout + guard.stderr
     for service in ("horizon", "scheduler"):
-        running = lab.on("control-a", f"docker compose --env-file .env.prod ps --services --status running {service}").stdout.split()
+        container = lab.on("control-a", f"docker compose --env-file .env.prod ps -a -q {service}").stdout.strip()
+        def exited_fenced() -> bool:
+            state = json.loads(lab.run("docker", "inspect", "--format", "{{json .State}}", container).stdout)
+            return state["Status"] in {"restarting", "exited"} and state["ExitCode"] != 0
+
+        # Restart policy may briefly mark a new bootstrap process as running;
+        # prove the fenced process actually exits, rather than sampling that race.
+        lab.wait(f"the fenced {service} process exits", 120, exited_fenced)
         logs = lab.on("control-a", f"docker compose --env-file .env.prod logs --no-color --tail 20 {service}").stdout
-        assert service not in running and "fenced" in logs, (service, running, logs[-400:])
+        assert "fenced" in logs, (service, logs[-400:])
     # Its own edge-control may answer, but with the old epoch: the agent never talked to it after accepting the new one.
     before = lab.sql("control-a", "select coalesce(max(last_heartbeat_at)::text, 'none') from edges")
     time.sleep(35)
