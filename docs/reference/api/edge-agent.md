@@ -63,7 +63,9 @@ addresses. An activated empty list set has its own fingerprint. A missing
 report means unreported, not empty or current. Invalid or oversized reports are
 refused before stored cell capacity changes. A rejected runtime candidate
 leaves the previous active dataset fingerprint in place. These fingerprints
-cover named IP lists; platform datasets remain outside the admitted scope.
+cover named IP lists; platform datasets remain outside the admitted scope. The
+[Cells and Service pools inventory](../../operations/cell-inventory.md#named-list-versions)
+shows these reports and distinguishes unreported cells from empty assignments.
 
 ## Artifact contract
 
