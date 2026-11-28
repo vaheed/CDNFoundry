@@ -33,8 +33,8 @@ services:
     volumes: !override
       - ./core:/app
       - ./tests:/tests:ro
-      - core-vendor:/app/vendor:ro
     tmpfs:
+      - /app/vendor:rw,nosuid,size=512m,mode=0755
       - /tmp:rw,nosuid,size=128m,mode=1777
       - /app/storage:rw,nosuid,size=128m,mode=1777
       - /app/bootstrap/cache:rw,nosuid,size=16m,mode=1777
@@ -45,6 +45,7 @@ services:
       - sh
       - -ec
       - |
+        cp -a /opt/cdnf-vendor/. /app/vendor/
         mkdir -p /app/storage/framework/views /app/storage/framework/cache /app/storage/framework/sessions /app/storage/logs
         php artisan migrate --force --no-interaction
         php artisan tinker --execute="require '/tests/browser/seed.php';"

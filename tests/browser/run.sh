@@ -17,7 +17,6 @@ cleanup() { "${compose[@]}" rm -sf browser-app >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 make dev-assets
-"${compose[@]}" run --rm --no-deps vendor-init >/dev/null
 "${compose[@]}" up -d --no-deps --build browser-app
 # A ClickHouse stand-in for the mitigated-requests screen, inside the disposable container only.
 "${compose[@]}" exec -d browser-app php -S 127.0.0.1:8123 /tests/browser/clickhouse-stub.php
