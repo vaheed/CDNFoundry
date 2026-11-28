@@ -130,6 +130,63 @@ removed.
 
 ## Failure exercises
 
+### Owner staging sequence before Phase 11
+
+The owner will run staging qualification after the remaining implementation in
+[the roadmap](../roadmap.md)
+is present. This list does not close those implementation checkpoints. Use
+generated test credentials and seeded domains; retain the previous signed
+release and recovery keys outside the fleet. Record the same commit, image
+digests, topology and address families for every step.
+
+1. **Narrow Fleet activation (E).** Keep HTTP, HTTPS and DNS comparison traffic
+   running over IPv4 and IPv6. Apply an identical bundle, an allowlist edit, a
+   dashboard edit, a Prometheus rule edit and a change to one service. Record
+   container IDs, start times and restart counts before and after. Only the
+   planned service may change. Exercise Loki, DNSdist, PowerDNS and ClickHouse
+   restarts, each migration/provisioning tool, and a deliberately failed narrow
+   step followed by file rollback. Preserve migration state; never reverse SQL
+   or remove volumes to make a retry pass.
+2. **Origin probes (G).** Supply real region/network labels and origin-facing
+   address families. Check the platform switch, worker deployment and stop,
+   primary/backup origins, invalid and expired leases, worker restart, queue
+   saturation, synchronized startup, representative loss and at least 100
+   edges. Run `tests/e2e/origin_probes.py`, `origin_probe_worker.py` and
+   `edge_cell_benchmark.py` with the documented options. Record probe budgets,
+   worker CPU/RSS/PIDs and serving headroom; worker failure must not become an
+   unhealthy-origin verdict. Check per-region latest state and historical
+   observations once their implementation is present.
+3. **Storage and accounting (B).** Measure rows, indexes, JSON and WAL at 100,
+   10,000 and 100,000 seeded domains. Repeat at ten times the request rate.
+   Compare independent edge/DNS counts with ClickHouse and stored summaries;
+   exercise gaps, late delivery, duplicate delivery, corrections, ownership
+   changes, finalization and backup/restore. Stop ClickHouse and verify both
+   panels retain management, stored totals, age and completeness states within
+   their query budgets. Do not treat usage as invoice-grade without passing the
+   independent reconciliation experiments.
+4. **Observability (A).** Populate the deterministic expected-value fixtures,
+   run `tests/e2e/grafana_observability.py`, compare every panel and filter, and
+   record query-cost budgets and the seven-day Loki searches. Capture the
+   rendered dashboards, including unavailable and stale states.
+5. **Edge pages and headers (C/D).** Run the anonymous-page and public-header
+   fixtures, capture the 503 page and exercise stale `HEAD`. Remove legacy
+   header names only after inventory proves that no old cell remains.
+6. **Failure isolation (J and earlier foundations).** Run signed-artifact,
+   assignment, replay, stale-acknowledgement, drift, security-dataset and
+   telemetry-buffer tests. Repeat the outage matrix below with the control
+   plane, queue, telemetry and a PoP unavailable. Include WAF, challenge, JWT,
+   address-list, rate-limit, reputation and overlay expiry/revocation guarantees.
+   Complete the remaining Phase 0 DNS, cache, HA and resource-budget matrix.
+7. **Integrated gate (K).** Run the complete agent-owned browser suite with
+   visual and accessibility checks on the same candidate. Upgrade from the
+   previous signed release, roll back on real staging hosts, then run the
+   production-like integrated load, recovery and accounting experiments. Keep
+   separate implementation, documentation, automated/runtime and browser
+   results in the roadmap. Phase 11 starts only when every mandatory earlier
+   checkpoint passes; unexecuted checks stay open.
+
+### Outage and recovery matrix
+
 Keep comparison traffic running while each exercise is performed:
 
 1. submit invalid gateway, cell, and WAF candidates and confirm the active

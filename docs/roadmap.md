@@ -2449,10 +2449,36 @@ Session record, 27 November 2026: the stages above were implemented in separate 
 
 **Open, and why Phase 10.5 stays open.** (1) Stage E: no request or DNS continuity measurement during a reload or targeted recreation, no run on a real host, the restarts of Loki, DNSdist, PowerDNS and ClickHouse and the one-shot containers only against a fake transport. (2) Stage G: the signed lease, address-family compatibility, ClickHouse observations and per-region latest state, Fleet starting the worker only while the switch is on, the serving-protection threshold, and the G.10 scenarios on the real worker with the cell benchmark. (3) Stage B: B.2 growth audit of the other tables, B.4 age labels and per-widget timeouts, B.5 reconciled and provisional states and the B.7 edge and DNS counters, the ClickHouse-down check, WAL. (4) Stage A: a deterministic expected-value fixture for every panel, the per-dashboard query-cost budget, the three seven-day Loki searches that exceed Grafana's limit on the development data, browser rendering of the dashboards. (5) Stage J: drift and stale acknowledgements, signed snapshot delivery, security dataset synchronization (`edge_distribution.py` does not pass on the development stack for an environment reason), telemetry buffer saturation, and the guarantees during each outage and a PoP restart. (6) Stage K: no full `tests/browser` run (it was started, estimated at several hours, and stopped after 8 passing tests; only the screens and specs the changes reach were run), no upgrade and rollback run from a previous release on real hosts, no accounting experiments, no real-host or production-like integrated run. The continuation is committed on `dev` in six commits (address lists as files, in-place and narrow Fleet activation, probe budgets and replay, edge pages and qualification, dashboard states, metrics and alerts) plus this record.
 
+**Additional implementation, 28 November 2026 (incremental commits on `dev`).**
+The owner will perform staging qualification after implementation; that changes
+who runs those checks, not their acceptance criteria. The ordered owner sequence
+is in [Production qualification](operations/production-qualification.md#owner-staging-sequence-before-phase-11).
+
+| Increment | Implementation | Documentation | Automated and runtime qualification | Browser |
+| --- | --- | --- | --- | --- |
+| E: finite tool completion | Narrow activation waits for migrations and database provisioning with `run --rm --no-deps`; a nonzero exit stops later actions. Grafana bootstrap remains a continuous reconciler with a restart and health gate. | Fleet engine and owner staging sequence updated | 60 targeted Fleet tests pass. `fleet_migration_activation.py` passes on disposable PostgreSQL using the real PowerDNS migration and Grafana database provisioning: repeat, failure, stop, file restore, unchanged database IDs/start times/restart counts. No real staging host or ClickHouse migration run is claimed. | No frontend change; full suite remains open |
+| G: exclusive signed probe leases | Task delivery locks and claims one lease, signs the full probe inputs for one edge/task and a deadline of at most 60 seconds; the agent verifies before probing or forwarding. The bounded scheduled expiry command completes unanswered leases without another worker poll. Late receipts cannot record success. Missing/busy workers do not confirm origin failure; no origin evidence reads as unknown. | Origin guide and owner staging sequence updated | 44 affected PHP tests pass (217 assertions); Go vet and full agent tests pass with a container network. Real DNS/HTTP/TLS/IPv6 qualification passes, including the signed lease through the worker socket and replay refusal. PHPStan passes without a baseline change. The first network-disabled Go run failed because the origin fixtures require a non-loopback interface; the networked rerun passes. | No frontend file change; full suite remains open |
+
+The worker-container fixture now uses distinct IDs for its burst, tests replay
+separately, accepts explicit overload refusal, and uses a unique temporary
+socket directory with the production UID instead of deleting a named volume.
+Its first run refused the root-owned bind directory; after setting UID/GID
+10101, the real 128 MiB/0.25 CPU/128 PID worker passed: 120 distinct concurrent
+tasks in 2.00 seconds, 113 healthy and 7 busy, 13.83 MiB and 31 PIDs. This is a
+local bounded-load result, not the missing serving-headroom benchmark or the
+100-edge startup/restart qualification. Formatting, Compose validation and
+documentation checks pass; the full browser suite and staging tests were not
+run for these increments.
+
+No migration is added and no persistent development data is reset. The current
+increments do not close Phase 10.5. Address-family compatibility, regional
+observations, Fleet/platform-switch synchronization and the other code gaps
+below still need implementation; they are not reclassified as owner-only tests.
+
 **Remaining before Phase 11 (28 November 2026).** In order of the stage execution plan:
 
 1. **Stage E:** a real-host run recording container IDs, start times and request and DNS continuity during a reload and a targeted recreation; real-container runs of the Loki, DNSdist, PowerDNS and ClickHouse restarts and of the one-shot migration and bootstrap containers; a partial-failure run.
-2. **Stage G:** the signed lease for probe tasks; address-family compatibility; ClickHouse observations and a per-region latest state (G.9); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges).
+2. **Stage G:** address-family compatibility; ClickHouse observations and a per-region latest state (G.9); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the complete G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges). Signed exclusive delivery leases and scheduled lease expiry are implemented in the additional increment above.
 3. **Stage B:** the B.2 growth audit of the other tables and WAL; B.4 age and status labels and per-widget timeouts on fallback summaries; B.5 reconciled and provisional states and the B.7 edge and DNS counters; the ClickHouse-down check of both panels; the size measurement at 100, 10,000 and 100,000 domains.
 4. **Stage A:** a deterministic expected-value fixture per panel; the per-dashboard query-cost budget; the three seven-day Loki searches that exceed Grafana's limit; a browser rendering of the dashboards.
 5. **Stage C and D:** a 503 page snapshot; the stale `HEAD` case; an end of life for the legacy `X-CDNF-*` names once no old cell remains.
