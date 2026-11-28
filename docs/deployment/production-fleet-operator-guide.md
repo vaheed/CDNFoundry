@@ -397,6 +397,8 @@ sudo ./start.sh
 
 Expected: `validate.sh` ends without an error. `start.sh` ends with a `docker compose ps` table in which every long-running service is `healthy` or `running`.
 
+Control-plane and DNS/support role startup allows up to 300 seconds for services with active health checks to become healthy, including a container whose unhealthy status remains from an unavailable upstream. Missing or persistently unhealthy services fail this gate; a stopped service or Docker query failure fails immediately. Configured edge activation keeps its Compose readiness gate. Failed activation follows the normal rollback path.
+
 Never copy the whole vault or another node's bundle. Do not replace `start.sh` with a plain `docker compose up` on the control host, because `start.sh` sets the file permissions that the application needs. If `core` says it cannot read `pki/edge-identity-ca.key`, run `sudo ./start.sh` again, then check that `stat -c '%u:%g %a %n' pki/edge-identity-ca.key` prints `0:82 640`.
 
 `validate.sh` runs the pinned Caddy image's checker on each Caddyfile in the bundle, and rejects any image that is not pinned by digest. Treat any error as a failed bundle and do not activate it. The check container is short-lived and starts no dependencies. Docker can still create the bundle's network or empty volume metadata.
