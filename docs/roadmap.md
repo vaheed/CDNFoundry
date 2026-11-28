@@ -645,12 +645,8 @@ domains. Shared memory usage recorded under the flood.
 | --- | --- | --- | --- |
 | Complete: overflow, reporting, shared-memory report; the penalty box and breadth escalation were already present | Current: security guide, edge agent reference, changelog | Passed at the stated scale on a real cell: 1.4 million addresses in a /64, 1.4 million keys, 200-domain report through the agent's selection. Not run: the 500-client case on a real cell with the control plane, and fleet qualification | Not applicable: no UI changed |
 
-Phase 3 is complete except for the two items under "Not run", which need a fleet and a control plane that this host does not have.
-
---- | --- | --- | --- |
-| Complete for overflow and reporting; the penalty box and breadth escalation were already present | Current: security guide, edge agent reference, changelog | Partly passed: the runs above. Open: million-key floods, a real-cell 200-domain heartbeat, fleet qualification | Not applicable to this change; not run |
-
-Phase 3 is not complete: the stated scale figures are open.
+The implementation is present. Fleet qualification remains an owner-run gate;
+the local 500-client/control-plane check is recorded in the audit below.
 
 ---
 
@@ -813,7 +809,7 @@ size.
 
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
-| Named IP lists done end to end; platform datasets and heartbeat dataset versions not delivered | Current: security guide, rule reference, API reference, changelog, data model | Passed: PHP suite, agent suite, real-cell matching, change, torn-file and memory runs | Passed for the IP lists spec (3 specs in light and dark, desktop and phone, 12 passed, with accessibility checks) and the firewall rules specs (44 passed in the same run); the rest of the suite was not rerun |
+| Named IP lists done end to end; bounded per-cell heartbeat versions delivered in the 28 November audit; optional platform datasets remain unadmitted | Current: security guide, rule reference, API reference, changelog, data model | Passed: PHP suite, agent suite, real-cell matching, change, torn-file and memory runs | Passed for the IP lists spec (3 specs in light and dark, desktop and phone, 12 passed, with accessibility checks) and the firewall rules specs (44 passed in the same run); the rest of the suite was not rerun |
 
 Phase 5 is complete for named IP lists only.
 
@@ -1237,7 +1233,155 @@ cell to ClickHouse to the API. Browser tests for traces, episodes, and views.
 
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
-| Stages 1, 2 and 3 as first scoped (episodes, per-episode alert, top client keys) delivered; the false-positive and bot/reputation views are not built and are named as such | Complete: security guide (trace, client key, episodes, alerts), telemetry schema, API reference, changelog | Passed: full PHP suite (870 tests), PHPStan, pint, Vector config tests, contract tests, `decision_trace.py` on a real cell, `decision_trace_pipeline.py` (Vector to ClickHouse to the API), `security_event_paging.py`, `attack_episodes.py`, `clickhouse_migrations.py`, `shadow_and_expiring_rules.py` and `telemetry_proof.py` as regressions | Passed: the security events spec (5 specs in light and dark, desktop and phone, 20 passed, with accessibility checks) and the security alert spec; the rest of the suite was not rerun |
+| Stages 1–4 delivered, including false-positive candidates; bot/reputation breakdowns remain explicitly unavailable because their enforcing signals are unadmitted or shadow-only | Complete: security guide (trace, client key, episodes, alerts), telemetry schema, API reference, changelog | Passed: full PHP suite (870 tests), PHPStan, pint, Vector config tests, contract tests, `decision_trace.py` on a real cell, `decision_trace_pipeline.py` (Vector to ClickHouse to the API), `security_event_paging.py`, `attack_episodes.py`, `clickhouse_migrations.py`, `shadow_and_expiring_rules.py` and `telemetry_proof.py` as regressions | Passed: the security events spec (5 specs in light and dark, desktop and phone, 20 passed, with accessibility checks) and the security alert spec; the rest of the suite was not rerun |
+
+---
+
+## Phases 0–10: implementation audit, 28 November 2026
+
+This audit supersedes contradictory checkpoint summaries above; dated execution
+records retain their original workload and environment limits. The owner asked
+for ordered implementation and will perform staging qualification separately.
+A deferred candidate is not an admitted implementation gap. No Phase 10.5 or
+Phase 11 implementation is admitted by this audit.
+
+| Phase | Admitted implementation status | Remaining qualification or explicit deferral |
+| --- | --- | --- |
+| 0 | Foundations present; empty named-list snapshots now activate correctly rather than leaving new domains unserved | Integrated resource, recovery and real-host release matrix remain owner-run gates |
+| 1 | Verification harnesses, evidence validation and cell/pool dataset display present | Repeat on the staging candidate and retain source/image identities |
+| 2 | Inspection integrity and cost controls present | Optional additional inspection stays deferred until measured benefit and cost justify admission |
+| 3 | Client identity, overflow, fairness, bounded reports and breadth escalation present | Local combined cell/control evidence below; repeat distributed load and physical resource saturation on staging |
+| 4 | Policy revisions, audit, shadow, expiry and rollback present | Repeat propagation and control-outage expiry on the release topology |
+| 5 | Named lists, per-cell dataset versions and bounded inventory display present | Platform/crawler/password/greylist datasets remain unadmitted without a source, update/revocation policy and measured benefit |
+| 6 | Admitted rate-limit keys, response counting and bounded approximate long windows present | Full timed cross-PoP aggregation-to-overlay chain remains an integrated staging check |
+| 7 | Challenge lifecycle and pool key rotation present | Broad bot/crawler/fingerprint classification remains deferred; repeat cross-PoP key rotation and expiry on staging |
+| 8 | Bounded shadow reputation present | Enforcement and shared threat lists remain deferred; do not report shadow results as enforcing protection |
+| 9 | Admitted schema and JWT protection present | Larger sensitive-data/credential datasets remain deferred; representative detection/false-positive and tail-cost measurements are owner-run gates |
+| 10 | Trace, cursor paging, episodes, alerts and false-positive candidates present | Bot/reputation breakdowns remain explicitly unavailable; this does not admit upstream classifiers or reputation enforcement |
+
+Per-cell list versions are SHA-256 fingerprints computed during runtime
+compilation, then reported from active state. They change only for that cell's
+assigned compiled lists. A malformed report cannot overwrite the last valid
+report. They contain no list entries or client addresses. There is no migration
+and no additional work on the request path.
+
+The audit also repaired qualification defects: authoritative negative-answer
+and truncation coverage; private browser dependencies so a development refresh
+cannot interrupt the browser stack; and the HA fixture's local transport and
+profile-aware cleanup. These are local checks, not real staging results.
+
+The local evidence comes from development images built from the checkout,
+not a signed staging release. Serving changes are committed as `4e140d8e`
+(cell dataset versions), `940f6855` (empty-list activation) and `e0fc04d3`
+(non-escalating solved challenges). Local image content IDs were:
+
+| Role | Local Docker image ID |
+| --- | --- |
+| Edge runtime | `sha256:723e12a03e74d157aba5a30badf4180905ec40015d10a74966324002c7e1fb5f` |
+| Agent used for the repaired TLS run | `sha256:7f2f94cc41097f87a514679504a74927b833c26186ef1cede8d26e1cb003be31` |
+| Browser application | `sha256:09f9f07494aba990edf8d31f7017be2a84708622140101d2d2bd7a8ce563653f` |
+| HA control | `sha256:3312a6015a22bda14af21866f6b79350f49412e18139be2a1604229917dc405a` |
+| HA web | `sha256:41e2a4522b138e5efffc5c56ca79506ed3cee403aa77fe4e9bc8f74e2bb9ebf4` |
+| HA agent | `sha256:d5bc8f1532a615cec54c6b5bf31e0e303d0dcd2b8b5c0d7971c7eefbbe984c02` |
+
+These are local image identities, not published release digests. The HA agent
+image predates the empty-list fix and serves no domains in that fixture: its
+result covers control failover/fencing only. A single signed candidate still
+needs the owner's integrated staging run. The following results were executed during this
+audit; earlier failures remain in the protected local logs and are not counted
+as passes.
+
+| Check | Executed result and limit |
+| --- | --- |
+| PHP | Full isolated SQLite suite: 966 tests, 17,405 assertions, 266.14 s. Follow-up security/heartbeat tests: 22 tests, 101 assertions. Latest dataset-display/panel subset: 67 tests, 544 assertions, 38.60 s. No PostgreSQL test refresh. |
+| Static and artifacts | PHPStan without a baseline change, Pint for changed PHP files, Go vet, full agent tests during the image build (93.499 s), OpenAPI/catalog checks and Compose validation passed. |
+| Contracts and evidence tools | 90 contract tests and 26 qualification-tool tests passed. Evidence-tool passes include deliberately invalid release records; they do not qualify a release. |
+| Fleet | Full suite: 428 tests passed in 866.81 s after updating assertions for the new readiness behavior. The nine focused readiness checks passed, including recovery, deadline, stopped-service and Docker-error cases. |
+| DNS | `dns_authoritative.py` passed nine record types over IPv4 and IPv6, coalescing and control/restart recovery. The added NXDOMAIN/NODATA, UDP truncation/TCP fallback and serial assertions ran over IPv4; repeat them over IPv6 on staging. |
+| TLS | `managed_tls.py` passed real DNS-01 issuance with Pebble and verified HTTPS through both enrolled development gateways after the empty-list activation fix. |
+| Named lists | `ip_lists_cell.py` passed matching, change and rejected-candidate retention. 100,000 ranges used an 8.1 MB runtime file; maximum measured worker RSS growth was 36.3 MB and activation took 0.31 s. This is one local cell, not host capacity. |
+| Client escalation | `client_containment.py --control-plane` passed 1,000 requests from one client without domain escalation and traffic from 500 clients with escalation. The real cell's report is capped at 16 clients. The deployed report action consumed it; this fixture does not exercise HTTP heartbeat authentication. |
+| Cache/runtime | `openresty_runtime.py` passed the complete real-runtime fixture, including cache admission, variants, response policy, stale expiry, origin failures, challenge/overlay behavior, purge and retained valid state. The fixture now uses the non-root agent identity and advertised challenge difficulty. |
+| Policy and telemetry | Real-cell trace, challenge solve, shadow/expiry, long-window mitigation and containment fixtures passed. The real Vector/ClickHouse/API trace pipeline, episodes and false-positive candidates passed. Million-event cursor paging walked 301 pages: p50 0.471 s, p95 0.556 s, maximum 0.648 s, deep page 0.434 s. |
+| HA | 31 workflow tests passed. The real local IPv4 lab exercised standby replication, refused unsafe promotion, powered-off promotion, old-active fencing, rejoin, planned switchover and signing-key mismatch. Standby removal exposed an unhealthy-container readiness race; the repaired startup recovered that existing unhealthy web container, confirmed single-control mode and one agent address, then cleaned up the lab while preserving named volumes. This was a resumed sequence, not one fresh all-green run. IPv6 HA and physical hosts remain owner-run gates. |
+
+The [panel qualification record](operations/panel-qualification-2026-11-28.md)
+records the browser matrix and the visual delivery gate.
+
+**Audit gate.** This records the implementation audit and its remaining work,
+not completed implementation or signed release qualification.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Existing implementation work retained; owner-reported corrections below remain open. Optional candidates remain deferred. No database migration added. | Audit, operator guidance, owner staging checklist and next-session handoff updated; documentation validation is recorded in the session closeout below. | Local checks above passed, including all 428 Fleet tests. Integrated release, capacity and address-family checks remain open for the owner. | Not passed: first matrix had one failure; full desktop rerun was stopped. New dataset inventory screenshots and accessibility qualification are not executed. |
+
+Completion records separately name implementation, documentation,
+automated/runtime and browser evidence. Unexecuted integrated checks remain
+open and are ordered in the [owner staging sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10).
+
+### Session closeout and remaining owner reports, 29 November 2026
+
+The owner stopped implementation and requested that all existing work be
+committed, with remaining work recorded for the next session. This closes the
+working session, **not Phases 0–10**. No further application code was added after
+that instruction. The existing dataset inventory changes are retained with
+passing PHP coverage, but are not browser-qualified.
+
+Complete these items in order, using small logical commits:
+
+1. **Firewall navigation:** place named IP lists inside Firewall rather than
+   in the domain's root tabs. Named lists currently have a firewall consumer;
+   verify other consumers before moving them. Update deep links and browser
+   navigation tests, including the existing Scripts and Log push links.
+2. **Empty investigations:** attack episodes and possible false-positive
+   candidates must display a concise “No data” state without empty tables or
+   long raw explanations. Keep query failures visibly distinct from no data.
+3. **Public headers and PoP:** replace the global PoP text with an option to
+   show or hide the actual serving PoP's public location. Do not overwrite all
+   edge identities with one name or expose private infrastructure names.
+   Consolidate the duplicate platform header switches into one master control;
+   document and test precedence with domain diagnostic preferences. Include
+   typed state, any required migration, asynchronous reconciliation and real
+   response-header tests.
+4. **Owner review data:** provide an idempotent, development-only, clearly
+   labelled fixture with discoverable domain links for populated and empty
+   investigations, firewall/IP lists and Scripts. Preserve PostgreSQL and
+   volumes; do not introduce fake healthy routing or synthetic certificates
+   into real serving pools. Document how to enable Client-side security and
+   reveal Scripts, and how synthetic telemetry is refreshed and cleaned up.
+   Existing browser fixtures are disposable and are not persistent owner data.
+5. **Historical edge rejection:** investigate stale
+   `candidate_validation_failed` / `invalid ip lists` warnings. The inspected
+   warnings referred to a deleted test domain and older sequences while newer
+   sequences were active. The empty-list activation defect was fixed, but
+   clearing or presenting obsolete rejection evidence still needs a scoped
+   regression test; never hide an unresolved current failure.
+6. **Finish dataset inventory qualification:** the retained cell/pool display
+   has passing PHP tests. Generate and review the three newly requested
+   screenshot baselines in all four browser projects; run their accessibility
+   checks. Final static analysis did not produce a completion result and must
+   be rerun. This UI increment is not complete.
+7. **Close the browser failure:** the first matrix had 461 passes, 94 skips and
+   one header-dialog failure. Thirty focused traced attempts passed; the full
+   desktop rerun was interrupted, not passed. Run a coherent final matrix
+   without concurrent Fleet/network/container mutations, review snapshots and
+   resolve the failure before declaring the browser or antislop gate passed.
+8. **Reconcile phase gates:** read every Phase 0–10 checkpoint against the audit,
+   record implementation, documentation, automated/runtime and browser status
+   separately, and leave unavailable release/host evidence open. Follow the
+   existing owner staging sequence for real-host, previous-release upgrade,
+   rollback, capacity and IPv6 qualification. The owner performs those staging
+   actions after roadmap implementation; no staging paths are required now.
+
+The latest targeted PHP run passed 67 tests and 544 assertions; Pint passed for
+the five changed PHP files and development assets built successfully. Earlier
+full PHP and Fleet results above remain valid for their recorded scope, not
+proof of the unfinished browser changes. Final PHPStan has no successful result.
+The antislop delivery gate remains **OPEN**, with pending items preserved in the
+panel qualification record. No production deployment, migration, database reset
+or volume removal was performed during closeout. No push was requested.
+
+Use the [next-session prompt](development/session-handoff.md) to resume.
 
 ---
 
