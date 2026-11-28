@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import time
@@ -64,6 +65,20 @@ def dig(owner: str, record_type: str, tcp: bool = False) -> str:
 
 def dig_authority(owner: str, record_type: str) -> str:
     return subprocess.run(["dig", "@127.0.0.1", "-p", "1053", owner, record_type, "+noall", "+authority"], check=True, text=True, capture_output=True, timeout=10).stdout.strip()
+
+
+def negative_answer(owner: str, record_type: str, status: str) -> None:
+    result = subprocess.run(["dig", "@127.0.0.1", "-p", "1053", owner, record_type,
+                             "+noall", "+comments", "+authority"], check=True, text=True, capture_output=True, timeout=10).stdout
+    assert f"status: {status}," in result and re.search(r"ANSWER: 0,", result), result
+    flags = re.search(r"flags: ([^;]+);", result)
+    assert flags and "aa" in flags[1].split(), "a negative answer must be authoritative"
+    assert any(line.split()[0] == ZONE + "." and " SOA " in line.replace("\t", " ")
+               for line in result.splitlines() if line and not line.startswith(";")), "negative answers must carry the zone's SOA"
+
+
+def soa_serial() -> int:
+    return int(dig(ZONE, "SOA").split()[2])
 
 
 def compose(*arguments: str) -> None:
@@ -201,6 +216,24 @@ def main() -> None:
     }
     for query, value in expected.items():
         eventually(query, value)
+    negative_answer(f"missing.{ZONE}", "A", "NXDOMAIN")
+    negative_answer(f"txt.{ZONE}", "AAAA", "NOERROR")
+    initial_serial = soa_serial()
+    large_txt = [f"{index:02d}-" + "x" * 197 for index in range(8)]
+    for content in large_txt:
+        call("POST", f"/api/domains/{domain_id}/dns/records", {"type": "TXT", "name": "large", "content": content, "ttl": 60}, token)
+    wait_deployment(token, domain_id)
+    for content in large_txt:
+        eventually((f"large.{ZONE}", "TXT"), '"' + content + '"')
+    truncated = subprocess.run(["dig", "@127.0.0.1", "-p", "1053", f"large.{ZONE}", "TXT",
+                                "+notcp", "+bufsize=512", "+ignore", "+noall", "+comments"],
+                               check=True, text=True, capture_output=True, timeout=10).stdout
+    flags = re.search(r"flags: ([^;]+);", truncated)
+    assert flags and "tc" in flags[1].split(), "an oversized UDP response must signal truncation"
+    tcp_answer = dig(f"large.{ZONE}", "TXT", tcp=True)
+    assert all('"' + value + '"' in tcp_answer.splitlines() for value in large_txt), "TCP fallback must return the complete RRset"
+    updated_serial = soa_serial()
+    assert updated_serial > initial_serial, "zone replacement must advance the SOA serial"
     _, reverse_created = call("POST", "/api/domains", {"name": REVERSE_ZONE}, token)
     reverse_id = reverse_created["data"]["id"]
     call("POST", f"/api/admin/domains/{reverse_id}/force-verify", {}, token)
@@ -234,7 +267,8 @@ def main() -> None:
     wait_http()
     wait_dns("192.0.2.120")
     assert "e2e-real-runtime" in dig(f"txt.{ZONE}", "TXT")
-    print("dns_authoritative_e2e=passed types=9 ipv4_transport=passed ipv6_transport=passed coalesced_updates=100:1 control_outage=passed restart=passed")
+    assert soa_serial() >= updated_serial, "restart must not regress the SOA serial"
+    print("dns_authoritative_e2e=passed types=9 ipv4_transport=passed ipv6_transport=passed negative_answers=passed udp_truncation_tcp=passed monotonic_serial=passed coalesced_updates=100:1 control_outage=passed restart=passed")
 
 
 if __name__ == "__main__":
