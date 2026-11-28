@@ -29,7 +29,8 @@ final class OriginProbeOutcome
      */
     public static function taskAnswered(EdgeTask $task, Operation $operation, DnsRecord $record): void
     {
-        $tasks = EdgeTask::query()->where('type', 'origin_test')->where('payload->operation_id', $operation->id)->get();
+        $tasks = EdgeTask::query()->where('type', 'origin_test')->where('payload->operation_id', $operation->id)->get()
+            ->sortBy(fn (EdgeTask $one): array => [isset($one->payload['confirmation_of']) ? 1 : 0, $one->created_at->timestamp, $one->id])->values();
         $failed = fn (EdgeTask $one): bool => ($one->result['status'] ?? null) === 'unhealthy' || $one->status === 'failed';
         $confirming = $tasks->contains(fn (EdgeTask $one): bool => isset($one->payload['confirmation_of']));
         $pending = $tasks->where('status', 'pending');
@@ -92,23 +93,42 @@ final class OriginProbeOutcome
         // A group is healthy when its last answer is, so a confirming worker that succeeds clears a worker fault.
         $failedGroups = [];
         $workerFaults = [];
+        $unobserved = [];
+        $observed = [];
+        $confirmed = false;
         foreach ($byGroup as $group => $answers) {
-            $last = end($answers);
+            $originAnswers = [];
+            foreach ($answers as $answer) {
+                if (in_array($answer['result']['failure_reason'] ?? null, ['worker_unavailable', 'worker_busy', 'task_expired', 'task_replayed'], true)) {
+                    $workerFaults[] = $answer['edge'];
+                } else {
+                    $originAnswers[] = $answer;
+                    $confirmed = $confirmed || $answer['confirmation'];
+                }
+            }
+            if ($originAnswers === []) {
+                $unobserved[] = $group;
+
+                continue;
+            }
+            $observed[] = $group;
+            $last = end($originAnswers);
             if (! $last['ok']) {
                 $failedGroups[] = $group;
             } elseif (collect($answers)->contains(fn (array $answer): bool => ! $answer['ok'])) {
                 $workerFaults[] = collect($answers)->first(fn (array $answer): bool => ! $answer['ok'])['edge'];
             }
         }
-        $groups = array_keys($byGroup);
         $notMonitored = collect($operation->input['groups'] ?? [])->filter(fn (array $row): bool => $row['edge_id'] === null)->pluck('group')->values()->all();
+        $notMonitored = array_values(array_unique([...$notMonitored, ...$unobserved]));
         $representative = collect($byGroup)->flatten(1)->first(fn (array $answer): bool => $answer['ok']) ?? collect($byGroup)->flatten(1)->first();
         $result = $representative['result'] ?? [];
-        $confirmed = $tasks->contains(fn (EdgeTask $one): bool => isset($one->payload['confirmation_of']));
         $scope = match (true) {
-            $failedGroups === [] => 'reachable',
-            count($failedGroups) === count($groups) && $confirmed => 'origin',
-            count($failedGroups) === count($groups) => 'unconfirmed',
+            $observed === [] => 'worker',
+            $failedGroups === [] && $unobserved === [] => 'reachable',
+            $failedGroups === [] => 'regional',
+            count($failedGroups) === count($observed) && $confirmed && $unobserved === [] => 'origin',
+            count($failedGroups) === count($observed) => 'unconfirmed',
             default => 'regional',
         };
         // Consecutive scheduled checks that did not reach the origin from every group. The scheduler stretches the interval with it.
@@ -119,7 +139,7 @@ final class OriginProbeOutcome
             'latency_ms' => $result['latency_ms'] ?? null, 'http_status' => $result['http_status'] ?? null,
             'failure_reason' => $result['failure_reason'] ?? null, 'resolved_address' => $result['resolved_address'] ?? null, 'tls_result' => $result['tls_result'] ?? null,
             'scope' => $scope, 'failed_groups' => implode(',', $failedGroups), 'not_monitored' => implode(',', $notMonitored),
-            'worker_faults' => count($workerFaults), 'failure_streak' => $streak,
+            'worker_faults' => count(array_unique($workerFaults)), 'failure_streak' => $streak,
             'fingerprint' => OriginMonitoring::fingerprint(OriginHealth::originFor($record, $role) ?? [], $operation->input['groups'] ?? []),
         ]);
     }

@@ -144,6 +144,34 @@ class OriginProbeOutcomeTest extends TestCase
         $this->assertSame('degraded', $this->state()['state']);
     }
 
+    public function test_two_unavailable_workers_are_not_a_confirmed_origin_failure(): void
+    {
+        $this->scene(['EU' => 2]);
+        $first = $this->tasks()[0];
+        $first->update(['status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'worker_unavailable']]);
+        OriginProbeOutcome::taskAnswered($first, $this->operation, $this->record);
+        $confirmation = $this->tasks()->first(fn (EdgeTask $task): bool => isset($task->payload['confirmation_of']));
+        $this->assertNotNull($confirmation);
+        $confirmation->update(['status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'worker_busy']]);
+        OriginProbeOutcome::taskAnswered($confirmation, $this->operation, $this->record);
+        $this->assertSame('unknown', $this->state()['state']);
+        $this->assertSame('worker', $this->state()['scope']);
+        $this->assertSame(2, $this->state()['worker_faults']);
+        $this->assertSame('continent:EU', $this->state()['not_monitored']);
+    }
+
+    public function test_an_unavailable_confirmation_worker_does_not_confirm_an_origin_failure(): void
+    {
+        $this->scene(['EU' => 2]);
+        $this->answer($this->tasks()[0], false);
+        $confirmation = $this->tasks()->first(fn (EdgeTask $task): bool => isset($task->payload['confirmation_of']));
+        $this->assertNotNull($confirmation);
+        $confirmation->update(['status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'worker_unavailable']]);
+        OriginProbeOutcome::taskAnswered($confirmation, $this->operation, $this->record);
+        $this->assertSame('degraded', $this->state()['state']);
+        $this->assertSame('unconfirmed', $this->state()['scope']);
+    }
+
     public function test_a_group_nobody_can_probe_is_listed_as_not_monitored_and_not_counted_healthy(): void
     {
         $this->scene(['EU' => 1, 'AS' => 1]);

@@ -129,7 +129,11 @@ final class OriginHealth
             };
             $isFresh = (! isset($signal['checksum']) || hash_equals($checksum, (string) $signal['checksum'])) && $age >= -60 && $age <= $ttl;
             // A failure seen from some probe groups only, or not confirmed by a second worker, is degraded, never an origin failure.
-            $reading = $kind === 'active' && in_array($signal['scope'] ?? '', ['regional', 'unconfirmed'], true) ? 'degraded' : (string) $signal['status'];
+            $reading = match (true) {
+                $kind === 'active' && ($signal['scope'] ?? '') === 'worker' => 'unknown',
+                $kind === 'active' && in_array($signal['scope'] ?? '', ['regional', 'unconfirmed'], true) => 'degraded',
+                default => (string) $signal['status'],
+            };
             $detail[$kind] = ['state' => $isFresh ? $reading : 'stale', 'at' => $signal['at'] ?? null]
                 + array_intersect_key($signal, array_flip(['observer', 'latency_ms', 'http_status', 'failure_reason', 'resolved_address', 'failure_count', 'scope', 'failed_groups', 'not_monitored', 'worker_faults']));
             if ($isFresh) {
