@@ -41,6 +41,9 @@ class SecurityEventReasonsContract(unittest.TestCase):
         in_cell = set(re.findall(r"([a-z_]+) = true", block.group(1)))
         self.assertEqual(sorted(in_cell ^ set(NON_ESCALATING)), [])
 
+    def test_a_solved_challenge_never_escalates_the_domain(self):
+        self.assertIn("challenge_solved", NON_ESCALATING)
+
     def test_a_client_the_cell_contains_never_counts_toward_escalating_the_domain(self):
         self.assertIn("client_temporarily_blocked", NON_ESCALATING)
 

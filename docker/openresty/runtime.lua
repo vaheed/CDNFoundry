@@ -108,6 +108,7 @@ end
 -- count toward containing a client or escalating a domain. The list is the "non_escalating" list of
 -- core/resources/contracts/security-event-reasons.json, which the control plane reads; tests/contract keeps the two equal.
 local ESCALATION_EXEMPT = {
+    challenge_solved = true,
     domain_quarantined = true, edge_emergency_mode = true, client_temporarily_blocked = true,
     invalid_method = true, unknown_host = true, unknown_sni = true,
     sni_host_mismatch = true, incident_method = true, incident_body_size = true,
