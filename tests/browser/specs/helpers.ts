@@ -18,6 +18,7 @@ export async function signIn(page: Page, panel: 'admin' | 'app', email: string, 
     await page.locator('input[type=password]').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL((url) => url.pathname.startsWith(`/${panel}`) && !url.pathname.endsWith('/login'));
+    await settle(page);
     sessions.set(panel, await page.context().cookies());
 }
 
