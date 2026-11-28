@@ -130,6 +130,56 @@ removed.
 
 ## Failure exercises
 
+### Owner staging sequence for Phases 0 to 10
+
+After local implementation, run these steps in order on one signed release
+candidate. Keep generated test tenants separate from customer data and retain
+logs, commit, image digests, topology, address families, counts, durations and
+failure/recovery results. Keep every unexecuted check open in the roadmap.
+
+1. **Prepare and verify.** Preserve PostgreSQL, application encryption/signing
+   keys, externally stored TLS material and a previous signed release. Verify
+   backups by restoring to an isolated replacement. Validate the candidate's
+   artifacts, configuration, evidence bundle and browser results.
+2. **DNS and cache foundations.** Run authoritative DNS records, negative
+   answers, UDP truncation/TCP fallback, IPv4/IPv6, replacement serials and
+   control/queue outage recovery. Exercise cache methods, authentication,
+   cookies, Vary/encoding, ranges, validators, stale responses, concurrent
+   fills, object limits, temporary storage pressure and purge-key parity.
+3. **Distribution and rollback.** Check assigned versus unassigned domains and
+   certificates, replay/expiry/stale acknowledgements, target-before-source
+   movement, corrupt candidates, drift and last valid state. Keep independent
+   HTTP/S and DNS comparison traffic running during each failure.
+4. **Client fairness and limits.** Repeat the single-client and 500-client
+   escalation case, million-key IPv4/IPv6 pressure and 200-domain heartbeat
+   rotation. Measure healthy-tenant thresholds, shared-memory exhaustion and
+   bounded degradation. Run the timed multi-PoP long-window aggregation,
+   mitigation publication, clock/queue delay and overlay-expiry chain.
+5. **Policy and datasets.** Change and revoke named lists and rules. Compare
+   active cell fingerprints, shadow decisions, rule expiry and rollback while
+   control is unavailable. Do not enable optional platform datasets without
+   separate admission and a documented update/revocation source.
+6. **Challenge and application protection.** Prove challenge pool-key overlap,
+   rotation/retirement, cross-PoP tokens, replay and prefix binding. Repeat schema
+   and JWT positive/negative cases, key retirement and redaction with IPv4/IPv6.
+   Measure representative detection, false positives and p95/p99 cost. Keep
+   shadow reputation visibly shadow-only and deferred classifiers unavailable.
+7. **Telemetry and user evidence.** Compare independent request counts with
+   traces, paging, episodes, per-episode alerts and false-positive candidates.
+   Exercise loss, duplicates, lag, disk-buffer limits and ClickHouse outage;
+   serving must continue. Run the complete panel suite with visual and
+   accessibility checks against disposable seeded state.
+8. **HA and host budgets.** Run both address families through standby creation,
+   replication, fencing, promotion, rejoin, switchover and key mismatch. Measure
+   the full recorded topology at cold start, steady load, burst, soak,
+   saturation and recovery, with control, DNS, cells and telemetry competing
+   for the actual host limits. Retain recovery headroom measurements.
+9. **Release gate.** Upgrade from the retained signed release, run comparison
+   traffic, deliberately fail a canary, roll back, restore and reconcile on a
+   replacement host. Record implementation, documentation, automated/runtime
+   and browser results separately. Only passing mandatory gates close Phases
+   0–10; the subsequent admitted roadmap work remains separate.
+
 ### Owner staging sequence before Phase 11
 
 The owner will run staging qualification after the remaining implementation in
