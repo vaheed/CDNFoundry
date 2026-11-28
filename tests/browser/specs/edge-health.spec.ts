@@ -38,7 +38,10 @@ test('the cells list states whether each cell runs the pinned rule set', async (
     // The seeded cells never reported commits, so none of them can be called pinned.
     await expect(page.getByText('Not reported', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Pinned', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeVisible();
+    await expect(page.getByText('aaaaaaaaaaaa', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    await expect(page).toHaveScreenshot('cell-datasets.png', { fullPage: true });
 });
 
 test('the pools list states whether each pool runs the pinned rule set', async ({ page }) => {
@@ -48,7 +51,27 @@ test('the pools list states whether each pool runs the pinned rule set', async (
     await expect(page.getByRole('columnheader', { name: /Rule set/ })).toBeVisible();
     // The seeded shared pool holds cells that never reported commits; the reserved pool holds none.
     await expect(page.getByRole('row').filter({ hasText: 'shared-default' }).getByText('Not reported', { exact: true })).toBeVisible();
-    await expect(page.getByRole('row').filter({ hasText: 'quarantine-pool-for-suspicious-traffic' }).getByText('No cells', { exact: true })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'quarantine-pool-for-suspicious-traffic' }).getByText('No cells', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Pinned', { exact: true })).toHaveCount(0);
+    const shared = page.getByRole('row').filter({ hasText: 'shared-default' });
+    await expect(shared.getByText('3 of 4 cells reported', { exact: true })).toBeVisible();
+    await expect(shared.getByText('aaaaaaaaaaaa', { exact: true })).toBeVisible();
+    await expect(shared.getByText('bbbbbbbbbbbb', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    await expect(page).toHaveScreenshot('pool-datasets.png', { fullPage: true });
+});
+
+
+test('a cell without a dataset report is visibly unknown', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/edges');
+    await page.getByRole('row').filter({ hasText: 'edge-frankfurt-a' }).getByRole('link').first().click();
+    await settle(page);
+    await page.getByRole('tab', { name: /Cells/ }).click();
+    await settle(page);
+    const row = page.getByRole('row').filter({ hasText: 'cell-01' });
+    await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeVisible();
+    await expect(row.getByTestId('cell-ip-list-version')).toHaveText('Not reported');
+    await expectAccessible(page);
+    await expect(page).toHaveScreenshot('unreported-cell-datasets.png', { fullPage: true });
 });
