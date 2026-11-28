@@ -181,6 +181,16 @@ How a test works:
   Otherwise it reports `unverified`.
 - Dispatch and delivery recheck permission, lifecycle, and configuration.
   Obsolete pending tasks are cancelled. Retries keep their recipients.
+- Delivery claims an exclusive lease of at most 60 seconds, bounded by the
+  task's deadline. The agent verifies the signed edge, task, deadline and full
+  probe inputs before connecting or forwarding to the worker socket. Another
+  poll cannot claim that task. An unanswered lease or a late receipt becomes
+  a worker failure; confirmation uses a fresh task within the existing budget.
+  The scheduler expires at most 100 unanswered leases per minute by default
+  (`cdnf:edge:expire-origin-probes --limit=100`, hard maximum 500), even if the
+  missing worker never polls again. Unavailable workers do not establish an
+  origin failure: without an origin observation the active state is unknown;
+  a failed origin observation with unavailable confirmation stays degraded.
 - Editing an origin clears its old health. Late results for a changed origin stay
   in the operation history and do not replace current health.
 - Old agent builds keep their old probe behavior until upgraded. Probes do not

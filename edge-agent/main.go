@@ -307,9 +307,10 @@ func (c *client) ensureDerivedRuntime(current state) error {
 }
 
 type edgeTask struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Payload struct {
+	ProbeLease *originProbeLease `json:"probe_lease,omitempty"`
+	ID         string            `json:"id"`
+	Type       string            `json:"type"`
+	Payload    struct {
 		CellName           string            `json:"cell_name"`
 		Addresses          []string          `json:"addresses"`
 		Allowlist          []string          `json:"private_allowlist"`
@@ -375,6 +376,12 @@ func (c *client) processTasks() error {
 		result := map[string]any{"status": "failed", "failure_reason": "cell_supervisor_unavailable"}
 		status := "failed"
 		if task.Type == "origin_test" {
+			verified, err := c.verifyOriginProbeLease(task)
+			if err != nil {
+				logger.Error("origin probe lease rejected", "event", "origin_probe_lease_rejected", "task_id", task.ID, "edge_id", c.id.EdgeID, "error", err.Error())
+				continue
+			}
+			task = verified
 			// With the worker container deployed the probe runs there; without it the agent probes itself, as before.
 			if socket := env("EDGE_PROBE_SOCKET", ""); socket != "" {
 				result = forwardToProbeWorker(socket, task)
@@ -694,7 +701,7 @@ func runOriginTest(task edgeTask) (result map[string]any) {
 	result = map[string]any{"status": "unhealthy"}
 	defer func() { result["latency_ms"] = min(time.Since(started).Milliseconds(), int64(60000)) }()
 	// A task the control plane gave an expiry is dropped once it has passed, so a backlog after an outage is not probed late.
-	if task.Payload.ProbeExpiresAt > 0 && time.Now().Unix() > task.Payload.ProbeExpiresAt {
+	if task.Payload.ProbeExpiresAt > 0 && time.Now().Unix() >= task.Payload.ProbeExpiresAt {
 		result["failure_reason"] = "task_expired"
 		return result
 	}

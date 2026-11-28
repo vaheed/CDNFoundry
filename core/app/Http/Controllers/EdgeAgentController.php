@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CompleteOriginProbe;
 use App\Actions\PromoteReadyEdgePlacements;
 use App\Actions\RecordSecurityReport;
 use App\Jobs\AdvanceFleetRollout;
@@ -33,7 +34,6 @@ use App\Support\EdgeRejectionReasons;
 use App\Support\LongWindowRateLimits;
 use App\Support\OriginHealth;
 use App\Support\OriginPolicy;
-use App\Support\OriginProbeOutcome;
 use App\Support\PlatformSettings;
 use App\Support\PowerDnsClient;
 use App\Support\RuntimeVersions;
@@ -683,14 +683,26 @@ class EdgeAgentController extends Controller
                 return DB::transaction(function () use ($task, $edge): bool {
                     Operation::query()->lockForUpdate()->find($task->payload['operation_id'] ?? null);
                     $current = $edge->tasks()->lockForUpdate()->find($task->id);
-                    if ($current === null || $current->status !== 'pending') {
+                    if ($current === null || $current->status !== 'pending' || $current->available_at?->isFuture()) {
                         return false;
                     }
-                    if ($current->currentOriginRecord() !== null) {
+                    $expiresAt = min((int) ($current->payload['probe_expires_at'] ?? 0), now()->addMinute()->timestamp);
+                    if ($current->available_at === null && $expiresAt > now()->timestamp && $current->currentOriginRecord() !== null) {
+                        $encoded = ArtifactSigner::encode(['id' => $current->id, 'edge_id' => $edge->id, 'type' => 'origin_test', 'payload' => $current->payload]);
+                        $checksum = hash('sha256', $encoded);
+                        // The same task is never issued twice. An unanswered lease expires into
+                        // a worker failure; confirmation uses a fresh task on another worker.
+                        $current->update(['available_at' => now()->setTimestamp($expiresAt)]);
+                        $task->setAttribute('probe_lease', [
+                            'encoded_payload' => base64_encode($encoded), 'checksum' => $checksum,
+                            'signature' => ArtifactSigner::sign($checksum), 'expires_at' => $expiresAt,
+                            'delivery_signature' => ArtifactSigner::signDelivery('origin-probe:'.$edge->id.':'.$task->id, $checksum, 0, $expiresAt),
+                        ]);
+
                         return true;
                     }
                     $cancel = Request::create('/edge/v1/tasks/'.$task->id.'/result', 'POST', [
-                        'status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'task_cancelled'],
+                        'status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => $current->available_at !== null ? 'worker_unavailable' : 'task_cancelled'],
                     ]);
                     $this->applyTaskResult($cancel, $edge, $current);
 
@@ -731,12 +743,15 @@ class EdgeAgentController extends Controller
             'result.status' => ['required', 'in:healthy,unhealthy'], 'result.latency_ms' => ['nullable', 'integer', 'between:0,60000'],
             'result.resolved_address' => ['nullable', 'ip'], 'result.tls_result' => ['nullable'],
             'result.http_status' => ['nullable', 'integer', 'between:100,599'],
-            'result.failure_reason' => ['nullable', 'in:dns_resolution_failed,blocked_destination,connect_timeout,connect_failed,tls_verification_failed,tls_handshake_failed,response_timeout,invalid_response,http_status_unhealthy,task_cancelled,task_expired,worker_unavailable,worker_busy'],
+            'result.failure_reason' => ['nullable', 'in:dns_resolution_failed,blocked_destination,connect_timeout,connect_failed,tls_verification_failed,tls_handshake_failed,response_timeout,invalid_response,http_status_unhealthy,task_cancelled,task_expired,task_replayed,worker_unavailable,worker_busy'],
         ] : [
             'result.status' => ['required', 'in:completed,failed'],
             'result.failure_reason' => ['nullable', 'string', 'max:100'],
         ];
         $data = $request->validate($rules);
+        if ($row->type === 'origin_test' && $row->available_at?->isPast()) {
+            $data = ['status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'worker_unavailable']];
+        }
         $result = array_merge($data['result'], [
             'edge_id' => $edge->id,
             ...($row->type === 'origin_test' ? ['origin_role' => $row->payload['origin_role'] ?? 'primary'] : []),
@@ -771,30 +786,7 @@ class EdgeAgentController extends Controller
             }
         }
         if ($row->type === 'origin_test' && isset($row->payload['record_id'])) {
-            $record = $row->currentOriginRecord(lock: true);
-            $operation = Operation::query()->find($row->payload['operation_id'] ?? null);
-            if ($record !== null && ($operation?->input['scheduled'] ?? false) === true) {
-                // A scheduled check has several representatives: their answers are combined, and a failure is confirmed first.
-                OriginProbeOutcome::taskAnswered($row->refresh(), $operation, $record);
-            } elseif ($record !== null) {
-                OriginHealth::record($record, $row->payload['origin_role'] ?? 'primary', 'manual', [
-                    'status' => $result['status'], 'observer' => $edge->id, 'at' => $result['reported_at'],
-                    'latency_ms' => $result['latency_ms'] ?? null, 'http_status' => $result['http_status'] ?? null,
-                    'failure_reason' => $result['failure_reason'] ?? null, 'resolved_address' => $result['resolved_address'] ?? null,
-                    'tls_result' => $result['tls_result'] ?? null,
-                ]);
-            }
-            if ($operation !== null && in_array($operation->status, ['pending', 'running'], true)) {
-                $tasks = EdgeTask::query()->where('type', 'origin_test')->where('payload->operation_id', $operation->id)->get();
-                $completed = $tasks->whereIn('status', ['succeeded', 'failed']);
-                $terminal = $tasks->isNotEmpty() && $completed->count() === $tasks->count();
-                $operation->update([
-                    'status' => $terminal ? ($tasks->contains('status', 'failed') ? 'failed' : 'succeeded') : 'running',
-                    'result' => ['tasks' => $tasks->count(), 'completed' => $completed->count(), 'edges' => $completed->map(fn (EdgeTask $task) => $task->result)->values()->all()],
-                    'error' => $terminal && $tasks->contains('status', 'failed') ? 'One or more edge origin tests failed.' : null,
-                    'finished_at' => $terminal ? now() : null,
-                ]);
-            }
+            CompleteOriginProbe::apply($row->refresh());
         }
         if ($row->type === 'cache_purge' && $row->cache_purge_id !== null) {
             $purge = CachePurge::query()->find($row->cache_purge_id);
