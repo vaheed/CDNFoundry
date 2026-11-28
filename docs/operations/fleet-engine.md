@@ -330,11 +330,11 @@ reload, targeted restart, targeted recreation, and node-wide activation.
 | Gateway `Caddyfile`, and the address lists under `generated/allowlists/` (management networks, edge, control and log sources) | `caddy` and `telemetry-gateway`: validate, reload on `SIGUSR1`, read the result back from the gateway log |
 | Prometheus targets, rules, scrape settings | `prometheus`: validate with `promtool`, reload, read `prometheus_config_last_reload_successful` |
 | Grafana dashboards and provisioning | `grafana`: file update, read by its provisioning watcher |
-| Grafana library panels and access settings | `grafana-bootstrap`: the idempotent one-shot runs again |
+| Grafana library panels and access settings | `grafana-bootstrap`: restart the continuous reconciler and check its health |
 | Alertmanager configuration | `alertmanager`: validate with `amtool`, reload, read `alertmanager_config_last_reload_successful` |
 | Vector pipeline, log collector pipeline | one targeted restart after `vector validate` |
 | Loki, ClickHouse, DNSdist and PowerDNS files, the blackbox exporter | one targeted restart of that service |
-| ClickHouse and PowerDNS migrations | the one-shot migration container runs again |
+| ClickHouse and PowerDNS migrations, Grafana database provisioning | run the one-shot tool with `run --rm --no-deps`, waiting for its exit status |
 | Database files | targeted recreation, never as a side effect |
 | A service whose Compose configuration hash changed | recreate that service only (`up -d --no-deps`) |
 | Documentation, operator scripts, the geo routing record | none |
@@ -358,7 +358,9 @@ health gate is first copied to `/opt/cdnfoundry.previous`, which is what a rollb
 - A host whose change is only files and settings that named services read is **activated live**: the firewall step
   if it changed, then the reloads (validate first, then reload, then read the result back), then targeted restarts
   (validated first where the service has a validator), then one `docker compose up -d --no-deps` for the services
-  whose configuration hash changed. No other container is touched and no migration runs.
+  whose configuration hash changed. One-shot migration or database provisioning tools run only when
+  their own inputs changed; Fleet waits for their exit status and stops on failure. No unrelated
+  container is touched. A migration that has already applied is never undone by file rollback.
 - A failed narrow step restores the previous files in place and repeats only the same service action (a reload, a
   restart), then stops; the hosts after it are not touched.
 

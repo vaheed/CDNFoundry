@@ -285,6 +285,8 @@ jobs:
           cat /tmp/cdnfoundry-dns-images.log
       - name: Qualify generated PowerDNS credentials and rotation
         run: sudo -E python3 tests/e2e/fleet_pdns.py
+      - name: Qualify Fleet migration failure and file rollback
+        run: python3 tests/e2e/fleet_migration_activation.py
       - name: Qualify patched monitoring scrape and alert APIs
         run: python3 tests/e2e/monitoring_images.py
       - name: Qualify patched PostgreSQL minor upgrade and entrypoint

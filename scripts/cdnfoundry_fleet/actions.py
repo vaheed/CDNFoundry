@@ -35,6 +35,7 @@ COMPOSE = "docker compose --env-file .env.prod --profile '*'"
 # Directories whose files other users must read (the same fix start.sh applies); the configuration of services that run as another user.
 RUNTIME_DIRS = ("docker", "generated")
 WAIT_ATTEMPTS = 15
+ONE_SHOT_SERVICES = frozenset({"migrate", "pdns-migrate", "clickhouse-migrate", "grafana-control-db-provision"})
 
 
 def sync_script(source: str, destination: str, *, keep_good_copy: bool) -> str:
@@ -98,6 +99,11 @@ def live_commands(items: list[tuple[str, str]]) -> list[str]:
             commands += RELOAD_COMMANDS[service]
     for service, action in items:
         if action == "restart":
+            if service in ONE_SHOT_SERVICES:
+                # Restart only acknowledges that the process started. Run waits for its exit status,
+                # so a failed migration stops activation and reaches the existing rollback path.
+                commands.append(f"{COMPOSE} run --rm --no-deps {service}")
+                continue
             if service in RESTART_CHECKS:
                 commands.append(RESTART_CHECKS[service])
             commands.append(f"{COMPOSE} restart {service}")

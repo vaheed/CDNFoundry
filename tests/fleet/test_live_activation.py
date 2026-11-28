@@ -106,6 +106,15 @@ def test_a_reload_with_no_defined_command_is_refused_and_not_guessed() -> None:
         a.live_commands([("loki", "reload")])
 
 
+@pytest.mark.parametrize("service", ["migrate", "pdns-migrate", "clickhouse-migrate", "grafana-control-db-provision"])
+def test_one_shot_activation_waits_for_the_tool_and_propagates_its_exit_status(service: str) -> None:
+    assert a.live_commands([(service, "restart")]) == [f"{a.COMPOSE} run --rm --no-deps {service}"]
+
+
+def test_grafana_bootstrap_is_a_continuous_reconciler_and_is_restarted() -> None:
+    assert a.live_commands([("grafana-bootstrap", "restart")]) == [f"{a.COMPOSE} restart grafana-bootstrap"]
+
+
 GATEWAY = """{
 	admin off
 	auto_https off
