@@ -59,10 +59,7 @@ test('the start dialog lets the domain choose what skips the browser check', asy
     await page.locator('.fi-modal-window:visible').getByRole('button', { name: 'Confirm', exact: true }).click();
 });
 
-// Ending the profile is proven on the server (IncidentProfilePanelTest, IncidentProfileTest) and the Start path above runs in a
-// real browser. The banner clearing after End has not yet been confirmed in a browser run: the run that tried it shared its app
-// with another run, so its result is not trusted. Re-enable this once a run on a free stack passes.
-test.fixme('ending the profile clears the banner without a reload', async ({ page }) => {
+test('ending the profile clears the banner without a reload', async ({ page }) => {
     await startProfile(page);
     await page.getByTestId('incident-banner-end').click();
     await page.locator('.fi-modal-window:visible').getByRole('button', { name: 'Confirm', exact: true }).click();
