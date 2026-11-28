@@ -23,6 +23,27 @@ class EdgePool extends Model
         return $this->hasMany(EdgePoolEndpoint::class);
     }
 
+    /** @return array{reported: int, total: int, versions: list<string>} */
+    public function ipListVersionSummary(): array
+    {
+        $reported = $total = 0;
+        $versions = [];
+        foreach ($this->cells as $cell) {
+            if ($cell->status === 'stopped') {
+                continue;
+            }
+            $total++;
+            if (($version = $cell->ipListVersion()) !== null) {
+                $reported++;
+                $versions[$version] = true;
+                ksort($versions);
+                $versions = array_slice($versions, 0, 3, true);
+            }
+        }
+
+        return ['reported' => $reported, 'total' => $total, 'versions' => array_keys($versions)];
+    }
+
     /** The pool that serves proxied names before a domain has an active placement. */
     public static function defaultShared(): ?self
     {

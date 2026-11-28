@@ -71,6 +71,12 @@ class CellsRelationManager extends RelationManager
                         default => 'gray',
                     })->tooltip(fn (EdgeCell $record): ?string => is_array(data_get($record->capacity, 'ruleset_versions'))
                         ? 'CRS '.substr((string) data_get($record->capacity, 'ruleset_versions.crs'), 0, 12).', ModSecurity '.substr((string) data_get($record->capacity, 'ruleset_versions.modsecurity'), 0, 12) : null),
+                TextColumn::make('ip_list_version')->label(FilamentHelp::label('IP lists', 'Last reported fingerprint of the active named lists assigned to this cell. Different assignments can have different fingerprints. Hover for the full SHA-256 value.'))
+                    ->state(fn (EdgeCell $record): ?string => $record->ipListVersion())
+                    ->formatStateUsing(fn (string $state): string => substr($state, 0, 12))
+                    ->placeholder('Not reported')->extraAttributes(['class' => 'cdn-code'])
+                    ->extraCellAttributes(['data-testid' => 'cell-ip-list-version'])
+                    ->tooltip(fn (EdgeCell $record): ?string => $record->ipListVersion()),
                 TextColumn::make('capacity.assigned_domain_count')->label('Domains')->alignEnd()->placeholder('Not reported'),
                 TextColumn::make('capacity.active_connections')->label('Connections')->alignEnd()->placeholder('Not reported'),
                 TextColumn::make('capacity.cpu_usage')->label('CPU')->alignEnd()->placeholder('Not reported')

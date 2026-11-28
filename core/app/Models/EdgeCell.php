@@ -41,4 +41,11 @@ class EdgeCell extends Model
     {
         return $this->belongsTo(EdgePool::class, 'edge_pool_id');
     }
+
+    public function ipListVersion(): ?string
+    {
+        $version = data_get($this->capacity, 'dataset_versions.ip_lists');
+
+        return is_string($version) && preg_match('/\A[a-f0-9]{64}\z/', $version) === 1 ? $version : null;
+    }
 }

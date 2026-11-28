@@ -120,6 +120,16 @@ class EdgePoolResource extends Resource
 
                     return array_sum($counts) === 0 ? null : "{$counts[RulesetPins::MATCHING]} pinned, {$counts[RulesetPins::DIFFERENT]} different, {$counts[RulesetPins::UNREPORTED]} not reported";
                 }),
+            TextColumn::make('ip_list_versions')->label(FilamentHelp::label('IP lists', 'Up to three last reported named-list fingerprints, with reporting coverage across non-stopped cells. Different assignments can legitimately have different fingerprints. Hover for the full SHA-256 values.'))
+                ->state(fn (EdgePool $record): array => $record->ipListVersionSummary()['versions'])
+                ->formatStateUsing(fn (string $state): string => substr($state, 0, 12))->listWithLineBreaks()
+                ->placeholder(fn (EdgePool $record): string => $record->ipListVersionSummary()['total'] === 0 ? 'No cells' : 'Not reported')
+                ->description(function (EdgePool $record): ?string {
+                    $summary = $record->ipListVersionSummary();
+
+                    return $summary['total'] === 0 ? null : "{$summary['reported']} of {$summary['total']} cells reported";
+                })->extraAttributes(['class' => 'cdn-code'])
+                ->tooltip(fn (EdgePool $record): ?string => ($versions = $record->ipListVersionSummary()['versions']) === [] ? null : implode(', ', $versions)),
             TextColumn::make('updated_at')->since()->sortable(),
             TextColumn::make('cache_profile')->label('Cache')->formatStateUsing(fn (string $state): string => str($state)->headline()->toString())->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('compression_profile')->label('Compression')->formatStateUsing(fn (string $state): string => str($state)->headline()->toString())->toggleable(isToggledHiddenByDefault: true),
