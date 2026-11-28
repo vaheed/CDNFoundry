@@ -10,6 +10,7 @@ The refusal of corrupt or oversized lists before activation is tested in the age
 """
 
 import bisect
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -97,8 +98,16 @@ def get(ip: str, hostname: str, client: str, connection: http.client.HTTPConnect
 
 
 def write_runtime(path: pathlib.Path, hosts: dict, lists: dict, generation: str, sequence: int) -> None:
-    path.write_text(json.dumps({"schema_version": 1, "sequence": sequence, "generation_id": generation, "certificates": {}, "hosts": hosts, "ip_lists": lists}, separators=(",", ":")))
+    checksum = hashlib.sha256(json.dumps(lists, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    path.write_text(json.dumps({"schema_version": 1, "sequence": sequence, "generation_id": generation, "certificates": {}, "hosts": hosts, "ip_lists": lists, "dataset_versions": {"ip_lists": checksum}}, separators=(",", ":")))
     path.chmod(0o644)
+
+
+def dataset_version(name: str) -> str:
+    report = json.loads(run("docker", "exec", name, "wget", "-qO-", "--header=X-Edge-Status-Token: e2e", "http://127.0.0.1:9080/passive-failures").stdout)
+    version = report["cell"]["capacity"]["dataset_versions"]["ip_lists"]
+    assert len(version) == 64, "dataset versions must remain fixed-size"
+    return version
 
 
 def start(name: str, directory: pathlib.Path, cpus: str = "2") -> str:
@@ -161,6 +170,8 @@ def main() -> None:
             write_runtime(runtime, hosts, lists, "lists-1", 1)
             ip = start(CELL, temporary)
             wait_ready(ip, "deny.lists.test")
+            first_version = dataset_version(CELL)
+            assert first_version == json.loads(runtime.read_text())["dataset_versions"]["ip_lists"]
 
             def sample(reference: Reference, count: int) -> tuple[list[str], list[str]]:
                 members, others = [], []
@@ -191,10 +202,13 @@ def main() -> None:
                 assert time.monotonic() - started < 30, "the changed list did not take effect"
                 time.sleep(0.25)
             applied = time.monotonic() - started
+            changed_version = dataset_version(CELL)
+            assert changed_version != first_version and changed_version == json.loads(runtime.read_text())["dataset_versions"]["ip_lists"]
             assert get(ip, "allow.lists.test", "192.0.2.77") in (200, 404, 502)
             runtime.write_text('{"schema_version": 1, "hosts": {"allow.lists.test": ')  # a torn write
             time.sleep(8)
             assert get(ip, "allow.lists.test", probe) == 403 and get(ip, "allow.lists.test", "192.0.2.77") in (200, 404, 502), "a corrupt runtime file replaced the active lists"
+            assert dataset_version(CELL) == changed_version, "a rejected candidate must not replace the reported dataset version"
             write_runtime(runtime, hosts, {"801": {"deny": deny}, "802": {"office": changed}}, "lists-2", 2)
 
             # 3. Memory: the same cell with the lists of a full 100,000-range budget (IPv6, the largest form), against one with none.

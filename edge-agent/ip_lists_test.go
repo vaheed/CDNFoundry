@@ -39,6 +39,38 @@ func TestIPListsTravelOncePerDomainBesideTheHosts(t *testing.T) {
 	}
 }
 
+func TestCellDatasetVersionsTrackOnlyTheAssignedListContents(t *testing.T) {
+	compile := func(sequence uint64, first string) map[string]map[string]any {
+		t.Helper()
+		_, cells, err := compileRuntime(state{Sequence: sequence, Domains: map[string]json.RawMessage{
+			"1": domainWithLists(1, "cell-01", first, "a.test"),
+			"2": domainWithLists(2, "cell-02", `{"office":{"v4":[20,30],"v6":[]}}`, "b.test"),
+		}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cells
+	}
+	version := func(cell map[string]any) string {
+		t.Helper()
+		versions, ok := cell["dataset_versions"].(map[string]string)
+		if !ok || len(versions["ip_lists"]) != 64 || len(versions) != 1 {
+			t.Fatalf("cell must report one bounded dataset fingerprint: %v", cell["dataset_versions"])
+		}
+		return versions["ip_lists"]
+	}
+	first := compile(1, `{"office":{"v4":[1,5],"v6":[]},"remote":{"v4":[8,10],"v6":[]}}`)
+	reordered := compile(2, `{"remote":{"v6":[],"v4":[8,10]},"office":{"v6":[],"v4":[1,5]}}`)
+	changed := compile(3, `{"office":{"v4":[1,6],"v6":[]},"remote":{"v4":[8,10],"v6":[]}}`)
+	removed := compile(4, `{}`)
+	if version(first["cell-01"]) != version(reordered["cell-01"]) || version(first["cell-01"]) == version(changed["cell-01"]) || version(first["cell-01"]) == version(removed["cell-01"]) {
+		t.Fatal("dataset versions must be stable across ordering and unrelated revisions, and change on list edits or deletion")
+	}
+	if version(first["cell-02"]) != version(changed["cell-02"]) || version(first["cell-01"]) == version(first["cell-02"]) {
+		t.Fatal("another cell's data must not enter this cell's dataset fingerprint")
+	}
+}
+
 func TestACorruptOrOversizedListIsRefused(t *testing.T) {
 	var big strings.Builder
 	big.WriteString(`{"v4":[`)

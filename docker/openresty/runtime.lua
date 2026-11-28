@@ -3730,6 +3730,7 @@ function M.passive_failures()
 				active_generation = state.generation_id,
                 openresty_version = ngx.config.nginx_version,
                 ruleset_versions = ruleset_versions,
+                dataset_versions = state.dataset_versions,
                 -- The agent's own status request is one of Nginx's open connections; the count is the clients'.
                 active_connections = math.max(0, (tonumber(ngx.var.connections_active) or 0) - 1),
                 requests_per_second = requests_per_second,

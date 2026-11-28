@@ -1679,7 +1679,20 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 	for name, assigned := range cellHosts {
 		pools[name] = map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": assigned, "certificates": cellCertificates[name], "ip_lists": orEmpty(cellLists[name])}
 	}
-	return map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": hosts, "certificates": certificates, "ip_lists": combinedLists}, pools, nil
+	combined := map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": hosts, "certificates": certificates, "ip_lists": combinedLists}
+	documents := []map[string]any{combined}
+	for _, document := range pools {
+		documents = append(documents, document)
+	}
+	for _, document := range documents {
+		encoded, err := json.Marshal(document["ip_lists"])
+		if err != nil {
+			return nil, nil, err
+		}
+		checksum := sha256.Sum256(encoded)
+		document["dataset_versions"] = map[string]string{"ip_lists": hex.EncodeToString(checksum[:])}
+	}
+	return combined, pools, nil
 }
 
 func orEmpty(in map[string]any) map[string]any {

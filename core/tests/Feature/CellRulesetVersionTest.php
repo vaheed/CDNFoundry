@@ -46,6 +46,25 @@ class CellRulesetVersionTest extends TestCase
         return $this->withToken('metrics-test-token')->get('/metrics')->assertOk()->getContent();
     }
 
+    public function test_dataset_versions_are_bounded_and_invalid_reports_preserve_the_last_report(): void
+    {
+        Queue::fake();
+        $edge = $this->edge();
+        $versions = ['ip_lists' => str_repeat('a', 64)];
+        $this->heartbeat($edge, ['active_connections' => 0, 'dataset_versions' => $versions]);
+        $this->assertSame($versions, $edge->cells()->first()->capacity['dataset_versions']);
+        foreach ([[], ['ip_lists' => 'bad'], ['ip_lists' => str_repeat('b', 65)], [...$versions, 'unexpected' => str_repeat('b', 64)]] as $invalid) {
+            try {
+                $this->heartbeat($edge, ['active_connections' => 0, 'dataset_versions' => $invalid]);
+                $this->fail('Invalid dataset versions must be refused.');
+            } catch (ValidationException) {
+                $this->assertSame($versions, $edge->cells()->first()->capacity['dataset_versions']);
+            }
+        }
+        $this->heartbeat($edge, ['active_connections' => 0]);
+        $this->assertArrayNotHasKey('dataset_versions', $edge->cells()->first()->capacity, 'A missing report is unknown, not the previous version.');
+    }
+
     public function test_the_state_is_pinned_only_for_both_exact_commits(): void
     {
         $pins = RulesetPins::pinned();

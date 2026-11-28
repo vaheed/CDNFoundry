@@ -49,6 +49,22 @@ every route except `/register`.
 The agent separately verifies the edge-control server against
 `EDGE_CONTROL_CA_CERTIFICATE`. Never use the identity CA key as a server key.
 
+## Cell dataset versions
+
+Each cell reports `capacity.dataset_versions.ip_lists` in the heartbeat: one
+64-character lowercase SHA-256 fingerprint of all compiled named IP lists
+assigned to that cell. The agent computes it when compiling a generation; the
+cell reports it from the runtime it actually loaded. Reordering JSON fields or
+changing an unrelated setting does not change the fingerprint. Editing or
+removing an assigned list does; another cell's lists do not affect it.
+
+The report has one fixed key and contains no list names, entries or customer
+addresses. An activated empty list set has its own fingerprint. A missing
+report means unreported, not empty or current. Invalid or oversized reports are
+refused before stored cell capacity changes. A rejected runtime candidate
+leaves the previous active dataset fingerprint in place. These fingerprints
+cover named IP lists; platform datasets remain outside the admitted scope.
+
 ## Artifact contract
 
 Each descriptor holds the sequence, kind, domain and revision, checksum,

@@ -324,6 +324,8 @@ class EdgeAgentController extends Controller
             'cells.*.capacity.ruleset_versions' => ['sometimes', 'array', 'max:4'],
             'cells.*.capacity.ruleset_versions.crs' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/'],
             'cells.*.capacity.ruleset_versions.modsecurity' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/'],
+            'cells.*.capacity.dataset_versions' => ['sometimes', 'array:ip_lists', 'required_array_keys:ip_lists', 'max:1'],
+            'cells.*.capacity.dataset_versions.ip_lists' => ['sometimes', 'string', 'regex:/^[a-f0-9]{64}$/'],
         ]);
         $knownCells = $edge->cells()->pluck('id', 'name');
         if (isset($data['runtime_versions'])) {
