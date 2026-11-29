@@ -176,9 +176,11 @@ test('the header list reads each change, and the security header dialog names ev
     expect(await dialog.locator('[x-tooltip]').count()).toBeGreaterThanOrEqual(2);
     await expectAccessible(page);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
 
     await page.getByRole('button', { name: 'Add header rule' }).click();
     const sheet = page.locator('.fi-modal-window:visible');
+    await expect(sheet.getByRole('heading', { name: 'Add header rule', exact: true })).toBeVisible();
     await sheet.getByRole('button', { name: 'Add header' }).first().click();
     await settle(page);
     await expect(sheet.getByRole('textbox', { name: /^Header/ }).first()).toHaveAttribute('placeholder', 'X-Frame-Options');
