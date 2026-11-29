@@ -376,6 +376,7 @@ class EdgeAgentController extends Controller
             ]),
             ...(isset($data['runtime_versions']) ? ['runtime_versions' => $data['runtime_versions'], 'runtime_versions_reported_at' => now()] : []),
         ]);
+        $this->clearResolvedRejection($edge, (int) $edge->refresh()->active_sequence);
         $edge->refresh();
         $endpointRoutingChanged = false;
         if (isset($data['gateway'])) {
@@ -620,24 +621,35 @@ class EdgeAgentController extends Controller
         return response()->json(['data' => ['accepted' => true]]);
     }
 
-    /**
-     * A rejection describes one domain. It stays on the edge until that domain
-     * has a newer artifact that the edge acknowledged.
-     */
+    /** A later cursor for another domain is not proof this domain recovered. */
+    private function rejectionResolution(Edge $edge, array $rejection, int $appliedSequence): ?string
+    {
+        if (! isset($rejection['domain_id'], $rejection['sequence'])) {
+            return null;
+        }
+        if (! Domain::withTrashed()->whereKey($rejection['domain_id'])->exists()) {
+            return 'domain_removed';
+        }
+
+        return $edge->artifacts()->where('domain_id', $rejection['domain_id'])
+            ->where('sequence', '>', $rejection['sequence'])->where('sequence', '<=', $appliedSequence)->exists()
+            ? 'superseded' : null;
+    }
+
     private function clearResolvedRejection(Edge $edge, int $appliedSequence): void
     {
-        $fresh = Edge::query()->findOrFail($edge->id);
-        $rejection = ($fresh->capacity ?? [])['last_rejection'] ?? null;
-        if (! is_array($rejection) || ! isset($rejection['domain_id'], $rejection['sequence'])) {
-            return;
-        }
-        $resolved = $edge->artifacts()->where('domain_id', $rejection['domain_id'])
-            ->where('sequence', '>', $rejection['sequence'])->where('sequence', '<=', $appliedSequence)->exists();
-        if ($resolved) {
+        DB::transaction(function () use ($edge, $appliedSequence): void {
+            $fresh = Edge::query()->lockForUpdate()->findOrFail($edge->id);
             $capacity = $fresh->capacity ?? [];
+            $rejection = $capacity['last_rejection'] ?? null;
+            $resolution = is_array($rejection) ? $this->rejectionResolution($fresh, $rejection, $appliedSequence) : null;
+            if ($resolution === null) {
+                return;
+            }
+            $capacity['last_resolved_rejection'] = [...$rejection, 'resolution' => $resolution, 'resolved_at' => now()->toIso8601String()];
             unset($capacity['last_rejection']);
             $fresh->update(['capacity' => $capacity]);
-        }
+        });
     }
 
     public function rejected(Request $request): JsonResponse
@@ -650,23 +662,37 @@ class EdgeAgentController extends Controller
             'reason' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,63}$/'],
             'details' => ['nullable', 'string', 'max:4000'],
         ]);
-        $artifact = $edge->artifacts()->where('sequence', $data['sequence'])->firstOrFail();
-        $edge->update(['capacity' => array_merge($edge->capacity ?? [], ['last_rejection' => [
-            ...$data, 'domain_id' => $artifact->domain_id, 'known_reason' => in_array($data['reason'], EdgeRejectionReasons::all(), true),
-            'reported_at' => now()->toIso8601String(),
-        ]])]);
-        if ($artifact->domain_id !== null) {
-            $message = $data['reason'].(filled($data['details'] ?? null) ? ': '.$data['details'] : '');
-            DomainEdgePlacement::query()->where('domain_id', $artifact->domain_id)
-                ->where('desired_revision', $artifact->revision)->whereNotNull('target_pool_id')
-                ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
-            DomainEdgeCell::query()->where('domain_id', $artifact->domain_id)->where('edge_id', $edge->id)
-                ->where('desired_revision', $artifact->revision)->whereNotNull('target_cell_id')
-                ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
-            Operation::query()->where('type', 'edge.domain_reconcile')->whereIn('status', ['pending', 'running'])
-                ->where('input->domain_id', $artifact->domain_id)
-                ->update(['status' => 'failed', 'error' => mb_substr($message, 0, 4000), 'finished_at' => now()]);
-        }
+        DB::transaction(function () use ($edge, $data): void {
+            $edge = Edge::query()->lockForUpdate()->findOrFail($edge->id);
+            $artifact = EdgeArtifact::query()->where('edge_id', $edge->id)->where('sequence', $data['sequence'])->firstOrFail();
+            $rejection = [...$data, 'domain_id' => $artifact->domain_id,
+                'known_reason' => in_array($data['reason'], EdgeRejectionReasons::all(), true),
+                'reported_at' => now()->toIso8601String()];
+            $resolution = $this->rejectionResolution($edge, $rejection, (int) $edge->active_sequence);
+            if ($resolution !== null) {
+                $edge->update(['capacity' => [...($edge->capacity ?? []), 'last_resolved_rejection' => [
+                    ...$rejection, 'resolution' => $resolution, 'resolved_at' => now()->toIso8601String(),
+                ]]]);
+
+                return;
+            }
+            $edge->update(['capacity' => [...($edge->capacity ?? []), 'last_rejection' => $rejection]]);
+            if ($artifact->domain_id !== null) {
+                $message = $data['reason'].(filled($data['details'] ?? null) ? ': '.$data['details'] : '');
+                DomainEdgePlacement::query()->where('domain_id', $artifact->domain_id)
+                    ->where('desired_revision', $artifact->revision)->whereNotNull('target_pool_id')
+                    ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
+                DomainEdgeCell::query()->where('domain_id', $artifact->domain_id)->where('edge_id', $edge->id)
+                    ->where('desired_revision', $artifact->revision)->whereNotNull('target_cell_id')
+                    ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
+                if (Domain::query()->whereKey($artifact->domain_id)->where('revision', $artifact->revision)->exists()) {
+                    Operation::query()->where('type', 'edge.domain_reconcile')->whereIn('status', ['pending', 'running'])
+                        ->where('input->domain_id', $artifact->domain_id)
+                        ->update(['status' => 'failed', 'error' => mb_substr($message, 0, 4000), 'finished_at' => now()]);
+                }
+            }
+
+        });
 
         return response()->json(['data' => ['accepted' => true]]);
     }
