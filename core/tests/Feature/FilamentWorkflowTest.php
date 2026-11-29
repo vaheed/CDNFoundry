@@ -16,9 +16,11 @@ use App\Filament\Admin\Resources\Edges\Pages\ViewEdge;
 use App\Filament\Admin\Resources\Edges\RelationManagers\CellsRelationManager;
 use App\Filament\Admin\Resources\Operations\Pages\ListOperations;
 use App\Filament\Admin\Resources\Users\Pages\EditUser;
+use App\Filament\Domain\Resources\Domains\DomainResource;
 use App\Filament\Domain\Resources\Domains\Pages\CreateDomain;
 use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
+use App\Filament\Domain\Resources\Domains\RelationManagers\IpListsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\UsersRelationManager;
 use App\Filament\Shared\Pages\ApiTokens;
 use App\Jobs\AllocateNameserverPair;
@@ -41,6 +43,7 @@ use App\Models\Operation;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use Filament\Facades\Filament;
+use Filament\Resources\RelationManagers\RelationGroup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
@@ -49,6 +52,27 @@ use Tests\TestCase;
 class FilamentWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_firewall_groups_its_lists_and_domain_links_use_stable_tab_keys(): void
+    {
+        Queue::fake();
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $user = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'navigation.example', 'display_name' => 'Navigation', 'revision' => 1, 'lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
+        $domain->users()->attach($user);
+        $this->actingAs($user);
+
+        $relations = DomainResource::getRelations();
+        $this->assertInstanceOf(RelationGroup::class, $relations['firewall']);
+        $this->assertContains(IpListsRelationManager::class, $relations['firewall']->getManagers());
+        foreach (['firewall', 'scripts', 'log-push'] as $tab) {
+            Livewire::test(ViewDomain::class, ['record' => $domain->id, 'activeRelationManager' => $tab])
+                ->assertSet('activeRelationManager', $tab);
+        }
+        $domain->update(['nameservers_verified_at' => null]);
+        $page = Livewire::test(ViewDomain::class, ['record' => $domain->id]);
+        $this->assertSame(['dns', 'history'], array_keys($page->instance()->getRelationManagers()));
+    }
 
     public function test_dns_identity_review_lists_every_customer_nameserver_pair(): void
     {

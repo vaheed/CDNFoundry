@@ -82,6 +82,12 @@ foreach ([0, 1] as $observer) {
 }
 
 $showcase = $domains['alpha-browser.example'];
+$navigationReview = $domains['gamma-browser.example'];
+$navigationReview->update(['client_security' => ['maximum_reports_per_minute' => 120, 'baseline_minutes' => 60, 'enabled_at' => now()->subDay()->toIso8601String()]]);
+$navigationReview->clientScriptSightings()->create([
+    'kind' => 'script', 'page_path' => '/navigation', 'resource' => 'https://scripts.browser.invalid/navigation.js',
+    'first_seen_at' => now()->subMinutes(10), 'last_seen_at' => now(), 'source' => 'reported',
+]);
 DB::table('domains')->whereIn('id', collect($domains)->pluck('id'))->update(['lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
 DB::table('domains')->where('id', $domains['beta-browser.example']->id)->update(['nameservers_verified_at' => null, 'lifecycle_state' => 'pending_verification']);
 $showcase->refresh();

@@ -21,7 +21,7 @@ test('documentation domain features use the current tabs', async ({ page }, info
     for (const [tab, name] of [
         ['Overview', 'app-domain-overview'],
         ['DNS records', 'app-dns-records'],
-        ['Firewall rules', 'app-firewall-rules'],
+        ['Firewall', 'app-firewall-rules'],
         ['Rules', 'app-request-rules'],
     ]) {
         await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();

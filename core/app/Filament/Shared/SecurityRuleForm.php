@@ -296,7 +296,7 @@ final class SecurityRuleForm
             Select::make('value_violation')->label('Violation')->options(self::violationOptions())->multiple($list)->required()
                 ->visible($uses('value_violation'))->placeholder('Choose a violation')->columnSpanFull(),
             Select::make('value_iplist')->label('List')->options($ipLists)->required()->visible($uses('value_iplist'))->placeholder($ipLists === [] ? 'Create a list first' : 'Choose a list')
-                ->helperText('Lists are managed on the IP lists tab.')->columnSpanFull(),
+                ->helperText('Manage named IP lists in Firewall.')->columnSpanFull(),
             Toggle::make('value_flag')->label(FilamentHelp::label('Present', 'On matches requests that have it. Off matches requests that do not.'))->default(true)->visible($uses('value_flag'))->columnSpanFull(),
             Text::make(fn (Get $get): ?string => self::HELP[$get('field')] ?? null)->visible(fn (Get $get): bool => isset(self::HELP[$get('field')]))
                 ->color('neutral')->columnSpanFull(),

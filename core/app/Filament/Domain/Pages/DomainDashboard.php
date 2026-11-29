@@ -80,10 +80,10 @@ class DomainDashboard extends Dashboard
     {
         $items = [];
         foreach ($this->domains as $domain) {
-            $url = DomainResource::getUrl('view', ['record' => $domain]);
             // A closure, not an arrow function: an arrow function would add to a copy of the list.
-            $add = function (string $text, string $fix, string $tone, string $tab = '') use (&$items, $domain, $url): void {
-                $items[] = ['domain' => $domain->name, 'text' => $text, 'fix' => $fix, 'url' => $url.$tab, 'tone' => $tone];
+            $add = function (string $text, string $fix, string $tone, ?string $tab = null) use (&$items, $domain): void {
+                $items[] = ['domain' => $domain->name, 'text' => $text, 'fix' => $fix,
+                    'url' => DomainResource::getUrl('view', ['record' => $domain, 'relation' => $tab]), 'tone' => $tone];
             };
             if (IncidentProfile::active($domain)) {
                 $add('Under attack mode is on', 'It ends '.$domain->incident_expires_at->diffForHumans().'. End it from the domain page once the attack is over.', 'danger');
@@ -98,10 +98,10 @@ class DomainDashboard extends Dashboard
                 $add('Certificate expires '.$certificate->expires_at->diffForHumans(), $domain->tls_mode === 'custom' ? 'Upload a renewed certificate.' : 'Renewal runs on its own; check the TLS section if it does not.', 'warning');
             }
             if ($domain->failing_destinations_count > 0) {
-                $add('Log push is failing', 'A destination has refused several deliveries in a row. Open Log push to see why.', 'warning', '?activeRelationManager=6');
+                $add('Log push is failing', 'A destination has refused several deliveries in a row. Open Log push to see why.', 'warning', 'log-push');
             }
             if ($domain->new_scripts_count > 0) {
-                $add($domain->new_scripts_count.' new '.str('script')->plural($domain->new_scripts_count).' or connections to review', 'Approve the ones you expect in Scripts and connections.', 'warning', '?activeRelationManager=3');
+                $add($domain->new_scripts_count.' new '.str('script')->plural($domain->new_scripts_count).' or connections to review', 'Approve the ones you expect in Scripts and connections.', 'warning', 'scripts');
             }
         }
         usort($items, fn (array $a, array $b): int => ($a['tone'] === 'danger' ? 0 : 1) <=> ($b['tone'] === 'danger' ? 0 : 1));

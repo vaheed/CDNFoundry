@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, settle, signIn, userPassword } from './helpers';
 
-// The IP lists tab of a domain: the list, the sheet that holds the addresses, and the rule field that uses a list.
+// IP lists inside Firewall: the list, the sheet that holds the addresses, and the rule field that uses a list.
 
 async function openLists(page: Page): Promise<void> {
     await signIn(page, 'app', 'user@browser.test', userPassword);
@@ -9,13 +9,13 @@ async function openLists(page: Page): Promise<void> {
     await settle(page);
     await page.locator('table tbody tr a').first().click();
     await settle(page);
-    await page.getByRole('tab', { name: /IP lists/ }).click();
+    await page.getByRole('tab', { name: /^Firewall$/ }).click();
     await settle(page);
 }
 
 test('the list shows each list with its entry count and the rules that use it', async ({ page }) => {
     await openLists(page);
-    const rows = page.locator('table tbody tr');
+    const rows = page.locator('table').filter({ has: page.getByRole('columnheader', { name: 'List', exact: true }) }).locator('tbody tr');
     // Other specs of the run may have added lists, so the seeded two are found by name.
     await expect(rows.filter({ hasText: 'office' })).toHaveCount(1);
     await expect(rows.filter({ hasText: 'office' })).toContainText('3');
@@ -50,7 +50,7 @@ test('a firewall rule can test the visitor against a list by name', async ({ pag
     await settle(page);
     await page.locator('table tbody tr a').first().click();
     await settle(page);
-    await page.getByRole('tab', { name: /Firewall rules/ }).click();
+    await page.getByRole('tab', { name: /^Firewall$/ }).click();
     await settle(page);
     await page.getByRole('button', { name: 'Add rule' }).click();
     const sheet = page.locator('.fi-modal-window:visible');
@@ -63,5 +63,28 @@ test('a firewall rule can test the visitor against a list by name', async ({ pag
     await sheet.getByRole('combobox', { name: /^Action/ }).selectOption('block');
     await settle(page);
     await expect(sheet.getByTestId('rule-reads-as')).toContainText('Client IP is not on list office');
+    await expectAccessible(page);
+});
+
+for (const [key, label] of [['firewall', 'Firewall'], ['scripts', 'Scripts and connections'], ['log-push', 'Log push']]) {
+    test(`the ${label} deep link opens its named tab`, async ({ page }) => {
+        await signIn(page, 'app', 'user@browser.test', userPassword);
+        await page.goto(`/app/domains/1?relation=${key}`);
+        await settle(page);
+        await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByRole('tab', { name: /^IP lists/ })).toHaveCount(0);
+        await expectAccessible(page);
+    });
+}
+
+test('dashboard investigation links open Scripts and Log push', async ({ page }) => {
+    await signIn(page, 'app', 'user@browser.test', userPassword);
+    for (const [key, label] of [['scripts', 'Scripts and connections'], ['log-push', 'Log push']]) {
+        await page.goto('/app');
+        await settle(page);
+        await page.locator(`a[href*="relation=${key}"]`).first().click();
+        await settle(page);
+        await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute('aria-selected', 'true');
+    }
     await expectAccessible(page);
 });

@@ -8,9 +8,6 @@ use App\Actions\EndIncidentProfile;
 use App\Actions\StartIncidentProfile;
 use App\Enums\DomainLifecycleState;
 use App\Filament\Domain\Resources\Domains\DomainResource;
-use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
-use App\Filament\Domain\Resources\Domains\RelationManagers\HistoryRelationManager;
-use App\Filament\Domain\Resources\Domains\RelationManagers\UsersRelationManager;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainIncidentBanner;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainKpiStrip;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention;
@@ -157,7 +154,11 @@ class ViewDomain extends ViewRecord
             return $managers;
         }
 
-        return array_filter($managers, fn (string $manager): bool => in_array($manager, [DnsRecordsRelationManager::class, HistoryRelationManager::class, UsersRelationManager::class], true));
+        return array_filter(
+            $managers,
+            fn (string $key): bool => in_array($key, ['dns', 'history', 'users'], true),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool

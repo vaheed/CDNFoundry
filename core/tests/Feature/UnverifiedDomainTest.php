@@ -93,8 +93,8 @@ class UnverifiedDomainTest extends TestCase
         $page->assertSee('Delegation')->assertDontSee('Cache')->assertDontSee('Under attack mode')->assertDontSee('Security profile');
 
         $domain->forceFill(['nameservers_verified_at' => now(), 'lifecycle_state' => DomainLifecycleState::Active])->save();
-        $verified = array_values(Livewire::test(ViewDomain::class, ['record' => $domain->getRouteKey()])->instance()->getRelationManagers());
-        $this->assertContains(SecurityRulesRelationManager::class, $verified);
+        $verified = Livewire::test(ViewDomain::class, ['record' => $domain->getRouteKey()])->instance()->getRelationManagers();
+        $this->assertContains(SecurityRulesRelationManager::class, $verified['firewall']->getManagers());
     }
 
     public function test_a_deleted_domain_waiting_for_retirement_is_not_reported_as_dns_drift(): void

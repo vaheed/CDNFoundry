@@ -44,7 +44,7 @@ ends processing at that stage.
 
 ## Firewall rules
 
-<Screenshot name="app-firewall-rules" alt="The domain Firewall rules tab with typed conditions, access actions, and ordering in the seeded test stack." />
+<Screenshot name="app-firewall-rules" alt="The domain Firewall tab with typed rules and their named IP lists in the seeded test stack." />
 
 **You need:** update rights on the domain.
 
@@ -645,7 +645,7 @@ it reached.
   domain's automatic security state.
 - Domain owners see the names and descriptions of the rulesets that apply, and how
   many requests platform rules matched in the last 24 hours, on the domain's
-  **Firewall rules** tab and at `GET /api/domains/{id}/security/platform-rulesets`.
+  **Firewall** tab and at `GET /api/domains/{id}/security/platform-rulesets`.
   They never see a platform rule's conditions.
 - Up to 10 rulesets, 100 rules per ruleset, and 500 listed domains per ruleset.
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, settle, signIn, userPassword } from './helpers';
 
-// The Firewall rules tab on a domain page: the list in plain words, the rule sheet, its example placeholders, and its tooltips.
+// Rules inside Firewall: the list, rule sheet, example placeholders and tooltips.
 
 async function openRules(page: Page): Promise<void> {
     await signIn(page, 'app', 'user@browser.test', userPassword);
@@ -9,14 +9,14 @@ async function openRules(page: Page): Promise<void> {
     await settle(page);
     await page.locator('table tbody tr a').first().click();
     await settle(page);
-    await page.getByRole('tab', { name: /Firewall rules/ }).click();
+    await page.getByRole('tab', { name: /^Firewall$/ }).click();
     await settle(page);
 }
 
 test('the list reads each rule in words, with its action and order', async ({ page }) => {
     await openRules(page);
     // The save spec below adds a rate-limit rule to the shared seed, so the seeded rows are counted without it.
-    const rows = page.locator('table tbody tr').filter({ hasNotText: 'responses with status' });
+    const rows = page.locator('table').first().locator('tbody tr').filter({ hasNotText: 'responses with status' });
     await expect(rows).toHaveCount(4);
     await expect(rows.first()).toContainText('Path starts with /admin and Continent does not equal EU');
     await expect(rows.nth(1)).toContainText('Client IP is one of 203.0.113.0/24, 2001:db8:abcd::/48');
