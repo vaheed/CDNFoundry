@@ -41,6 +41,8 @@ test('the cells list states whether each cell runs the pinned rule set', async (
     await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeVisible();
     await expect(page.getByText('aaaaaaaaaaaa', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    await page.getByRole('columnheader', { name: /IP lists/ }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeInViewport();
     await expect(page).toHaveScreenshot('cell-datasets.png', { fullPage: true });
 });
 
@@ -58,6 +60,8 @@ test('the pools list states whether each pool runs the pinned rule set', async (
     await expect(shared.getByText('aaaaaaaaaaaa', { exact: true })).toBeVisible();
     await expect(shared.getByText('bbbbbbbbbbbb', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    await page.getByRole('columnheader', { name: /IP lists/ }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeInViewport();
     await expect(page).toHaveScreenshot('pool-datasets.png', { fullPage: true });
 });
 
@@ -73,5 +77,7 @@ test('a cell without a dataset report is visibly unknown', async ({ page }) => {
     await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeVisible();
     await expect(row.getByTestId('cell-ip-list-version')).toHaveText('Not reported');
     await expectAccessible(page);
+    await page.getByRole('columnheader', { name: /IP lists/ }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('columnheader', { name: /IP lists/ })).toBeInViewport();
     await expect(page).toHaveScreenshot('unreported-cell-datasets.png', { fullPage: true });
 });
