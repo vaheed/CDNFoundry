@@ -1,4 +1,4 @@
-FROM openresty/openresty:1.31.1.1-2-alpine@sha256:5f621903212ed7194a6bd31de7a76c1cfbe92e7b7a6fdb0f2b38626e97bd38c4 AS brotli-builder
+FROM openresty/openresty:1.31.9.1-1-alpine@sha256:40b124f4e477efb8c67ea997c3eef3a9b1619eef3aa3f5c394d14b68e42b564d AS brotli-builder
 
 ARG NGX_BROTLI_COMMIT=a71f9312c2deb28875acc7bacfdd5695a111aa53
 ARG MODSECURITY_COMMIT=1925753989ccce977cdaae417b55c9726c7cf02c
@@ -37,7 +37,7 @@ RUN git clone https://github.com/owasp-modsecurity/ModSecurity-nginx.git /tmp/Mo
        ./configure --with-compat --add-dynamic-module=/tmp/ngx_brotli --add-dynamic-module=/tmp/ModSecurity-nginx \
     && make modules
 
-FROM openresty/openresty:1.31.1.1-2-alpine@sha256:5f621903212ed7194a6bd31de7a76c1cfbe92e7b7a6fdb0f2b38626e97bd38c4
+FROM openresty/openresty:1.31.9.1-1-alpine@sha256:40b124f4e477efb8c67ea997c3eef3a9b1619eef3aa3f5c394d14b68e42b564d
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
 LABEL org.opencontainers.image.source="https://github.com/vaheed/CDNFoundry" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" org.opencontainers.image.version="${RELEASE_VERSION}" \
