@@ -102,6 +102,36 @@ test('a section action opens its form, and each action is shown once', async ({ 
 });
 
 test.describe('platform settings', () => {
+    test('public header switches persist the master control and serving location', async ({ page }) => {
+        await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+        await page.goto('/admin/platform-settings#settings-public-headers');
+        await settle(page);
+        const master = page.getByRole('switch', { name: /^Send public response headers/ });
+        const location = page.getByRole('switch', { name: /^Show serving PoP location/ });
+        const save = page.getByTestId('settings-save-button');
+        await expect(master).toHaveAttribute('aria-checked', 'true');
+        await expect(location).toHaveAttribute('aria-checked', 'false');
+        await master.click();
+        await location.click();
+        await expect(save).toBeEnabled();
+        await save.click();
+        await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+        await page.reload();
+        await settle(page);
+        await expect(master).toHaveAttribute('aria-checked', 'false');
+        await expect(location).toHaveAttribute('aria-checked', 'true');
+        await expect(save).toBeDisabled();
+        await expectAccessible(page);
+        await master.click();
+        await location.click();
+        await save.click();
+        await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+        await page.reload();
+        await settle(page);
+        await expect(master).toHaveAttribute('aria-checked', 'true');
+        await expect(location).toHaveAttribute('aria-checked', 'false');
+    });
+
     test('save is disabled until a value changes, and reset restores the default', async ({ page }) => {
         await signIn(page, 'admin', 'admin@browser.test', adminPassword);
         await page.goto('/admin/platform-settings');
