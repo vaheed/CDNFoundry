@@ -18,7 +18,11 @@ def run(args, data=None):
 def fixtures(*args):
     output = run([*COMPOSE, 'exec', '-T', 'core', 'php', 'artisan', 'cdnf:development:review', *args])
     rows = json.loads(output.strip())
-    assert len(rows) <= 2 and all(r['name'] in NAMES and isinstance(r['id'], int) and r['id'] > 0 for r in rows)
+    if not isinstance(rows, list) or len(rows) > 2 or not all(
+        isinstance(r, dict) and r.get('name') in NAMES and type(r.get('id')) is int and r['id'] > 0
+        for r in rows
+    ):
+        raise RuntimeError('Unexpected fixture identity; telemetry was not changed.')
     return rows
 
 
@@ -35,7 +39,8 @@ def refresh(rows, remove=False):
         raise RuntimeError('The fixture table inventory exceeded its bound; cleanup stopped.')
     for line in tables.splitlines():
         table = json.loads(line)['name']
-        assert re.fullmatch(r'[a-z_][a-z0-9_]*', table)
+        if not isinstance(table, str) or not re.fullmatch(r'[a-z_][a-z0-9_]*', table):
+            raise RuntimeError('Unexpected telemetry table name; cleanup stopped.')
         sql(f'ALTER TABLE cdnf.{table} DELETE WHERE domain_id IN ({ids}) SETTINGS mutations_sync=2;')
     if remove:
         return
