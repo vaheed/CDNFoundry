@@ -69,11 +69,14 @@ test('a firewall rule can test the visitor against a list by name', async ({ pag
 for (const [key, label] of [['firewall', 'Firewall'], ['scripts', 'Scripts and connections'], ['log-push', 'Log push']]) {
     test(`the ${label} deep link opens its named tab`, async ({ page }) => {
         await signIn(page, 'app', 'user@browser.test', userPassword);
-        await page.goto(`/app/domains/1?relation=${key}`);
+        await page.goto(`/app/domains/3?relation=${key}`);
         await settle(page);
-        await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByRole('tab', { name: new RegExp(`^${label}(?: |$)`) })).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByRole('tab', { name: /^IP lists/ })).toHaveCount(0);
         await expectAccessible(page);
+        if (key === 'firewall') {
+            await expect(page).toHaveScreenshot('firewall-ip-lists.png', { fullPage: true });
+        }
     });
 }
 
@@ -84,7 +87,7 @@ test('dashboard investigation links open Scripts and Log push', async ({ page })
         await settle(page);
         await page.locator(`a[href*="relation=${key}"]`).first().click();
         await settle(page);
-        await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByRole('tab', { name: new RegExp(`^${label}(?: |$)`) })).toHaveAttribute('aria-selected', 'true');
     }
     await expectAccessible(page);
 });

@@ -67,14 +67,14 @@ $edges = [];
 foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
     $edge = Edge::query()->create([
         'name' => $edgeName, 'country_code' => $i < 2 ? 'IR' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
-        'registered_at' => now(), 'last_heartbeat_at' => $i === 3 ? now()->subDays(2) : now(),
+        'registered_at' => now(), 'last_heartbeat_at' => $i >= 2 ? now()->subDays(2) : now(),
     ]);
     $edges[] = [$edge, $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $shared->id, 'status' => 'assigned',
         'capacity' => $i === 2 ? [] : ['dataset_versions' => ['ip_lists' => str_repeat($i === 1 ? 'b' : 'a', 64)]],
     ])];
 }
-// The fourth edge has not reported for two days but the other PoPs still reach it: stale control link, serving edge.
-// The third edge is reached by nobody: fresh heartbeat, not serving.
+// Both German edges stay stale throughout long capture runs, keeping the inventory header stable.
+// Other PoPs still reach the fourth edge; the third remains unreachable.
 // Probe results count only while recent, and the suite runs for many minutes, so the fixture is dated ahead.
 foreach ([0, 1] as $observer) {
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[3][0]->id, 'address' => '192.0.2.44', 'ok' => true, 'checked_at' => now()->addYear()]);
@@ -82,12 +82,6 @@ foreach ([0, 1] as $observer) {
 }
 
 $showcase = $domains['alpha-browser.example'];
-$navigationReview = $domains['gamma-browser.example'];
-$navigationReview->update(['client_security' => ['maximum_reports_per_minute' => 120, 'baseline_minutes' => 60, 'enabled_at' => now()->subDay()->toIso8601String()]]);
-$navigationReview->clientScriptSightings()->create([
-    'kind' => 'script', 'page_path' => '/navigation', 'resource' => 'https://scripts.browser.invalid/navigation.js',
-    'first_seen_at' => now()->subMinutes(10), 'last_seen_at' => now(), 'source' => 'reported',
-]);
 DB::table('domains')->whereIn('id', collect($domains)->pluck('id'))->update(['lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
 DB::table('domains')->where('id', $domains['beta-browser.example']->id)->update(['nameservers_verified_at' => null, 'lifecycle_state' => 'pending_verification']);
 $showcase->refresh();
@@ -271,4 +265,21 @@ foreach ([
     $destination->storeSecrets(['url' => 'https://example.invalid/never-used', 'auth' => 'bearer', 'bearer_token' => 'never-used-token']);
     $destination->save();
 }
+// Keep the original numeric rule references used by the telemetry fixture stable.
+$navigationReview = $domains['gamma-browser.example'];
+$navigationReview->update(['client_security' => ['maximum_reports_per_minute' => 120, 'baseline_minutes' => 60, 'enabled_at' => now()->subDay()->toIso8601String()]]);
+$navigationReview->clientScriptSightings()->create([
+    'kind' => 'script', 'page_path' => '/navigation', 'resource' => 'https://scripts.browser.invalid/navigation.js',
+    'first_seen_at' => now()->subMinutes(10), 'last_seen_at' => now(), 'source' => 'reported',
+]);
+$navigationListName = 'navigation-review-office-and-partner-networks';
+$navigationReview->ipLists()->create([
+    'name' => $navigationListName, 'description' => 'Browser navigation review fixture with IPv4 and IPv6 networks',
+    'entries' => ['192.0.2.0/24', '2001:db8:abcd::/48'], 'entry_count' => 2,
+]);
+$navigationConditions = [['field' => 'client_ip_list', 'operator' => 'equals', 'value' => $navigationListName]];
+$navigationReview->securityRules()->create([
+    'name' => 'Log requests from the navigation review networks', 'action' => 'log', 'priority' => 10,
+    'conditions' => $navigationConditions, 'fingerprint' => SecurityRuleData::fingerprint($navigationConditions, 'log'),
+]);
 echo "browser seed complete\n";
