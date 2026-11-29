@@ -147,8 +147,9 @@ failure/recovery results. Keep every unexecuted check open in the roadmap.
    cookies, Vary/encoding, ranges, validators, stale responses, concurrent
    fills, object limits, temporary storage pressure and purge-key parity.
 3. **Distribution and rollback.** Check assigned versus unassigned domains and
-   certificates, replay/expiry/stale acknowledgements, target-before-source
-   movement, corrupt candidates, drift and last valid state. Keep independent
+   certificates, replay/expiry/stale acknowledgements, resolved versus current
+   rejection evidence, per-PoP public location and master-header precedence,
+   target-before-source movement, corrupt candidates, drift and last valid state. Keep independent
    HTTP/S and DNS comparison traffic running during each failure.
 4. **Client fairness and limits.** Repeat the single-client and 500-client
    escalation case, million-key IPv4/IPv6 pressure and 200-domain heartbeat

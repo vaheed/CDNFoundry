@@ -6,10 +6,14 @@ description: Browser evidence and visual review for the implementation audit.
 # Panel qualification, 28 November 2026
 
 This record accompanies the [implementation audit](../roadmap.md).
+It remains historical evidence, including its failed and interrupted runs.
+See the [resumed implementation closeout](implementation-closeout-2026-11-29.md)
+for the current qualification status.
 The application image is
 `sha256:09f9f07494aba990edf8d31f7017be2a84708622140101d2d2bd7a8ce563653f`.
-Each Playwright project uses its own generated credentials, disposable SQLite
-database and bounded dependency tmpfs. No persistent PostgreSQL database or
+The browser run uses generated credentials, a disposable SQLite database and
+bounded dependency tmpfs. Its four projects share that run's seeded database.
+No persistent PostgreSQL database or
 named volume was reset.
 
 ## Executed browser evidence

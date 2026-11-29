@@ -349,6 +349,15 @@ fleet result).
 
 Phase 0 is not complete.
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Foundations and audited corrections present | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 1: Verification baseline
@@ -439,6 +448,15 @@ records are in [WAF verification baseline](operations/waf-verification-baseline.
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
 | Complete: corpora, harness, comparison, latency matrix, version display on Cells and Service pools lists | Complete: [WAF verification baseline](operations/waf-verification-baseline.md), cell inventory, runbook, testing, changelog | Passed: harness unit tests on a stub cell, full replay of 13 hosts, 24-case latency matrix, version mismatch on a real cell, alert rule test. One development-host record; fleet qualification stays open | Passed: edge-health, screens-rich and every-screen specs (112 passed, 52 skipped by design, 0 failed) |
+
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Verification harnesses and inventory present | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
 
 ---
 
@@ -558,6 +576,15 @@ benchmark compared with Phase 1.
 | --- | --- | --- | --- |
 | Complete for stages 1 and 2. Stage 3 deferred with the measured cost recorded | Complete: WAF reference, managed WAF guide, telemetry schema, runbook, monitoring, baseline page | Passed: harness re-run (no regression, 100% of blocks name a rule, 0 unmet evasion expectations), body inspection, managed WAF, scoped exclusion and mismatch qualifications on the new image, Vector and ClickHouse schema checks, alert rule tests, full PHP suite (802 passed), latency subset. Fleet qualification stays open | Passed: `waf-tuning` spec with the new exclusion form (placeholders, tooltips, accessibility, four snapshots); earlier `edge-health`, `screens-rich` and `every-screen` |
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Admitted inspection stages present; optional inspection deferred | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 3: Client identity, fairness, and signal fidelity
@@ -648,6 +675,15 @@ domains. Shared memory usage recorded under the flood.
 The implementation is present. Fleet qualification remains an owner-run gate;
 the local 500-client/control-plane check is recorded in the audit below.
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Identity, overflow, fairness and breadth escalation present | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 4: Policy lifecycle
@@ -729,6 +765,15 @@ the estimate.
 | Done: shadow and expiry, match counts and estimate, staged rollouts, UI | Current: rule reference, security guide, telemetry schema, data model, API reference, changelog | Passed: feature tests, real-cell shadow and expiry e2e, ClickHouse rollup and estimate e2e, propagation p95 12.6 s on two edge agents. Not proven: propagation to a request answered by a cell on the stack (its domain has no cell placement), and the full PHP suite after the last UI edits ran only for the security, platform and panel groups | Passed for the three affected specs; the other specs were not rerun |
 
 Phase 4 is complete except for the stated limits above.
+
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Revisioned policy lifecycle present | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
 
 ---
 
@@ -813,6 +858,15 @@ size.
 
 Phase 5 is complete for named IP lists only.
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Named lists and bounded dataset inventory present; optional datasets deferred | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 6: Rate limiting
@@ -891,6 +945,15 @@ Phase 6 is complete within the limits stated in the security guide: counts are p
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
 | Complete | Complete (windows, keys, outcome counting, shared scope, long windows with error bounds) | Complete: semantics, isolation, exhaustion, IPv6 keys, long-window e2e, PHP and Go tests | 44 passed (`firewall-rules.spec.ts`) |
+
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Admitted rate-limit semantics and approximate long windows present | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
 
 ---
 
@@ -993,6 +1056,15 @@ Phase 7 stages 1 and 2 are complete within the stated limits; stage 3 is deferre
 | --- | --- | --- | --- |
 | Stages 1 and 2 complete; stage 3 deferred | Complete for stages 1 and 2 (keys, difficulty, bypass, solver, measured solve time and flood table) | Complete, including the cross-edge token run through a real domain | 30 passed (challenge page); incident dialog spec per the run below |
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Challenge lifecycle and pool keys present; classifiers deferred | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 8: Client reputation and shared threat intelligence
@@ -1081,6 +1153,15 @@ Phase 8 is complete for stages 1 and 2 only. Stage 3 is deferred, not partly don
 | --- | --- | --- | --- |
 | Stages 1 and 2 complete; stage 3 deferred | Complete: security guide section, CLI reference, changelog | Passed: stage 1 model; stage 2 PHP and Go tests and the real-cell run. Not run: two-PoP timing, TTL expiry with a stopped control plane (no list is published) | See the run recorded below |
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Bounded shadow reputation present; enforcement deferred | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
 ## Phase 9: API and account protection
@@ -1153,6 +1234,15 @@ Phase 9 is complete for stages 1 and 2 within the limits above.
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
 | Stages 1 and 2 complete; stage 3 deferred | Complete: security guide (API schema bodies, JWT validation), changelog | Passed: `ApiSchemaTest`, `JwtValidationTest`, `application_protection.py`, `jwt_validation.py`. Not measured: false-positive rate on a corpus, p99 latency | See the run recorded below |
+
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Admitted schema and JWT protection present; larger datasets deferred | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
 
 ---
 
@@ -1235,9 +1325,18 @@ cell to ClickHouse to the API. Browser tests for traces, episodes, and views.
 | --- | --- | --- | --- |
 | Stages 1–4 delivered, including false-positive candidates; bot/reputation breakdowns remain explicitly unavailable because their enforcing signals are unadmitted or shadow-only | Complete: security guide (trace, client key, episodes, alerts), telemetry schema, API reference, changelog | Passed: full PHP suite (870 tests), PHPStan, pint, Vector config tests, contract tests, `decision_trace.py` on a real cell, `decision_trace_pipeline.py` (Vector to ClickHouse to the API), `security_event_paging.py`, `attack_episodes.py`, `clickhouse_migrations.py`, `shadow_and_expiring_rules.py` and `telemetry_proof.py` as regressions | Passed: the security events spec (5 specs in light and dark, desktop and phone, 20 passed, with accessibility checks) and the security alert spec; the rest of the suite was not rerun |
 
+**Current completion gate, 29 November 2026.** Supersedes historical completion
+claims above within the [implementation audit](#phases-0-10-implementation-audit-28-november-2026) scope.
+
+| Implementation | Documentation | Automated/runtime qualification | Browser qualification |
+| --- | --- | --- | --- |
+| Trace, paging, episodes, alerts and candidates present; unavailable signals remain explicit | Current for admitted behavior; [session evidence](operations/implementation-closeout-2026-11-29.md) records validation | LOCAL PASS: current automated checks and scoped real runtime checks; audited evidence retained within its recorded limits. RELEASE OPEN: owner staging/host qualification | OPEN: coherent panel matrix, screenshots, accessibility and antislop review pending |
+
+The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
+
 ---
 
-## Phases 0–10: implementation audit, 28 November 2026
+## Phases 0–10: implementation audit, 28 November 2026 {#phases-0-10-implementation-audit-28-november-2026}
 
 This audit supersedes contradictory checkpoint summaries above; dated execution
 records retain their original workload and environment limits. The owner asked
@@ -1381,7 +1480,7 @@ The antislop delivery gate remains **OPEN**, with pending items preserved in the
 panel qualification record. No production deployment, migration, database reset
 or volume removal was performed during closeout. No push was requested.
 
-Use the [next-session prompt](development/session-handoff.md) to resume.
+The resumed work is recorded in the [current implementation closeout](operations/implementation-closeout-2026-11-29.md).
 
 ---
 
