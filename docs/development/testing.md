@@ -370,3 +370,6 @@ Record these items for every change:
 - limitations.
 
 Results recorded for an earlier commit are not proof for the current tree. Never report a check you did not run as passed.
+
+For persistent local owner review, use the [development review fixtures](review-fixtures.md).
+The browser seed remains disposable and uses generated test credentials.

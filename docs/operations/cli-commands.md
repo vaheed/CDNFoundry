@@ -89,6 +89,12 @@ runs them through `cdnfoundry-fleet control ...` (see
 | `cdnf:control:fingerprints` | Prints a keyed fingerprint of each shared control secret as JSON. Never prints a value. | No |
 | `cdnf:control:manage {action}` | Changes high availability state in one transaction. `addresses --addresses=A,B` sets the ordered control addresses every edge dials (at most two); `record --name --role --address [--fingerprints --lag --valkey-linked]` records a node report (`--role` is `active` or `standby`); `promote --name` increments the epoch and records the node as active; `remove-standby` drops the standby and its address. | No |
 
+## Development review
+
+| Command | What it does | Schedule |
+| --- | --- | --- |
+| `cdnf:development:review {--user-id=} {--inspect} {--remove}` | Manages two labelled local-only review domains without DNS, routing or certificates. Use [the review fixture script](../development/review-fixtures.md) to refresh and clean synthetic telemetry too. Refuses environments other than local. | Manual, development only |
+
 ## DNS and domains
 
 | Command and syntax | Purpose and effects | Scheduled |
