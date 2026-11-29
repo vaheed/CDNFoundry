@@ -105,13 +105,18 @@ class DiagnosticHeadersPolicyTest extends TestCase
 
     public function test_header_control_migration_preserves_a_restrictive_policy_and_discards_the_global_label(): void
     {
+        Queue::fake();
+        $this->domain('headers-migration.example');
         $row = SystemSetting::query()->findOrFail('public_headers');
         $row->update(['values' => ['enabled' => true, 'prefix' => 'edge-', 'diagnostics_force_off' => true, 'pop_label' => 'private-host']]);
         $migration = require database_path('migrations/2026_12_01_000700_consolidate_public_header_controls.php');
         $migration->up();
         $this->assertSame(['enabled' => false, 'prefix' => 'edge-', 'show_pop_location' => false], $row->refresh()->values);
+        Queue::assertPushed(ReconcileAllEdgeDomains::class, 1);
         $migration->down();
-        $this->assertTrue($row->refresh()->values['diagnostics_force_off']);
+        $this->assertSame(['enabled' => false, 'prefix' => 'edge-', 'diagnostics_force_off' => true, 'pop_label' => ''], $row->refresh()->values);
+        Queue::assertPushed(ReconcileAllEdgeDomains::class, 2);
+        $this->assertDatabaseHas('operations', ['type' => 'edges.global_reconcile', 'input->reason' => 'public_header_controls_rolled_back']);
     }
 
     public function test_the_domain_choice_is_validated_authorized_kept_when_omitted_and_restored_by_rollback(): void

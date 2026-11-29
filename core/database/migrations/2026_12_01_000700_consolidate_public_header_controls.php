@@ -42,5 +42,12 @@ return new class extends Migration
         DB::table('system_settings')->where('group', 'public_headers')->update([
             'values' => json_encode($values, JSON_THROW_ON_ERROR), 'revision' => $row->revision + 1, 'updated_at' => now(),
         ]);
+        if (DB::table('dns_records')->where('mode', 'proxied')->exists()) {
+            $operation = Operation::query()->create([
+                'type' => 'edges.global_reconcile', 'status' => 'pending',
+                'input' => ['reason' => 'public_header_controls_rolled_back'],
+            ]);
+            ReconcileAllEdgeDomains::dispatch($operation->id)->afterCommit();
+        }
     }
 };
