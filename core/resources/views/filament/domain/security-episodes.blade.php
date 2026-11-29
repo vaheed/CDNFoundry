@@ -6,7 +6,7 @@
 @if ($state === 'unavailable')
     <p class="cdn-dl-row">The telemetry store did not answer. Serving is not affected. Try again in a minute.</p>
 @elseif ($episodes === [])
-    <p class="cdn-dl-row">No attack in the last 24 hours. An episode appears once at least {{ $minimum }} requests were blocked and ends after {{ $quiet }} quiet minutes.</p>
+    <p data-testid="attack-episodes-empty" class="cdn-dl-row" role="status">No data</p>
 @else
     <div class="overflow-x-auto" role="region" aria-label="Attack episodes" tabindex="0">
         <table class="w-full text-sm" data-testid="attack-episodes">

@@ -5,6 +5,9 @@
 // refused with 503, so the screens that expect an unavailable telemetry store still see one.
 
 $sql = (string) file_get_contents('php://input');
+if (($_GET['param_domain_id'] ?? '') === '3' && (str_contains($sql, 'solved_challenges') || str_contains($sql, 'GROUP BY minute'))) {
+    return;
+}
 // Per-rule match counts and the impact estimate: fixed numbers for the firewall rules screen.
 if (str_contains($sql, 'cdnf.rule_matches_hourly')) {
     echo json_encode(['rule_ref' => 'r1', 'mode' => 'enforce', 'requests' => '1284'])."\n".json_encode(['rule_ref' => 'r4', 'mode' => 'shadow', 'requests' => '37'])."\n";

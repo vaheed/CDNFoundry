@@ -5,7 +5,7 @@
 @if ($state === 'unavailable')
     <p class="cdn-dl-row">The telemetry store did not answer. Serving is not affected. Try again in a minute.</p>
 @elseif ($candidates === [])
-    <p class="cdn-dl-row">No client was blocked and then solved a challenge in the last 24 hours. Challenges are logged only while a challenge rule or an incident challenge is active.</p>
+    <p data-testid="false-positive-candidates-empty" class="cdn-dl-row" role="status">No data</p>
 @else
     <div class="overflow-x-auto" role="region" aria-label="Possible false positives" tabindex="0">
         <table class="w-full text-sm" data-testid="false-positive-candidates">

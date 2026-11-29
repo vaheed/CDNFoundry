@@ -122,6 +122,13 @@ class AttackEpisodesTest extends TestCase
             ->assertTableActionExists('episodes')->callTableAction('episodes')->assertHasNoTableActionErrors();
         $html = view('filament.domain.security-episodes', ['state' => 'unavailable', 'episodes' => [], 'minimum' => 20, 'quiet' => 5])->render();
         $this->assertStringContainsString('did not answer', $html);
-        $this->assertStringContainsString('No attack in the last 24 hours', view('filament.domain.security-episodes', ['state' => 'ready', 'episodes' => [], 'minimum' => 20, 'quiet' => 5])->render());
+        foreach (['security-episodes' => 'episodes', 'security-candidates' => 'candidates'] as $view => $rows) {
+            $empty = view('filament.domain.'.$view, ['state' => 'ready', $rows => [], 'minimum' => 20, 'quiet' => 5])->render();
+            $this->assertStringContainsString('No data', $empty);
+            $this->assertStringNotContainsString('<table', $empty);
+            $failed = view('filament.domain.'.$view, ['state' => 'unavailable', $rows => []])->render();
+            $this->assertStringContainsString('did not answer', $failed);
+            $this->assertStringNotContainsString('No data', $failed);
+        }
     }
 }

@@ -111,3 +111,20 @@ test('the false positives sheet lists a client blocked and then proven to be a b
     await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(sheet).toBeHidden();
 });
+
+for (const [action, marker, snapshot] of [
+    ['Attack episodes', 'attack-episodes-empty', 'empty-attack-episodes.png'],
+    ['Possible false positives', 'false-positive-candidates-empty', 'empty-false-positive-candidates.png'],
+]) {
+    test(`${action} shows a concise empty investigation`, async ({ page }) => {
+        await signIn(page, 'app', 'user@browser.test', userPassword);
+        await page.goto('/app/domains/3?relation=events');
+        await settle(page);
+        await page.getByRole('button', { name: action, exact: true }).click();
+        const sheet = page.locator('.fi-modal-window:visible');
+        await expect(sheet.getByTestId(marker)).toHaveText('No data');
+        await expect(sheet.locator('table')).toHaveCount(0);
+        await expectAccessible(page);
+        await expect(page).toHaveScreenshot(snapshot);
+    });
+}
