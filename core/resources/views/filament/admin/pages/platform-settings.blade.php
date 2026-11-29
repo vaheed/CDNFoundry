@@ -46,7 +46,7 @@
               x-data="{ changed: false }"
               x-on:input="if (! $event.target.closest('[data-testid=settings-search]')) changed = true"
               x-on:change="if (! $event.target.closest('[data-testid=settings-search]')) changed = true"
-              x-on:click="if ($event.target.closest('[data-testid^=setting-reset]')) changed = true"
+              x-on:click="if ($event.target.closest('[role=switch], [data-testid^=setting-reset]')) changed = true"
               x-on:submit="$nextTick(() => changed = false)">
             {{ $this->form }}
             <div class="cdn-settings-actions">

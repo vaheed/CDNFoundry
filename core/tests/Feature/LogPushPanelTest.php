@@ -25,6 +25,24 @@ class LogPushPanelTest extends TestCase
         app()->forgetInstance(PlatformSettings::class);
     }
 
+    public function test_administrators_can_find_log_push_settings_on_an_empty_verified_domain_while_disabled(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $admin = User::factory()->admin()->create();
+        $domain = Domain::query()->create(['name' => 'admin-review.example', 'display_name' => 'Review', 'revision' => 1, 'lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
+        $this->actingAs($admin);
+        $this->switchOn(false);
+
+        $this->assertTrue(LogPushRelationManager::canViewForRecord($domain, ViewDomain::class));
+        $this->assertArrayHasKey('log-push', Livewire::test(ViewDomain::class, ['record' => $domain->id])->instance()->getRelationManagers());
+        Livewire::test(LogPushRelationManager::class, ['ownerRecord' => $domain, 'pageClass' => ViewDomain::class])
+            ->assertSee('No log push destinations')->assertSee('Enable Log push in Platform settings')
+            ->assertTableActionVisible('logPushSettings')->assertTableActionHidden('addDestination');
+
+        $this->actingAs(User::factory()->create());
+        $this->assertFalse(LogPushRelationManager::canViewForRecord($domain, ViewDomain::class));
+    }
+
     public function test_the_tab_follows_the_switch_and_a_user_adds_and_removes_a_destination(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('app'));

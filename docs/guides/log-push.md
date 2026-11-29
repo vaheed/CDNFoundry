@@ -8,8 +8,14 @@ description: Send the logs of your own domains to an HTTPS endpoint or S3-compat
 Log push delivers the logs of one domain to an endpoint you control. It is separate from
 the platform's central logs, which do not change.
 
-**You need:** a domain-user account for the domain, and an administrator who has turned on
+**You need:** access to a verified domain, and an administrator who has turned on
 **Platform settings, Log push, Domain users can push logs to their own endpoint**. It is off by default.
+
+Administrators can always open **Log push** on a verified domain, even while the
+switch is off and no destination exists. Choose **Log push settings** there to
+open the platform setting. Turning its toggle on enables **Save changes**;
+save to allow destinations and deliveries. Switching it off keeps destinations
+and stops deliveries within a minute.
 
 ## Add a destination
 
