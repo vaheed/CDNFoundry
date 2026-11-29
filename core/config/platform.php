@@ -200,12 +200,19 @@ return [
         ],
         'public_headers' => [
             'label' => 'Public response headers',
-            'description' => 'The short headers every proxied response can carry so a visitor can quote a reference: a request reference, the cache decision, the PoP and, on a refusal by the edge, a mitigation marker. They carry no address, host, version or rule detail.',
+            'description' => 'Visitor references, cache decisions and the serving location.',
             'fields' => [
-                'enabled' => ['type' => 'boolean', 'label' => 'Send public response headers', 'default' => true, 'description' => 'When off, no public header is added to any response. Headers with this prefix that a client, an origin or a rule supplies are removed in both cases.', 'rules' => ['required', 'boolean']],
+                'enabled' => [
+                    'type' => 'boolean', 'label' => 'Send public response headers', 'default' => true,
+                    'description' => 'The master switch for public and diagnostic headers. Reserved prefix headers from clients, origins and rules are always removed.',
+                    'rules' => ['required', 'boolean'],
+                ],
                 'prefix' => ['type' => 'text', 'label' => 'Header prefix', 'default' => 'cdnf-', 'placeholder' => 'edge-', 'description' => 'Lowercase words joined by hyphens, ending in a hyphen. With edge- the headers are edge-ray, edge-cache-status, edge-pop and edge-mitigated. A change reaches every cell without a restart.', 'rules' => ['required', 'string', new PublicHeaderPrefix]],
-                'diagnostics_force_off' => ['type' => 'boolean', 'label' => 'Force diagnostic headers off everywhere', 'default' => false, 'description' => 'When on, no domain sends a diagnostic header, whatever its own setting. Use it to stop all diagnostics at once.', 'rules' => ['required', 'boolean']],
-                'pop_label' => ['type' => 'text', 'label' => 'PoP label', 'default' => '', 'placeholder' => 'eu-west', 'description' => 'A public name you choose for the edge, sent as the pop header. It is never a host, cell or topology name. Empty sends no pop header.', 'rules' => ['present', 'nullable', 'string', 'max:32', 'regex:/^(?:[A-Za-z0-9][A-Za-z0-9._-]*)?$/']],
+                'show_pop_location' => [
+                    'type' => 'boolean', 'label' => 'Show serving PoP location', 'default' => false,
+                    'description' => 'Send the serving PoP country code. Private host, cell and pool names stay hidden.',
+                    'rules' => ['required', 'boolean'],
+                ],
             ],
         ],
         'proxy_defaults' => [
@@ -215,7 +222,7 @@ return [
                 'enabled' => ['type' => 'boolean', 'label' => 'Proxy enabled by default', 'default' => true, 'description' => 'Enable edge proxy serving by default for active domains with proxied hostnames.', 'rules' => ['required', 'boolean']],
                 'redirect_https' => ['type' => 'boolean', 'label' => 'Redirect HTTP to HTTPS', 'default' => false, 'description' => 'Redirect plain HTTP requests to HTTPS by default after a valid certificate is available.', 'rules' => ['required', 'boolean']],
                 'http_versions' => ['type' => 'choice_list', 'label' => 'Default HTTP versions', 'default' => ['1.1', '2'], 'description' => 'HTTP protocol versions advertised and accepted by the edge runtime for domains without an override.', 'rules' => ['required', 'array', 'min:1', 'max:2'], 'options' => ['1.1' => 'HTTP/1.1', '2' => 'HTTP/2']],
-                'diagnostic_response_headers' => ['type' => 'boolean', 'label' => 'Diagnostic response headers by default', 'default' => false, 'description' => 'The default for domains whose own diagnostic setting is Inherit. When on, those domains send the diag-origin-status header under the public prefix and keep the Server header. A domain can choose on or off for itself, and Force diagnostic headers off overrides everything. The origin role, transitions, errors and rule details are never sent in a header. The edge access log and telemetry are unaffected.', 'rules' => ['required', 'boolean']],
+                'diagnostic_response_headers' => ['type' => 'boolean', 'label' => 'Diagnostic response headers by default', 'default' => false, 'description' => 'The default for domains whose own diagnostic setting is Inherit. When on, those domains send the diag-origin-status header under the public prefix. A domain can choose on or off for itself, and the public response header master switch overrides everything. The origin role, transitions, errors and rule details are never sent in a header. The edge access log and telemetry are unaffected.', 'rules' => ['required', 'boolean']],
                 'retry_count' => ['type' => 'integer', 'label' => 'Default origin retry count', 'default' => 0, 'description' => 'Retries for a failed idempotent origin connection; bounded to avoid retry amplification.', 'rules' => ['required', 'integer', 'between:0,2']],
             ],
         ],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real-cell qualification of the public response headers on a cell that has no control plane.
 
-Five domains on one cell: one with the default prefix, one with a custom prefix and a PoP label, one with the headers switched
+Domains on two cells: one with the default prefix, one with a custom prefix and the serving PoP country code, one with the headers switched
 off, one with a snapshot that predates the field, and one that refuses requests with a rule. The origin forges headers under every
 prefix. Checks: the reference is unique per request, never copied from an origin or a cache entry, and equals the logged
 request_id; a cache hit shows its own reference and HIT; the forged values never reach the visitor; a refusal carries the
@@ -21,6 +21,7 @@ from managed_waf import IMAGE, NETWORK, host, run  # noqa: E402
 from rate_limit_isolation import address  # noqa: E402
 
 CELL = "cdnf-e2e-public-headers"
+SECOND_CELL = "cdnf-e2e-public-headers-jp"
 ORIGIN = "cdnf-e2e-public-headers-origin"
 FORGED = "forged-by-origin"
 ORIGIN_CONF = f"""server {{
@@ -59,7 +60,7 @@ def get(ip: str, hostname: str, path: str, extra: dict[str, str] | None = None) 
 
 
 def main() -> None:
-    run("docker", "rm", "-f", CELL, ORIGIN, check=False)
+    run("docker", "rm", "-f", CELL, SECOND_CELL, ORIGIN, check=False)
     with tempfile.TemporaryDirectory(prefix="cdnf-e2e-public-headers-") as directory:
         temporary = pathlib.Path(directory)
         temporary.chmod(0o755)
@@ -70,8 +71,8 @@ def main() -> None:
         block = [{"id": 1, "name": None, "priority": 1, "action": "block", "mode": "enforce", "conditions": [{"field": "path", "operator": "equals", "value": "/blocked"}]}]
         hosts = {
             "default.headers.test": domain("default.headers.test", 811, origin_ip, {"enabled": True, "prefix": "cdnf-", "pop": "", "diagnostics": False}, block),
-            "custom.headers.test": domain("custom.headers.test", 812, origin_ip, {"enabled": True, "prefix": "edge-", "pop": "eu-west"}),
-            "off.headers.test": domain("off.headers.test", 813, origin_ip, {"enabled": False, "prefix": "cdnf-", "pop": "eu-west"}),
+            "custom.headers.test": domain("custom.headers.test", 812, origin_ip, {"enabled": True, "prefix": "edge-", "pop": "DE"}),
+            "off.headers.test": domain("off.headers.test", 813, origin_ip, {"enabled": False, "prefix": "cdnf-", "pop": "DE", "diagnostics": True}),
             "diag.headers.test": domain("diag.headers.test", 815, origin_ip, {"enabled": True, "prefix": "cdnf-", "pop": "", "diagnostics": True}),
             "old.headers.test": domain("old.headers.test", 814, origin_ip, None),
             "legacy.headers.test": domain("legacy.headers.test", 816, origin_ip, None),
@@ -91,14 +92,24 @@ def main() -> None:
         (temporary / "nginx.conf").write_text(logged)
         (temporary / "nginx.conf").chmod(0o644)
         try:
-            run("docker", "run", "-d", "--name", CELL, "--sysctl", "net.ipv6.conf.all.disable_ipv6=0", "-v", f"{temporary / 'nginx.conf'}:/usr/local/openresty/nginx/conf/nginx.conf:ro", "--network", NETWORK,
+            cell_args = ["docker", "run", "-d", "--name", CELL, "--sysctl", "net.ipv6.conf.all.disable_ipv6=0", "-v", f"{temporary / 'nginx.conf'}:/usr/local/openresty/nginx/conf/nginx.conf:ro", "--network", NETWORK,
                 "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", "EDGE_STATUS_TOKEN=e2e",
                 "-v", f"{runtime}:/var/lib/cdnfoundry/runtime/active.json:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/openresty/runtime.lua'}:/etc/cdnfoundry/runtime.lua:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/nginx/proxy-cache.conf'}:/etc/nginx/proxy-cache.conf:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/nginx/edge-runtime.conf'}:/etc/nginx/conf.d/default.conf:ro",
                 "-v", f"{temporary / 'tls.crt'}:/run/edge/tls.crt:ro", "-v", f"{temporary / 'tls.key'}:/run/edge/tls.key:ro",
-                "--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE)
+                "--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE]
+            run(*cell_args)
+            other_runtime = temporary / "runtime-jp.json"
+            other_state = json.loads(runtime.read_text())
+            other_state["hosts"]["custom.headers.test"]["settings"]["public_headers"]["pop"] = "JP"
+            other_runtime.write_text(json.dumps(other_state))
+            other_runtime.chmod(0o644)
+            other_args = [SECOND_CELL if arg == CELL else
+                          f"{other_runtime}:/var/lib/cdnfoundry/runtime/active.json:ro" if arg == f"{runtime}:/var/lib/cdnfoundry/runtime/active.json:ro" else arg for arg in cell_args]
+            run(*other_args)
+            other_ip = address(SECOND_CELL)
             ip = address(CELL)
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
@@ -122,14 +133,17 @@ def main() -> None:
 
             assert not [name for name in first if name.startswith("x-cdnf-") or name == "server" or name.startswith("cdnf-diag-")], f"diagnostics off sends none: {first}"
             _, diag = get(ip, "diag.headers.test", "/page")
-            assert diag["cdnf-diag-origin-status"] == "200" and "server" in diag, diag
+            assert diag["cdnf-diag-origin-status"] == "200" and "server" not in diag, diag
             assert not [name for name in diag if name.startswith("x-cdnf-")], f"the origin role and errors never reach a visitor: {diag}"
 
             _, custom = get(ip, "custom.headers.test", "/page")
-            assert ray.fullmatch(custom["edge-ray"]) and custom["edge-pop"] == "eu-west" and custom["edge-cache-status"] != FORGED, custom
+            assert ray.fullmatch(custom["edge-ray"]) and custom["edge-pop"] == "DE" and custom["edge-cache-status"] != FORGED, custom
             assert custom.get("cdnf-ray") == FORGED, "only the domain's own prefix is reserved; the origin's other names pass"
+            other_status, other_headers = get(other_ip, "custom.headers.test", "/page")
+            assert other_status == 200 and other_headers["edge-pop"] == "JP", other_headers
+            assert custom["edge-pop"] == "DE", custom
             _, off = get(ip, "off.headers.test", "/page")
-            assert not [name for name in off if name.startswith("cdnf-")], off
+            assert not [name for name in off if name.startswith(("cdnf-", "x-cdnf-"))] and "server" not in off, off
             _, old = get(ip, "old.headers.test", "/page")
             assert old.get("cdnf-ray") == FORGED, "a snapshot without the field keeps its previous behavior"
 
@@ -156,7 +170,7 @@ def main() -> None:
             assert "attempt to" not in logs.stdout + logs.stderr, logs.stderr[-800:]
             print("public headers verified: unique per-request reference equal to the logged request_id, forged values removed, off and old snapshots handled")
         finally:
-            run("docker", "rm", "-f", CELL, ORIGIN, check=False)
+            run("docker", "rm", "-f", CELL, SECOND_CELL, ORIGIN, check=False)
     print("e2e public response headers qualification passed")
 
 

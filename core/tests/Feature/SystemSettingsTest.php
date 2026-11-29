@@ -95,9 +95,9 @@ class SystemSettingsTest extends TestCase
         $admin = User::factory()->admin()->create();
         Queue::fake();
         $this->actingAs($admin)->withHeader('Idempotency-Key', (string) Str::uuid())
-            ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['prefix' => 'edge-', 'pop_label' => 'eu-west']])
-            ->assertStatus(202)->assertJsonPath('data.setting.revision', 2)->assertJsonPath('data.operation.type', 'system_settings.update');
-        $this->assertEquals(['enabled' => true, 'prefix' => 'edge-', 'diagnostics_force_off' => false, 'pop_label' => 'eu-west'], SystemSetting::query()->findOrFail('public_headers')->values);
+            ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['prefix' => 'edge-', 'show_pop_location' => true]])
+            ->assertStatus(202)->assertJsonPath('data.setting.revision', 3)->assertJsonPath('data.operation.type', 'system_settings.update');
+        $this->assertEquals(['enabled' => true, 'prefix' => 'edge-', 'show_pop_location' => true], SystemSetting::query()->findOrFail('public_headers')->values);
         $this->assertDatabaseHas('audit_logs', ['action' => 'system_settings.updated', 'subject_id' => 'public_headers']);
 
         foreach (['x-cdnf-', 'x-forwarded-', 'x-cdn-', 'cookie-', 'content-', 'set-cookie-', 'Edge-', 'edge', 'edge_', '-edge-', str_repeat('a', 30).'-'] as $invalid) {
@@ -105,7 +105,7 @@ class SystemSettingsTest extends TestCase
                 ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['prefix' => $invalid]])->assertUnprocessable();
         }
         $this->actingAs($admin)->withHeader('Idempotency-Key', (string) Str::uuid())
-            ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['pop_label' => 'bad label!']])->assertUnprocessable();
+            ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['show_pop_location' => 'bad label!']])->assertUnprocessable();
         $this->assertSame('edge-', SystemSetting::query()->findOrFail('public_headers')->values['prefix'], 'a refused value keeps the previous one');
         $this->actingAs(User::factory()->create())->withHeader('Idempotency-Key', (string) Str::uuid())
             ->patchJson('/api/admin/system/settings/public_headers', ['values' => ['prefix' => 'zz-']])->assertForbidden();

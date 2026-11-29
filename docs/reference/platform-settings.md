@@ -267,11 +267,11 @@ applies to failed idempotent origin connections.
 
 `diagnostic_response_headers` is the platform default for diagnostic headers. A
 domain chooses **Inherit** (the default), **On** or **Off** in its Proxy defaults,
-and the field **Force diagnostic headers off everywhere** in the Public response
-headers group overrides every domain. The result is one decision per domain, carried
+and **Send public response headers** in the Public response headers group is
+the master switch: turning it off suppresses public and diagnostic headers for every domain. The result is one decision per domain, carried
 in the signed snapshot. When it is on, the response carries `cdnf-diag-origin-status`
-(the HTTP status the origin returned) and keeps the `Server` header; when it is off,
-neither is sent. The origin role, its transitions, errors and the security reason
+(the HTTP status the origin returned); when it is off, that header is suppressed.
+The `Server` header stays suppressed in both cases. The origin role, its transitions, errors and the security reason
 are never sent in a header: they stay in the authenticated interfaces and the edge
 log. A new domain inherits, and an existing platform value that was on stays on as
 the default. A rollback restores the domain's previous choice. Changing a value
@@ -311,9 +311,8 @@ is a floor: an origin that asks for a shorter interval is checked at the floor. 
 | Field | Default | Allowed |
 | --- | --- | --- |
 | `enabled` | true | boolean |
-| `diagnostics_force_off` | false | boolean |
 | `prefix` | `cdnf-` | lowercase words joined by hyphens, ending in a hyphen, at most 24 characters |
-| `pop_label` | empty | letters, digits, `.`, `_` and `-`, at most 32 characters; empty sends none |
+| `show_pop_location` | false | boolean; send the serving PoP country code |
 
 With the default prefix a proxied response carries up to four short headers:
 
@@ -321,7 +320,7 @@ With the default prefix a proxied response carries up to four short headers:
 | --- | --- |
 | `cdnf-ray` | The reference of this request: 32 hexadecimal characters, new for every response (a cache hit included) and equal to the `request_id` stored in the edge log. Quote it to find the request. |
 | `cdnf-cache-status` | The cache decision: `HIT`, `MISS`, `EXPIRED`, `STALE`, `REVALIDATED`, `UPDATING` or `BYPASS`. Not sent on a response the edge itself refuses. |
-| `cdnf-pop` | The public label you set in `pop_label`. It is never a host, cell or topology name. Not sent while the label is empty. |
+| `cdnf-pop` | The serving PoP country code, such as `DE`, when `show_pop_location` is enabled. Each PoP uses its own configured country; no private infrastructure name is sent. |
 | `cdnf-mitigated` | `1`, only on a response the edge itself refused. It names no rule and no reason. |
 
 No address, host name, cell, version, revision, rule detail or credential appears
@@ -365,3 +364,10 @@ curl --fail --request PATCH \
   --data '{"values":{"heartbeat_fresh_seconds":45}}' \
   https://control.example.com/api/admin/system/settings/edge_runtime
 ```
+
+The header-controls migration preserves an existing disabled or forced-off policy
+by disabling the master switch. It retires the fleet-wide text label and leaves
+location visibility off. When proxied records exist, migration queues a bounded
+global reconciliation after commit. Subsequent changes through the admin panel
+or API also queue signed artifacts; do not edit runtime files. Changing
+a PoP country also queues a bounded reconciliation of its assigned domains.

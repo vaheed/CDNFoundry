@@ -17,6 +17,7 @@ use App\Models\Operation;
 use App\Support\ArtifactSigner;
 use App\Support\CachePolicy;
 use App\Support\CompressionPolicy;
+use App\Support\GeoVocabulary;
 use App\Support\ManagedCertificateNames;
 use App\Support\ManagedWaf;
 use App\Support\OriginPolicy;
@@ -128,10 +129,10 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $proxySettings = is_array($domain->proxy_settings) ? $domain->proxy_settings : self::defaults();
         $proxySettings['enabled'] = $domain->lifecycle_state === DomainLifecycleState::Active
             && ($proxySettings['enabled'] ?? true);
-        // Diagnostics: the platform can force them off; otherwise the domain's own choice wins, and Inherit follows the platform default.
+        // The master switch overrides domain diagnostics; Inherit follows the platform default.
         $publicHeaders = app(PlatformSettings::class)->values('public_headers');
         $choice = in_array($proxySettings['diagnostics'] ?? null, ['inherit', 'enabled', 'disabled'], true) ? $proxySettings['diagnostics'] : 'inherit';
-        $diagnostics = ! $publicHeaders['diagnostics_force_off'] && match ($choice) {
+        $diagnostics = (bool) $publicHeaders['enabled'] && match ($choice) {
             'enabled' => true,
             'disabled' => false,
             default => (bool) app(PlatformSettings::class)->get('proxy_defaults', 'diagnostic_response_headers'),
@@ -139,7 +140,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $proxySettings['diagnostics'] = $choice;
         // Cells that predate the public headers read this field and follow the same decision.
         $proxySettings['diagnostic_headers'] = $diagnostics;
-        $proxySettings['public_headers'] = ['enabled' => (bool) $publicHeaders['enabled'], 'prefix' => (string) $publicHeaders['prefix'], 'pop' => (string) $publicHeaders['pop_label'], 'diagnostics' => $diagnostics];
+        $proxySettings['public_headers'] = ['enabled' => (bool) $publicHeaders['enabled'], 'prefix' => (string) $publicHeaders['prefix'], 'pop' => '', 'diagnostics' => $diagnostics];
         $tlsCertificates = $domain->tls_mode === 'disabled' ? collect() : ($domain->tls_mode === 'custom'
             ? collect([$domain->activeTlsCertificate])->filter()
             : $domain->tlsCertificates->where('kind', 'managed')->where('status', 'active')->filter(fn ($certificate) => $certificate->expires_at->isFuture()));
@@ -195,7 +196,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ->merge(EdgeArtifact::query()->where('domain_id', $domain->id)->pluck('edge_id'))->unique();
         $activeEdgesQuery->whereIn('id', $deliveryEdgeIds);
         $activeEdges = $activeEdgesQuery->get();
-        $published = DB::transaction(function () use ($activeEdges, $checksum, $domain, $operation, $records, $revision, $snapshot): bool {
+        $published = DB::transaction(function () use ($activeEdges, $checksum, $domain, $operation, $publicHeaders, $records, $revision, $snapshot): bool {
             $currentDomain = Domain::query()->lockForUpdate()->findOrFail($domain->id);
             if ($currentDomain->revision !== $revision) {
                 return false;
@@ -218,6 +219,10 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 $payload = $tombstone ? ['domain' => $domain->name, 'revision' => $revision] : [
                     ...$snapshot,
                     'cells' => $cellNames,
+                    'settings' => [...$snapshot['settings'], 'public_headers' => [
+                        ...$snapshot['settings']['public_headers'],
+                        'pop' => $publicHeaders['show_pop_location'] && GeoVocabulary::isCountry($edge->country_code) ? $edge->country_code : '',
+                    ]],
                 ];
                 $artifactChecksum = hash('sha256', ArtifactSigner::encode($payload));
                 $kind = $tombstone ? 'tombstone' : 'domain';

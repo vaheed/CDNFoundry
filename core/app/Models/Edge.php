@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\ReconcileAllEdgeDomains;
 use App\Support\PlatformSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -21,6 +22,20 @@ class Edge extends Model
     protected $guarded = [];
 
     protected $hidden = ['bootstrap_token_hash', 'identity_hash', 'identity_csr_hash', 'identity_certificate', 'pending_identity_certificate', 'pending_identity_csr_hash'];
+
+    protected static function booted(): void
+    {
+        static::updated(function (Edge $edge): void {
+            if (! $edge->wasChanged('country_code')) {
+                return;
+            }
+            $operation = Operation::query()->create([
+                'type' => 'edges.global_reconcile', 'status' => 'pending',
+                'input' => ['edge_id' => $edge->id],
+            ]);
+            ReconcileAllEdgeDomains::dispatch($operation->id)->afterCommit();
+        });
+    }
 
     public function cells(): HasMany
     {

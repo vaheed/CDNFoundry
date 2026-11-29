@@ -74,9 +74,9 @@ local function diagnostic_headers_enabled()
     -- A host that is not served has no domain to opt in, so it never shows a diagnostic header.
     if not config then return false end
     local settings = config.settings
-    -- A snapshot with public headers carries the decision (platform force-off, domain choice, platform default) in one field.
+    -- A snapshot with public headers carries the decision (platform master switch, domain choice, platform default) in one field.
     local public = settings and settings.public_headers
-    if type(public) == "table" then return public.diagnostics == true end
+    if type(public) == "table" then return public.enabled == true and public.diagnostics == true end
     return not (settings and settings.diagnostic_headers == false)
 end
 

@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ReconcileAllEdgeDomains;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\Domain;
+use App\Models\Edge;
+use App\Models\EdgePool;
 use App\Models\EdgeRevision;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -48,7 +51,7 @@ class DiagnosticHeadersPolicyTest extends TestCase
         return ['enabled' => true, 'redirect_https' => false, 'http_versions' => ['1.1', '2'], 'retry_count' => 0, 'maintenance' => null, ...$over];
     }
 
-    public function test_the_effective_decision_follows_force_off_then_the_domain_then_the_platform_default(): void
+    public function test_the_effective_decision_follows_master_switch_then_the_domain_then_the_platform_default(): void
     {
         Queue::fake();
         $inherit = $this->domain('inherit.example');
@@ -66,10 +69,49 @@ class DiagnosticHeadersPolicyTest extends TestCase
         $this->assertTrue($this->snapshotSettings($inherit)['public_headers']['diagnostics'], 'an existing platform value that is on is kept as the default');
         $this->assertFalse($this->snapshotSettings($off)['public_headers']['diagnostics']);
 
-        $this->platform('public_headers', ['diagnostics_force_off' => true]);
+        $this->platform('public_headers', ['enabled' => false]);
         foreach ([$inherit, $on, $off] as $domain) {
-            $this->assertFalse($this->snapshotSettings($domain)['public_headers']['diagnostics'], 'force off overrides every domain');
+            $this->assertFalse($this->snapshotSettings($domain)['public_headers']['diagnostics'], 'the master switch overrides every domain');
         }
+    }
+
+    public function test_location_is_compiled_for_each_serving_pop_and_country_edits_queue_reconciliation(): void
+    {
+        Queue::fake();
+        $this->platform('public_headers', ['show_pop_location' => true]);
+        $domain = $this->domain('locations.example');
+        $pool = EdgePool::query()->where('kind', 'shared')->firstOrFail();
+        $edges = [];
+        foreach (['DE' => 'EU', 'JP' => 'AS'] as $country => $continent) {
+            $edge = Edge::query()->create(['name' => 'private-'.$country, 'country_code' => $country, 'continent_code' => $continent]);
+            $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $pool->id, 'status' => 'assigned']);
+            $pool->endpoints()->create(['edge_id' => $edge->id, 'ipv4' => $country === 'DE' ? '9.9.9.9' : '1.0.0.1']);
+            $edges[] = $edge;
+        }
+        $this->snapshotSettings($domain);
+        foreach ($edges as $edge) {
+            $payload = $edge->artifacts()->where('domain_id', $domain->id)->latest('sequence')->firstOrFail()->payload;
+            $this->assertSame($edge->country_code, $payload['settings']['public_headers']['pop']);
+            $this->assertStringNotContainsString($edge->name, json_encode($payload, JSON_THROW_ON_ERROR));
+        }
+        $this->platform('public_headers', ['show_pop_location' => false]);
+        $this->snapshotSettings($domain);
+        foreach ($edges as $edge) {
+            $this->assertSame('', $edge->artifacts()->latest('sequence')->firstOrFail()->payload['settings']['public_headers']['pop']);
+        }
+        $edges[0]->update(['country_code' => 'FR']);
+        Queue::assertPushed(ReconcileAllEdgeDomains::class);
+    }
+
+    public function test_header_control_migration_preserves_a_restrictive_policy_and_discards_the_global_label(): void
+    {
+        $row = SystemSetting::query()->findOrFail('public_headers');
+        $row->update(['values' => ['enabled' => true, 'prefix' => 'edge-', 'diagnostics_force_off' => true, 'pop_label' => 'private-host']]);
+        $migration = require database_path('migrations/2026_12_01_000700_consolidate_public_header_controls.php');
+        $migration->up();
+        $this->assertSame(['enabled' => false, 'prefix' => 'edge-', 'show_pop_location' => false], $row->refresh()->values);
+        $migration->down();
+        $this->assertTrue($row->refresh()->values['diagnostics_force_off']);
     }
 
     public function test_the_domain_choice_is_validated_authorized_kept_when_omitted_and_restored_by_rollback(): void

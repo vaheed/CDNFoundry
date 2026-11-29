@@ -106,6 +106,10 @@ test.describe('platform settings', () => {
         await signIn(page, 'admin', 'admin@browser.test', adminPassword);
         await page.goto('/admin/platform-settings');
         await settle(page);
+        await expect(page.getByText('Show serving PoP location', { exact: true })).toBeVisible();
+        await expect(page.getByText('Send public response headers', { exact: true })).toBeVisible();
+        await expect(page.getByText('Force diagnostic headers off everywhere', { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('textbox', { name: /^PoP label/ })).toHaveCount(0);
         const save = page.getByTestId('settings-save-button');
         await expect(save).toBeDisabled();
         await expectAccessible(page);

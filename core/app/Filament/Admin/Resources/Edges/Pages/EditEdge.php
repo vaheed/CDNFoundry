@@ -11,6 +11,8 @@ class EditEdge extends EditRecord
 {
     protected static string $resource = EdgeResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [EdgeResource::removeAction()];

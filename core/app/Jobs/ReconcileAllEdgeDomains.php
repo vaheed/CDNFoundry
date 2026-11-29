@@ -37,6 +37,7 @@ class ReconcileAllEdgeDomains implements ShouldBeUniqueUntilProcessing, ShouldQu
         $dispatched = (int) ($operation->result['domains_dispatched'] ?? 0);
         $ids = Domain::query()->where('id', '>', $cursor)
             ->whereHas('dnsRecords', fn ($query) => $query->where('mode', 'proxied'))
+            ->when($operation->input['edge_id'] ?? null, fn ($query, $edgeId) => $query->whereHas('edgeCells', fn ($cells) => $cells->where('edge_id', $edgeId)))
             ->orderBy('id')->limit(500)->pluck('id');
         $operation->update(['status' => 'running', 'started_at' => $operation->started_at ?? now(), 'attempts' => $operation->attempts + 1]);
         foreach ($ids as $domainId) {
