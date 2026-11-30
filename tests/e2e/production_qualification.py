@@ -52,6 +52,8 @@ CHECKS = (
           ("python3", "tests/e2e/origin_destinations.py"), "agent"),
     Check("origin-probes", "Isolated real DNS, HTTP/TLS, destination safety and required IPv6 origin probes",
           ("python3", "tests/e2e/origin_probes.py"), "agent"),
+    Check("origin-worker-observations", "Disposable PostgreSQL worker observations, family cursors, rollback and re-expansion",
+          ("python3", "tests/e2e/origin_worker_capabilities.py"), "agent"),
     Check("postgres-edge-tasks", "Isolated PostgreSQL task receipt and aggregate concurrency",
           ("python3", "tests/e2e/postgres_edge_tasks.py"), "agent"),
     Check("fleet-pdns", "Generated PowerDNS credential permissions, rotation and interrupted-rotation recovery",
@@ -63,11 +65,11 @@ CHECKS = (
     Check("fleet", "Fleet configuration, PKI, bundle generation and failure regressions",
           ("python3", "-m", "pytest", "-q", "tests/fleet"), "agent"),
     Check("control-ha", "Two-node control plane: add-standby, kill, promote, split-brain refusal, rejoin, switchover, removal",
-          ("python3", "tests/e2e/control_ha.py"), "agent"),
+          ("python3", "tests/e2e/control_ha.py", "--build-images"), "agent"),
     Check("control-ha-alert", "Real Prometheus and Alertmanager on a standby: the lost active node reaches the webhook",
           ("python3", "tests/e2e/control_ha_alert.py"), "agent"),
     Check("rollup-backup", "Usage rollups through real ClickHouse and Restic: backup, outage, incomplete snapshot, restore, refusal",
-          ("python3", "tests/e2e/rollup_backup.py"), "agent"),
+          ("python3", "tests/e2e/rollup_backup.py", "--build-image"), "agent"),
     Check("qualification-tools", "Negative supply-chain and qualification-evidence fixtures",
           ("make", "qualification-tools-check"), "agent"),
     Check("production-observability", "Generated production bundle, authenticated metrics, discovery, and Grafana datasources",
@@ -84,7 +86,7 @@ CHECKS = (
           ("python3", "tests/e2e/cell_inventory.py"), "agent"),
     Check("runtime", "Cumulative DNS, TLS, cache, compression, origin, WAF, and outage runtime suite",
           ("make", "dev-e2e"), "agent"),
-    Check("scale", "Bounded 20,000-domain and 10,000-change qualification",
+    Check("scale", "Isolated 500,000-domain, one-million-record and 50,000-change qualification",
           ("make", "dev-scale-e2e"), "agent"),
     Check("recovery", "Encrypted backup, clean replacement database, and derived-state reconciliation",
           ("make", "dev-recovery-e2e"), "agent"),
@@ -102,8 +104,10 @@ CHECKS = (
           "CDNF_QUALIFY_EXTERNAL_LOAD_EVIDENCE=/absolute/path/to/sanitized-evidence"),
     Check("fleet-installer", "Fixed-purpose multi-POP canary installer, pause, and rollback", None, "owner",
           "CDNF_QUALIFY_FLEET_INSTALLER_EVIDENCE=/absolute/path/to/sanitized-evidence"),
-    Check("browser", "Owner-run browser qualification checklist", None, "owner",
-          "CDNF_QUALIFY_BROWSER_EVIDENCE=/absolute/path/to/sanitized-evidence"),
+    Check("external-review", "Independent review of challenge keys, dataset signing, tenant isolation, and the bypass corpus", None, "owner",
+          "CDNF_QUALIFY_SECURITY_REVIEW_EVIDENCE=/absolute/path/to/sanitized-evidence"),
+    Check("browser", "Complete Playwright browser, visual snapshot, and accessibility suite",
+          ("bash", "tests/browser/run.sh"), "agent"),
 )
 
 
@@ -158,6 +162,42 @@ def source_identity() -> dict[str, str]:
     return {"commit": git("rev-parse", "HEAD"), "source_sha256": digest.hexdigest()}
 
 
+def validate_security_review(review: object, outcome: str) -> None:
+    if not isinstance(review, dict) or review.get("independent") is not True:
+        raise ValueError("external review requires an explicitly independent reviewer")
+    for key, maximum in (("reviewer", 200), ("report", 2048)):
+        value = review.get(key)
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= maximum:
+            raise ValueError(f"external review requires a bounded {key}")
+    scope = review.get("scope")
+    required = {"challenge_tokens_and_keys", "dataset_signing", "tenant_isolation", "bypass_corpus"}
+    if not isinstance(scope, list) or not 4 <= len(scope) <= 16 or any(
+        not isinstance(item, str) or not 1 <= len(item) <= 128 for item in scope
+    ) or not required.issubset(scope):
+        raise ValueError("external review must cover every required security boundary")
+    findings = review.get("findings")
+    if not isinstance(findings, list) or len(findings) > 1000:
+        raise ValueError("external review requires a bounded findings list, including when empty")
+    identifiers = set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            raise ValueError("each review finding must be an object")
+        identifier = finding.get("id")
+        if not isinstance(identifier, str) or not 1 <= len(identifier.strip()) <= 128 or identifier in identifiers:
+            raise ValueError("review findings require bounded unique identifiers")
+        identifiers.add(identifier)
+        status = finding.get("status")
+        if status not in {"open", "fixed", "accepted"} or type(finding.get("release_blocking")) is not bool:
+            raise ValueError("review findings require a status and an explicit release-blocking decision")
+        resolution = finding.get("resolution")
+        if not isinstance(resolution, str) or len(resolution) > 2048 or (
+            status in {"fixed", "accepted"} and not resolution.strip()
+        ):
+            raise ValueError("resolved review findings require a bounded resolution")
+        if outcome == "passed" and finding["release_blocking"] and status != "fixed":
+            raise ValueError("an open or accepted release blocker cannot establish a pass")
+
+
 def validate_owner_evidence(document: object, check: Check, context: dict) -> dict:
     if not isinstance(document, dict) or document.get("schema") != 1:
         raise ValueError("expected an evidence object with schema 1")
@@ -201,6 +241,8 @@ def validate_owner_evidence(document: object, check: Check, context: dict) -> di
         raise ValueError("evidence requires tested immutable image references")
     if not isinstance(document.get("measurements"), dict):
         raise ValueError("evidence requires measurements (empty only where inapplicable)")
+    if check.identifier == "external-review":
+        validate_security_review(document["measurements"].get("review"), document["outcome"])
     return document
 
 

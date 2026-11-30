@@ -237,6 +237,23 @@ class Lab:
         for address in ADDRESS6.values():
             self.run("ip", "-6", "addr", "del", f"{address}/128", "dev", "lo", check=False)
 
+    def capture_failure(self) -> None:
+        directory = self.directory / 'failure'
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for node in ADDRESS:
+            containers = self.run('docker', 'ps', '-aq', '--filter',
+                                  f'label=com.docker.compose.project={self.project}-{node}', check=False).stdout.split()
+            for identifier in containers:
+                service = self.run('docker', 'inspect', '--format',
+                                   '{{ index .Config.Labels "com.docker.compose.service" }}', identifier, check=False).stdout.strip()
+                for suffix, arguments in [('state.json', ('inspect', '--format', '{{json .State}}')),
+                                          ('log', ('logs', '--tail', '100'))]:
+                    result = self.run('docker', *arguments, identifier, check=False)
+                    target = directory / f'{node}-{service}.{suffix}'
+                    target.touch(mode=0o600)
+                    target.write_text(result.stdout + result.stderr)
+        print(f'HA failure diagnostics: {directory}', flush=True)
+
 
 def image_environment() -> list[str]:
     """The bundle validator accepts only immutable references; a locally built image is addressed by its content ID."""
@@ -257,10 +274,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--family", type=int, choices=(4, 6), default=4, help="address family of the control addresses the edge dials (default 4)")
     parser.add_argument("--keep", action="store_true", help="leave the lab running for inspection")
+    parser.add_argument("--build-images", action="store_true", help="build the lab images from this checkout")
     parser.add_argument("--directory", type=pathlib.Path, help="lab directory (default: a new temporary directory)")
     parser.add_argument("--resume-after-standby", metavar="PROJECT", help="continue a kept lab whose standby is already ready (its Compose project prefix)")
     parser.add_argument("--from-step", default="refuse", choices=[name for name, _ in STEPS], help="with --resume-after-standby, the first scenario step to run")
     arguments = parser.parse_args()
+    if arguments.build_images:
+        from production_observability import build_images
+        build_images(RELEASE)
     global FAMILY
     FAMILY = arguments.family
     lab = Lab(arguments.directory or pathlib.Path(tempfile.mkdtemp(prefix="cdnf-ha-")))
@@ -270,6 +291,12 @@ def main() -> int:
         lab.edge_id = ""
     try:
         run_scenario(lab, resume=bool(arguments.resume_after_standby), start=arguments.from_step)
+    except BaseException:
+        try:
+            lab.capture_failure()
+        except Exception as error:
+            print(f'HA diagnostic capture failed: {type(error).__name__}', flush=True)
+        raise
     finally:
         if not arguments.keep:
             lab.cleanup()

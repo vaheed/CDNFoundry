@@ -175,8 +175,12 @@ def main() -> None:
             time.sleep(STALE_TTL + 0.6)  # expired, inside the stale window
             stale = call(ip, "stale.pages.test", "/index.html")
             assert stale[0] == 200 and stale[1].get("edge-cache-status") == "STALE", f"inside the window: {stale[:2]}"
+            stale_head = call(ip, "stale.pages.test", "/index.html", "HEAD")
+            assert stale_head[0] == 200 and stale_head[1].get("edge-cache-status") == "STALE", f"stale HEAD: {stale_head[:2]}"
+            assert stale_head[2] == "", "A stale HEAD response must not contain the cached GET body"
             time.sleep(STALE_WINDOW + 1)  # beyond the window. A stopped container's address does not answer at all, so the failure is a timeout: 504
             check("beyond the stale window", 504, call(ip, "stale.pages.test", "/index.html"), HTML)
+            check("HEAD beyond the stale window", 504, call(ip, "stale.pages.test", "/index.html", "HEAD"), HTML, "HEAD")
             check("stale bypass (Authorization)", 504, call(ip, "stale.pages.test", "/index.html", headers={"Authorization": "Bearer x"}), HTML)
             check("uncached path", 504, call(ip, "stale.pages.test", "/never-cached"), HTML)
             check("stale JSON", 504, call(ip, "stale.pages.test", "/index.html", accept=API), API)

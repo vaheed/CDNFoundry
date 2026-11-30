@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import subprocess
@@ -192,14 +193,25 @@ def main() -> None:
             "$usage=App\\Models\\Operation::query()->create(['type'=>'usage.global_reconcile','status'=>'pending',"
             "'input'=>['from'=>$from->toIso8601String(),'to'=>$to->toIso8601String()]]);"
             "App\\Jobs\\BuildUsageRollups::dispatch($from->toIso8601String(),$to->toIso8601String(),null,$usage->id);"
+            "echo json_encode(['usage_operation_id'=>$usage->id]);"
         )
-        compose(
+        dispatched = compose(
             "run", "--rm", "--no-deps", "-e", f"DB_HOST={RESTORE}", "-e", "DB_PORT=5432",
             "-e", "DB_DATABASE=cdnf_restore", "-e", "DB_USERNAME=cdnf_restore",
             "-e", "DB_PASSWORD=e2e-restore-only", "-e", f"REDIS_HOST={QUEUE}",
             "-e", "CACHE_STORE=redis", "-e", "QUEUE_CONNECTION=redis",
             "core", "php", "artisan", "tinker", f"--execute={expression}", timeout=180,
         )
+        receipt = json.loads(next(line for line in reversed(dispatched.stdout.splitlines()) if line.startswith('{')))
+        usage_operation = receipt['usage_operation_id']
+        if not re.fullmatch(r'[0-9a-fA-F-]{36}', usage_operation):
+            raise AssertionError('Replacement usage operation has an invalid identifier')
+        interval = f"(SELECT (input->>'from')::timestamptz FROM operations WHERE id='{usage_operation}')"
+        # Only the disposable replacement loses this derived interval. The worker must reconstruct
+        # its coverage and nonzero rows, rather than passing with rows copied from the backup.
+        psql(RESTORE, "cdnf_restore", "cdnf_restore",
+             f"DELETE FROM usage_rollups WHERE granularity='hour' AND interval_start={interval}; "
+             f"DELETE FROM usage_coverage WHERE interval_start={interval}")
         reconstructed_jobs = queue_length("*queues:bulk_maintenance") + queue_length("*queues:purge")
         if reconstructed_jobs != 5:
             raise AssertionError(f"replacement queue contains {reconstructed_jobs} global jobs, expected 5")
@@ -233,12 +245,27 @@ def main() -> None:
         rebuilt_usage_intervals = int(psql(
             RESTORE, "cdnf_restore", "cdnf_restore",
             "SELECT count(*) FROM usage_rollups WHERE granularity='hour' AND status='finalized' "
-            "AND source_finalized_at > now() - interval '10 minutes'",
+            f"AND interval_start={interval}",
         ))
-        if rebuilt_usage_intervals != active_domains:
-            raise AssertionError(
-                f"rebuilt {rebuilt_usage_intervals} usage intervals, expected {active_domains} active domains"
-            )
+        coverage = json.loads(psql(
+            RESTORE, "cdnf_restore", "cdnf_restore",
+            "SELECT json_build_object('status',status,'reason',reason,'domains_with_traffic',domains_with_traffic) "
+            f"FROM usage_coverage WHERE interval_start={interval}",
+        ))
+        enabled_edges = int(psql(RESTORE, "cdnf_restore", "cdnf_restore", "SELECT count(*) FROM edges WHERE enabled"))
+        expected_status = 'incomplete' if enabled_edges and rebuilt_usage_intervals == 0 else 'finalized'
+        expected_reason = 'no_telemetry_for_interval' if expected_status == 'incomplete' else None
+        if coverage != {'status': expected_status, 'reason': expected_reason, 'domains_with_traffic': rebuilt_usage_intervals}:
+            raise AssertionError(f"Replacement usage coverage does not describe the rebuilt interval: {coverage}")
+        if rebuilt_usage_intervals > active_domains:
+            raise AssertionError('Replacement usage contains more domain intervals than active domains')
+        zero_rows = int(psql(
+            RESTORE, "cdnf_restore", "cdnf_restore",
+            f"SELECT count(*) FROM usage_rollups WHERE granularity='hour' AND interval_start={interval} "
+            "AND requests+bytes_in+bytes_out+cache_hits+dns_queries=0",
+        ))
+        if zero_rows:
+            raise AssertionError('Replacement recovery fabricated finalized zero-traffic usage rows')
         restore_completed_at = time.time()
 
         print(json.dumps({
@@ -253,6 +280,7 @@ def main() -> None:
             "reconstructed_runtime_jobs": reconstructed_runtime_jobs,
             "reconciliations_succeeded": reconciliations_succeeded,
             "rebuilt_usage_intervals": rebuilt_usage_intervals,
+            "usage_coverage": coverage,
             "active_domains": active_domains,
             "wrong_password_rejected": True,
         }, sort_keys=True))

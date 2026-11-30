@@ -12,6 +12,7 @@ Needs Docker and the image a core image tagged ghcr.io/vaheed/cdnfoundry-core:ha
 """
 from __future__ import annotations
 
+import argparse
 import pathlib
 import re
 import subprocess
@@ -63,6 +64,15 @@ def core(script: str, environment: dict[str, str], directory: pathlib.Path) -> s
 
 
 def main() -> int:
+    global CORE
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--core-image', default=CORE, help='local control image to qualify')
+    parser.add_argument('--build-image', action='store_true', help='build the control image from this checkout')
+    arguments = parser.parse_args()
+    CORE = arguments.core_image
+    if arguments.build_image:
+        docker('build', '--target', 'production', '-t', CORE, str(ROOT / 'core'))
+    CORE = docker('image', 'inspect', '--format', '{{.Id}}', CORE).stdout.strip()
     directory = pathlib.Path(tempfile.mkdtemp(prefix="cdnf-rollup-"))
     directory.chmod(0o755)
     (directory / "password").write_text("rollup-lab-password\n")

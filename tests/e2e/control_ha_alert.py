@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import secrets
 import subprocess
 import tempfile
 import time
@@ -59,14 +60,22 @@ def wait(label: str, seconds: int, condition) -> None:  # noqa: ANN001
 def main() -> int:
     directory = pathlib.Path(tempfile.mkdtemp(prefix="cdnf-ha-alert-"))
     directory.chmod(0o755)
+    secret_directory = directory / 'secrets'
+    secret_directory.mkdir(mode=0o700)
+    metrics_token = secret_directory / 'metrics-token'
+    metrics_token.write_text(secrets.token_urlsafe(32))
+    metrics_token.chmod(0o444)
     (directory / "node-targets.yml").write_text(json.dumps([
         {"targets": ["active-exporter:9100"], "labels": {"node": "control-a", "role": "control"}},
         {"targets": ["standby-exporter:9100"], "labels": {"node": "control-b", "role": "control"}},
     ]))
     (directory / "sink.py").write_text(
-        "import http.server\n"
+        "import http.server, pathlib\n"
         "class H(http.server.BaseHTTPRequestHandler):\n"
         "    def do_POST(self):\n"
+        "        token = pathlib.Path('/lab/secrets/metrics-token').read_text().strip()\n"
+        "        if self.headers.get('Authorization') != 'Bearer ' + token:\n"
+        "            self.send_response(401); self.end_headers(); return\n"
         "        n = int(self.headers.get('Content-Length', 0)); print('WEBHOOK ' + self.rfile.read(n).decode(), flush=True)\n"
         "        self.send_response(200); self.end_headers()\n"
         "    def log_message(self, *a): pass\n"
@@ -82,7 +91,8 @@ def main() -> int:
         for name in ("active-exporter", "standby-exporter"):
             docker("run", "-d", "--name", f"cdnf-ha-alert-{name}", "--network", NETWORK, "--network-alias", name, "-v", mount, python, "python", "/lab/exporter.py")
         docker("run", "-d", "--name", "cdnf-ha-alert-alertmanager", "--network", NETWORK, "--network-alias", "alertmanager", "--entrypoint", "/bin/sh",
-               "-e", "ALERT_WEBHOOK_URL=http://sink:8000/", "-e", "ALERT_WEBHOOK_ALLOW_HTTP=true",
+               "-e", "ALERT_RECEIVER_URL=http://sink:8000/",
+               "-v", f"{metrics_token}:/run/secrets/metrics-token:ro",
                "-v", f"{ROOT}/docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro", "-v", f"{ROOT}/docker/alertmanager/start.sh:/usr/local/bin/alertmanager-start:ro",
                pinned("prom/alertmanager"), "/usr/local/bin/alertmanager-start")
         docker("run", "-d", "--name", "cdnf-ha-alert-prometheus", "--network", NETWORK, "--network-alias", "prometheus",
@@ -107,10 +117,21 @@ def main() -> int:
         assert '"node":"control-a"' in seen.replace(" ", ""), seen[-1500:]
         assert "control-b" not in re.findall(r'"node":"[^"]+"', seen.replace(" ", ""))
         print(f"   the standby's Alertmanager delivered ControlNodeUnreachable for control-a {time.monotonic() - lost_at:.0f}s after the loss")
+    except BaseException:
+        diagnostic = directory / 'failure.log'
+        diagnostic.touch(mode=0o600)
+        with diagnostic.open('w') as output:
+            for name in ('prometheus', 'alertmanager', 'sink'):
+                result = docker('logs', f'cdnf-ha-alert-{name}', check=False)
+                output.write(f'{name}\n{result.stdout}\n{result.stderr}\n')
+        print(f'HA alert failure diagnostics: {diagnostic}', flush=True)
+        raise
     finally:
         for name in names:
             docker("rm", "-f", f"cdnf-ha-alert-{name}", check=False)
         docker("network", "rm", NETWORK, check=False)
+        metrics_token.unlink(missing_ok=True)
+        secret_directory.rmdir()
     print("control_ha_alert=passed")
     return 0
 

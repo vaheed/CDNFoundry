@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import ipaddress
 import os
 import subprocess
 import tempfile
@@ -67,6 +68,20 @@ def build_images(release: str) -> None:
             "-f", dockerfile, context, cwd=ROOT)
 
 
+def network_environment() -> dict[str, str]:
+    identifiers = run('docker', 'network', 'ls', '-q', cwd=ROOT, capture=True).stdout.split()
+    networks = json.loads(run('docker', 'network', 'inspect', *identifiers, cwd=ROOT, capture=True).stdout)
+    occupied = [ipaddress.ip_network(config['Subnet']) for network in networks
+                for config in network.get('IPAM', {}).get('Config') or []
+                if config.get('Subnet') and ipaddress.ip_network(config['Subnet']).version == 4]
+    for slot in range(0, 256, 2):
+        fpm = ipaddress.ip_network(f'10.240.{slot}.0/29')
+        edge = ipaddress.ip_network(f'10.240.{slot + 1}.0/24')
+        if not any(fpm.overlaps(subnet) or edge.overlaps(subnet) for subnet in occupied):
+            return {'FPM_NETWORK_SUBNET': str(fpm), 'EDGE_NETWORK_SUBNET': str(edge)}
+    raise RuntimeError('No free qualification FPM and edge network pair remains')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", default=os.environ.get("CDNF_QUALIFY_RELEASE", "ci"))
@@ -106,6 +121,7 @@ def main() -> int:
                 "monitor_ipv4": MONITOR_LOOPBACK,
                 "extra_env": {
                     **local_images,
+                    **network_environment(),
                     "CONTROL_BIND": f"{LOOPBACK}:18080",
                     "GRAFANA_BIND": f"{LOOPBACK}:13000",
                 },
