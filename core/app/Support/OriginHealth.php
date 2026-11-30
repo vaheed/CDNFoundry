@@ -47,15 +47,60 @@ final class OriginHealth
             || ! in_array($signal['status'] ?? null, ['healthy', 'unhealthy'], true)) {
             return;
         }
+        $regions = self::regionalReadings($signal['regions'] ?? null);
         $signal = array_filter(array_intersect_key($signal, array_flip(self::FIELDS)), fn ($value): bool => $value !== null && (is_scalar($value)));
         if (isset($signal['address_family']) && ! in_array($signal['address_family'], [4, 6], true)) {
             unset($signal['address_family']);
+        }
+        if ($kind === 'active' && $regions !== []) {
+            $signal['regions'] = $regions;
         }
         $signal['checksum'] = self::checksum($origin);
         $signal['at'] ??= now()->toIso8601String();
         $signals = $record->origin_signals ?? [];
         $signals[$role][$kind] = $signal;
         $record->update(['origin_signals' => $signals]);
+    }
+
+    /** Keep the three selected groups and at most one confirmation group's latest readings. */
+    private static function regionalReadings(mixed $readings): array
+    {
+        if (! is_array($readings)) {
+            return [];
+        }
+        $regions = [];
+        foreach (array_slice($readings, 0, 4) as $reading) {
+            if (! is_array($reading) || ! is_string($reading['group'] ?? null)
+                || strlen($reading['group']) < 1 || strlen($reading['group']) > 128 || preg_match('/[\x00-\x1f\x7f]/', $reading['group']) === 1
+                || ! in_array($reading['state'] ?? null, ['healthy', 'unhealthy', 'unknown'], true)) {
+                continue;
+            }
+            $group = $reading['group'];
+            $value = ['group' => $group, 'state' => $reading['state'], 'at' => null];
+            if ($reading['state'] !== 'unknown') {
+                if (! is_string($reading['at'] ?? null) || strlen($reading['at']) > 40 || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D', $reading['at']) !== 1 || strtotime($reading['at']) === false) {
+                    continue;
+                }
+                $value['at'] = $reading['at'];
+                if (is_string($reading['observer'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $reading['observer']) === 1) {
+                    $value['observer'] = $reading['observer'];
+                }
+                foreach (['latency_ms' => 60000, 'http_status' => 599] as $field => $maximum) {
+                    if (is_int($reading[$field] ?? null) && $reading[$field] >= 0 && $reading[$field] <= $maximum) {
+                        $value[$field] = $reading[$field];
+                    }
+                }
+                if (is_string($reading['failure_reason'] ?? null) && preg_match('/^[a-z_]{1,64}$/D', $reading['failure_reason']) === 1) {
+                    $value['failure_reason'] = $reading['failure_reason'];
+                }
+            }
+            if (in_array($reading['address_family'] ?? null, [4, 6], true)) {
+                $value['address_family'] = $reading['address_family'];
+            }
+            $regions[$group] = $value;
+        }
+
+        return array_values($regions);
     }
 
     /**
@@ -139,6 +184,14 @@ final class OriginHealth
             };
             $detail[$kind] = ['state' => $isFresh ? $reading : 'stale', 'at' => $signal['at'] ?? null]
                 + array_intersect_key($signal, array_flip(['observer', 'latency_ms', 'http_status', 'failure_reason', 'resolved_address', 'failure_count', 'scope', 'failed_groups', 'not_monitored', 'worker_faults']));
+            if (isset($signal['regions'])) {
+                $detail[$kind]['regions'] = array_map(function (array $region) use ($now, $ttl, $isFresh): array {
+                    $age = isset($region['at']) ? $now->getTimestamp() - (int) strtotime($region['at']) : null;
+                    $fresh = $isFresh && $age !== null && $age >= -60 && $age <= $ttl;
+
+                    return [...$region, 'state' => $age === null ? 'unknown' : ($fresh ? $region['state'] : 'stale'), 'age_seconds' => $age === null ? null : max(0, $age)];
+                }, self::regionalReadings($signal['regions']));
+            }
             if ($isFresh) {
                 $fresh[] = $reading;
             }

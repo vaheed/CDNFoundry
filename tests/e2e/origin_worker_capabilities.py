@@ -55,6 +55,22 @@ foreach (['origin_probe_primary_family','origin_probe_backup_family'] as $column
 $migration = require getenv('CDNF_QUALIFICATION_ROOT').'/core/database/migrations/2026_12_01_000900_add_origin_probe_family_cursors.php';
 $migration->up();
 $checks['family_expansion_retry'] = $record->fresh()->origin_probe_primary_family === 4;
+$record->update(['mode'=>'proxied','origin'=>['host'=>'198.51.100.1','port'=>80,'scheme'=>'http','health_check'=>['enabled'=>true,'interval_seconds'=>60]]]);
+$setting = App\Models\SystemSetting::query()->findOrFail('origin_monitoring');
+$setting->update(['values'=>[...$setting->values,'enabled'=>true]]);
+app()->forgetInstance(App\Support\PlatformSettings::class);
+for ($round=0; $round<5; $round++) {
+    App\Support\OriginHealth::record($record, 'primary', 'active', ['status'=>'healthy','scope'=>'reachable','regions'=>[
+        ['group'=>'group:fixture-'.$round.'|egress:4','state'=>'healthy','at'=>now()->toIso8601String(),'address_family'=>4,'observer'=>$edge->id,'latency_ms'=>12],
+        ['group'=>'group:unobserved|egress:6','state'=>'unknown','at'=>now()->toIso8601String(),'observer'=>$edge->id],
+    ]]);
+}
+$shape = Illuminate\Support\Facades\DB::selectOne("SELECT jsonb_typeof(origin_signals->'primary'->'active'->'regions') AS kind, jsonb_array_length(origin_signals->'primary'->'active'->'regions') AS total FROM dns_records WHERE id=?", [$record->id]);
+$regions = App\Support\OriginHealth::summarize($record->fresh())['roles']['primary']['signals']['active']['regions'];
+$checks['regional_json_typed_and_bounded'] = $shape->kind === 'array' && $shape->total === 2 && App\Models\DnsRecord::query()->count() === 1;
+$checks['regional_latest_replaces_history'] = $regions[0]['group'] === 'group:fixture-4|egress:4' && $regions[0]['state'] === 'healthy';
+$checks['regional_unknown_has_no_fake_time'] = $regions[1]['state'] === 'unknown' && $regions[1]['at'] === null && $regions[1]['age_seconds'] === null;
+
 $owned = Illuminate\Support\Facades\DB::table('migrations')->orderByDesc('id')->limit(2)->pluck('migration')->all();
 sort($owned);
 if ($owned !== ['2026_12_01_000800_add_origin_probe_worker_capabilities','2026_12_01_000900_add_origin_probe_family_cursors']) {
@@ -63,6 +79,7 @@ if ($owned !== ['2026_12_01_000800_add_origin_probe_worker_capabilities','2026_1
 Illuminate\Support\Facades\Artisan::call('migrate:rollback', ['--step'=>2, '--force'=>true]);
 $checks['rollback_preserves_edge'] = App\Models\Edge::query()->whereKey($edge->id)->value('name') === 'worker-qualification';
 $checks['rollback_preserves_desired_dns'] = App\Models\DnsRecord::query()->whereKey($record->id)->value('content') === '198.51.100.1';
+$checks['rollback_preserves_regional_state'] = count($record->fresh()->origin_signals['primary']['active']['regions']) === 2;
 foreach (['origin_probe_worker_ready','origin_probe_ipv4','origin_probe_ipv6','origin_probe_reported_at'] as $column) {
     if (Illuminate\Support\Facades\Schema::hasColumn('edges', $column)) { throw new RuntimeException('Observation schema rollback did not remove its own column'); }
 }

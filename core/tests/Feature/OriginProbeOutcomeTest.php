@@ -82,6 +82,10 @@ class OriginProbeOutcomeTest extends TestCase
         }
         $this->assertSame('healthy', $this->state()['state']);
         $this->assertSame('reachable', $this->record->refresh()->origin_signals['primary']['active']['scope']);
+        $regions = $this->state()['regions'];
+        $this->assertCount(3, $regions);
+        $this->assertSame(['healthy', 'healthy', 'healthy'], array_column($regions, 'state'));
+        $this->assertCount(3, array_unique(array_column($regions, 'group')));
         $this->assertCount(3, $this->tasks(), 'no confirmation was needed');
     }
 
@@ -132,6 +136,8 @@ class OriginProbeOutcomeTest extends TestCase
         $this->answer($this->tasks()->first(fn (EdgeTask $task): bool => isset($task->payload['confirmation_of'])), false);
         $signal = $this->record->refresh()->origin_signals['primary']['active'];
         $this->assertSame('regional', $signal['scope']);
+        $this->assertSame(1, count(array_filter($signal['regions'], fn (array $region): bool => $region['state'] === 'unhealthy')));
+        $this->assertSame(2, count(array_filter($signal['regions'], fn (array $region): bool => $region['state'] === 'healthy')));
         $this->assertNotSame('', $signal['failed_groups']);
         $this->assertSame('degraded', $this->state()['state'], 'a regional connectivity failure is not a confirmed origin failure');
     }

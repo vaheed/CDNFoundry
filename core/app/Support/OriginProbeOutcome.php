@@ -93,13 +93,14 @@ final class OriginProbeOutcome
             }
             $ok = ($one->result['status'] ?? null) === 'healthy' && $one->status === 'succeeded';
             $group = $one->payload['probe_group'] ?? OriginProbePlanner::group($edge);
-            $byGroup[$group][] = ['ok' => $ok, 'edge' => $one->edge_id, 'result' => $one->result ?? [], 'confirmation' => isset($one->payload['confirmation_of'])];
+            $byGroup[$group][] = ['ok' => $ok, 'edge' => $one->edge_id, 'result' => $one->result ?? [], 'at' => $one->updated_at?->toIso8601String(), 'confirmation' => isset($one->payload['confirmation_of'])];
         }
         // A group is healthy when its last answer is, so a confirming worker that succeeds clears a worker fault.
         $failedGroups = [];
         $workerFaults = [];
         $unobserved = [];
         $observed = [];
+        $regions = [];
         $confirmed = false;
         foreach ($byGroup as $group => $answers) {
             $originAnswers = [];
@@ -118,6 +119,13 @@ final class OriginProbeOutcome
             }
             $observed[] = $group;
             $last = end($originAnswers);
+            $regions[$group] = [
+                'group' => $group, 'state' => $last['ok'] ? 'healthy' : 'unhealthy',
+                'observer' => $last['edge'], 'at' => $last['at'], 'address_family' => $family,
+                'latency_ms' => $last['result']['latency_ms'] ?? null,
+                'http_status' => $last['result']['http_status'] ?? null,
+                'failure_reason' => $last['result']['failure_reason'] ?? null,
+            ];
             if (! $last['ok']) {
                 $failedGroups[] = $group;
             } elseif (collect($answers)->contains(fn (array $answer): bool => ! $answer['ok'])) {
@@ -126,6 +134,9 @@ final class OriginProbeOutcome
         }
         $notMonitored = collect($operation->input['groups'] ?? [])->filter(fn (array $row): bool => $row['edge_id'] === null)->pluck('group')->values()->all();
         $notMonitored = array_values(array_unique([...$notMonitored, ...$unobserved]));
+        foreach ($notMonitored as $group) {
+            $regions[$group] = ['group' => $group, 'state' => 'unknown', 'address_family' => $family];
+        }
         $representative = collect($byGroup)->flatten(1)->first(fn (array $answer): bool => $answer['ok']) ?? collect($byGroup)->flatten(1)->first();
         $result = $representative['result'] ?? [];
         $scope = match (true) {
@@ -144,6 +155,7 @@ final class OriginProbeOutcome
             'latency_ms' => $result['latency_ms'] ?? null, 'http_status' => $result['http_status'] ?? null,
             'failure_reason' => $result['failure_reason'] ?? null, 'resolved_address' => $result['resolved_address'] ?? null, 'tls_result' => $result['tls_result'] ?? null,
             'scope' => $scope, 'failed_groups' => implode(',', $failedGroups), 'not_monitored' => implode(',', $notMonitored),
+            'regions' => array_values($regions),
             'worker_faults' => count(array_unique($workerFaults)), 'failure_streak' => $streak,
             'address_family' => $family,
             'fingerprint' => OriginMonitoring::fingerprint(OriginHealth::originFor($record, $role) ?? [], $operation->input['groups'] ?? [], $family),

@@ -138,7 +138,8 @@ class DispatchOriginTest implements ShouldQueue
             if ($edges->isEmpty()) {
                 if ($scheduled) {
                     OriginHealth::record($record, $role, 'active', ['status' => 'unhealthy', 'scope' => 'worker', 'failure_reason' => 'no_compatible_worker',
-                        'address_family' => $family, 'not_monitored' => implode(',', array_column($operation->input['groups'] ?? [], 'group'))]);
+                        'address_family' => $family, 'not_monitored' => implode(',', array_column($operation->input['groups'] ?? [], 'group')),
+                        'regions' => array_map(fn (array $group): array => ['group' => $group['group'], 'state' => 'unknown', 'address_family' => $family], $operation->input['groups'] ?? [])]);
                 }
                 $operation->update(['status' => 'failed', 'input' => $operation->input, 'error' => 'No selected worker has fresh compatible egress and available capacity.', 'finished_at' => now()]);
 

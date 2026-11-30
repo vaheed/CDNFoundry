@@ -158,6 +158,14 @@ family to run. The cursors are derived scheduling metadata and cannot be set
 through ordinary DNS record input. Manual checks choose a supported family
 without advancing the scheduled cursor.
 
+Scheduled origin state also contains `regions`, a replacement list of at most
+three selected groups plus one confirmation group. Each observed reading has its own server-recorded
+time, address family, state, observer and bounded latency/status fields. Unobserved
+groups are `unknown` with no observation time. The API derives each reading's age
+and staleness from that time and the origin checksum; a recent parent summary
+cannot make an old regional observation fresh. This bounded latest state remains
+in PostgreSQL and is available without ClickHouse. It is not probe history.
+
 The agent delivers checks only through the worker socket. A missing worker
 never causes probing from the agent namespace. The worker checks its own
 assigned-family route again before execution; a lost route is reported as

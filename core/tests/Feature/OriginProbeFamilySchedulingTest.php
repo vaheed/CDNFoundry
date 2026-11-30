@@ -100,6 +100,8 @@ class OriginProbeFamilySchedulingTest extends TestCase
         $state = OriginHealth::summarize($record->fresh())['roles']['primary'];
         $this->assertSame('unknown', $state['state']);
         $this->assertSame('worker', $state['signals']['active']['scope']);
+        $this->assertSame(['unknown'], array_column($state['signals']['active']['regions'], 'state'));
+        $this->assertNull($state['signals']['active']['regions'][0]['at']);
         $this->assertStringContainsString('egress:4', $state['signals']['active']['not_monitored']);
     }
 
