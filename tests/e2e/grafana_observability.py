@@ -15,10 +15,12 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -102,6 +104,7 @@ class PanelQuery:
     range_name: str
     seconds: int
     filtered: bool = False
+    cost_tag: str = ""
 
     @property
     def name(self) -> str:
@@ -123,6 +126,15 @@ def run_target(item: PanelQuery) -> dict:
     for key in ("rawSql", "expr"):
         if key in query:
             query[key] = interpolate(query[key], kind, item.filtered)
+    if item.cost_tag:
+        # ClickHouse can strip SQL comments during macro expansion. An unused
+        # scalar survives in the query log without adding a result column.
+        statement = query["rawSql"].lstrip()
+        marker = f"'{item.cost_tag}' AS cdnf_dashboard_cost"
+        if statement.upper().startswith("WITH "):
+            query["rawSql"] = f"WITH {marker}, {statement[5:]}"
+        else:
+            query["rawSql"] = f"WITH {marker} {statement}"
     now = int(time.time() * 1000)
     started = time.perf_counter()
     error = ""
@@ -143,13 +155,52 @@ def run_target(item: PanelQuery) -> dict:
         "dashboard": item.dashboard, "query": item.name, "datasource": kind,
         "range": item.range_name, "filtered": item.filtered, "rows_returned": row_count,
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 2), "error": error,
+        **({"cost_tag": item.cost_tag} if item.cost_tag else {}),
     }
+
+
+def measure_clickhouse_cost(prefix: str, expected_tags: set[str]) -> dict[str, dict]:
+    statement = """
+        SELECT extract(query, concat({prefix:String}, '[0-9]+')) AS tag, count() AS executions,
+               sum(read_rows) AS rows_read, sum(read_bytes) AS bytes_read,
+               sum(query_duration_ms) AS duration_ms, max(memory_usage) AS peak_memory_bytes
+        FROM system.query_log
+        WHERE event_date >= today() - 1 AND event_time >= now() - INTERVAL 30 MINUTE
+          AND type = 'QueryFinish' AND is_initial_query
+          AND position(query, {prefix:String}) > 0
+        GROUP BY tag
+        FORMAT JSONEachRow
+    """
+    deadline = time.monotonic() + 35
+    while True:
+        result = subprocess.run(
+            ["docker", "compose", "-f", "compose.dev.yml", "exec", "-T", "clickhouse", "sh", "-ec",
+             'exec clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" '
+             '--max_execution_time=5 --param_prefix="$1" --query "$2"',
+             "sh", prefix, statement],
+            cwd=ROOT, capture_output=True, text=True, timeout=15,
+        )
+        if result.returncode:
+            raise RuntimeError(f"ClickHouse query-log inspection failed with exit {result.returncode}: "
+                               f"{result.stderr.strip()[:400]}")
+        samples = {row["tag"]: row for line in result.stdout.splitlines() if (row := json.loads(line))}
+        if expected_tags <= samples.keys():
+            return samples
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"ClickHouse query log recorded {len(expected_tags & samples.keys())} "
+                               f"of {len(expected_tags)} expected panel queries")
+        time.sleep(4)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=pathlib.Path, help="new file for the provisioned inventory and query measurements")
+    parser.add_argument("--clickhouse-cost", action="store_true",
+                        help="measure default-range ClickHouse panel queries using the local development query log")
     args = parser.parse_args()
+    if args.clickhouse_cost and (not args.evidence or BASE.rstrip("/") not in ("http://127.0.0.1:3000", "http://localhost:3000")):
+        parser.error("--clickhouse-cost requires --evidence and the local development Grafana URL")
+    cost_prefix = f"cdnf-dashboard-cost-{uuid.uuid4().hex}-" if args.clickhouse_cost else ""
     wait_healthy()
     clickhouse = call("GET", "/api/datasources/uid/clickhouse").get("jsonData", {})
     assert clickhouse.get("dialTimeout") == "5" and clickhouse.get("queryTimeout") == "30", clickhouse
@@ -198,6 +249,11 @@ def main() -> None:
                 model = libraries[library_uid]
             for target in model.get("targets", []):
                 kind = target["datasource"]["uid"]
+                if args.clickhouse_cost:
+                    if kind == "clickhouse":
+                        checks.append(PanelQuery(uid, model["title"], target, default_name, ranges[default_name],
+                                                 cost_tag=f"{cost_prefix}{len(checks)}"))
+                    continue
                 for range_name, seconds in ranges.items():
                     checks.append(PanelQuery(uid, model["title"], target, range_name, seconds))
                 if any(interpolate(target[key], kind) != interpolate(target[key], kind, filtered=True)
@@ -208,11 +264,28 @@ def main() -> None:
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
         results = list(executor.map(run_target, (check for check in checks if check.target["datasource"]["uid"] != "loki")))
     results.extend(run_target(check) for check in checks if check.target["datasource"]["uid"] == "loki")
+    query_cost = {}
+    if args.clickhouse_cost:
+        success_tags = {row["cost_tag"] for row in results if not row["error"]}
+        samples = measure_clickhouse_cost(cost_prefix, success_tags) if success_tags else {}
+        for uid, entry in inventory.items():
+            dashboard = entry["dashboard"]
+            panels = [samples[row["cost_tag"]] for row in results if row["dashboard"] == uid and row["cost_tag"] in samples]
+            query_cost[uid] = {
+                "default_range": dashboard["time"], "refresh": dashboard.get("refresh"),
+                "measured_targets": len(panels),
+                **{key: sum(int(panel[key]) for panel in panels)
+                   for key in ("executions", "rows_read", "bytes_read", "duration_ms")},
+                "peak_memory_bytes": max((int(panel["peak_memory_bytes"]) for panel in panels), default=None),
+            }
+        for row in results:
+            row["clickhouse_cost"] = samples.get(row["cost_tag"])
     if args.evidence:
         descriptor = os.open(args.evidence, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as output:
             json.dump({"folders": folders, "dashboard_access_policy": ACCESS, "dashboards": inventory,
-                       "library_panels": libraries, "selected_variables": SEEDED_FILTERS, "queries": results}, output, indent=2)
+                       "library_panels": libraries, "selected_variables": SEEDED_FILTERS, "queries": results,
+                       **({"clickhouse_dashboard_cost": query_cost} if args.clickhouse_cost else {})}, output, indent=2)
             output.write("\n")
     failures = {(row["query"], row["range"], row["filtered"], row["error"]) for row in results if row["error"]}
     if failures:
