@@ -223,6 +223,19 @@ generated test credentials and seeded domains; retain the previous signed
 release and recovery keys outside the fleet. Record the same commit, image
 digests, topology and address families for every step.
 
+On the seeded development stack, run the Grafana harness with
+`--clickhouse-cost` and a new `--evidence` path to measure one default-range
+refresh per dashboard. Each ClickHouse target is matched to its completed
+query log entry by a unique SQL marker. The report includes rows and bytes
+read, backend duration and peak memory. The command uses the development
+ClickHouse container's existing credentials for the query log and grants
+Grafana no additional permissions.
+
+```bash
+evidence_dir=$(mktemp -d)
+python3 tests/e2e/grafana_observability.py --clickhouse-cost --evidence "$evidence_dir/grafana-cost.json"
+```
+
 1. **Narrow Fleet activation (E).** Keep HTTP, HTTPS and DNS comparison traffic
    running over IPv4 and IPv6. Apply an identical bundle, an allowlist edit, a
    dashboard edit, a Prometheus rule edit and a change to one service. Record

@@ -293,6 +293,14 @@ widths. It passed 67 of 70 cases in six minutes. Logs Explorer timed out on
 both layouts, and PoP Detail timed out on phone while waiting for a query to
 settle. Broader Grafana browser qualification remains open.
 
+The ClickHouse cost run matched 105 default-range Grafana targets to 105
+completed ClickHouse queries across 18 of the 35 dashboards. The other
+dashboards had no ClickHouse targets. Growth read the most rows in a single
+refresh, about 6.38 million rows and 99 MB across five targets. Edge latency
+had the highest per-target peak memory at 36.8 MB. These measurements reflect
+the seeded development stack. Production budgets and deterministic expected
+values remain open.
+
 The storage harness applied the checkout's migrations in a disposable
 PostgreSQL 18.6 container without access to the development database. The
 fixture wrote 32 rollup intervals per domain with one owner. It repeated each
