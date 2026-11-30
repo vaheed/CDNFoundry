@@ -172,6 +172,21 @@ assigned-family route again before execution; a lost route is reported as
 `worker_unavailable`, not an origin fault. Its slots and queue still bound
 admission, and public serving does not wait for any probe.
 
+New origin-task leases also bind `record_id`, `origin_role`, `probe_group`,
+`probe_signal` (`active` or `manual`) and `origin_checksum` to the assigned
+domain and edge. The agent uses those verified values when reporting completed
+origin checks directly to Vector. Unsigned outer metadata cannot change the
+observation's tenant or configuration identity. Replays, expired tasks and
+unavailable or busy workers do not replace completed-origin history; their
+unknown state remains in the control-plane reading.
+
+Telemetry uses at most 32 pending observations and one 32-observation batch in
+flight. Sending runs in the background with a three-second deadline and no
+redirect or agent retry. Queue overflow and failed batches produce bounded
+operational drop-count warnings. Task receipts and public serving do not wait
+for telemetry. Leases issued before this metadata exists are omitted from
+history until their bounded delivery window ends.
+
 Apply the control-plane schema expansion before updating agents. Removing the
 new observation columns discards only derived worker evidence, so it requires
 agents to stop sending the object first; domain desired state is preserved.

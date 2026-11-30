@@ -20,6 +20,7 @@ func TestOriginProbeLeaseBindsTaskEdgeDeadlineAndInputs(t *testing.T) {
 	expires := time.Now().Add(time.Minute).Unix()
 	payload, err := json.Marshal(map[string]any{"id": "task-one", "edge_id": "edge-one", "type": "origin_test", "payload": map[string]any{
 		"probe_expires_at": expires, "origin": map[string]any{"host": "origin.example", "port": 443}, "addresses": []string{"8.8.8.8"}, "address_family": 6,
+		"domain_id": 12, "record_id": 34, "origin_role": "primary", "probe_signal": "active", "probe_group": "continent:EU|egress:6", "origin_checksum": "signed-checksum",
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -42,9 +43,14 @@ func TestOriginProbeLeaseBindsTaskEdgeDeadlineAndInputs(t *testing.T) {
 	task.ProbeLease = &originProbeLease{delivery.encoded, delivery.checksum, delivery.signature, delivery.expiresAt, delivery.delivery}
 	task.Payload.Origin.Host = "tampered.example"
 	task.Payload.AddressFamily = 4
+	task.Payload.DomainID, task.Payload.RecordID = 999, 999
+	task.Payload.ProbeSignal, task.Payload.OriginChecksum = "manual", "tampered"
 	verified, err := c.verifyOriginProbeLease(task)
 	if err != nil || verified.Payload.Origin.Host != "origin.example" || verified.Payload.ProbeExpiresAt != delivery.expiresAt || verified.Payload.AddressFamily != 6 {
 		t.Fatalf("only signed inputs may reach the probe: %v %v", verified, err)
+	}
+	if verified.Payload.DomainID != 12 || verified.Payload.RecordID != 34 || verified.Payload.ProbeSignal != "active" || verified.Payload.OriginChecksum != "signed-checksum" || verified.Payload.ProbeGroup != "continent:EU|egress:6" {
+		t.Fatal("telemetry attribution came from unsigned outer metadata")
 	}
 	for _, change := range []string{"task", "edge", "expiry", "payload", "signature", "missing"} {
 		t.Run(change, func(t *testing.T) {

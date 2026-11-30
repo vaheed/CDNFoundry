@@ -158,5 +158,7 @@ class OriginProbeFamilySchedulingTest extends TestCase
         $task = EdgeTask::query()->where('payload->operation_id', $operation->id)->sole();
         $this->assertSame(6, $task->payload['address_family']);
         $this->assertSame(['8.8.8.8', '2001:4860:4860::8888'], $task->payload['addresses'], 'all approved answers remain available to the worker safety check');
+        $this->assertSame('active', $task->payload['probe_signal']);
+        $this->assertSame(OriginHealth::checksum($second->origin), $task->payload['origin_checksum']);
     }
 }

@@ -119,6 +119,7 @@ type client struct {
 	seedAddresses                      []string
 	telemetryURL                       string
 	tlsFailures                        tlsFailureReporter
+	probeObservations                  originProbeReporter
 }
 type manifest struct {
 	Sequence                              uint64  `json:"sequence"`
@@ -330,6 +331,11 @@ type edgeTask struct {
 		Versions           map[string]string `json:"versions"`
 		ProbeExpiresAt     int64             `json:"probe_expires_at"`
 		DomainID           int64             `json:"domain_id"`
+		RecordID           int64             `json:"record_id"`
+		OriginRole         string            `json:"origin_role"`
+		ProbeGroup         string            `json:"probe_group"`
+		ProbeSignal        string            `json:"probe_signal"`
+		OriginChecksum     string            `json:"origin_checksum"`
 		OperationID        string            `json:"operation_id"`
 		OverlaySequence    uint64            `json:"overlay_sequence"`
 		OverlayState       string            `json:"state"`
@@ -352,6 +358,7 @@ type edgeTask struct {
 }
 
 func (c *client) processTasks() error {
+	defer c.flushOriginProbeObservations()
 	var response struct {
 		Data []edgeTask `json:"data"`
 	}
@@ -385,6 +392,7 @@ func (c *client) processTasks() error {
 			task = verified
 			// Origin checks stay in the worker's resource and network namespace, including when the worker is unavailable.
 			result = forwardToProbeWorker(env("EDGE_PROBE_SOCKET", ""), task)
+			c.queueOriginProbeObservation(task, result)
 			status = "succeeded"
 		} else if strings.HasPrefix(task.Type, "cell_") {
 			result, status = c.runCellTask(task)
