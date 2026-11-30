@@ -16,6 +16,20 @@ class AnalyticsAvailabilityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_a_query_error_keeps_other_widgets_available(): void
+    {
+        Http::fakeSequence()->push('query exceeded its memory limit', 500)->push('');
+        $store = app(AnalyticsStore::class);
+        $range = ['from' => CarbonImmutable::now()->subHour(), 'to' => CarbonImmutable::now()];
+        try {
+            $store->aggregate(null, $range, 'traffic');
+            $this->fail('The failed query must remain unavailable.');
+        } catch (AnalyticsUnavailableException) {
+            $this->assertSame([], $store->aggregate(null, $range, 'cache'));
+        }
+        Http::assertSentCount(2);
+    }
+
     public function test_one_store_failure_is_remembered_across_widgets_and_retried_after_a_short_window(): void
     {
         $this->freezeTime();

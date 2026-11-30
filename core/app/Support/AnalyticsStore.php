@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\Domain;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -533,19 +534,33 @@ final class AnalyticsStore
                 ->connectTimeout($configuration['connect_timeout'])->timeout($configuration['timeout'])
                 ->withQueryParameters($query)->withBody($sql.' FORMAT JSONEachRow', 'text/plain')
                 ->post(rtrim($configuration['url'], '/'));
-            if (! $response->successful()) {
-                throw new AnalyticsUnavailableException;
+        } catch (Throwable $exception) {
+            if ($exception instanceof ConnectionException) {
+                $this->rememberOutage($failureKey);
             }
-            $body = trim($response->body());
+            throw new AnalyticsUnavailableException(previous: $exception);
+        }
+        if (! $response->successful()) {
+            if (in_array($response->status(), [502, 503, 504], true)) {
+                $this->rememberOutage($failureKey);
+            }
 
+            throw new AnalyticsUnavailableException;
+        }
+        $body = trim($response->body());
+        try {
             return $body === '' ? [] : collect(explode("\n", $body))->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))->all();
         } catch (Throwable $exception) {
-            try {
-                Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_MEMORY_SECONDS));
-            } catch (Throwable) {
-                // Preserve the query failure when the optional cache is unavailable too.
-            }
-            throw $exception instanceof AnalyticsUnavailableException ? $exception : new AnalyticsUnavailableException(previous: $exception);
+            throw new AnalyticsUnavailableException(previous: $exception);
+        }
+    }
+
+    private function rememberOutage(string $failureKey): void
+    {
+        try {
+            Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_MEMORY_SECONDS));
+        } catch (Throwable) {
+            // Preserve the query failure when the optional cache is unavailable too.
         }
     }
 

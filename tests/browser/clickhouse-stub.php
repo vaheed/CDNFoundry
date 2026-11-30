@@ -2,7 +2,7 @@
 
 // A stand-in for ClickHouse for the browser suite only. It answers the mitigated-requests query with fixed, awkward rows
 // (long values, IPv6, an unknown rule) and honors the country, score, and request id filters. Every other query is
-// refused with 503, so the screens that expect an unavailable telemetry store still see one.
+// refused with a query error so browsers can show partial analytics without poisoning the shared outage cache.
 
 $sql = (string) file_get_contents('php://input');
 if (($_GET['param_domain_id'] ?? '') === '3' && (str_contains($sql, 'solved_challenges') || str_contains($sql, 'GROUP BY minute'))) {
@@ -60,7 +60,7 @@ foreach (['client_key AS value' => ['0a1b2c3d4e5f', 120], 'path AS value' => ['/
     }
 }
 if (! str_contains($sql, 'FROM cdnf.edge_events') || ! str_contains($sql, "security_rule != ''")) {
-    http_response_code(503);
+    http_response_code(500);
     echo 'unavailable';
 
     return;
