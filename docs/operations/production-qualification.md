@@ -249,9 +249,13 @@ digests, topology and address families for every step.
    their query budgets. Do not treat usage as invoice-grade without passing the
    independent reconciliation experiments.
 4. **Observability (A).** Populate the deterministic expected-value fixtures,
-   run `tests/e2e/grafana_observability.py`, compare every panel and filter, and
-   record query-cost budgets and the seven-day Loki searches. Capture the
-   rendered dashboards, including unavailable and stale states.
+   run `python3 tests/e2e/grafana_observability.py --evidence /tmp/cdnf-grafana-qualification.json`
+   with a new output path, and compare every panel and filter. The evidence
+   contains the provisioned dashboard and library models, default-range
+   queries, seeded filter queries, Grafana response times, and result row
+   counts. Record backend query costs and budgets separately. Capture the
+   seven-day Loki searches and the rendered dashboards, including unavailable
+   and stale states.
 5. **Edge pages and headers (C/D).** Run the anonymous-page and public-header
    fixtures, capture the 503 page and exercise stale `HEAD`. Remove legacy
    header names only after inventory proves that no old cell remains.
