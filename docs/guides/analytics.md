@@ -101,6 +101,13 @@ opaque cursor pagination.
 Responses label units, the requested range, whether the hour is final, and
 whether data is partial. If ClickHouse is down, the API returns HTTP 503 with
 `code=analytics_unavailable` and the panel shows the outage. Serving is not affected.
+Queries have a one-second connection deadline, a four-second HTTP deadline and
+a three-second ClickHouse execution budget. A failed store is remembered for
+ten seconds in the existing cache, scoped to its endpoint, database and account,
+so other widgets can report the outage without repeating the failed query.
+After that window, the next query tests recovery. Failure of the optional cache
+does not turn a successful store query into an outage. Stored usage remains
+readable from PostgreSQL.
 
 ## Privacy
 

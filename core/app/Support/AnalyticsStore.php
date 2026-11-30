@@ -6,6 +6,7 @@ use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\Domain;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -18,6 +19,8 @@ final class AnalyticsStore
     private const AGGREGATE_MAX_DAYS = 90;
 
     private const RAW_MAX_HOURS = 24;
+
+    private const FAILURE_MEMORY_SECONDS = 10;
 
     public function range(Request $request, bool $raw = false): array
     {
@@ -511,6 +514,16 @@ final class AnalyticsStore
     private function query(string $sql, array $parameters): array
     {
         $configuration = config('services.clickhouse');
+        $failureKey = 'analytics:unavailable:'.hash('sha256', json_encode([$configuration['url'], $configuration['database'], $configuration['username']], JSON_THROW_ON_ERROR));
+        $unavailable = false;
+        try {
+            $unavailable = Cache::get($failureKey) === true;
+        } catch (Throwable) {
+            // Failure memory is optional; a cache outage must not hide a recovered telemetry store.
+        }
+        if ($unavailable) {
+            throw new AnalyticsUnavailableException;
+        }
         $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $configuration['max_execution_time'], 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
         foreach ($parameters as $key => $value) {
             $query["param_{$key}"] = $value;
@@ -526,10 +539,13 @@ final class AnalyticsStore
             $body = trim($response->body());
 
             return $body === '' ? [] : collect(explode("\n", $body))->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))->all();
-        } catch (AnalyticsUnavailableException $exception) {
-            throw $exception;
         } catch (Throwable $exception) {
-            throw new AnalyticsUnavailableException(previous: $exception);
+            try {
+                Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_MEMORY_SECONDS));
+            } catch (Throwable) {
+                // Preserve the query failure when the optional cache is unavailable too.
+            }
+            throw $exception instanceof AnalyticsUnavailableException ? $exception : new AnalyticsUnavailableException(previous: $exception);
         }
     }
 

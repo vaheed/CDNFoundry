@@ -56,6 +56,8 @@ CHECKS = (
           ("python3", "tests/e2e/origin_worker_capabilities.py"), "agent"),
     Check("origin-probe-history", "Isolated agent-observation schema, Vector routing, duplicate delivery, outage recovery and retention",
           ("python3", "tests/e2e/origin_probe_history.py"), "agent"),
+    Check("analytics-availability", "Isolated real HTTP deadline, shared store failure memory and recovery",
+          ("python3", "tests/e2e/analytics_availability.py"), "agent"),
     Check("postgres-edge-tasks", "Isolated PostgreSQL task receipt and aggregate concurrency",
           ("python3", "tests/e2e/postgres_edge_tasks.py"), "agent"),
     Check("fleet-pdns", "Generated PowerDNS credential permissions, rotation and interrupted-rotation recovery",
