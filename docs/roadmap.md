@@ -2718,17 +2718,18 @@ documentation checks pass; the full browser suite and staging tests were not
 run for these increments.
 
 No migration is added and no persistent development data is reset. The current
-increments do not close Phase 10.5. Address-family compatibility, regional
-observations, Fleet/platform-switch synchronization and the other code gaps
-below still need implementation; they are not reclassified as owner-only tests.
+increments do not close Phase 10.5. Address-family scheduling, bounded regional
+state and raw observation history are implemented and locally qualified.
+Fleet/platform-switch synchronization, accounting counters and the other code
+gaps below still need implementation; they are not reclassified as owner-only tests.
 
 **Remaining before Phase 11 (28 November 2026).** In order of the stage execution plan:
 
 1. **Stage E:** a real-host run recording container IDs, start times and request and DNS continuity during a reload and a targeted recreation; real-container runs of the Loki, DNSdist, PowerDNS and ClickHouse restarts and of the one-shot migration and bootstrap containers; a partial-failure run.
-2. **Stage G:** Regional panel presentation (G.9); raw origin observations through the authenticated Vector/ClickHouse pipeline passed local duplicate, outage, retention, redaction and traffic-isolation qualification. Address-family and worker-namespace qualification passed locally, and bounded latest regional PostgreSQL state is implemented with individual observation ages (see the [session record](operations/qualification-session-2026-11-30.md)); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the complete G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges). Signed exclusive delivery leases and scheduled lease expiry are implemented in the additional increment above.
+2. **Stage G:** Regional panel presentation (G.9) passed scoped local policy, browser, visual and accessibility checks; raw origin observations through the authenticated Vector/ClickHouse pipeline passed local duplicate, outage, retention, redaction and traffic-isolation qualification. Address-family and worker-namespace qualification passed locally, and bounded latest regional PostgreSQL state is implemented with individual observation ages (see the [session record](operations/qualification-session-2026-11-30.md)); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the complete G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges). Signed exclusive delivery leases and scheduled lease expiry are implemented in the additional increment above.
 3. **Stage B:** the B.2 growth audit of the other tables and WAL; B.4 age and status labels and per-widget timeouts on fallback summaries; B.5 reconciled and provisional states and the B.7 edge and DNS counters; the ClickHouse-down check of both panels; the size measurement at 100, 10,000 and 100,000 domains.
 4. **Stage A:** a deterministic expected-value fixture per panel; the per-dashboard query-cost budget; a browser rendering of the dashboards. All 23 seven-day Loki queries passed on the current local stack on 30 November 2026; expected-value and cost qualification remain open.
-5. **Stage C and D:** a 503 page snapshot; an end of life for the legacy `X-CDNF-*` names once no old cell remains. The real-cell stale `HEAD` case inside and beyond its window passed on 30 November 2026; see the [session record](operations/qualification-session-2026-11-30.md).
+5. **Stage D:** an end of life for the legacy `X-CDNF-*` names once no old cell remains. Stage C's missing 503 snapshots now pass real-cell browser comparison in both themes at desktop and phone widths, with HTML, JSON, HEAD and accessibility checks; the stale `HEAD` case inside and beyond its window also passed on 30 November 2026. These are local checkpoints; see the [session record](operations/qualification-session-2026-11-30.md).
 6. **Stage J:** drift and stale acknowledgements, signed snapshot delivery and security dataset synchronization (fix or isolate `edge_distribution.py` on the development stack); telemetry buffer saturation; the WAF, challenge, JWT, IP-list, rate-limit, reputation and overlay guarantees during each outage and a PoP restart.
 7. **Stage K:** one full `tests/browser` run; an upgrade and rollback run from the previous release on real hosts; the Stage B.7 accounting experiments; the integrated run on a production-like stack; then the root `README.md` update before any pull request into `main`.
 

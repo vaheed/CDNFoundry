@@ -144,7 +144,7 @@ its documented acceptance boundary:
 | --- | --- |
 | A: observability | Expected-value fixtures, dashboard query budgets and complete Grafana browser qualification; all 23 seven-day Loki queries passed on the current local stack |
 | B: accounting | Growth/WAL audit, fallback age/status/timeouts, provisional/reconciled counters, both-panel outage and scale measurements |
-| C: anonymous pages | 503 snapshot; stale HEAD runtime checks now passed |
+| C: anonymous pages | Local checkpoints passed: real-cell 503 browser snapshots and stale HEAD runtime checks; integrated release qualification remains in K |
 | D: public headers | Legacy header removal after proving no old cells remain |
 | E: Fleet reconciliation | Real-host continuity, targeted recreation, service/one-shot restarts and partial failure |
 | F: origin state | Existing implementation and local tests retained; integrated panel/API/Grafana agreement remains part of the release gate |
@@ -197,3 +197,64 @@ their expected failures are not a release pass. No frontend changed in this
 increment, so browser tests were not rerun. The ClickHouse migration and updated
 collector must be deployed through Fleet before agents emit this event type;
 neither staging nor persistent development databases were migrated here.
+
+## Anonymous maintenance page checkpoint
+
+The browser fixture now configures a disabled site on the real OpenResty cell,
+which renders the production 503 template. All 24 scoped 502/503/504 browser
+cases passed, and a second run passed comparison against the recorded snapshots.
+Both themes at desktop and phone widths were visually reviewed. The tests check
+the actual HTTP status, HTML wording, JSON response, empty HEAD body, reference
+format, no-store policy, absence of server branding, document width and axe
+accessibility. Only the dynamic reference is normalized after its real value is
+validated. No production template change or staging operation was needed.
+
+Completion gate for this checkpoint: implementation present; operator wording
+matches the existing guide; automated real-runtime and browser checks passed;
+antislop Delivery Gate passed for the four reviewed captures. This closes the
+missing local Stage C snapshot checkpoint, not the integrated release gate.
+
+## Origin health panel and analytics availability
+
+The domain DNS-record table opens a policy-authorized, read-only origin-health
+sheet. It separates scheduled, manual and passive signals for primary and
+configured backup origins. Each of the bounded regional readings retains its
+own age, address family, state and latency; zero milliseconds remains zero.
+Pending and disabled checks do not display invented observations. Long group
+names truncate, with the full name available only when clipped.
+
+The isolated PHP suite passed 1,009 tests and 17,651 assertions in 256.93 seconds.
+The origin-health browser specification passed eight cases and eight snapshot
+comparisons across both themes at desktop and phone widths, including keyboard
+focus, missing and disabled states, overflow and axe checks. Four final layout
+captures received a separate comparison and visual review. These are scoped
+checks; the full browser suite and integrated release gate remain open.
+
+Analytics queries now share a ten-second failure memory, so subsequent widgets
+do not repeat a known ClickHouse failure. A real HTTP transport fixture measured
+the first timeout at 4.063 seconds, the remembered failure at zero seconds, and
+successful recovery after expiry. Query identity changes and failure of the
+optional cache are covered. This does not establish dashboard query correctness
+or replace a complete ClickHouse-outage check of both panels.
+
+## Accounting counter experiment tooling
+
+The isolated edge benchmark has an optional seven-counter, preallocated
+per-domain dictionary fixture and a forced worker count for contention tests.
+It reports allocation per counter and checks that generated request volume
+does not allocate more keys. The DNS benchmark has a bounded served-zone Lua
+counter candidate and reports CPU microseconds per received query. Neither
+fixture enables production accounting.
+
+Run `python3 tests/e2e/accounting_counter_cost.py --edge-image IMAGE
+--output /tmp/accounting-evidence` as one command to alternate baseline and
+candidate runs with one and four cell workers, followed by DNS cost runs. The
+output directory must be new. It retains complete logs and a JSON summary.
+Python compilation and CLI checks passed; the full cost campaign has not run.
+Durable journals, authenticated accounting report ingestion, ownership-period
+attribution and counter-backed usage remain unimplemented. Accounting stays
+operational, and Stage B.7 remains open.
+
+All four staging servers were checked again against their original container,
+image and volume inventories during this continuation. Every comparison passed.
+No candidate release or accounting change was deployed to staging.
