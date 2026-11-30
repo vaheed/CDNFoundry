@@ -258,3 +258,25 @@ operational, and Stage B.7 remains open.
 All four staging servers were checked again against their original container,
 image and volume inventories during this continuation. Every comparison passed.
 No candidate release or accounting change was deployed to staging.
+
+## Phase 10.5 local verification update {#phase-105-local-verification-update}
+
+The following checks used the development host, disposable browser fixtures
+and in-memory SQLite. Development PostgreSQL and the existing named volumes
+were preserved.
+
+| Stage | Implementation | Documentation | Automated and runtime qualification | Browser |
+| --- | --- | --- | --- | --- |
+| A | The Grafana harness reads provisioned dashboard and library models, runs selected region, PoP and domain queries, and records response time and row count. | The owner qualification sequence describes the evidence file. | Using 35 dashboards and 23 library models, 997 of 998 query checks passed. The seven-day Loki shared rate-limit and reputation search timed out. Backend query costs and expected-value fixtures remain open. | Grafana rendering remains open. |
+| B | Domain analytics shows stored hourly coverage and the build age. A query-specific ClickHouse error leaves other widgets available. Shared failure memory covers transport and upstream gateway or availability failures. | The analytics guide explains the coverage window. | Usage accounting, analytics availability and analytics API tests passed on isolated SQLite. A real ClickHouse outage across both panels and independent accounting remain open. | Eight scoped Playwright cases passed. The new coverage snapshots and accessibility checks cover both themes at desktop and phone widths. |
+| D, F, G, H, I | No runtime changes in this update. | Existing contracts apply. | The focused public-header policy, origin health state and panel, monitoring policy, probe budget and family, origin TLS default, and platform health checks passed on isolated SQLite. This does not measure worker serving impact. | No new browser run for these stages. |
+| J | The distribution scenario uses its own pools and records endpoint publication diagnostics. | The roadmap keeps the DNS continuity and distribution checkpoint open. | Both run-owned endpoints were ready and published in the control plane. DNSdist returned neither expected IPv4 nor IPv6 answer before the timeout. Artifact, placement and drain checks later in the scenario did not run. | Not applicable to the fixture. |
+| E, K | The signed release and real-host work remains open. | The existing owner staging sequence applies. | No real-host upgrade, rollback or production-like integrated run. | No complete browser suite run. |
+
+The accounting benchmark completed three single-worker pairs without request
+loss. Median cell CPU rose from 345.2 to 396.0 microseconds per request
+(14.7%). Two four-worker pairs completed at 435.3 versus 436.0 and 406.9
+versus 408.3 microseconds per request. The local run ended with exit 143 during
+the final edge pair, before the DNS measurements. Other development workloads
+were active. These measurements do not qualify counter cost or justify
+enabling production accounting.

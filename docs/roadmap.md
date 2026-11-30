@@ -2733,7 +2733,9 @@ gaps below still need implementation; they are not reclassified as owner-only te
 6. **Stage J:** drift and stale acknowledgements, signed snapshot delivery and security dataset synchronization (fix or isolate `edge_distribution.py` on the development stack); telemetry buffer saturation; the WAF, challenge, JWT, IP-list, rate-limit, reputation and overlay guarantees during each outage and a PoP restart.
 7. **Stage K:** one full `tests/browser` run; an upgrade and rollback run from the previous release on real hosts; the Stage B.7 accounting experiments; the integrated run on a production-like stack; then the root `README.md` update before any pull request into `main`.
 
-Phase 10.5 is not complete.
+A [local verification update](operations/qualification-session-2026-11-30.md#phase-105-local-verification-update)
+records the coverage display, Grafana query inventory and edge distribution
+checks. Phase 10.5 remains open.
 
 ---
 
