@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,47 @@ import (
 	"testing"
 	"time"
 )
+
+func TestWorkerRechecksItsRouteOnlyAfterAProbeSlotBecomesAvailable(t *testing.T) {
+	worker := newProbeWorker()
+	for i := 0; i < probeWorkerSlots; i++ {
+		worker.slots <- struct{}{}
+	}
+	var route, ran atomic.Bool
+	route.Store(true)
+	checked := make(chan struct{}, 1)
+	worker.capabilities = func() originProbeWorkerStatus {
+		checked <- struct{}{}
+		return originProbeWorkerStatus{Ready: true, IPv4: route.Load()}
+	}
+	worker.run = func(edgeTask) map[string]any {
+		ran.Store(true)
+		return map[string]any{"status": "healthy"}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	request := httptest.NewRequest(http.MethodPost, "/probe", bytes.NewBufferString(`{"type":"origin_test","payload":{"address_family":4}}`)).WithContext(ctx)
+	response := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { worker.handler().ServeHTTP(response, request); close(done) }()
+	select {
+	case <-checked:
+		cancel()
+		<-done
+		t.Fatal("queued tasks must not start route checks outside the bounded probe slots")
+	case <-time.After(100 * time.Millisecond):
+	}
+	route.Store(false)
+	<-worker.slots
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("the admitted task did not finish its route check")
+	}
+	if response.Code != http.StatusServiceUnavailable || ran.Load() {
+		t.Fatalf("a route lost while waiting must prevent the origin probe: status %d, ran %v", response.Code, ran.Load())
+	}
+}
 
 // serveWorker serves a worker on a unix socket the way the container does and returns the socket path.
 func serveWorker(t *testing.T, worker *probeWorker) string {

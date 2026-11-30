@@ -58,7 +58,7 @@ def main() -> None:
             time.sleep(1)
         if run("docker", "exec", WORKER, "/usr/local/bin/edge-agent", "--origin-probe-worker-healthcheck", check=False).returncode:
             raise AssertionError("worker readiness failed: " + run("docker", "logs", "--tail", "20", WORKER, check=False).stderr)
-        task = {"id": "t1", "type": "origin_test", "payload": {"addresses": [origin_ip], "private_allowlist": [origin_ip + "/32"], "blocked_networks": [], "probe_expires_at": int(time.time()) + 120,
+        task = {"id": "t1", "type": "origin_test", "payload": {"address_family": 4, "addresses": [origin_ip], "private_allowlist": [origin_ip + "/32"], "blocked_networks": [], "probe_expires_at": int(time.time()) + 120,
                 "origin": {"host": origin_ip, "scheme": "http", "host_header": "origin.example", "sni": "", "port": 80, "verify_tls": False, "connect_timeout_ms": 1000, "response_timeout_ms": 2000, "health_check": {"path": "/"}}}}
 
         code, result = call(socket, task)
@@ -92,11 +92,44 @@ def main() -> None:
         assert len(outcomes) == 120 and outcomes.count("healthy") > 0 and set(outcomes) <= {"healthy", "worker_busy"}, outcomes
         stats = run("docker", "stats", "--no-stream", "--format", "{{.MemUsage}} pids={{.PIDs}}", WORKER).stdout.strip()
         print(f"120 distinct concurrent probes in {elapsed:.2f} s: healthy={outcomes.count('healthy')} busy={outcomes.count('worker_busy')}; worker {stats}")
+        slow_name = ORIGIN + "-slow"
+        run("docker", "run", "-d", "--name", slow_name, "--network", NETWORK, "--entrypoint", "nc", "nginx:1.30.3-alpine", "-lk", "-p", "80", "-e", "sleep", "30")
+        slow_ip = run("docker", "inspect", "-f", f'{{{{(index .NetworkSettings.Networks "{NETWORK}").IPAddress}}}}', slow_name).stdout.strip()
+        slow = json.loads(json.dumps(task))
+        slow["payload"].update(addresses=[slow_ip], private_allowlist=[slow_ip + "/32"], probe_expires_at=int(time.time()) + 120)
+        slow["payload"]["origin"].update(host=slow_ip, connect_timeout_ms=1000, response_timeout_ms=1500)
+        outcomes.clear()
+        barrier = threading.Barrier(120)
+
+        def saturate(index: int) -> None:
+            barrier.wait(timeout=30)
+            code, result = call(socket, {**slow, "id": f"slow-{index}"})
+            outcomes.append("worker_busy" if code == "429" else result.get("failure_reason", "invalid") if code == "200" and isinstance(result, dict) else f"unexpected_http_{code}")
+
+        threads = [threading.Thread(target=saturate, args=(index,)) for index in range(120)]
+        started = time.monotonic()
+        [thread.start() for thread in threads]
+        [thread.join() for thread in threads]
+        assert len(outcomes) == 120 and outcomes.count("worker_busy") > 0 and outcomes.count("connect_timeout") > 0 and set(outcomes) <= {"connect_timeout", "worker_busy"}, outcomes
+        assert call(socket, {**task, "id": "after-saturation"})[1]["status"] == "healthy"
+        print(f"120 synchronized stalled probes in {time.monotonic() - started:.2f} s: timed_out={outcomes.count('connect_timeout')} busy={outcomes.count('worker_busy')}; recovery=passed")
+
+        before = json.loads(run("docker", "inspect", WORKER).stdout)[0]
+        run("docker", "stop", "--time", "2", WORKER)
+        assert call(socket, {**task, "id": "worker-stopped"})[0] == "000", "A stopped worker cannot return an origin verdict"
+        run("docker", "start", WORKER)
+        deadline = time.monotonic() + 30
+        while run("docker", "exec", WORKER, "/usr/local/bin/edge-agent", "--origin-probe-worker-healthcheck", check=False).returncode and time.monotonic() < deadline:
+            time.sleep(.25)
+        after = json.loads(run("docker", "inspect", WORKER).stdout)[0]
+        assert before["Id"] == after["Id"] and before["State"]["StartedAt"] != after["State"]["StartedAt"]
+        assert call(socket, {**task, "id": "worker-restarted"})[1]["status"] == "healthy"
+        print("worker stop, socket failure, restart, readiness and fresh probe: passed")
         inspect = json.loads(run("docker", "inspect", WORKER).stdout)[0]["HostConfig"]
         assert inspect["ReadonlyRootfs"] and inspect["Memory"] == 128 * 1024 * 1024 and inspect["PidsLimit"] == 128 and inspect["CapDrop"] == ["ALL"], inspect
         print("e2e origin probe worker passed")
     finally:
-        for name in (WORKER, ORIGIN):
+        for name in (WORKER, ORIGIN, ORIGIN + "-slow"):
             run("docker", "rm", "-f", name, check=False)
         run("docker", "network", "rm", NETWORK, check=False)
         temporary.cleanup()

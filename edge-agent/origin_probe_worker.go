@@ -16,9 +16,9 @@ import (
 )
 
 // The origin probe worker is the agent binary started with --origin-probe-worker in its own container. It has no inbound network API,
-// no datastore and no secret: it listens on a unix socket that only the agent's container shares, runs the same probe the agent runs
-// itself, and returns the result. The agent delivers the control plane's task and forwards the result, so the probe is the only thing
-// the worker does. Its limits (slots, queue, ceilings per probe) are fixed here, not configurable.
+// no datastore and no secret: it listens on a unix socket that only the agent's container shares, runs the probe and returns its
+// result. The agent verifies the control plane's signed task and forwards it and the result; the serving agent never runs the probe.
+// Its limits (slots, queue, ceilings per probe) are fixed here, not configurable.
 const (
 	probeWorkerSlots     = 8
 	probeWorkerQueue     = 64
@@ -66,6 +66,12 @@ func (w *probeWorker) handler() http.Handler {
 			return
 		}
 		defer func() { <-w.waiting }()
+		select {
+		case w.slots <- struct{}{}:
+		case <-request.Context().Done():
+			return
+		}
+		defer func() { <-w.slots }()
 		if family := task.Payload.AddressFamily; family == 4 || family == 6 {
 			status := w.capabilities()
 			if !status.Ready || (family == 4 && !status.IPv4) || (family == 6 && !status.IPv6) {
@@ -73,12 +79,6 @@ func (w *probeWorker) handler() http.Handler {
 				return
 			}
 		}
-		select {
-		case w.slots <- struct{}{}:
-		case <-request.Context().Done():
-			return
-		}
-		defer func() { <-w.slots }()
 		response.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(response).Encode(w.run(task))
 	})
