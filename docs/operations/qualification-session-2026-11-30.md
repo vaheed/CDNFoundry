@@ -38,9 +38,10 @@ and serving-path verification remain required after any further staging work.
 
 | Check | Observed result | Limit |
 | --- | --- | --- |
-| Isolated PHP suite | Origin family increment: 998 passed; 17,592 assertions in 247.84 seconds | Verified `testing`, SQLite, `:memory:`; isolated worktree source subsequently integrated; final change is formatting only |
+| Isolated PHP suite | Regional origin state increment: 1,003 passed; 17,622 assertions in 366.993 seconds | Verified `testing`, SQLite, `:memory:`; isolated worktree source subsequently integrated; integrated source matches the tested PHP implementation; no persistent database refresh |
 | Origin worker schema and scheduling | PHPStan passed; real PostgreSQL constraints, independent family cursors, retry, rollback and re-expansion passed | No staging or persistent development migration applied |
-| Origin worker runtime | Dual-stack and network-isolated worker checks passed before the final execution-time family guard | Final worker and complete Go reruns were not executed after automatic approval review hit a usage limit |
+| Latest regional origin state | Bounded current readings, individual age/staleness, no-worker unknowns, replacement and role/signal isolation passed; native PostgreSQL JSON and rollback checks passed | PostgreSQL JSON holds at most three selected groups plus one confirmation; no schema migration; raw ClickHouse probe history remains open |
+| Origin worker runtime | Final dual-stack and network-isolated worker checks passed on the committed source | Signed leases, assigned family and lost-route guard covered; all three Go modules passed formatting, vet, tests and builds |
 | Go modules | Formatting, vet, tests, builds passed | Two agent tests now use independent temporary state directories |
 | Cumulative real runtime | All 17 scripts passed on the complete retry | Initial mTLS attempt failed; preserved as failed evidence |
 | Fleet engine suite | 428 passed on the network-enabled run | Sandbox-denied socket attempt is not a pass |
@@ -54,6 +55,7 @@ and serving-path verification remain required after any further staging work.
 | Qualification tools | 42 tests passed | Includes external-review evidence, upgrade selection, scale isolation, management denial |
 | Full panel browser attempt | 545 passed, 42 skipped, 5 failed | Complete suite is not passed |
 | Five failing browser files, complete rerun | 86 passed across both themes and widths | Does not replace the full-suite gate or explain the original intermittent failures |
+| Current Phase 10 browsers | 40 passed across both themes and desktop/phone layouts in 8 minutes; accessibility and existing snapshots included | Scoped security events and alert specs; disposable stack removed |
 
 The complete local HA lifecycle passed over IPv4 and IPv6. The clean Fleet
 browser runs passed 150 cases, with 42 expected viewport-specific skips,
@@ -118,16 +120,17 @@ checks do not close the remaining implementation or infrastructure gaps.
 
 The owner requested a check of every Phase 10 stage. This audit checked the
 current roadmap, implementation paths, test entry points and retained dated
-results. It does not represent a fresh execution of every Phase 10 runtime or
-browser test. The four implementation stages are present; the release gate is
+results, then reran the real-cell trace, Vector/ClickHouse/API pipeline,
+million-event paging, attack episodes and false-positive candidate checks.
+All five passed on the local stack. This is not a staging release run. The four implementation stages are present; the release gate is
 still open.
 
 | Phase 10 stage | Implementation and retained proof | Current conclusion |
 | --- | --- | --- |
 | 1: traces and unavailable signals | Bounded client key and snapshot sequence; trace pipeline and byte-budget results recorded in the roadmap | Delivered locally; unavailable bot, reputation and external dataset signals remain explicit |
-| 2: scoped queries and telemetry bounds | Cursor paging, redaction and retention; recorded million-event walk with maximum page latency of 0.50 seconds | Local qualification recorded; release-topology repeat remains open |
+| 2: scoped queries and telemetry bounds | Cursor paging, redaction and retention; recorded million-event walk with maximum page latency of 0.50 seconds historically; current 301-page run: p50 0.501, p95 0.614, maximum 0.749 seconds | Local qualification recorded; release-topology repeat remains open |
 | 3: episodes and alerts | Counted ClickHouse episodes and one-alert-per-episode tests; bounded episode queries and marker lifetime | Delivered locally; integrated staging evidence remains open |
-| 4: investigation views and candidates | Top sources/rules/keys and challenge-based candidates; recorded four-project security browser coverage | Delivered locally; current full panel suite is not passed |
+| 4: investigation views and candidates | Top sources/rules/keys and challenge-based candidates; fresh four-project security browser run: 40 passed | Delivered and scoped browser qualification passed locally; current full panel suite is not passed |
 
 Phase 10's historical coherent local matrix passed 498 cases with 94 skips.
 The newer full attempt failed five cases, so the historical result cannot be
@@ -139,13 +142,13 @@ its documented acceptance boundary:
 
 | Stage | Remaining completion boundary |
 | --- | --- |
-| A: observability | Expected-value fixtures, dashboard query budgets, seven-day Loki queries and complete Grafana browser qualification |
+| A: observability | Expected-value fixtures, dashboard query budgets and complete Grafana browser qualification; all 23 seven-day Loki queries passed on the current local stack |
 | B: accounting | Growth/WAL audit, fallback age/status/timeouts, provisional/reconciled counters, both-panel outage and scale measurements |
 | C: anonymous pages | 503 snapshot; stale HEAD runtime checks now passed |
 | D: public headers | Legacy header removal after proving no old cells remain |
 | E: Fleet reconciliation | Real-host continuity, targeted recreation, service/one-shot restarts and partial failure |
 | F: origin state | Existing implementation and local tests retained; integrated panel/API/Grafana agreement remains part of the release gate |
-| G: origin workers | Family scheduling integrated; final worker rerun, regional observations, Fleet switch synchronization, serving headroom and 100-edge lifecycle/load qualification remain open |
+| G: origin workers | Family scheduling integrated; ClickHouse probe history, Fleet switch synchronization, serving headroom and 100-edge lifecycle/load qualification remain open |
 | H: origin TLS default | Existing implementation and local evidence retained; release-matched worker/runtime and upgrade proof still required |
 | I: health classification | Existing implementation and local evidence retained; integrated health consumers and browser qualification remain required |
 | J: reliability | Distribution/drift, stale acknowledgements, telemetry saturation and protection during outage/restart matrix |
@@ -153,7 +156,16 @@ its documented acceptance boundary:
 
 No staging candidate was deployed. Cold backup, isolated restore and spare
 benchmark resources were cleaned, and the last recorded independent inventory
-matched the original servers. No final fresh server inventory was executed
-after automatic approval review became unavailable. The recovery repository,
+matched the original servers. A fresh final comparison passed on all four servers: Docker active, running and
+all container names, image IDs and volume names matched the original encrypted
+inventory. Original control health/readiness, authoritative UDP/TCP DNS and
+management-denial checks passed again; temporary probe files were removed.
+Approval review recovered and the previously blocked final checks ran. The recovery repository,
 keys and raw evidence remain private and excluded from commits and builds.
 Implementation commits preserve unfinished work; they do not close these gates.
+
+The regional increment also passed all 17 guarded disposable PostgreSQL checks,
+including native JSON array shape, replacement without history growth, unknown
+readings without a fake time, and preservation through worker-schema rollback.
+Development/test Compose validation, the PHPStan schema artifact check and Pint
+passed. No new schema migration or staging operation was needed for this increment.
