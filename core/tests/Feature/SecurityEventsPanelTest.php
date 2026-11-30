@@ -96,8 +96,9 @@ class SecurityEventsPanelTest extends TestCase
 
         // The button must name the page the table reads, or Next changes nothing.
         $pageName = $this->manager($domain)->instance()->getTablePaginationPageName();
-        $this->manager($domain)->assertSee('/probe-01')->assertDontSee('/probe-30')->assertSeeHtml("nextPage('{$pageName}')")
-            ->call('nextPage', $pageName)
+        $component = $this->manager($domain)->assertSee('/probe-01')->assertDontSee('/probe-30');
+        $this->assertStringContainsString("wire:click=\"nextPage('{$pageName}')\"", html_entity_decode($component->html(), ENT_QUOTES | ENT_HTML5));
+        $component->call('nextPage', $pageName)
             ->assertSee('/probe-30')->assertDontSee('/probe-01');
     }
 
