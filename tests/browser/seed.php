@@ -315,4 +315,11 @@ UsageCoverage::query()->create([
     'domains_with_traffic' => 0,
     'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
 ]);
+UsageCoverage::query()->create([
+    'interval_start' => $usageHour->copy()->subHour(),
+    'interval_end' => $usageHour,
+    'status' => 'incomplete',
+    'reason' => 'no_telemetry_for_interval',
+    'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
+]);
 echo "browser seed complete\n";

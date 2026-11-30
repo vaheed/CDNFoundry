@@ -5,18 +5,7 @@
                 <x-filament::button size="sm" color="gray" tag="a" icon="phosphor-download-simple" :href="route('app.analytics.usage.csv', $csvDomain)" data-testid="analytics-usage-csv">Usage CSV</x-filament::button>
             </x-slot:afterHeader>
         @endif
-        @if ($coverage !== null && $coverage['hours'] > 0)
-            <p class="mb-3" data-testid="analytics-usage-coverage">
-                @if ($coverage['complete'] === $coverage['hours'])
-                    All {{ $coverage['hours'] }} closed hours are finalized.
-                @else
-                    Coverage incomplete. {{ $coverage['complete'] }} of {{ $coverage['hours'] }} closed hours finalized.
-                @endif
-                @if ($builtAt)
-                    Last built <time datetime="{{ $builtAt->toIso8601String() }}" title="{{ $this->displayTime($builtAt->toIso8601String()) }}">{{ $builtAt->diffForHumans() }}</time>.
-                @endif
-            </p>
-        @endif
+        @include('filament.shared.usage-coverage', ['coverageTestId' => 'analytics-usage-coverage', 'formatCoverageTime' => $this->displayTime(...)])
         @if ($rows === [])
             <x-ui.widget-state state="no_data" description="No stored usage totals for these domains in this range." />
         @else

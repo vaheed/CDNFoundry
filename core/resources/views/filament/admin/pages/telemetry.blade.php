@@ -257,6 +257,11 @@
             </x-filament::section>
 
             <x-filament::section heading="Finalized usage" icon="phosphor-receipt">
+                @include('filament.shared.usage-coverage', [
+                    'coverage' => $state['usageCoverage'],
+                    'coverageTestId' => 'admin-usage-coverage',
+                    'formatCoverageTime' => $display->formatTimestamp(...),
+                ])
                 <div class="mb-4">
                     <x-filament::button tag="a" icon="phosphor-download-simple" :href="route('admin.telemetry.usage.csv')">Global usage CSV</x-filament::button>
                 </div>

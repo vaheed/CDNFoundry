@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['interval_start', 'interval_end', 'status', 'reason', 'domains_with_traffic', 'built_at'])]
 class UsageCoverage extends Model
 {
+    public const RETRY_HOURS = 24;
+
     protected $table = 'usage_coverage';
 
     public $timestamps = false;
@@ -35,6 +37,32 @@ class UsageCoverage extends Model
         return [
             'hours' => $hours, 'complete' => $complete, 'incomplete' => $incomplete, 'unbuilt' => max(0, $hours - $complete - $incomplete),
             'last_built_at' => $range->max('built_at'),
+        ];
+    }
+
+    /**
+     * Show coverage independently of live analytics. Older gaps stay stale
+     * even if a recent interval was finalized successfully.
+     *
+     * @return array{hours: int, complete: int, incomplete: int, unbuilt: int, last_built_at: string|null, last_finalized_at: string|null, freshness: string}
+     */
+    public static function dashboardSummary(CarbonInterface $from, CarbonInterface $to, CarbonInterface $now): array
+    {
+        $summary = self::summary($from, $to);
+        $retryFrom = $now->copy()->utc()->startOfHour()->subHours(self::RETRY_HOURS + 1);
+        $olderEnd = $retryFrom < $to ? $retryFrom : $to;
+        $freshness = match (true) {
+            $summary['incomplete'] > 0 => 'incomplete',
+            $summary['unbuilt'] === 0 => 'current',
+            $olderEnd > $from && self::summary($from, $olderEnd)['unbuilt'] > 0 => 'stale',
+            default => 'delayed',
+        };
+
+        return [
+            ...$summary,
+            'last_finalized_at' => self::query()->where('interval_start', '>=', $from)->where('interval_start', '<', $to)
+                ->where('status', 'finalized')->max('built_at'),
+            'freshness' => $freshness,
         ];
     }
 

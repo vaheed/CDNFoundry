@@ -17,9 +17,6 @@ class FinalizeUsage extends Command
     /** Hours one run may queue, so a long outage is caught up over several runs and never starves other work. */
     private const HOURS_PER_RUN = 48;
 
-    /** An incomplete hour is retried while late telemetry can still arrive; after this it stays incomplete. */
-    private const INCOMPLETE_RETRY_HOURS = 24;
-
     public function handle(PlatformSettings $settings): int
     {
         $last = CarbonImmutable::now('UTC')->subHour()->startOfHour()->subHour();
@@ -30,7 +27,7 @@ class FinalizeUsage extends Command
         $start = $start < $floor ? $floor : $start;
         $built = UsageCoverage::query()->where('interval_start', '>=', $start)->where('interval_start', '<=', $last)->get(['interval_start', 'status'])
             ->mapWithKeys(fn (UsageCoverage $row): array => [CarbonImmutable::parse((string) $row->interval_start, 'UTC')->toIso8601String() => $row->status]);
-        $retryFrom = $last->subHours(self::INCOMPLETE_RETRY_HOURS);
+        $retryFrom = $last->subHours(UsageCoverage::RETRY_HOURS);
         $queued = 0;
         /** @var CarbonImmutable|null $runStart */
         $runStart = null;

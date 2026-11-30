@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Pages;
 use App\Http\Controllers\Admin\UsageController;
 use App\Models\Domain;
 use App\Models\Edge;
+use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
 use App\Ops\Data\OpsDashboardContext;
 use App\Support\AnalyticsStore;
@@ -136,6 +137,9 @@ class Telemetry extends Page
             'logs' => ['errors' => [], 'security' => [], 'requests' => []],
             'buffer' => $this->bufferStatus(),
             'usage' => $this->recentUsage($domain),
+            'usageCoverage' => UsageCoverage::dashboardSummary(
+                $rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $rawTo,
+            ),
             'filters' => [
                 'range' => $context->range, 'domain' => $domain, 'edge' => $context->edgeId,
                 'view' => $investigationView, 'status_family' => $statusFamily, 'errors' => $filterErrors,
@@ -243,11 +247,11 @@ class Telemetry extends Page
 
     private function recentUsage(?Domain $domain): array
     {
-        return UsageRollup::query()->with('domain:id,name')->where('status', 'finalized')
+        return UsageRollup::query()->with('domain:id,name')->whereIn('status', ['finalized', 'corrected', 'reconciled'])
             ->when($domain, fn ($query) => $query->whereBelongsTo($domain))
             ->latest('interval_start')->limit(5)->get()
             ->map(fn (UsageRollup $row): array => [
-                'domain' => $row->domain?->name ?? "Domain #{$row->domain_id}",
+                'domain' => $row->domain_name ?? $row->domain?->name ?? "Domain #{$row->domain_id}",
                 'interval' => $row->interval_start->toIso8601String(),
                 'requests' => $row->requests,
                 'bytes' => $row->bytes_in + $row->bytes_out,

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, settle, signIn, userPassword } from './helpers';
+import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
 
 // The Security card on the analytics page: every request by attack score band, action, country, network, path, and user agent.
 
@@ -42,5 +42,15 @@ test('stored usage shows incomplete coverage and the build age', async ({ page }
     await expect(builtAt).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
     await expect(builtAt).toContainText('ago');
     await expect(page.getByTestId('analytics-usage')).toHaveScreenshot('analytics-usage-coverage.png', { mask: [builtAt] });
+    await expectAccessible(page);
+});
+
+test('administrator telemetry shows the age of stored usage coverage', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/telemetry');
+    await settle(page);
+    const coverage = page.getByTestId('admin-usage-coverage');
+    await expect(coverage).toContainText('Coverage incomplete. 1 of 24 closed hours finalized.');
+    await expect(coverage.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
     await expectAccessible(page);
 });

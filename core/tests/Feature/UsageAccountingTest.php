@@ -222,6 +222,31 @@ class UsageAccountingTest extends TestCase
         $this->assertNull(UsageCoverage::summary($from, $from)['last_built_at']);
     }
 
+    public function test_dashboard_coverage_separates_old_gaps_from_pending_hours_and_failed_builds(): void
+    {
+        $now = CarbonImmutable::parse('2026-07-20T12:00:00Z');
+        $hour = $now->subHours(3);
+        $finalizedAt = '2026-07-20 10:30:00';
+        UsageCoverage::query()->create([
+            'interval_start' => $hour, 'interval_end' => $hour->addHour(),
+            'status' => 'finalized', 'domains_with_traffic' => 1, 'built_at' => $finalizedAt,
+        ]);
+
+        $this->assertSame('current', UsageCoverage::dashboardSummary($hour, $hour->addHour(), $now)['freshness']);
+        $this->assertSame('delayed', UsageCoverage::dashboardSummary($hour, $now, $now)['freshness']);
+        $this->assertSame('stale', UsageCoverage::dashboardSummary($hour->subDays(2), $now, $now)['freshness']);
+
+        UsageCoverage::query()->create([
+            'interval_start' => $hour->addHour(), 'interval_end' => $hour->addHours(2),
+            'status' => 'incomplete', 'domains_with_traffic' => 0, 'built_at' => $now,
+        ]);
+
+        $coverage = UsageCoverage::dashboardSummary($hour, $now, $now);
+        $this->assertSame('incomplete', $coverage['freshness']);
+        $this->assertSame($finalizedAt, $coverage['last_finalized_at']);
+        $this->assertNotSame($coverage['last_built_at'], $coverage['last_finalized_at']);
+    }
+
     public function test_the_usage_api_reports_coverage_for_the_range(): void
     {
         $domain = $this->domain('covered.example');
