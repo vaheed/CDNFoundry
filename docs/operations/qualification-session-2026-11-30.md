@@ -148,7 +148,7 @@ its documented acceptance boundary:
 | D: public headers | Legacy header removal after proving no old cells remain |
 | E: Fleet reconciliation | Real-host continuity, targeted recreation, service/one-shot restarts and partial failure |
 | F: origin state | Existing implementation and local tests retained; integrated panel/API/Grafana agreement remains part of the release gate |
-| G: origin workers | Family scheduling integrated; ClickHouse probe history, Fleet switch synchronization, serving headroom and 100-edge lifecycle/load qualification remain open |
+| G: origin workers | Family scheduling and ClickHouse probe history qualified locally; regional panel presentation, Fleet switch synchronization, serving headroom and 100-edge lifecycle/load qualification remain open |
 | H: origin TLS default | Existing implementation and local evidence retained; release-matched worker/runtime and upgrade proof still required |
 | I: health classification | Existing implementation and local evidence retained; integrated health consumers and browser qualification remain required |
 | J: reliability | Distribution/drift, stale acknowledgements, telemetry saturation and protection during outage/restart matrix |
@@ -169,3 +169,31 @@ including native JSON array shape, replacement without history growth, unknown
 readings without a fake time, and preservation through worker-schema rollback.
 Development/test Compose validation, the PHPStan schema artifact check and Pint
 passed. No new schema migration or staging operation was needed for this increment.
+
+## Origin probe observation history
+
+Signed origin tasks now bind the record, origin checksum and active/manual signal.
+The agent sends only completed observations through the authenticated Vector
+endpoint, with one asynchronous batch in flight, at most 32 queued observations
+and a three-second delivery deadline. Worker admission failures and task replays
+do not become origin failures in history. The collector validates and redacts
+the separate event type before ClickHouse storage; these observations never
+enter request, security or accounting counters or Laravel's ingest path.
+
+The isolated production Vector/ClickHouse test passed authentication, read/insert
+role restrictions, duplicate delivery, domain-scoped reads, optional measurement
+nulls, redaction, traffic isolation, ClickHouse outage and buffered recovery, and
+actual seven-day TTL deletion. The table uses a stable signed-expiry partition
+and probe identity for eventual duplicate replacement; bounded history queries
+must use `FINAL` and explicit domain/time predicates. This is additive storage,
+not a claim that the per-region panel or all of G.9 is complete.
+
+Validation also passed the complete edge-agent race suite, the 13 production
+Vector unit cases, existing Vector traffic regression, all 18 ClickHouse
+migrations including repeat-application checks, 30 origin PHP tests with 164
+assertions, PHPStan with zero errors, Pint and 50 supply-chain/qualification tool
+unit tests. Those tool tests deliberately exercise failed release decisions;
+their expected failures are not a release pass. No frontend changed in this
+increment, so browser tests were not rerun. The ClickHouse migration and updated
+collector must be deployed through Fleet before agents emit this event type;
+neither staging nor persistent development databases were migrated here.
