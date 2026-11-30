@@ -321,7 +321,7 @@ class Renderer:
             "EDGE_STATE_ENCRYPTION_KEY_FILE": "/dev/shm/cdnfoundry/edge-state-encryption.key",
             # A PoP that also runs a DNS node lets its agent drive the node's local PowerDNS API.
             "EDGE_DNS_API_URL": "http://pdns-auth:8081" if node["role"] == "dns-edge" else "",
-            # The agent hands origin probes to the worker over this socket only where the worker runs; empty means it probes itself.
+            # Without the worker socket the agent reports worker_unavailable; it never probes on the serving agent.
             "EDGE_PROBE_SOCKET": "/run/probe/probe.sock" if self._origin_probe_enabled(state, node) else "",
             "EDGE_DNS_API_KEY": self._optional_node_secret("pdns-api-key", node) if node["role"] == "dns-edge" else "",
             "LOG_ROLE": node["role"],
@@ -875,8 +875,8 @@ exec python3 ./reconcile-pdns-password.py
         vector_buffers = ""
         if "vector" in compose.get("services", {}):
             vector_buffers = """
-Vector reserves bounded disk buffers for billing, security, and DNS telemetry.
-The security and DNS buffers each use the Vector-supported minimum of
+Vector reserves bounded disk buffers for billing, security, DNS and origin probes.
+The security, DNS and origin probe buffers each use the Vector-supported minimum of
 268435488 bytes. A config validation alone does not instantiate these buffers;
 confirm that the `vector` container is healthy and logs `Vector has started`.
 """
