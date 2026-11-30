@@ -178,6 +178,12 @@ outside that range cannot refresh it; a range with no coverage has no build
 timestamp. This records the last build, including an incomplete build, rather
 than claiming that every hour was successfully finalized.
 
+On the domain Analytics page, **Finalized usage** reads stored totals and
+coverage from PostgreSQL even when ClickHouse is unavailable. The card counts
+closed hours fully inside the selected range and shows how many were finalized
+and when coverage was last built. It may include hours still waiting for the
+scheduled build.
+
 Usage is an operational measure built from telemetry that is delivered at least
 once and can be lost when a buffer is full. It is not an invoice-grade record.
 

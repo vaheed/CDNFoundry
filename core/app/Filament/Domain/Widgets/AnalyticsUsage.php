@@ -3,7 +3,9 @@
 namespace App\Filament\Domain\Widgets;
 
 use App\Filament\Domain\Widgets\Concerns\UsesAnalyticsFilters;
+use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
+use Carbon\CarbonImmutable;
 use Filament\Widgets\Widget;
 
 /** Finalized usage from PostgreSQL rollups, still available when ClickHouse is not. */
@@ -31,6 +33,10 @@ class AnalyticsUsage extends Widget
     {
         $domains = $this->analyticsScope()['domains'];
         $range = $this->analyticsRange();
+        $start = $range['from']->ceilHour();
+        $end = $range['to']->startOfHour();
+        $coverage = $domains === [] || $start >= $end ? null : UsageCoverage::summary($start, $end);
+        $builtAt = $coverage['last_built_at'] ?? null;
         $rows = UsageRollup::query()->with('domain:id,name')
             ->whereIn('domain_id', array_map(fn ($domain): int => (int) $domain->getKey(), $domains))
             ->where('status', 'finalized')
@@ -40,6 +46,8 @@ class AnalyticsUsage extends Widget
         return [
             'multiple' => count($domains) > 1,
             'csvDomain' => count($domains) === 1 ? $domains[0] : null,
+            'coverage' => $coverage,
+            'builtAt' => $builtAt === null ? null : CarbonImmutable::parse($builtAt, 'UTC'),
             'rows' => $rows->take($this->limit)->map(fn (UsageRollup $row): array => [
                 'domain' => $row->domain?->name,
                 'interval' => $row->interval_start->toIso8601String(),

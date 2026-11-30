@@ -31,3 +31,16 @@ test('the security card shows each breakdown with its mitigated share', async ({
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expectAccessible(page);
 });
+
+test('stored usage shows incomplete coverage and the build age', async ({ page }) => {
+    await signIn(page, 'app', 'user@browser.test', userPassword);
+    await page.goto('/app/analytics');
+    await settle(page);
+    const coverage = page.getByTestId('analytics-usage-coverage');
+    await expect(coverage).toContainText(/Coverage incomplete\. 1 of \d+ closed hours finalized\./);
+    const builtAt = coverage.locator('time');
+    await expect(builtAt).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
+    await expect(builtAt).toContainText('ago');
+    await expect(page.getByTestId('analytics-usage')).toHaveScreenshot('analytics-usage-coverage.png', { mask: [builtAt] });
+    await expectAccessible(page);
+});

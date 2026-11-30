@@ -17,6 +17,7 @@ use App\Models\Operation;
 use App\Models\PlatformRuleset;
 use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
+use App\Models\UsageCoverage;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use App\Support\OriginHealth;
@@ -305,5 +306,13 @@ $navigationConditions = [['field' => 'client_ip_list', 'operator' => 'equals', '
 $navigationReview->securityRules()->create([
     'name' => 'Log requests from the navigation review networks', 'action' => 'log', 'priority' => 10,
     'conditions' => $navigationConditions, 'fingerprint' => SecurityRuleData::fingerprint($navigationConditions, 'log'),
+]);
+$usageHour = now()->utc()->startOfHour()->subHours(2);
+UsageCoverage::query()->create([
+    'interval_start' => $usageHour,
+    'interval_end' => $usageHour->copy()->addHour(),
+    'status' => 'finalized',
+    'domains_with_traffic' => 0,
+    'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
 ]);
 echo "browser seed complete\n";
