@@ -280,3 +280,34 @@ versus 408.3 microseconds per request. The local run ended with exit 143 during
 the final edge pair, before the DNS measurements. Other development workloads
 were active. These measurements do not qualify counter cost or justify
 enabling production accounting.
+
+## Phase 10.5 storage and Grafana follow-up {#phase-105-storage-and-grafana-follow-up}
+
+The Grafana desktop rerun passed all 10 cases for the NOC Wall and Fleet
+Rollouts dashboards. It covered rendering at 15 minutes, six hours, seven
+days and 30 days, plus variables and links on both dashboards. The rerun
+took 49 seconds on the seeded development stack.
+
+The six-hour rendering run reached all 35 dashboards at desktop and phone
+widths. It passed 67 of 70 cases in six minutes. Logs Explorer timed out on
+both layouts, and PoP Detail timed out on phone while waiting for a query to
+settle. Broader Grafana browser qualification remains open.
+
+The storage harness applied the checkout's migrations in a disposable
+PostgreSQL 18.6 container without access to the development database. The
+fixture wrote 32 rollup intervals per domain with one owner. It repeated each
+population with ten times the request, byte, cache-hit and DNS-query counts.
+The [data model](../architecture/data-model.md#growth-and-retention) describes
+the fixture and how to reproduce it.
+
+| Domains | Rows per run | Baseline relation bytes | 10× traffic relation bytes | Baseline insert WAL bytes | 10× traffic insert WAL bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 3,200 | 1,138,688 | 1,138,688 | 1,842,720 | 1,834,304 |
+| 10,000 | 320,000 | 101,376,000 | 101,376,000 | 176,780,008 | 178,216,688 |
+| 100,000 | 3,200,000 | 1,011,965,952 | 1,011,974,144 | 2,432,482,680 | 2,526,053,768 |
+
+All six inserts passed. The largest pair took 132 and 130 seconds and
+allocated the same heap and index bytes at both traffic rates. WAL differed
+by at most 3.9% across the paired runs. These are batch insert measurements
+for one sparse fixture. The dense retention case, the fleet's daily WAL
+budget and the per-table growth audit remain open.

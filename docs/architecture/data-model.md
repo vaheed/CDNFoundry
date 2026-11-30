@@ -68,6 +68,18 @@ amount of bounded history. Every table that grows with activity has a retention 
 
 **Size of the usage table.** Measured on a disposable PostgreSQL 18 with the real migrations, with one row for every hour of 35 days, every day of 330 days and every month of a year for 1,000 domains (1,184,000 rows, the worst case where every domain has traffic every hour): 387 MB, which is 342 bytes a row (243 MB table, 143 MB indexes) and about 0.41 MB a domain. The table grows with the number of domains that have traffic, not with the request rate: a request count of 10 or 10 million is the same row. Expected size, by that measure: about 4 GB for 10,000 and 41 GB for 100,000 domains that all have traffic every hour; domains that have traffic in a tenth of the hours cost about a tenth of the hourly part. Reading one domain's 30 days of hourly rows takes about 20 ms, and the fleet-wide top 20 over the daily rows of 1,000 domains about 250 ms.
 
+Run `python3 tests/e2e/usage_storage_growth.py` from the checkout with the
+development images and Composer dependencies already installed. The harness
+applies the checkout's migrations to disposable, network-isolated PostgreSQL.
+It populates 24 hourly, seven daily and one monthly interval per domain at
+100, 10,000 and 100,000 domains. At each scale it compares two fresh inserts
+with a tenfold difference in aggregate traffic and verifies the row and
+request totals. The output records image IDs, heap and index bytes, total
+relation bytes, maximum owner JSON size, insert duration and WAL generated
+during each insert. These measurements cover sparse usage rollup inserts.
+Daily WAL under a mixed workload, correction and pruning costs, and growth
+of other PostgreSQL tables require separate measurements.
+
 Queues, sessions, and the cache are in Redis. Only desired state, certificates, domains, and these bounded tables remain,
 so PostgreSQL grows with the number of domains, not with traffic. All IDs of growing tables are `bigint` or UUID.
 
