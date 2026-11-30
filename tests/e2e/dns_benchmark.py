@@ -142,6 +142,31 @@ def dnsdist_config(args: argparse.Namespace) -> str:
         text, count = re.subn(r"MaxQPSRule\(50000\)", "MaxQPSRule(100000000)", text)
         if count != 1:
             raise RuntimeError("dnsdist.conf no longer has the MaxQPSRule(50000) this benchmark lifts")
+    if args.accounting_counters:
+        # Experiment only. Keys are the served-zone set, never attacker-controlled
+        # full query names. Include refused and NXDOMAIN queries before other rules.
+        counter = """
+accountingCostZones = {}
+for index = 1, %d do accountingCostZones['zone' .. index .. '.bench.'] = 0 end
+accountingCostUnattributed = 0
+function countAccountingCost(dq)
+  local name = dq.qname:toString():lower()
+  while name ~= '' do
+    local count = accountingCostZones[name]
+    if count ~= nil then
+      accountingCostZones[name] = count + 1
+      return DNSAction.None
+    end
+    local dot = name:find('.', 1, true)
+    if dot == nil then break end
+    name = name:sub(dot + 1)
+  end
+  accountingCostUnattributed = accountingCostUnattributed + 1
+  return DNSAction.None
+end
+addAction(AllRule(), LuaAction(countAccountingCost))
+""" % args.zones
+        text = counter + text
     return text
 
 
@@ -233,6 +258,9 @@ def measure(args: argparse.Namespace, rate: int, profile: str) -> dict:
         "dnsdist_truncated": delta("dnsdist_self_answered"), "dnsdist_cache_hits": delta("dnsdist_cache_hits"),
         "dnsdist_cache_misses": delta("dnsdist_cache_misses"), "dnsdist_downstream_timeouts": delta("dnsdist_downstream_timeouts"),
         "dnsdist_responses": delta("dnsdist_responses"),
+        "dnsdist_queries": delta("dnsdist_queries"),
+        "dnsdist_cpu_us_per_query": round((after_cpu[DNSDIST][0] - before_cpu[DNSDIST][0]) / max(1, delta("dnsdist_queries")), 4),
+        "accounting_counter_experiment": args.accounting_counters,
         "cpu_cores": {name.replace("cdnf-dnsbench-", ""): round((after_cpu[name][0] - before_cpu[name][0]) / 1e6 / elapsed, 3) for name in groups},
         "throttled_ms": {name.replace("cdnf-dnsbench-", ""): round((after_cpu[name][1] - before_cpu[name][1]) / 1000, 1) for name in groups},
         "udp_rcvbuf_errors": {name.replace("cdnf-dnsbench-", ""): after_udp[name].get("RcvbufErrors", 0) - before_udp[name].get("RcvbufErrors", 0)
@@ -244,6 +272,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", default="repository")
     parser.add_argument("--dnsdist-conf", default="", help="a DNSdist configuration to test instead of docker/dnsdist/dnsdist.conf")
+    parser.add_argument("--accounting-counters", action="store_true", help="measure bounded per-served-zone Lua counting; experiment only")
     parser.add_argument("--pdns-arg", action="append", default=[], help="an extra PowerDNS command-line setting, such as --receiver-threads=2")
     parser.add_argument("--rates", default="5000,10000,20000,40000")
     parser.add_argument("--profiles", default="positive")
