@@ -6,6 +6,10 @@ Every frontend stage (panels, fleet web, topology view, documentation site styli
 
 Project skills in `.agents/skills/` (linked as `.claude/skills/`) give the file paths, commands, tests, and known traps for each area; start with `cdnf-codebase-map`. They apply this contract and never override it. See [docs/development/coding-agents.md](docs/development/coding-agents.md).
 
+## Codex workflow
+
+Choose a reasonable, reversible approach and keep working through implementation and verification without asking routine questions. Retry recoverable failures and complete independent work when a required permission or environment is unavailable. Report assumptions and open gates in the final response. Session permissions still apply.
+
 ## Product invariants
 
 - One Laravel modular monolith is the control plane. Filament provides both panels, using the CDNFoundry theme and the patterns in `docs/development/frontend.md`. No screen uses Filament's default theme, and no second frontend is added.
