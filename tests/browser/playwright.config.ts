@@ -10,13 +10,14 @@ const viewports = {
 
 export default defineConfig({
     testDir: './specs',
+    outputDir: './test-results/panels',
     snapshotPathTemplate: '{testDir}/__snapshots__/{projectName}/{arg}{ext}',
     timeout: 60_000,
     fullyParallel: false,
     workers: 1,
     retries: 0,
     reporter: [['list']],
-    use: { baseURL, trace: 'off' },
+    use: { baseURL, trace: process.env.CDNF_BROWSER_TRACE === '1' ? 'retain-on-failure' : 'off' },
     expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.02, animations: 'disabled' } },
     projects: (['light', 'dark'] as const).flatMap((scheme) =>
         (['desktop', 'phone'] as const).map((size) => ({

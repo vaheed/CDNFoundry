@@ -1,12 +1,10 @@
 import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 import { adminPassword, adminUser, signIn } from './helpers';
+import { documentationCaptureDirectory as output } from '../specs/documentation-artifacts';
 
 // Captures the Grafana screenshots the documentation shows, from the seeded development stack, in both themes.
-// The files land in docs/public/screenshots and are never edited by hand. Only the desktop project runs.
-const output = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/public/screenshots');
+// Only an explicit documentation publication run writes to the documentation tree.
 
 const scenes = [['grafana-now', 'cdnf-now'], ['grafana-noc-wall', 'cdnf-noc-wall']] as const;
 

@@ -11,6 +11,7 @@ const viewports = {
 
 export default defineConfig({
     testDir: './fleet-specs',
+    outputDir: './test-results/fleet',
     testIgnore: '**/docs-screenshots.spec.ts',
     snapshotPathTemplate: '{testDir}/__snapshots__/{projectName}/{arg}{ext}',
     timeout: 60_000,

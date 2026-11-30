@@ -1,11 +1,9 @@
 import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { expectAccessible, settle, signIn, userPassword } from './helpers';
+import { documentationCaptureDirectory as output } from './documentation-artifacts';
 
 // Documentation captures use the same disposable seeded stack as the panel suite.
-const output = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/public/screenshots');
 
 test('documentation domain features use the current tabs', async ({ page }, info) => {
     test.skip(!info.project.name.endsWith('-desktop'), 'documentation captures use desktop width');

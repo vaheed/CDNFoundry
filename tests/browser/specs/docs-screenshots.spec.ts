@@ -3,10 +3,10 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 import { adminPassword, settle, signIn, userPassword } from './helpers';
+import { documentationCaptureDirectory as output, documentationPublicDirectory } from './documentation-artifacts';
 
 // Captures the screenshots the documentation shows, from the seeded browser stack, in both themes.
-// The files land in docs/public/screenshots and are never edited by hand. Only the desktop projects run.
-const output = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/public/screenshots');
+// Only the desktop projects run. Publishing captures into the documentation requires CDNF_BROWSER_UPDATE_DOCS=1.
 
 const scenes = [
     { name: 'admin-overview', panel: 'admin', path: '/admin' },
@@ -41,7 +41,7 @@ for (const scene of scenes) {
 test('documentation social card', async ({ page }, info) => {
     test.skip(info.project.name !== 'light-desktop', 'the card is rendered once');
     await page.setViewportSize({ width: 1200, height: 630 });
-    await page.setContent(readFileSync(resolve(output, '../social-card.svg'), 'utf8'));
+    await page.setContent(readFileSync(resolve(documentationPublicDirectory, 'social-card.svg'), 'utf8'));
     mkdirSync(output, { recursive: true });
     await page.screenshot({ path: `${output}/social-card.png`, clip: { x: 0, y: 0, width: 1200, height: 630 } });
 });
