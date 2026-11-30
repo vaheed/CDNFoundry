@@ -210,6 +210,18 @@ class UsageAccountingTest extends TestCase
         $this->assertSame(0, UsageCoverage::query()->count());
     }
 
+    public function test_a_recent_build_outside_the_range_cannot_refresh_old_or_missing_coverage(): void
+    {
+        $from = CarbonImmutable::parse('2026-07-20T08:00:00Z');
+        $oldBuild = '2026-07-20 10:00:00';
+        UsageCoverage::query()->create(['interval_start' => $from, 'interval_end' => $from->addHour(), 'status' => 'finalized', 'domains_with_traffic' => 1, 'built_at' => $oldBuild]);
+        UsageCoverage::query()->create(['interval_start' => $from->addDay(), 'interval_end' => $from->addDay()->addHour(), 'status' => 'finalized', 'domains_with_traffic' => 1, 'built_at' => now()]);
+
+        $this->assertSame($oldBuild, UsageCoverage::summary($from, $from->addHour())['last_built_at']);
+        $this->assertNull(UsageCoverage::summary($from->subHour(), $from)['last_built_at']);
+        $this->assertNull(UsageCoverage::summary($from, $from)['last_built_at']);
+    }
+
     public function test_the_usage_api_reports_coverage_for_the_range(): void
     {
         $domain = $this->domain('covered.example');

@@ -27,13 +27,14 @@ class UsageCoverage extends Model
         $start = $from->copy()->utc()->startOfHour();
         $end = $to->copy()->utc()->startOfHour();
         $hours = max(0, (int) $start->diffInHours($end));
-        $rows = self::query()->where('interval_start', '>=', $start)->where('interval_start', '<', $end)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $range = self::query()->where('interval_start', '>=', $start)->where('interval_start', '<', $end);
+        $rows = (clone $range)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $complete = (int) ($rows['finalized'] ?? 0);
         $incomplete = (int) ($rows['incomplete'] ?? 0);
 
         return [
             'hours' => $hours, 'complete' => $complete, 'incomplete' => $incomplete, 'unbuilt' => max(0, $hours - $complete - $incomplete),
-            'last_built_at' => self::query()->max('built_at'),
+            'last_built_at' => $range->max('built_at'),
         ];
     }
 

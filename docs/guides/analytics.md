@@ -166,6 +166,10 @@ rows are not deleted with the domain. An owner change inside one hour is
 attributed to the owners at the time that hour is built. `GET .../usage`
 returns `meta.coverage` with the hours of the range that are complete,
 incomplete and unbuilt; coverage is kept for the hourly retention window only.
+Its `last_built_at` timestamp covers only the requested hours. A recent build
+outside that range cannot refresh it; a range with no coverage has no build
+timestamp. This records the last build, including an incomplete build, rather
+than claiming that every hour was successfully finalized.
 
 Usage is an operational measure built from telemetry that is delivered at least
 once and can be lost when a buffer is full. It is not an invoice-grade record.
