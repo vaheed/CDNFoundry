@@ -53,11 +53,13 @@ while pending:
 
 
 class Renderer:
-    def __init__(self, repo_root: Path, store: FleetState, output_dir: Path, *, dry_run: bool = False) -> None:
+    def __init__(self, repo_root: Path, store: FleetState, output_dir: Path, *, dry_run: bool = False,
+                 origin_probe_allowed: bool = False) -> None:
         self.repo_root = repo_root.resolve()
         self.store = store
         self.output_dir = output_dir.resolve()
         self.dry_run = dry_run
+        self.origin_probe_allowed = origin_probe_allowed
         self.pki = PKI(store.pki_dir, dry_run=dry_run)
 
     def render(self, state: dict[str, Any], *, node_name: str | None = None) -> list[Path]:
@@ -1151,10 +1153,9 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             profiles.append("origin-probe")
         return " ".join(f"--profile {profile}" for profile in profiles)
 
-    @staticmethod
-    def _origin_probe_enabled(state: dict[str, Any], node: dict[str, Any]) -> bool:
-        """The origin probe worker runs beside the edge agent of an edge host, and nowhere else, only while the feature is enabled."""
-        return node["role"] in {"edge", "dns-edge"} and state["features"].get("origin_probe", {}).get("mode") == "enabled"
+    def _origin_probe_enabled(self, state: dict[str, Any], node: dict[str, Any]) -> bool:
+        return (self.origin_probe_allowed and node["role"] in {"edge", "dns-edge"}
+                and state["features"].get("origin_probe", {}).get("mode") == "enabled")
 
     def _start_script(self, state: dict[str, Any], node: dict[str, Any]) -> str:
         standby_script = ha.start_script(state, node)
@@ -1191,7 +1192,16 @@ fi"""
             else ":"
         )
         enrollment_validation = ""
+        stop_origin_probe = ""
         if node["role"] in {"edge", "dns-edge"}:
+            if not self._origin_probe_enabled(state, node):
+                stop_origin_probe = """# The previous Compose bundle may still have a running probe worker.
+compose_containers="$(docker compose --env-file .env.prod --profile edge ps --all --orphans --format '{{.Service}} {{.State}} {{.ID}}')"
+probe_workers="$(printf '%s\\n' "$compose_containers" | awk '$1 == "origin-probe" && ($2 == "running" || $2 == "restarting") {print $3}')"
+if [ -n "$probe_workers" ]; then
+    printf '%s\\n' "$probe_workers" | xargs docker stop --time 10 >/dev/null
+fi
+"""
             enrollment_validation = """# Resolve the host's current enrollment through Compose; never source env files.
 edge_identity_state="$(python3 -c '
 import json, subprocess, sys, uuid
@@ -1265,6 +1275,7 @@ done
 {dns_preparation}
 ./firewall.sh
 {enrollment_validation}{migration}
+{stop_origin_probe}
 {activation}
 docker compose --env-file .env.prod ps
 """

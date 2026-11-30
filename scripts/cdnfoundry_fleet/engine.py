@@ -273,11 +273,39 @@ class FleetEngine:
                 say("Backups are disabled: this install has no recovery point. Run configure-backups, then backup-now.")
         return None
 
-    def _render(self, state: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    def _origin_probe_allowed(self, state: dict[str, Any]) -> bool:
+        if state["features"].get("origin_probe", {}).get("mode") != "enabled":
+            return False
+        if not any(node["role"] in {"edge", "dns-edge"} and node.get("enabled", True)
+                   for node in state["nodes"].values()):
+            return False
+        standby = (state.get("ha") or {}).get("standby")
+        installed = self.installed()
+        control = next((name for name, node in sorted(state["nodes"].items())
+                        if node["role"] == "control" and name != standby and name in installed
+                        and node.get("enabled", True)), None)
+        if control is None:
+            return False
+        target = self.targets(state).get(control)
+        if target is None:
+            raise ValidationError(f"{control}: store SSH access before checking origin probe policy")
+        expression = 'echo App\\Support\\OriginMonitoring::manualAllowed() ? "allowed\\n" : "disabled\\n";'
+        result = self.transport.run(
+            target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T core "
+            f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
+        )
+        answer = result.stdout.strip()
+        if not result.ok or answer not in {"allowed", "disabled"}:
+            raise ValidationError(f"{control}: could not read origin probe policy. Check the control plane before applying Fleet changes.")
+        return answer == "allowed"
+
+    def _render(self, state: dict[str, Any], *, origin_probe_allowed: bool | None = None) -> dict[str, tuple[str, str]]:
+        if origin_probe_allowed is None:
+            origin_probe_allowed = self._origin_probe_allowed(state)
         for node in state["nodes"].values():
             self.store._ensure_node_secrets(node)  # a vault from an older release may lack a secret the compose file needs
         before = {n: bundle_digest(self.output_dir / n) for n in state["nodes"]}
-        Renderer(self.repo_root, self.store, self.output_dir).render(state)
+        Renderer(self.repo_root, self.store, self.output_dir, origin_probe_allowed=origin_probe_allowed).render(state)
         return {n: (before[n], bundle_digest(self.output_dir / n)) for n in state["nodes"] if state["nodes"][n].get("enabled", True)}
 
     def _engine(self, state: dict[str, Any], plan_nodes: dict[str, dict[str, Any]] | None = None, *, mixed_versions_ok: bool = True) -> actions.Engine:
@@ -610,9 +638,10 @@ class FleetEngine:
             if node.get("release") == old_release:
                 node["release"] = manifest["release"]
             node["extra_env"] = {**node.get("extra_env", {}), **manifest["env_images"]}
+        origin_probe_allowed = self._origin_probe_allowed(candidate)
         self.store.validate(candidate, require_secrets=False)
         self.store._write(candidate)
-        self._render(candidate)
+        self._render(candidate, origin_probe_allowed=origin_probe_allowed)
         outcome = self._engine(candidate, mixed_versions_ok=bool(manifest.get("mixed_versions_ok", True))).apply(plan, manifest, log=log or self.say)
         if outcome.ok:
             current = self.release_manifest()

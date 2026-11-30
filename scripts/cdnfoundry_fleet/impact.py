@@ -126,6 +126,12 @@ def plan_node(host: str, before: dict[str, Any] | None, after: dict[str, Any]) -
     recreated: set[str] = set()
     if before["services"] is not None and after["services"] is not None:
         recreated = {s for s in set(before["services"]) | set(after["services"]) if before["services"].get(s) != after["services"].get(s)}
+        if ("origin-probe" in before["services"]) != ("origin-probe" in after["services"]):
+            recreated.discard("origin-probe")
+            rows.append(Change(host, "origin-probe", "worker profile changed", "node",
+                               "The start script starts or stops the probe worker",
+                               "The probe worker changes state and its agent reconnects",
+                               "The node health gate", "The previous bundle restores the probe profile"))
     else:
         if "compose.yml" in changed or ".env.prod" in changed:
             return rows + [Change(host, "node", "compose.yml or .env.prod changed and service hashes are unavailable", "node", "Without Compose's hashes the affected services cannot be named", "Services restart per node gate", "Node gate", "The previous bundle")]

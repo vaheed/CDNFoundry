@@ -6,11 +6,15 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
+from cdnfoundry_fleet import impact  # noqa: E402
+from cdnfoundry_fleet.common import ValidationError  # noqa: E402
+from cdnfoundry_fleet.engine import FleetEngine  # noqa: E402
 from cdnfoundry_fleet.render import Renderer  # noqa: E402
 from cdnfoundry_fleet.state import FleetState  # noqa: E402
 
@@ -87,6 +91,10 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
         assert "--profile origin-probe" not in (out / name / "start.sh").read_text()
     store.configure_feature(store.load(), "origin_probe", {"mode": "enabled"})
     render()
+    assert "origin-probe" not in services("pop-2"), "offline render has no current control-plane approval"
+    assert 'docker stop --time 10' in (out / "pop-2" / "start.sh").read_text()
+    renderer = Renderer(ROOT, store, out, origin_probe_allowed=True)
+    render()
     for name, role, _ in nodes:
         start = (out / name / "start.sh").read_text()
         if role in {"edge", "dns-edge"}:
@@ -95,6 +103,7 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
             assert list(worker["networks"]) == ["egress"], "the worker joins the egress network alone"
             assert "ports" not in worker
             assert "--profile origin-probe" in start
+            assert 'docker stop --time 10' not in start
             assert "EDGE_PROBE_SOCKET=/run/probe/probe.sock" in (out / name / ".env.prod").read_text()
             done = subprocess.run(["docker", "compose", "--env-file", ".env.prod", "--profile", "origin-probe", "--profile", "edge", "config", "--quiet"], cwd=out / name,
                                   capture_output=True, text=True, check=False)
@@ -102,5 +111,39 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
         else:
             assert "origin-probe" not in services(name) and "origin-probe" not in start, f"{name} runs no edge agent, so it runs no worker"
     store.configure_feature(store.load(), "origin_probe", {"mode": "disabled"})
+    before = impact.profile(out / "pop-2")
     render()
     assert "origin-probe" not in services("pop-2")
+    assert impact.widest(impact.plan_node("pop-2", before, impact.profile(out / "pop-2"))) == "node"
+
+
+def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    answer = SimpleNamespace(ok=True, stdout="allowed\n")
+
+    def run(target, command, *, timeout):
+        calls.append((target, command, timeout))
+        return answer
+
+    engine = FleetEngine(tmp_path / "state", ROOT, tmp_path / "bundle", transport=SimpleNamespace(run=run))
+    state = {
+        "features": {"origin_probe": {"mode": "enabled"}},
+        "nodes": {"z-primary": {"role": "control"}, "a-standby": {"role": "control"}, "edge": {"role": "edge"}},
+        "ha": {"standby": "a-standby"},
+    }
+    monkeypatch.setattr(engine, "installed", lambda: {"z-primary", "a-standby"})
+    monkeypatch.setattr(engine, "targets", lambda _state: {"z-primary": "primary SSH target"})
+    assert engine._origin_probe_allowed(state)
+    assert len(calls) == 1
+    assert calls[0][0] == "primary SSH target"
+    assert calls[0][2] == 20
+    assert "OriginMonitoring::manualAllowed()" in calls[0][1]
+
+    answer.stdout = "disabled\n"
+    assert not engine._origin_probe_allowed(state)
+    answer.ok = False
+    with pytest.raises(ValidationError, match="could not read origin probe policy"):
+        engine._origin_probe_allowed(state)
+    state["features"]["origin_probe"]["mode"] = "disabled"
+    assert not engine._origin_probe_allowed(state)
+    assert len(calls) == 3
