@@ -22,6 +22,7 @@ use App\Support\GeoDnsConfig;
 use App\Support\GeoIpClassifier;
 use App\Support\GeoVocabulary;
 use App\Support\OriginHealth;
+use App\Support\OriginMonitoring;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -316,27 +317,33 @@ class DnsRecordsRelationManager extends RelationManager
                 }),
             Action::make('testOrigin')->label('Test origin')->icon('phosphor-pulse')
                 ->visible(fn (DnsRecord $record): bool => $record->mode === 'proxied')
-                ->disabled(fn (): bool => ! $this->originTestingAvailable())
-                ->tooltip('Requires an active, verified domain.')
+                ->disabled(fn (): bool => $this->originTestingUnavailableReason() !== null)
+                ->tooltip(fn (): ?string => $this->originTestingUnavailableReason())
                 ->action(function (DnsRecord $record): void {
                     $operation = $record->requestOriginTest(auth()->user());
                     Notification::make()->info()->title('Origin test queued')->body("Operation {$operation->id} will run on qualified edges.")->send();
                 }),
             Action::make('testBackupOrigin')->label('Test backup')->icon('phosphor-pulse')
                 ->visible(fn (DnsRecord $record): bool => $record->mode === 'proxied' && is_array($record->origin['backup'] ?? null))
-                ->disabled(fn (): bool => ! $this->originTestingAvailable())
-                ->tooltip('Requires an active, verified domain.')
+                ->disabled(fn (): bool => $this->originTestingUnavailableReason() !== null)
+                ->tooltip(fn (): ?string => $this->originTestingUnavailableReason())
                 ->action(function (DnsRecord $record): void {
                     $operation = $record->requestOriginTest(auth()->user(), 'backup');
                     Notification::make()->info()->title('Backup origin test queued')->body("Operation {$operation->id} will run on qualified edges.")->send();
                 }),
             Action::make('previewGeo')->icon('phosphor-eye')->label('Preview')->visible(fn (DnsRecord $record): bool => $record->mode === 'geo_dns')
-                ->schema([TextInput::make('ip')->ip()->required()])
+                ->slideOver()->modalHeading('Geo-DNS preview')->modalSubmitActionLabel('Preview route')
+                ->schema([TextInput::make('ip')->label('IP address')->ip()->required()])
                 ->action(function (DnsRecord $record, array $data): void {
                     $geo = app(GeoIpClassifier::class)->classify($data['ip']);
                     $targets = GeoDnsConfig::select($record->geo_config, $geo['country'], $geo['continent']);
+                    $location = match (true) {
+                        $geo['source'] === 'unknown' => 'Geo-IP data is unavailable. Default answers',
+                        $geo['country'] === null && $geo['continent'] === null => 'No location was found for this IP. Default answers',
+                        default => sprintf('%s / %s', $geo['country'] ?? 'unknown', $geo['continent'] ?? 'unknown'),
+                    };
                     Notification::make()->info()->title('Geo-DNS preview')
-                        ->body(sprintf('%s / %s → %s. Runtime uses trusted ECS, otherwise the recursive resolver.', $geo['country'] ?? 'unknown', $geo['continent'] ?? 'unknown', implode(', ', $targets)))->send();
+                        ->body(sprintf('%s: %s. Runtime uses trusted ECS, otherwise the recursive resolver.', $location, implode(', ', $targets)))->send();
                 }),
             DeleteAction::make()->iconButton()->visible(fn (DnsRecord $record): bool => $record->type !== 'NS' || auth()->user()?->isAdmin() === true)->using(function (DnsRecord $record): bool {
                 return $this->deleteRecord($record);
@@ -378,12 +385,16 @@ class DnsRecordsRelationManager extends RelationManager
         };
     }
 
-    private function originTestingAvailable(): bool
+    private function originTestingUnavailableReason(): ?string
     {
         $domain = $this->getOwnerRecord();
 
-        return $domain->lifecycle_state === DomainLifecycleState::Active
-            && $domain->nameservers_verified_at !== null && $domain->disabled_at === null;
+        if ($domain->lifecycle_state !== DomainLifecycleState::Active
+            || $domain->nameservers_verified_at === null || $domain->disabled_at !== null) {
+            return 'Requires an active, verified domain.';
+        }
+
+        return OriginMonitoring::manualAllowed() ? null : 'Manual origin tests are disabled by the platform.';
     }
 
     private function createRecord(array $input): DnsRecord

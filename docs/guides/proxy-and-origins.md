@@ -137,6 +137,9 @@ address, latency, HTTP status, or a stable failure reason. Read it with
 
 **If it fails:** tests need an active domain with verified nameservers and update
 permission. Pending, disabled, and deprovisioning domains cannot start probes.
+Platform settings must allow manual tests. The domain also needs a serving edge
+with a ready origin health-check worker that has recently reported support for
+the origin's address family. Fleet manages the worker container.
 The test route is rate limited. Request a fresh test after DNS changes.
 
 ### Origin health states

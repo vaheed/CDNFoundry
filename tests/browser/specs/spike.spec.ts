@@ -179,3 +179,17 @@ test('editing a DNS record opens a grouped single-column sheet', async ({ page }
     await expectAccessible(page);
     await expect(page).toHaveScreenshot('dns-record-edit.png');
 });
+
+test('Geo-DNS preview shows the selected DNS answer for an IP', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/domains/1');
+    await page.getByRole('tab', { name: /DNS records/ }).click();
+    await page.locator('.fi-ta input[type=search]').first().fill('geo-routed');
+    await page.locator('tr', { hasText: 'geo-routed' }).getByRole('button', { name: 'Preview', exact: true }).click();
+    const sheet = page.locator('.fi-modal-window:visible');
+    await expect(sheet.getByRole('heading', { name: 'Geo-DNS preview', exact: true })).toBeVisible();
+    await sheet.getByLabel('IP address').fill('2001:db8::1');
+    await sheet.getByRole('button', { name: 'Preview route' }).click();
+    await expect(page.getByText('203.0.113.10. Runtime uses trusted ECS', { exact: false })).toBeVisible();
+    await expectAccessible(page);
+});

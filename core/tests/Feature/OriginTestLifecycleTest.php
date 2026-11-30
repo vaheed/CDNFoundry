@@ -254,6 +254,9 @@ class OriginTestLifecycleTest extends TestCase
             $target = $operation->input['origin_role'] === 'backup' ? $origin['backup'] : $origin;
             $this->assertSame(hash('sha256', ArtifactSigner::encode($target)), $operation->input['origin_checksum']);
         }
+        $this->enableOriginMonitoring(false);
+        $component()->assertTableActionDisabled('testOrigin', $record)->assertTableActionDisabled('testBackupOrigin', $record);
+        $this->enableOriginMonitoring();
         $domain->update(['lifecycle_state' => 'pending_verification']);
         $component()->assertTableActionDisabled('testOrigin', $record)->assertTableActionDisabled('testBackupOrigin', $record);
     }
