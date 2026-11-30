@@ -62,6 +62,7 @@ The runner covers:
 
 - Compose, production override, OpenAPI, docs, Laravel, and Go contracts;
 - isolated origin-probe DNS, HTTP/TLS, destination safety and required private IPv6;
+- disposable PostgreSQL origin-worker observation constraints, rollback and re-expansion;
 - uploaded certificate chain admission, real OpenResty TLS failure and valid-certificate restoration;
 - OpenResty origin address exclusions, complete A/AAAA sets, bounded DNS retries/TCP, IPv4/IPv6 HTTP/TLS, restart and last-valid runtime-file behavior;
 - gateway Host/SNI routing, invalid candidates, restart, and last-valid state;
@@ -69,7 +70,9 @@ The runner covers:
 - cumulative DNS, TLS, cache, purge, compression, origin, WAF, telemetry outage,
   placement, movement, drain, quarantine, and rollback behavior;
 - the bounded domain/change dataset, recovery, upgrade compatibility,
-  throughput, and MMDB provider outage.
+  throughput, and MMDB provider outage;
+- the complete Playwright browser matrix, visual snapshots, and accessibility
+  checks, using generated credentials and the disposable SQLite database.
 
 Keep the generated report and logs in an access-controlled evidence store.
 They may contain local topology identifiers. Review and sanitize before sharing.
@@ -88,7 +91,7 @@ export CDNF_QUALIFY_EXTERNAL_IP_EVIDENCE=/absolute/path/ipv4-ipv6.json
 export CDNF_QUALIFY_ANYCAST_EVIDENCE=/absolute/path/anycast.json
 export CDNF_QUALIFY_EXTERNAL_LOAD_EVIDENCE=/absolute/path/load.json
 export CDNF_QUALIFY_FLEET_INSTALLER_EVIDENCE=/absolute/path/fleet.json
-export CDNF_QUALIFY_BROWSER_EVIDENCE=/absolute/path/browser.json
+export CDNF_QUALIFY_SECURITY_REVIEW_EVIDENCE=/absolute/path/security-review.json
 make dev-production-qualification
 ```
 
@@ -112,6 +115,36 @@ then requires an integer `exit_code`, with zero for passed steps. Set `kind` to
 attestation and its operator; it does not describe it as execution by the runner.
 Structured evidence is an attributable operator assertion, not a cryptographic
 proof of execution. Review its accompanying artifacts before approving release.
+
+The `browser` check executes `tests/browser/run.sh`; an owner attestation cannot
+replace the browser, snapshot, or accessibility results. Run the complete matrix
+without concurrent local Fleet, network, or container mutations.
+
+The `external-review` check requires an independent review of the tested source,
+images, and topology. In addition to the common evidence fields, include
+`measurements.review`:
+
+```json
+{
+  "reviewer": "Independent reviewer or organization",
+  "independent": true,
+  "report": "Location of the published, sanitized report",
+  "scope": [
+    "challenge_tokens_and_keys",
+    "dataset_signing",
+    "tenant_isolation",
+    "bypass_corpus"
+  ],
+  "findings": []
+}
+```
+
+Each finding requires a unique `id`, a boolean `release_blocking`, a `status`
+(`open`, `fixed`, or `accepted`), and a `resolution`. Fixed and accepted findings
+need a nonempty resolution. A passing review requires every release blocker to
+be fixed; accepting a release blocker does not pass this gate. Use an empty
+findings list only when the reviewer reports no findings. Missing review
+evidence leaves the release blocked, even when the automated checks pass.
 
 The report uses schema 2. It includes source identity, environment identity,
 source stability, command exit codes and evidence kind. Replace any old evidence file that is only nonempty with the records described above. Partial and early-stopped runs

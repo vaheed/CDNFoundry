@@ -1,0 +1,159 @@
+---
+title: Qualification session, 30 November 2026
+description: Verified recovery coverage, runtime checks, staging rule measurements, and the remaining release gates.
+---
+
+# Qualification session, 30 November 2026
+
+This is an in-progress qualification record for `dev`, starting at
+`4abdd2e10aef0eaede3283848d6d8a1217dfa77a`, with uncommitted qualification
+harness corrections. It is not a release approval. No candidate release has
+been deployed over the original serving staging installation.
+
+## Recovery coverage
+
+The owner authorized cold filesystem backups and temporary staging downtime.
+All four servers have authenticated off-host encrypted backups of the complete
+cold root, boot filesystem, partition and LVM metadata, service inventory,
+network and firewall configuration, and recovery material. Original volatile
+edge keys were captured separately. Local Fleet state and SSH material were
+also backed up and verified. Backup passwords, private keys, and raw server
+metadata remain outside the repository's tracked files and build context.
+
+The control root was restored into a private sandbox on the spare using native
+Restic restoration with content verification. All 451,111 filesystem nodes,
+including 498 device nodes, matched the authenticated path/type manifest.
+Both restored PostgreSQL databases started on their original pinned image;
+75 PowerDNS tables and 128 control tables were read, and physical `pg_amcheck`
+checks passed. The sandbox, test image, and temporary transport credentials
+were removed. This establishes filesystem and database restoration, not a VM
+boot or a completed rollback after candidate deployment.
+
+Independent checks confirmed the original running/all container names, image
+IDs, and volume names on every staging server after backup. The spare's image
+tags and digest references also matched after its benchmark. Final restoration
+and serving-path verification remain required after any further staging work.
+
+## Executed checks
+
+| Check | Observed result | Limit |
+| --- | --- | --- |
+| Isolated PHP suite | Origin family increment: 998 passed; 17,592 assertions in 247.84 seconds | Verified `testing`, SQLite, `:memory:`; isolated worktree source subsequently integrated; final change is formatting only |
+| Origin worker schema and scheduling | PHPStan passed; real PostgreSQL constraints, independent family cursors, retry, rollback and re-expansion passed | No staging or persistent development migration applied |
+| Origin worker runtime | Dual-stack and network-isolated worker checks passed before the final execution-time family guard | Final worker and complete Go reruns were not executed after automatic approval review hit a usage limit |
+| Go modules | Formatting, vet, tests, builds passed | Two agent tests now use independent temporary state directories |
+| Cumulative real runtime | All 17 scripts passed on the complete retry | Initial mTLS attempt failed; preserved as failed evidence |
+| Fleet engine suite | 428 passed on the network-enabled run | Sandbox-denied socket attempt is not a pass |
+| Disposable control-plane scale | 500,000 domains, 1,000,000 records, 50,000 API changes passed | Fresh tmpfs PostgreSQL and loopback API; no persistent database refresh |
+| Upgrade and rollback | Tagged 2.1.4 to checkout 2.1.5 passed | Disposable local stack; real-host upgrade gate remains open |
+| Off-host recovery | Encrypted backup, replacement database, derived reconciliation passed | Sparse usage coverage is checked without fabricated zero rows |
+| HA alert delivery | Lost active node reached an authenticated webhook | Separate from the complete control HA lifecycle test |
+| Usage backup | Backup, ClickHouse outage, restoration, overwrite refusal passed | Built core image resolved to an immutable local ID |
+| Production observability fixture | Passed | Isolated Compose network ranges selected outside existing Docker IPAM |
+| Anonymous edge pages | Passed, including stale `HEAD` inside and beyond its window | Real cell; five protocol paths over IPv4 and IPv6 |
+| Qualification tools | 42 tests passed | Includes external-review evidence, upgrade selection, scale isolation, management denial |
+| Full panel browser attempt | 545 passed, 42 skipped, 5 failed | Complete suite is not passed |
+| Five failing browser files, complete rerun | 86 passed across both themes and widths | Does not replace the full-suite gate or explain the original intermittent failures |
+
+The complete local HA lifecycle passed over IPv4 and IPv6. The clean Fleet
+browser runs passed 150 cases, with 42 expected viewport-specific skips,
+including the separate documentation captures. Grafana qualification was
+interrupted after 95 passes and three network-change failures; it is not passed.
+The complete panel and Grafana reruns remain open. Unselected, running, failed, or skipped checks are not
+counted as passed. These results are preflight evidence; a final release must
+bind its required checks to one source identity and signed release manifest.
+
+## Rule CPU measurement on staging
+
+One spare staging server has four logical CPUs and an Intel Xeon E5-2697 v4.
+The benchmark used one cell CPU, a two-CPU load generator, 20 generated
+hostnames, 64 connections, four load threads, cached 10 KiB HTTP responses,
+and WAF off. Six 30-second measurements followed warmup, in alternating
+blocks `0, 50, 50, 0, 0, 50` rules per type. All used runtime image
+`sha256:80e11ea2952b5a313fdf4e685bb16b239382a7f164e8ce94dc5ea79590e4d8e3`.
+
+| Rules per type | CPU microseconds per cached request | Median | Requests/second, median |
+| --- | --- | --- | --- |
+| 0 | 449.5, 399.4, 467.1 | 449.5 | 2,224.3 |
+| 50, all four types | 436.5, 419.8, 428.2 | 428.2 | 2,335.4 |
+
+Every run had zero errors. The measured median CPU change was **-4.739%**,
+meeting the Phase 12 maximum increase of 5%. Run-to-run variation prevents
+interpreting the negative change as an optimization. This is the specified
+never-matching-rule comparison; it does not establish integrated fleet capacity,
+WAF performance, origin misses, or saturation headroom. The test containers,
+images, network, and files were removed, and original spare inventory matched.
+
+## Original staging public boundary
+
+From the spare, control health and readiness returned verified-TLS `200`.
+Both PoPs returned authoritative SOA answers over UDP and TCP with equal
+serials. The spare is outside the management allowlist: Grafana and the admin
+API correctly returned bare, uncacheable `403` responses without a cookie or
+redirect. This is an outside-management boundary check, not proof of internal
+Grafana health or administrator login.
+
+This workspace has an existing localhost override for the staging control
+hostname, and its direct DNS path returned recursive answers. Those direct
+probes failed and are not authoritative-serving evidence. Staging-vantage
+results are recorded separately; no hostname or allowlist configuration was
+changed to obtain a pass.
+
+## Completion gates
+
+| Phase | Implementation | Documentation | Automated and real runtime | Browser |
+| --- | --- | --- | --- | --- |
+| 11 | Existing qualification harness improved; mandatory Phase 10.5 work remains | Current operating changes documented; release record incomplete | Integrated signed-release, real-host failures/load/rollback, external routing and independent review remain open | Fleet passed locally; complete panel and Grafana gates remain open |
+| 12 | Existing four rule types and migrations preserved | Existing reference plus this staging CPU measurement | Local rules/runtime tests and staging CPU comparison pass; release integration remains open | Rules cases passed in the full attempt; full suite remains failed pending qualification |
+
+The owner confirmed that no independent external security review is arranged
+and no approved public Anycast prefix or BGP/provider routing access is available.
+Public IPv4 edge samples passed on both PoPs; public IPv6 ingress refused
+connections on both original PoPs. Private IPv6 fixtures do not close that gate.
+An agent's own tests or code inspection cannot satisfy that review. Phase 11
+also requires every mandatory Phase 10.5 checkpoint; this session's passing
+checks do not close the remaining implementation or infrastructure gaps.
+
+## Phase 10 checkpoint audit at commit closeout
+
+The owner requested a check of every Phase 10 stage. This audit checked the
+current roadmap, implementation paths, test entry points and retained dated
+results. It does not represent a fresh execution of every Phase 10 runtime or
+browser test. The four implementation stages are present; the release gate is
+still open.
+
+| Phase 10 stage | Implementation and retained proof | Current conclusion |
+| --- | --- | --- |
+| 1: traces and unavailable signals | Bounded client key and snapshot sequence; trace pipeline and byte-budget results recorded in the roadmap | Delivered locally; unavailable bot, reputation and external dataset signals remain explicit |
+| 2: scoped queries and telemetry bounds | Cursor paging, redaction and retention; recorded million-event walk with maximum page latency of 0.50 seconds | Local qualification recorded; release-topology repeat remains open |
+| 3: episodes and alerts | Counted ClickHouse episodes and one-alert-per-episode tests; bounded episode queries and marker lifetime | Delivered locally; integrated staging evidence remains open |
+| 4: investigation views and candidates | Top sources/rules/keys and challenge-based candidates; recorded four-project security browser coverage | Delivered locally; current full panel suite is not passed |
+
+Phase 10's historical coherent local matrix passed 498 cases with 94 skips.
+The newer full attempt failed five cases, so the historical result cannot be
+used to declare the current release qualified. Its owner staging sequence,
+source/image identity and release evidence are still required.
+
+Phase 10.5 is a separate mandatory dependency. Every stage was checked against
+its documented acceptance boundary:
+
+| Stage | Remaining completion boundary |
+| --- | --- |
+| A: observability | Expected-value fixtures, dashboard query budgets, seven-day Loki queries and complete Grafana browser qualification |
+| B: accounting | Growth/WAL audit, fallback age/status/timeouts, provisional/reconciled counters, both-panel outage and scale measurements |
+| C: anonymous pages | 503 snapshot; stale HEAD runtime checks now passed |
+| D: public headers | Legacy header removal after proving no old cells remain |
+| E: Fleet reconciliation | Real-host continuity, targeted recreation, service/one-shot restarts and partial failure |
+| F: origin state | Existing implementation and local tests retained; integrated panel/API/Grafana agreement remains part of the release gate |
+| G: origin workers | Family scheduling integrated; final worker rerun, regional observations, Fleet switch synchronization, serving headroom and 100-edge lifecycle/load qualification remain open |
+| H: origin TLS default | Existing implementation and local evidence retained; release-matched worker/runtime and upgrade proof still required |
+| I: health classification | Existing implementation and local evidence retained; integrated health consumers and browser qualification remain required |
+| J: reliability | Distribution/drift, stale acknowledgements, telemetry saturation and protection during outage/restart matrix |
+| K: final qualification | Complete browsers, real-host prior-release upgrade/rollback, accounting and integrated signed-release evidence |
+
+No staging candidate was deployed. Cold backup, isolated restore and spare
+benchmark resources were cleaned, and the last recorded independent inventory
+matched the original servers. No final fresh server inventory was executed
+after automatic approval review became unavailable. The recovery repository,
+keys and raw evidence remain private and excluded from commits and builds.
+Implementation commits preserve unfinished work; they do not close these gates.

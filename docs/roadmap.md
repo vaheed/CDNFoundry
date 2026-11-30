@@ -1334,6 +1334,8 @@ claims above within the [implementation audit](#phases-0-10-implementation-audit
 
 The phase release gate remains **OPEN** until its required [owner sequence](operations/production-qualification.md#owner-staging-sequence-for-phases-0-to-10) passes.
 
+The [30 November checkpoint audit](operations/qualification-session-2026-11-30.md#phase-10-checkpoint-audit-at-commit-closeout) checks every Phase 10 stage and records the separate, unfinished Phase 10.5 dependency. No release completion is claimed.
+
 ---
 
 ## Phases 0–10: implementation audit, 28 November 2026 {#phases-0-10-implementation-audit-28-november-2026}
@@ -2721,10 +2723,10 @@ below still need implementation; they are not reclassified as owner-only tests.
 **Remaining before Phase 11 (28 November 2026).** In order of the stage execution plan:
 
 1. **Stage E:** a real-host run recording container IDs, start times and request and DNS continuity during a reload and a targeted recreation; real-container runs of the Loki, DNSdist, PowerDNS and ClickHouse restarts and of the one-shot migration and bootstrap containers; a partial-failure run.
-2. **Stage G:** address-family compatibility; ClickHouse observations and a per-region latest state (G.9); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the complete G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges). Signed exclusive delivery leases and scheduled lease expiry are implemented in the additional increment above.
+2. **Stage G:** final runtime qualification of the integrated address-family compatibility increment; ClickHouse observations and a per-region latest state (G.9); Fleet starting the worker container only while the platform switch is on; the serving-protection threshold from `edge_cell_benchmark.py`; the complete G.10 scenarios on the real worker (restart, saturation, simultaneous fleet start, 100 or more edges). Signed exclusive delivery leases and scheduled lease expiry are implemented in the additional increment above.
 3. **Stage B:** the B.2 growth audit of the other tables and WAL; B.4 age and status labels and per-widget timeouts on fallback summaries; B.5 reconciled and provisional states and the B.7 edge and DNS counters; the ClickHouse-down check of both panels; the size measurement at 100, 10,000 and 100,000 domains.
 4. **Stage A:** a deterministic expected-value fixture per panel; the per-dashboard query-cost budget; the three seven-day Loki searches that exceed Grafana's limit; a browser rendering of the dashboards.
-5. **Stage C and D:** a 503 page snapshot; the stale `HEAD` case; an end of life for the legacy `X-CDNF-*` names once no old cell remains.
+5. **Stage C and D:** a 503 page snapshot; an end of life for the legacy `X-CDNF-*` names once no old cell remains. The real-cell stale `HEAD` case inside and beyond its window passed on 30 November 2026; see the [session record](operations/qualification-session-2026-11-30.md).
 6. **Stage J:** drift and stale acknowledgements, signed snapshot delivery and security dataset synchronization (fix or isolate `edge_distribution.py` on the development stack); telemetry buffer saturation; the WAF, challenge, JWT, IP-list, rate-limit, reputation and overlay guarantees during each outage and a PoP restart.
 7. **Stage K:** one full `tests/browser` run; an upgrade and rollback run from the previous release on real hosts; the Stage B.7 accounting experiments; the integrated run on a production-like stack; then the root `README.md` update before any pull request into `main`.
 
@@ -2790,6 +2792,9 @@ test is reported as passed.
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
 | Existing runner present; full release gate open | Historical records retained; current release record open | Integrated fleet/failure/external review open | Release-matched suite required |
+
+The [30 November qualification session](operations/qualification-session-2026-11-30.md)
+records recovery verification, executed tests, failures, and open gates separately.
 
 ---
 
@@ -2934,6 +2939,10 @@ API reference describe every type and its bounds.
 | Implementation | Documentation | Automated/runtime | Browser |
 | --- | --- | --- | --- |
 | Four increments present; preserve migrations | Reference and qualification record present | Historical IPv4/IPv6/runtime/performance passes; integration open | Pending complete suite/visual/axe evidence; current checkpoint does not pass |
+
+The [30 November staging measurement](operations/qualification-session-2026-11-30.md#rule-cpu-measurement-on-staging)
+passed the 50-rules-per-type CPU comparison on the spare. Release integration
+and the complete browser gate remain open.
 
 ---
 

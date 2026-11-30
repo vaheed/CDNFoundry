@@ -46,6 +46,12 @@ When you deploy this page, keep the `scheduler`, `core`, and `web` services of t
 - `--edge-hostname` and one or more `--edge` addresses test HTTPS on each edge.
 - `--cache-path` names a stable cacheable resource that returns 200.
 - `--origin-probe-prefix` names an origin route that returns 200 for a fresh child path.
+- `--management-access denied` checks a source outside the management allowlist.
+  Grafana and the administrator API must return a bare `403` with `no-store`,
+  no cookie, and no redirect. The default, `allowed`, requires Grafana health
+  `200` and an unauthenticated administrator API `401` with JSON. Record both
+  source positions when qualifying the management boundary; a denied-source
+  check does not establish internal Grafana health or administrator login.
 
 ```sh
 python3 tests/e2e/staging_health.py --help

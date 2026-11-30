@@ -159,6 +159,13 @@ Expensive jobs run separately:
 | `make dev-waf-e2e` | `managed_waf.py` after building the pinned image |
 | `make dev-gateway-e2e` | `gateway_ingress.py` after building the gateway image |
 
+The scale check creates its own tmpfs PostgreSQL container, migrates a fresh
+`cdnf_scale_qualification` database, and serves a temporary loopback API with
+generated credentials. It loads 500,000 domains and one million DNS records,
+then submits 50,000 changes through the API. It removes that database and API
+afterward. It does not use `CDNF_BASE_URL`, `CDNF_COMPOSE_FILE`, or the persistent
+development database. Allow 4 GiB of tmpfs storage and 2 GiB of database memory.
+
 ### Managed WAF
 
 `make dev-waf-e2e` builds the pinned image and runs the real managed-WAF corpus. It verifies off, monitor, balanced, and strict behavior, malformed and oversized bodies, literal expiry-aware exclusions, privacy-safe telemetry, concurrent blocking load, and isolation of non-WAF hosts.
