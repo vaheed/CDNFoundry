@@ -19,6 +19,7 @@ use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Support\DnsRecordData;
+use App\Support\OriginHealth;
 use App\Support\RequestRuleData;
 use App\Support\RequestRulePresets;
 use App\Support\SecurityRuleData;
@@ -101,6 +102,29 @@ foreach ($records as $record) {
     $showcase->dnsRecords()->create(DnsRecordData::validate(compact('type', 'name', 'content') + ['ttl' => 300] + ($priority === null ? [] : ['priority' => $priority]), $showcase->name));
 }
 $showcase->dnsRecords()->whereIn('name', ['@', 'www'])->whereIn('type', ['A', 'AAAA'])->update(['mode' => 'proxied']);
+
+$monitoring = SystemSetting::query()->findOrFail('origin_monitoring');
+$monitoring->update(['values' => [...$monitoring->values, 'enabled' => true]]);
+app()->forgetInstance(\App\Support\PlatformSettings::class);
+$healthDomain = $domains['tenant-30.example.net'];
+$healthOrigin = ['host' => '8.8.8.8', 'port' => 443, 'scheme' => 'https', 'host_header' => 'origin.example', 'sni' => 'origin.example', 'verify_tls' => true,
+    'connect_timeout_ms' => 1000, 'response_timeout_ms' => 5000, 'retry_count' => 0, 'websocket' => false,
+    'health_check' => ['enabled' => true, 'path' => '/', 'interval_seconds' => 300]];
+foreach (['observed', 'pending', 'disabled'] as $healthName) {
+    $origin = $healthOrigin;
+    $origin['health_check']['enabled'] = $healthName !== 'disabled';
+    $healthRecord = $healthDomain->dnsRecords()->create(['type' => 'A', 'name' => $healthName.'.'.$healthDomain->name, 'content' => '8.8.8.8',
+        'content_hash' => hash('sha256', '8.8.8.8'), 'mode' => 'proxied', 'ttl' => 60, 'origin' => $origin]);
+    if ($healthName === 'observed') {
+        OriginHealth::record($healthRecord, 'primary', 'active', ['status' => 'unhealthy', 'scope' => 'regional', 'at' => now()->toIso8601String(),
+            'checksum' => OriginHealth::checksum($origin), 'regions' => [
+                ['group' => 'Frankfurt', 'state' => 'healthy', 'at' => now()->subSeconds(30)->toIso8601String(), 'address_family' => 4, 'latency_ms' => 0],
+                ['group' => 'Tehran', 'state' => 'unhealthy', 'at' => now()->subMinute()->toIso8601String(), 'address_family' => 6, 'latency_ms' => 5000],
+                ['group' => 'London', 'state' => 'healthy', 'at' => now()->subHour()->toIso8601String(), 'address_family' => 4, 'latency_ms' => 24],
+                ['group' => 'Singapore-with-a-long-probe-group-name-for-layout-testing', 'state' => 'unknown', 'address_family' => 6],
+            ]]);
+    }
+}
 
 $showcase->dnsRecords()->create(DnsRecordData::validate([
     'type' => 'A', 'name' => 'geo-routed', 'ttl' => 60, 'mode' => 'geo_dns',

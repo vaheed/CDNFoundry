@@ -199,6 +199,16 @@ How a test works:
 Scheduled health checks run only when you turn them on. The scheduler sends them
 in batches of at most 100 per minute.
 
+Click a proxied record's **Origin** status in the DNS records tab to inspect its
+health. The sheet separates scheduled probes, user tests and live traffic for
+the primary and configured backup origin. Scheduled readings show each selected
+probe group, its address family, status, observation age and measured latency.
+Every group ages independently: a recent result from one group cannot refresh
+another group's old reading. A missing observation stays unknown, and a measured
+zero latency is displayed as zero. Disabling monitoring hides earlier scheduled
+readings from current evidence. Probe samples do not establish reachability from
+every edge; live traffic may report a different result.
+
 ## Destination safety
 
 The control plane, the edge agent, and OpenResty all refuse these IPv4 and IPv6

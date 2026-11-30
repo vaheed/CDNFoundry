@@ -286,6 +286,13 @@ class DnsRecordsRelationManager extends RelationManager
                 ->badge()
                 ->color(fn (string $state): string => $state === 'proxied' ? 'info' : 'gray'),
             TextColumn::make('origin_health.status')->label('Origin')
+                ->extraAttributes(['data-testid' => 'origin-health-open'])
+                ->action(Action::make('originHealth')->label('Origin health')
+                    ->visible(fn (DnsRecord $record): bool => $record->mode === 'proxied')
+                    ->authorize(fn (DnsRecord $record): bool => auth()->user()?->can('view', $record->domain) === true)
+                    ->slideOver()->modalWidth(Width::TwoExtraLarge)->modalHeading('Origin health')
+                    ->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->modalContent(fn (DnsRecord $record) => view('filament.domain.origin-health', ['health' => OriginHealth::summarize($record)])))
                 ->state(fn (DnsRecord $record): ?string => $record->mode === 'proxied' ? OriginHealth::summarize($record)['state'] : null)
                 ->badge()->formatStateUsing(fn ($state): string => $state === 'disabled' ? 'Health check disabled' : ucfirst((string) ($state instanceof \BackedEnum ? $state->value : $state)))
                 ->color(fn (?string $state): string => match ($state) {
