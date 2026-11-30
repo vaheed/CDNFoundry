@@ -31,6 +31,7 @@
       <networks><ip>::/0</ip></networks>
       <grants>
         <query>GRANT INSERT ON cdnf.edge_events</query>
+        <query>GRANT INSERT ON cdnf.origin_probe_observations</query>
         <query>GRANT INSERT ON cdnf.dns_events</query>
       </grants>
     </cdnf_ingest>

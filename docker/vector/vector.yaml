@@ -53,9 +53,65 @@ transforms:
       presented_proof = string(.telemetry_proof) ?? ""
       if presented_proof != expected_proof { abort }
       del(.telemetry_proof)
+  classified_edge_events:
+    type: route
+    inputs: [edge_events, decoded_edge_syslog]
+    route:
+      origin_probe: '.event_type == "origin_probe"'
+      traffic: '.event_type != "origin_probe"'
+  safe_origin_probe_events:
+    type: remap
+    inputs: [classified_edge_events.origin_probe]
+    drop_on_error: true
+    source: |
+      observed = parse_timestamp(to_string(.observed_at) ?? "", format: "%+") ?? null
+      deadline = parse_timestamp(to_string(.probe_expires_at) ?? "", format: "%+") ?? null
+      if observed == null || deadline == null { abort }
+      observed_seconds = to_unix_timestamp!(observed)
+      now_seconds = to_unix_timestamp(now())
+      if observed_seconds < now_seconds - 604800 || observed_seconds > now_seconds + 60 { abort }
+      # A signed lease fixes the partition, even if a delivery is retried across midnight.
+      deadline_seconds = to_unix_timestamp!(deadline)
+      if deadline_seconds < observed_seconds - 900 || deadline_seconds > observed_seconds + 900 { abort }
+      domain = to_int(.domain_id) ?? 0
+      record = to_int(.record_id) ?? 0
+      family = to_int(.address_family) ?? 0
+      if domain <= 0 || record <= 0 || !includes([4, 6], family) { abort }
+      probe = to_string(.probe_id) ?? ""
+      edge = get_env_var("CDNF_TELEMETRY_EDGE_ID") ?? ""
+      if edge == "" { edge = to_string(.edge_id) ?? "" }
+      uuid = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      if !match(probe, uuid) || !match(edge, uuid) { abort }
+      role = to_string(.origin_role) ?? ""
+      signal = to_string(.signal) ?? ""
+      status = to_string(.status) ?? ""
+      reason = string(.failure_reason) ?? ""
+      if !includes(["primary", "backup"], role) || !includes(["active", "manual"], signal) || !includes(["healthy", "unhealthy"], status) { abort }
+      if (status == "healthy" && reason != "") || (status == "unhealthy" && reason == "") { abort }
+      if !includes(["", "blocked_destination", "dns_resolution_failed", "http_status_unhealthy", "connect_timeout", "tls_handshake_failed", "connect_failed"], reason) { abort }
+      group = to_string(.probe_group) ?? ""
+      checksum = to_string(.origin_checksum) ?? ""
+      if length(group) < 1 || length(group) > 128 || match(group, r'[\x00-\x1f\x7f]') || !match(checksum, r'^[0-9a-f]{64}$') { abort }
+      latency_value = null
+      if .latency_ms != null {
+        latency = to_int(.latency_ms) ?? -1
+        if latency >= 0 && latency <= 60000 { latency_value = latency }
+      }
+      http_status = to_int(.http_status) ?? 0
+      http_value = null
+      if http_status >= 100 && http_status <= 599 { http_value = http_status }
+      . = {
+        "observed_at": format_timestamp!(observed, format: "%Y-%m-%d %H:%M:%S%.3f"),
+        "observation_version": to_unix_timestamp!(observed, unit: "nanoseconds"),
+        "probe_expires_at": format_timestamp!(deadline, format: "%Y-%m-%d %H:%M:%S"),
+        "domain_id": domain, "record_id": record, "probe_id": probe, "edge_id": edge,
+        "origin_role": role, "signal": signal, "probe_group": group, "origin_checksum": checksum,
+        "address_family": family, "status": status, "failure_reason": reason,
+        "latency_ms": latency_value, "http_status": http_value
+      }
   safe_edge_events:
     type: remap
-    inputs: [edge_events, decoded_edge_syslog]
+    inputs: [classified_edge_events.traffic]
     drop_on_error: true
     source: |
       event_time = parse_timestamp(to_string(.occurred_at) ?? "", format: "%+") ?? now()
@@ -381,6 +437,17 @@ transforms:
       - { type: counter, field: kind, name: cdnf_dns_queries_total, tags: { pop: "{{pop}}", region: "{{region}}", rcode: "{{rcode}}", outcome: "{{outcome}}" } }
 
 sinks:
+  clickhouse_origin_probes:
+    type: clickhouse
+    inputs: [safe_origin_probe_events]
+    endpoint: "${CLICKHOUSE_ENDPOINT}"
+    database: cdnf
+    table: origin_probe_observations
+    auth: { strategy: basic, user: "${CLICKHOUSE_USER}", password: "${CLICKHOUSE_PASSWORD}" }
+    compression: gzip
+    batch: { max_events: 500, timeout_secs: 1 }
+    buffer: { type: disk, max_size: 268435488, when_full: drop_newest }
+    request: { retry_initial_backoff_secs: 1, retry_max_duration_secs: 300, timeout_secs: 10 }
   clickhouse_edge:
     type: clickhouse
     inputs: [billing_edge_events]
@@ -425,6 +492,21 @@ sinks:
     buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
 
 tests:
+  - name: origin_probes_do_not_enter_traffic_counters
+    inputs:
+      - insert_at: classified_edge_events
+        type: log
+        log_fields:
+          event_type: origin_probe
+          observed_at: not-a-timestamp
+    no_outputs_from: [safe_edge_events, billing_edge_events, security_edge_events, edge_metric_events]
+  - name: origin_probes_reject_invalid_timestamps
+    inputs:
+      - insert_at: safe_origin_probe_events
+        type: log
+        log_fields:
+          observed_at: not-a-timestamp
+    no_outputs_from: [safe_origin_probe_events]
   - name: drop_a_line_with_empty_numeric_fields_without_a_conversion_failure
     inputs:
       - insert_at: decoded_edge_syslog

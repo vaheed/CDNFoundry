@@ -25,6 +25,7 @@
       <networks><ip>::/0</ip></networks>
       <grants>
         <query>GRANT SELECT ON cdnf.edge_events</query>
+        <query>GRANT SELECT ON cdnf.origin_probe_observations</query>
         <query>GRANT SELECT ON cdnf.dns_events</query>
         <query>GRANT SELECT ON cdnf.edge_hourly</query>
         <query>GRANT SELECT ON cdnf.dns_hourly</query>

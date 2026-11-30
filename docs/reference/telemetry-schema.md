@@ -73,6 +73,45 @@ from the collector's own settings and never reads them from the event.
 | `tls_error` on `event_type=tls` rows | a cell reason (`unknown_sni`, `handshake_rate_exceeded`, `tls_disabled`, `certificate_unavailable`, `certificate_expired`, `certificate_invalid`) or a gateway reason prefixed `gateway_` (`invalid_hello`, `unknown_route`, `handshake_budget`, `gateway_unavailable`) |
 | `security_class` | empty, `block`, `cache_abuse_detected`, `emergency_mode`, `waf_body_limit`, or `waf` |
 
+## Origin probe observations
+
+The agent sends completed, signed-task origin observations through the existing
+authenticated Vector HTTP input. Vector routes them to
+`cdnf.origin_probe_observations` before request counters and traffic/accounting
+rollups. They never pass through Laravel as raw history. The existing bounded
+latest PostgreSQL readings remain available during a ClickHouse outage.
+
+| Field | Stored value |
+| --- | --- |
+| `observed_at`, `observation_version` | UTC observation time and its nanosecond version |
+| `probe_expires_at` | Verified lease deadline; fixes the monthly partition |
+| `domain_id`, `record_id`, `probe_id`, `edge_id` | Positive record identities and UUIDs from the verified task and edge |
+| `origin_role`, `signal` | Primary/backup and active/manual |
+| `probe_group`, `address_family` | At most 128 bytes; IPv4 or IPv6 |
+| `origin_checksum` | Configuration SHA-256; no origin URL or address |
+| `status`, `failure_reason` | Healthy/unhealthy and a fixed origin-result code |
+| `latency_ms`, `http_status` | Nullable bounded measurements; an absent measurement remains null |
+
+The table uses `ReplacingMergeTree` keyed by `(domain_id, probe_id)` with a
+seven-day TTL. Retries retain the same signed deadline partition and observation
+version. Read logical history with `FINAL`, a bound domain ID, a time range
+within retention and an explicit result limit. Do not sum unmerged physical rows
+as completed probes. Origin hostnames, addresses, request paths, headers, bodies
+and credentials are not stored in this table.
+
+The agent keeps at most 32 pending and 32 in-flight observations. One background
+sender has a three-second deadline and does not follow redirects or retry.
+Vector reserves a separate 256 MiB disk buffer; loss at its bound remains visible
+in Vector's drop counters. Failed agent batches and queue overflow produce
+bounded operational warnings with counts. This path does not change serving or
+the accounting counters.
+
+Apply the additive ClickHouse migration and Vector configuration before updating
+the task producer and agents, using a signed Fleet release. Old leases without
+the new signed identity fields are omitted from history until expiry. Rollback
+restores the earlier producer/agent and Vector release; the additive table can
+remain while retained observations expire. No PostgreSQL migration is needed.
+
 ## DNS events
 
 | Field | Type or bound |
