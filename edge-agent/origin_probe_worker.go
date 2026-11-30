@@ -29,17 +29,26 @@ const (
 // probeWorker bounds the probes of one worker: at most probeWorkerSlots run at once, at most probeWorkerQueue more wait, and a task
 // beyond that is refused at once so the agent can report the worker as busy instead of letting a backlog build up.
 type probeWorker struct {
-	slots   chan struct{}
-	waiting chan struct{}
-	run     func(edgeTask) map[string]any
+	slots        chan struct{}
+	waiting      chan struct{}
+	run          func(edgeTask) map[string]any
+	capabilities func() originProbeWorkerStatus
 }
 
 func newProbeWorker() *probeWorker {
-	return &probeWorker{slots: make(chan struct{}, probeWorkerSlots), waiting: make(chan struct{}, probeWorkerSlots+probeWorkerQueue), run: runOriginTest}
+	return &probeWorker{slots: make(chan struct{}, probeWorkerSlots), waiting: make(chan struct{}, probeWorkerSlots+probeWorkerQueue), run: runOriginTest, capabilities: workerEgressStatus}
 }
 
 func (w *probeWorker) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/capabilities", func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			response.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(response).Encode(w.capabilities())
+	})
 	mux.HandleFunc("/probe", func(response http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
 			http.Error(response, "method not allowed", http.StatusMethodNotAllowed)
@@ -57,6 +66,13 @@ func (w *probeWorker) handler() http.Handler {
 			return
 		}
 		defer func() { <-w.waiting }()
+		if family := task.Payload.AddressFamily; family == 4 || family == 6 {
+			status := w.capabilities()
+			if !status.Ready || (family == 4 && !status.IPv4) || (family == 6 && !status.IPv6) {
+				http.Error(response, "worker route unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		select {
 		case w.slots <- struct{}{}:
 		case <-request.Context().Done():

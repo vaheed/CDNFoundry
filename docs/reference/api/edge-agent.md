@@ -117,6 +117,60 @@ rejected connections, errors, and rejected candidates. Values are bounded
 integers and carry no hostnames or customer data. `listener_ready` is true only
 when the gateway is ready and its revision equals the agent's active sequence.
 
+The agent reports `origin_probe_worker` with exactly three booleans: `ready`,
+`ipv4`, and `ipv6`. These come from the origin worker's private Unix socket,
+not from the agent's own network namespace. The worker checks whether its
+namespace has a route for each family without sending a packet or using DNS.
+A route does not establish firewall permission or origin health. The agent
+limits the reply to 512 bytes and one second; missing, malformed, incomplete,
+or unavailable worker replies report all three values as false.
+
+The control plane stores these observations in the edge's typed
+`origin_probe_worker_ready`, `origin_probe_ipv4`, `origin_probe_ipv6`, and
+`origin_probe_reported_at` fields. An unavailable worker cannot retain usable
+family bits. A heartbeat without this object does not refresh an earlier
+worker observation. The schema expansion starts existing edges with no worker
+evidence. These observations do not themselves change the domain's origin,
+serving placement, passive health, or failover state.
+
+Each newly dispatched origin-test task carries `address_family` (`4` or `6`)
+inside its signed lease. The complete approved DNS answer set remains in
+`addresses`: the worker revalidates every fresh answer, including the other
+family, before choosing an address of the assigned family. An absent answer
+for that family never falls back to the other family or an empty host. An
+already-issued task without the field retains approved-order selection until
+its signed lease expires. New dispatch always supplies an explicit family.
+
+Scheduling groups combine the configured region/network label (or continent
+fallback) with worker-reported egress families. Representatives require fresh
+worker evidence and a compatible family. The same eligibility applies to
+confirmation workers. No compatible worker records an unknown, not-monitored
+reading; an unobserved group prevents a complete healthy conclusion. Group
+identity is retained in the task so later worker changes cannot relabel an
+earlier observation. Shared-result fingerprints include the selected family,
+so an IPv4 result cannot satisfy an IPv6 interval.
+
+Dual-stack scheduled checks alternate families using independent durable
+`origin_probe_primary_family` and `origin_probe_backup_family` cursors on the
+DNS record. A committed dispatch retry keeps its assigned family. Intervals
+without a compatible worker still advance the cursor, allowing the next
+family to run. The cursors are derived scheduling metadata and cannot be set
+through ordinary DNS record input. Manual checks choose a supported family
+without advancing the scheduled cursor.
+
+The agent delivers checks only through the worker socket. A missing worker
+never causes probing from the agent namespace. The worker checks its own
+assigned-family route again before execution; a lost route is reported as
+`worker_unavailable`, not an origin fault. Its slots and queue still bound
+admission, and public serving does not wait for any probe.
+
+Apply the control-plane schema expansion before updating agents. Removing the
+new observation columns discards only derived worker evidence, so it requires
+agents to stop sending the object first; domain desired state is preserved.
+Before removing the family cursors, stop active checks and restore the previous
+application code. The cursor expansion can be retried and validates its native
+PostgreSQL constraint after the short schema changes have committed.
+
 The control plane records `last_heartbeat_at` for any heartbeat whose required
 fields are valid. `noisy_domains` entries (`domain_id`, optional `hostname`,
 `reason_code`, `count`, `occurred_at`, and optional `clients`) and `passive_origins` entries are advisory:

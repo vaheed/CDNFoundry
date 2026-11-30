@@ -130,7 +130,38 @@ func originProbeServer(t *testing.T, encrypted bool) (edgeTask, *atomic.Int32) {
 	allowOriginPortForTest(t, task.Payload.Origin.Port)
 	task.Payload.Origin.ConnectTimeoutMS = 1000
 	task.Payload.Origin.ResponseTimeoutMS = 2000
+	task.Payload.AddressFamily = 4
 	return task, requests
+}
+
+func TestOriginProbeAssignedFamilyCannotFallBackToAnotherFamily(t *testing.T) {
+	task, requests := originProbeServer(t, false)
+	originProbeDNS(t, task.Payload.Addresses)
+	task.Payload.AddressFamily = 6
+	result := runOriginTest(task)
+	if result["failure_reason"] != "dns_resolution_failed" || requests.Load() != 0 {
+		t.Fatalf("an absent IPv6 answer must not contact the IPv4 origin: %#v, requests %d", result, requests.Load())
+	}
+	task.Payload.AddressFamily = 4
+	if result := runOriginTest(task); result["status"] != "healthy" || requests.Load() != 1 {
+		t.Fatalf("the explicit IPv4 family must reach its approved origin: %#v", result)
+	}
+	task.Payload.AddressFamily = 9
+	if result := runOriginTest(task); result["failure_reason"] != "blocked_destination" || requests.Load() != 1 {
+		t.Fatalf("invalid family must be refused without another request: %#v", result)
+	}
+}
+
+func TestOriginProbeValidatesOtherFamilyAnswersBeforeUsingItsAssignedFamily(t *testing.T) {
+	task, requests := originProbeServer(t, false)
+	task.Payload.AddressFamily = 6
+	task.Payload.Addresses = append(task.Payload.Addresses, "fd42:4344::42")
+	task.Payload.Allowlist = append(task.Payload.Allowlist, "fd42:4344::42/128")
+	originProbeDNS(t, []string{task.Payload.Addresses[0], "fd42:4344::42", "127.0.0.1"})
+	result := runOriginTest(task)
+	if result["failure_reason"] != "blocked_destination" || requests.Load() != 0 {
+		t.Fatalf("an unsafe new IPv4 answer must refuse an IPv6-assigned probe: %#v", result)
+	}
 }
 
 func TestOriginProbeRevalidatesDNSBeforeConnecting(t *testing.T) {
@@ -299,6 +330,7 @@ func TestOriginProbeIPv6(t *testing.T) {
 	originProbeDNS(t, []string{host})
 	for _, originHost := range []string{host, "probe.example"} {
 		task := edgeTask{}
+		task.Payload.AddressFamily = 6
 		task.Payload.Addresses = []string{host}
 		task.Payload.Allowlist = []string{host + "/128"}
 		task.Payload.Origin.Host = originHost

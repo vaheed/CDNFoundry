@@ -313,6 +313,7 @@ type edgeTask struct {
 	Payload    struct {
 		CellName           string            `json:"cell_name"`
 		Addresses          []string          `json:"addresses"`
+		AddressFamily      int               `json:"address_family,omitempty"`
 		Allowlist          []string          `json:"private_allowlist"`
 		BlockedNetworks    []string          `json:"blocked_networks"`
 		Domain             string            `json:"domain"`
@@ -382,12 +383,8 @@ func (c *client) processTasks() error {
 				continue
 			}
 			task = verified
-			// With the worker container deployed the probe runs there; without it the agent probes itself, as before.
-			if socket := env("EDGE_PROBE_SOCKET", ""); socket != "" {
-				result = forwardToProbeWorker(socket, task)
-			} else {
-				result = runOriginTest(task)
-			}
+			// Origin checks stay in the worker's resource and network namespace, including when the worker is unavailable.
+			result = forwardToProbeWorker(env("EDGE_PROBE_SOCKET", ""), task)
 			status = "succeeded"
 		} else if strings.HasPrefix(task.Type, "cell_") {
 			result, status = c.runCellTask(task)
@@ -700,6 +697,10 @@ func runOriginTest(task edgeTask) (result map[string]any) {
 	started := time.Now()
 	result = map[string]any{"status": "unhealthy"}
 	defer func() { result["latency_ms"] = min(time.Since(started).Milliseconds(), int64(60000)) }()
+	if task.Payload.AddressFamily != 0 && task.Payload.AddressFamily != 4 && task.Payload.AddressFamily != 6 {
+		result["failure_reason"] = "blocked_destination"
+		return result
+	}
 	// A task the control plane gave an expiry is dropped once it has passed, so a backlog after an outage is not probed late.
 	if task.Payload.ProbeExpiresAt > 0 && time.Now().Unix() >= task.Payload.ProbeExpiresAt {
 		result["failure_reason"] = "task_expired"
@@ -759,10 +760,17 @@ func runOriginTest(task edgeTask) (result map[string]any) {
 	address := ""
 	for _, candidate := range task.Payload.Addresses {
 		ip, _ := netip.ParseAddr(candidate)
-		if current[ip] {
+		family := task.Payload.AddressFamily
+		if current[ip] && (family == 0 || (family == 4 && ip.Is4()) || (family == 6 && ip.Is6() && !ip.Is4In6())) {
 			address = ip.String()
 			break
 		}
+	}
+	if address == "" {
+		// Every fresh answer was safety-checked above, including the other family.
+		// A missing answer for the assigned family must never fall back or dial an empty host.
+		result["failure_reason"] = "dns_resolution_failed"
+		return result
 	}
 	transport := &http.Transport{
 		DisableKeepAlives:      true,
@@ -1878,6 +1886,7 @@ func (c *client) heartbeat(sequence uint64) error {
 	payload := map[string]any{
 		"agent_version": version, "listener_ready": listenerReady, "active_sequence": sequence,
 		"active_generation": expectedGeneration, "cells": cells, "passive_origins": failures, "noisy_domains": security, "gateway": gateway,
+		"origin_probe_worker": readProbeWorkerStatus(env("EDGE_PROBE_SOCKET", "")),
 	}
 	if len(c.offenders) > 0 {
 		payload["client_offenders"] = c.offenders

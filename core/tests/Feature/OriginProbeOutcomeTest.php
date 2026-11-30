@@ -44,7 +44,7 @@ class OriginProbeOutcomeTest extends TestCase
             'origin' => ['host' => '8.8.8.8', 'port' => 80, 'scheme' => 'http', 'host_header' => 'outcome.example', 'sni' => null, 'verify_tls' => false, 'connect_timeout_ms' => 1000, 'response_timeout_ms' => 5000, 'retry_count' => 0, 'websocket' => false, 'health_check' => ['enabled' => true, 'path' => '/', 'interval_seconds' => 60]]]);
         foreach ($perContinent as $continent => $count) {
             foreach (range(1, $count) as $index) {
-                $edge = Edge::query()->create(['name' => "$continent-$index", 'country_code' => 'IR', 'continent_code' => $continent, 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now()]);
+                $edge = Edge::query()->create(['name' => "$continent-$index", 'country_code' => 'IR', 'continent_code' => $continent, 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
                 DomainEdgeCell::query()->create(['domain_id' => $domain->id, 'edge_id' => $edge->id, 'desired_revision' => 1, 'state' => 'active']);
                 $this->edges[$continent][] = $edge;
             }
@@ -52,6 +52,8 @@ class OriginProbeOutcomeTest extends TestCase
         $this->operation = Operation::query()->create(['type' => 'edge.origin_test', 'status' => 'pending', 'input' => ['domain_id' => $domain->id, 'record_id' => $this->record->id,
             'origin_role' => 'primary', 'edge_ids' => [], 'addresses' => ['8.8.8.8'], 'scheduled' => true, 'origin_checksum' => OriginHealth::checksum($this->record->origin)]]);
         (new DispatchOriginTest($this->operation->id))->handle();
+        $this->operation->refresh();
+        $this->record->refresh();
     }
 
     /** The agent's answer for a task: healthy, or unhealthy with a reason. */
@@ -157,7 +159,7 @@ class OriginProbeOutcomeTest extends TestCase
         $this->assertSame('unknown', $this->state()['state']);
         $this->assertSame('worker', $this->state()['scope']);
         $this->assertSame(2, $this->state()['worker_faults']);
-        $this->assertSame('continent:EU', $this->state()['not_monitored']);
+        $this->assertSame('continent:EU|egress:4+6', $this->state()['not_monitored']);
     }
 
     public function test_an_unavailable_confirmation_worker_does_not_confirm_an_origin_failure(): void
@@ -183,8 +185,9 @@ class OriginProbeOutcomeTest extends TestCase
             $this->answer($task, true);
         }
         $signal = $this->record->refresh()->origin_signals['primary']['active'];
-        $this->assertSame('continent:AS', $signal['not_monitored']);
-        $this->assertSame('healthy', $signal['status']);
+        $this->assertSame('continent:AS|egress:4+6', $signal['not_monitored']);
+        $this->assertSame('regional', $signal['scope']);
+        $this->assertSame('degraded', OriginHealth::summarize($this->record)['roles']['primary']['state']);
     }
 
     public function test_a_failing_origin_is_checked_less_often_but_never_by_more_than_five_times_its_interval(): void

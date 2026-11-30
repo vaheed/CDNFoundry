@@ -258,6 +258,10 @@ class EdgeAgentController extends Controller
         $edge = $request->attributes->get('edge');
         $data = $request->validate([
             'agent_version' => ['required', 'string', 'max:40'], 'listener_ready' => ['required', 'boolean'],
+            'origin_probe_worker' => ['sometimes', 'required', 'array:ready,ipv4,ipv6'],
+            'origin_probe_worker.ready' => ['required_with:origin_probe_worker', 'boolean'],
+            'origin_probe_worker.ipv4' => ['required_with:origin_probe_worker', 'boolean'],
+            'origin_probe_worker.ipv6' => ['required_with:origin_probe_worker', 'boolean'],
             'runtime_versions' => ['sometimes', 'required', 'array', 'size:4'],
             'runtime_versions.gateway' => ['required_with:runtime_versions', 'string', 'max:255'],
             'runtime_versions.agent' => ['required_with:runtime_versions', 'string', 'max:255'],
@@ -360,8 +364,15 @@ class EdgeAgentController extends Controller
         }
         $computedReady = $edge->cells()->whereNotNull('edge_pool_id')->where('drained', false)->where('status', 'ready')->exists();
         $listenerReady = $data['listener_ready'] && $computedReady;
+        $worker = $data['origin_probe_worker'] ?? null;
         $edge->update([
             'last_heartbeat_at' => now(), 'agent_version' => $data['agent_version'],
+            ...(is_array($worker) ? [
+                'origin_probe_worker_ready' => (bool) $worker['ready'],
+                'origin_probe_ipv4' => (bool) $worker['ready'] && (bool) $worker['ipv4'],
+                'origin_probe_ipv6' => (bool) $worker['ready'] && (bool) $worker['ipv6'],
+                'origin_probe_reported_at' => now(),
+            ] : []),
             ...(isset($data['identity_expires_at']) ? ['reported_identity_expires_at' => CarbonImmutable::createFromTimestamp($data['identity_expires_at'])] : []),
             // Evaluate against the durable row, not the middleware's stale model.
             'active_sequence' => DB::raw('CASE WHEN active_sequence < '.(int) $data['active_sequence'].' THEN '.(int) $data['active_sequence'].' ELSE active_sequence END'),

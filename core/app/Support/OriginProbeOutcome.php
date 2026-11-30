@@ -55,10 +55,12 @@ final class OriginProbeOutcome
         $asked = $tasks->pluck('edge_id')->all();
         $placement = Edge::query()->whereIn('id', Domain::query()->findOrFail($record->domain_id)->placementEdgeIds())->orderBy('id')->get();
         $fresh = now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'));
+        $family = (int) ($operation->input['address_family'] ?? 0);
         $usable = $placement->filter(fn (Edge $edge): bool => $edge->enabled && ! $edge->drained && $edge->identity_revoked_at === null && $edge->registered_at !== null
-            && $edge->last_heartbeat_at !== null && $edge->last_heartbeat_at >= $fresh && ! in_array($edge->id, $asked, true));
+            && $edge->last_heartbeat_at !== null && $edge->last_heartbeat_at >= $fresh && ! in_array($edge->id, $asked, true)
+            && OriginProbePlanner::supports($edge, $family, $fresh) && OriginMonitoring::workerHasCapacity($edge->id));
         $firstEdge = $placement->firstWhere('id', $first->edge_id);
-        $group = $firstEdge === null ? null : OriginProbePlanner::group($firstEdge);
+        $group = $first->payload['probe_group'] ?? ($firstEdge === null ? null : OriginProbePlanner::group($firstEdge));
         $destination = OriginMonitoring::destination($origin);
         // The same group first, so a worker fault is told from an origin fault; then another group, so a regional one is.
         $candidate = $usable->first(fn (Edge $edge): bool => OriginProbePlanner::group($edge) === $group)
@@ -69,6 +71,7 @@ final class OriginProbeOutcome
         EdgeTask::query()->create(['id' => (string) Str::uuid(), 'edge_id' => $candidate->id, 'type' => 'origin_test', 'status' => 'pending', 'payload' => [
             'operation_id' => $operation->id, 'domain_id' => $record->domain_id, 'record_id' => $record->id, 'destination' => $destination, 'probe_expires_at' => OriginMonitoring::taskExpiry(true), 'confirmation_of' => $first->id,
             'origin_role' => $role, 'origin' => $origin, 'addresses' => $operation->input['addresses'] ?? [],
+            'address_family' => $family, 'probe_group' => OriginProbePlanner::group($candidate),
             'private_allowlist' => app(PlatformSettings::class)->get('origin_safety', 'private_origin_allowlist'),
             'blocked_networks' => app(PlatformSettings::class)->get('origin_safety', 'blocked_origin_networks'),
         ]]);
@@ -80,6 +83,7 @@ final class OriginProbeOutcome
     private static function record(DnsRecord $record, Operation $operation, Collection $tasks): void
     {
         $role = $operation->input['origin_role'] ?? 'primary';
+        $family = (int) ($operation->input['address_family'] ?? 0);
         $edges = Edge::query()->whereIn('id', $tasks->pluck('edge_id'))->get()->keyBy('id');
         $byGroup = [];
         foreach ($tasks as $one) {
@@ -88,7 +92,8 @@ final class OriginProbeOutcome
                 continue;
             }
             $ok = ($one->result['status'] ?? null) === 'healthy' && $one->status === 'succeeded';
-            $byGroup[OriginProbePlanner::group($edge)][] = ['ok' => $ok, 'edge' => $one->edge_id, 'result' => $one->result ?? [], 'confirmation' => isset($one->payload['confirmation_of'])];
+            $group = $one->payload['probe_group'] ?? OriginProbePlanner::group($edge);
+            $byGroup[$group][] = ['ok' => $ok, 'edge' => $one->edge_id, 'result' => $one->result ?? [], 'confirmation' => isset($one->payload['confirmation_of'])];
         }
         // A group is healthy when its last answer is, so a confirming worker that succeeds clears a worker fault.
         $failedGroups = [];
@@ -125,9 +130,9 @@ final class OriginProbeOutcome
         $result = $representative['result'] ?? [];
         $scope = match (true) {
             $observed === [] => 'worker',
-            $failedGroups === [] && $unobserved === [] => 'reachable',
+            $failedGroups === [] && $notMonitored === [] => 'reachable',
             $failedGroups === [] => 'regional',
-            count($failedGroups) === count($observed) && $confirmed && $unobserved === [] => 'origin',
+            count($failedGroups) === count($observed) && $confirmed && $notMonitored === [] => 'origin',
             count($failedGroups) === count($observed) => 'unconfirmed',
             default => 'regional',
         };
@@ -140,7 +145,8 @@ final class OriginProbeOutcome
             'failure_reason' => $result['failure_reason'] ?? null, 'resolved_address' => $result['resolved_address'] ?? null, 'tls_result' => $result['tls_result'] ?? null,
             'scope' => $scope, 'failed_groups' => implode(',', $failedGroups), 'not_monitored' => implode(',', $notMonitored),
             'worker_faults' => count(array_unique($workerFaults)), 'failure_streak' => $streak,
-            'fingerprint' => OriginMonitoring::fingerprint(OriginHealth::originFor($record, $role) ?? [], $operation->input['groups'] ?? []),
+            'address_family' => $family,
+            'fingerprint' => OriginMonitoring::fingerprint(OriginHealth::originFor($record, $role) ?? [], $operation->input['groups'] ?? [], $family),
         ]);
     }
 }

@@ -732,6 +732,7 @@ func TestFreshEmptyFullSnapshotActivatesBootstrapGeneration(t *testing.T) {
 func TestFirstGatewayEndpointRebuildsAnEmptyBootstrapGeneration(t *testing.T) {
 	runtimeDir := t.TempDir()
 	c := &client{
+		dir:             t.TempDir(),
 		runtimeDir:      runtimeDir,
 		gatewayBindings: "[]",
 		cellAssignments: map[string]string{"cell-01": "shared-default"},
@@ -811,6 +812,7 @@ func TestGenerationMismatchReportingHasGraceAndRateBounds(t *testing.T) {
 func TestFirstArtifactReplacesAnEqualGatewayGenerationRevision(t *testing.T) {
 	runtimeDir := t.TempDir()
 	c := &client{
+		dir:             t.TempDir(),
 		runtimeDir:      runtimeDir,
 		gatewayBindings: "[]",
 		gatewayRevision: 1,

@@ -78,6 +78,6 @@ class DnsRecord extends Model
 
     protected function casts(): array
     {
-        return ['geo_config' => 'array', 'origin' => 'array', 'origin_health' => 'array', 'origin_signals' => 'array'];
+        return ['geo_config' => 'array', 'origin' => 'array', 'origin_health' => 'array', 'origin_signals' => 'array', 'origin_probe_primary_family' => 'integer', 'origin_probe_backup_family' => 'integer'];
     }
 }

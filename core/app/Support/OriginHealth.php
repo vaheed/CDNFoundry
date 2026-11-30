@@ -24,7 +24,7 @@ final class OriginHealth
 
     public const PASSIVE_TTL_SECONDS = 900;
 
-    private const FIELDS = ['status', 'observer', 'at', 'checksum', 'latency_ms', 'http_status', 'failure_reason', 'resolved_address', 'tls_result', 'failure_count', 'scope', 'failed_groups', 'not_monitored', 'worker_faults', 'failure_streak', 'fingerprint', 'shared'];
+    private const FIELDS = ['status', 'observer', 'at', 'checksum', 'latency_ms', 'http_status', 'failure_reason', 'resolved_address', 'tls_result', 'failure_count', 'scope', 'failed_groups', 'not_monitored', 'worker_faults', 'failure_streak', 'fingerprint', 'shared', 'address_family'];
 
     public static function checksum(array $origin): string
     {
@@ -48,6 +48,9 @@ final class OriginHealth
             return;
         }
         $signal = array_filter(array_intersect_key($signal, array_flip(self::FIELDS)), fn ($value): bool => $value !== null && (is_scalar($value)));
+        if (isset($signal['address_family']) && ! in_array($signal['address_family'], [4, 6], true)) {
+            unset($signal['address_family']);
+        }
         $signal['checksum'] = self::checksum($origin);
         $signal['at'] ??= now()->toIso8601String();
         $signals = $record->origin_signals ?? [];

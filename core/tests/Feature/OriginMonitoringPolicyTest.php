@@ -120,7 +120,7 @@ class OriginMonitoringPolicyTest extends TestCase
         $record = $this->record();
         foreach (range(1, 18) as $index) {
             $edge = Edge::query()->create(['name' => "fleet-$index", 'country_code' => 'IR', 'continent_code' => ['EU', 'AS', 'NA', 'SA', 'AF', 'OC'][$index % 6], 'enabled' => true,
-                'registered_at' => now(), 'last_heartbeat_at' => now()]);
+                'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
             DomainEdgeCell::query()->create(['domain_id' => $record->domain_id, 'edge_id' => $edge->id, 'desired_revision' => 1, 'state' => 'active']);
         }
         $input = ['domain_id' => $record->domain_id, 'record_id' => $record->id, 'origin_role' => 'primary', 'edge_ids' => [], 'addresses' => ['8.8.8.8'],
@@ -165,7 +165,7 @@ class OriginMonitoringPolicyTest extends TestCase
             $one->update(['origin' => [...$one->origin, 'host' => '8.8.8.8']]);
         }
         foreach (range(1, 12) as $index) {
-            $edge = Edge::query()->create(['name' => "cap-$index", 'country_code' => 'IR', 'continent_code' => ['EU', 'AS', 'NA', 'SA'][$index % 4], 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now()]);
+            $edge = Edge::query()->create(['name' => "cap-$index", 'country_code' => 'IR', 'continent_code' => ['EU', 'AS', 'NA', 'SA'][$index % 4], 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
             foreach ([$record, $other] as $one) {
                 DomainEdgeCell::query()->create(['domain_id' => $one->domain_id, 'edge_id' => $edge->id, 'desired_revision' => 1, 'state' => 'active']);
             }
@@ -188,7 +188,7 @@ class OriginMonitoringPolicyTest extends TestCase
         $this->assertSame('failed', $operation->status);
 
         $this->travel(61)->seconds();
-        Edge::query()->update(['last_heartbeat_at' => now()]);
+        Edge::query()->update(['last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
         $this->assertSame(3, EdgeTask::query()->where('payload->operation_id', $dispatch($record)->id)->count(), 'the budget refills after a minute');
 
         $limit = SystemSetting::query()->findOrFail('origin_monitoring');

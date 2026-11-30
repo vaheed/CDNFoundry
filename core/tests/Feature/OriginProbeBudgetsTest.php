@@ -44,7 +44,7 @@ class OriginProbeBudgetsTest extends TestCase
 
     private function edge(string $name, string $continent = 'EU'): Edge
     {
-        return Edge::query()->create(['name' => $name, 'country_code' => 'IR', 'continent_code' => $continent, 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now()]);
+        return Edge::query()->create(['name' => $name, 'country_code' => 'IR', 'continent_code' => $continent, 'enabled' => true, 'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
     }
 
     private function scheduled(DnsRecord $record): Operation
@@ -112,9 +112,9 @@ class OriginProbeBudgetsTest extends TestCase
         $edge = $this->edge('eu-1');
         [, $first] = $this->domainWithRecord('alpha.example', ['host_header' => 'shared.example'], [$edge]);
         [, $second] = $this->domainWithRecord('beta.example', ['host_header' => 'shared.example'], [$edge]);
-        $groups = [['group' => 'continent:EU', 'edge_id' => $edge->id]];
+        $groups = [['group' => 'continent:EU|egress:4+6', 'edge_id' => $edge->id]];
         OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'observer' => $edge->id, 'at' => now()->toIso8601String(), 'latency_ms' => 42, 'scope' => 'reachable',
-            'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups)]);
+            'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups, 4)]);
 
         $operation = $this->scheduled($second);
 
@@ -132,8 +132,8 @@ class OriginProbeBudgetsTest extends TestCase
     {
         $edge = $this->edge('eu-1');
         [, $first] = $this->domainWithRecord('alpha.example', [], [$edge]);
-        $groups = [['group' => 'continent:EU', 'edge_id' => $edge->id]];
-        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups)]);
+        $groups = [['group' => 'continent:EU|egress:4+6', 'edge_id' => $edge->id]];
+        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups, 4)]);
 
         [, $otherPath] = $this->domainWithRecord('gamma.example', ['health_check' => ['enabled' => true, 'path' => '/health', 'interval_seconds' => 60]], [$edge]);
         [, $otherSni] = $this->domainWithRecord('delta.example', ['sni' => 'delta.example'], [$edge]);
@@ -143,7 +143,7 @@ class OriginProbeBudgetsTest extends TestCase
             $this->assertArrayNotHasKey('shared', $record->refresh()->origin_signals['primary']['active'] ?? []);
         }
 
-        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->subMinutes(10)->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups)]);
+        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->subMinutes(10)->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups, 4)]);
         [, $same] = $this->domainWithRecord('epsilon.example', [], [$edge]);
         $operation = $this->scheduled($same);
         $this->assertSame(1, EdgeTask::query()->where('payload->operation_id', $operation->id)->count(), 'a result older than the minimum interval is not reused');
@@ -153,8 +153,8 @@ class OriginProbeBudgetsTest extends TestCase
     {
         $edge = $this->edge('eu-1');
         [, $first] = $this->domainWithRecord('alpha.example', [], [$edge]);
-        $groups = [['group' => 'continent:EU', 'edge_id' => $edge->id]];
-        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups)]);
+        $groups = [['group' => 'continent:EU|egress:4+6', 'edge_id' => $edge->id]];
+        OriginHealth::record($first, 'primary', 'active', ['status' => 'healthy', 'at' => now()->toIso8601String(), 'scope' => 'reachable', 'fingerprint' => OriginMonitoring::fingerprint($first->origin, $groups, 4)]);
         [, $second] = $this->domainWithRecord('beta.example', [], [$edge]);
         $user = User::factory()->create();
         $second->domain->users()->attach($user);

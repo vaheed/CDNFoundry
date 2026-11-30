@@ -76,6 +76,28 @@ class DispatchOriginTest implements ShouldQueue
             $placement = Edge::query()->whereIn('id', Domain::query()->findOrFail($record->domain_id)->placementEdgeIds())->orderBy('id')->get();
             $usable = $placement->filter(fn (Edge $edge): bool => $edge->enabled && ! $edge->drained && $edge->identity_revoked_at === null && $edge->registered_at !== null
                 && $edge->last_heartbeat_at !== null && $edge->last_heartbeat_at >= now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds')));
+            $reportedAfter = now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'));
+            $scheduled = ($operation->input['scheduled'] ?? false) === true;
+            $cursor = $role === 'backup' ? 'origin_probe_backup_family' : 'origin_probe_primary_family';
+            $addresses = $operation->input['addresses'] ?? [];
+            $family = OriginProbePlanner::nextFamily($addresses, $scheduled ? $record->getAttribute($cursor) : null);
+            if (! $scheduled) {
+                $manualCandidates = $selected->isEmpty() ? $usable : $usable->whereIn('id', $selected->all());
+                $family = collect(OriginProbePlanner::families($addresses))->first(
+                    fn (int $candidate): bool => $manualCandidates->contains(fn (Edge $edge): bool => OriginProbePlanner::supports($edge, $candidate, $reportedAfter))) ?? $family;
+            }
+            if ($family === null) {
+                $operation->update(['status' => 'failed', 'error' => 'No approved origin address family is available; request a fresh test.', 'finished_at' => now()]);
+
+                return;
+            }
+            if ($scheduled) {
+                // The row lock advances one durable cursor per origin role, including intervals with no compatible worker.
+                // A committed task fixes its family; the tasks-is-empty guard prevents retries advancing it twice.
+                $record->forceFill([$cursor => $family])->save();
+            }
+            $operation->input = [...$operation->input, 'address_family' => $family];
+            $usable = $usable->filter(fn (Edge $edge): bool => OriginProbePlanner::supports($edge, $family, $reportedAfter));
             if ($selected->isNotEmpty()) {
                 // The person who asked chose the edges, from the domain's placement only.
                 $edges = $usable->whereIn('id', $selected->all())->sortBy('id')->take(20)->values();
@@ -86,12 +108,12 @@ class DispatchOriginTest implements ShouldQueue
                 $destination = strtolower($origin['host']).':'.((int) ($origin['port'] ?? 0));
                 // A worker that has used its probe-time budget for the minute is skipped, so another worker of its group takes the probe.
                 $capable = $usable->filter(fn (Edge $edge): bool => OriginMonitoring::workerHasCapacity($edge->id));
-                $plan = OriginProbePlanner::plan($placement, $capable, $destination, $maximum);
+                $plan = OriginProbePlanner::plan($placement, $capable, $destination, $maximum, $family, $reportedAfter);
                 $edges = collect($plan['representatives']);
                 $operation->input = [...$operation->input, 'groups' => $plan['groups']];
                 if (($operation->input['scheduled'] ?? false) === true) {
                     // Probes that test the same thing from the same groups are one probe: copy the newest result to this record.
-                    $fingerprint = OriginMonitoring::fingerprint($origin, $plan['groups']);
+                    $fingerprint = OriginMonitoring::fingerprint($origin, $plan['groups'], $family);
                     $shared = OriginMonitoring::sharedSignal($fingerprint, (int) $record->id, $role);
                     if ($shared !== null) {
                         OriginHealth::record($record, $role, 'active', [...$shared, 'observer' => null, 'shared' => true, 'fingerprint' => $fingerprint]);
@@ -114,7 +136,11 @@ class DispatchOriginTest implements ShouldQueue
                 $edges = $edges->take($allowed)->values();
             }
             if ($edges->isEmpty()) {
-                $operation->update(['status' => 'failed', 'error' => 'No selected edge is registered, enabled, and heartbeat-fresh.', 'finished_at' => now()]);
+                if ($scheduled) {
+                    OriginHealth::record($record, $role, 'active', ['status' => 'unhealthy', 'scope' => 'worker', 'failure_reason' => 'no_compatible_worker',
+                        'address_family' => $family, 'not_monitored' => implode(',', array_column($operation->input['groups'] ?? [], 'group'))]);
+                }
+                $operation->update(['status' => 'failed', 'input' => $operation->input, 'error' => 'No selected worker has fresh compatible egress and available capacity.', 'finished_at' => now()]);
 
                 return;
             }
@@ -122,6 +148,7 @@ class DispatchOriginTest implements ShouldQueue
                 EdgeTask::query()->create(['id' => (string) Str::uuid(), 'edge_id' => $edge->id, 'type' => 'origin_test', 'status' => 'pending', 'payload' => [
                     'operation_id' => $operation->id, 'domain_id' => $record->domain_id, 'record_id' => $record->id, 'destination' => OriginMonitoring::destination($origin), 'probe_expires_at' => OriginMonitoring::taskExpiry(($operation->input['scheduled'] ?? false) === true),
                     'origin_role' => $role, 'origin' => $origin, 'addresses' => $operation->input['addresses'],
+                    'address_family' => $family, 'probe_group' => OriginProbePlanner::group($edge),
                     'private_allowlist' => app(PlatformSettings::class)->get('origin_safety', 'private_origin_allowlist'),
                     'blocked_networks' => app(PlatformSettings::class)->get('origin_safety', 'blocked_origin_networks'),
                 ]]);

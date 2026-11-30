@@ -581,7 +581,7 @@ class EdgeProxyTest extends TestCase
         $edgeId = $created->json('data.id');
         $registered = $this->postJson('/edge/v1/register', ['edge_id' => $edgeId, 'bootstrap_token' => $created->json('data.bootstrap_token'), 'agent_version' => '1.0.0', 'certificate_request' => $this->certificateRequest($edgeId)])->assertCreated();
         $identity = $this->edgeIdentityHeaders($registered->json('data.identity_certificate_serial'));
-        $this->withHeaders($identity)->postJson('/edge/v1/heartbeat', ['agent_version' => '1.0.0', 'listener_ready' => true, 'active_sequence' => 0, 'cells' => [
+        $this->withHeaders($identity)->postJson('/edge/v1/heartbeat', ['agent_version' => '1.0.0', 'listener_ready' => true, 'active_sequence' => 0, 'origin_probe_worker' => ['ready' => true, 'ipv4' => true, 'ipv6' => false], 'cells' => [
             ['name' => 'cell-01', 'status' => 'ready', 'capacity' => ['active_connections' => 0]],
         ]])->assertOk();
 

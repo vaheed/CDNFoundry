@@ -80,12 +80,12 @@ final class OriginMonitoring
      * @param  array<string, mixed>  $origin
      * @param  list<array{group: string, edge_id: ?string}>  $groups
      */
-    public static function fingerprint(array $origin, array $groups): string
+    public static function fingerprint(array $origin, array $groups, ?int $family = null): string
     {
         $names = collect($groups)->pluck('group')->sort()->values()->all();
 
         return hash('sha256', json_encode([self::destination($origin), $origin['scheme'] ?? '', $origin['host_header'] ?? '', $origin['sni'] ?? '', (bool) ($origin['verify_tls'] ?? false),
-            $origin['health_check']['path'] ?? '', $names], JSON_THROW_ON_ERROR));
+            $origin['health_check']['path'] ?? '', $names, $family], JSON_THROW_ON_ERROR));
     }
 
     /**
