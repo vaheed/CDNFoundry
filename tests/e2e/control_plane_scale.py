@@ -11,6 +11,7 @@ import secrets
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -35,7 +36,7 @@ def sql(statement: str) -> str:
                                     '-v', 'ON_ERROR_STOP=1', '-Atc', statement], text=True, timeout=600).strip()
 
 
-def artisan(expression: str) -> None:
+def artisan(step: str, expression: str) -> None:
     bootstrap = ("require 'core/vendor/autoload.php'; $app=require 'core/bootstrap/app.php'; "
                  "$app->useStoragePath(getenv('CDNF_SCALE_STORAGE')); "
                  "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); "
@@ -43,8 +44,12 @@ def artisan(expression: str) -> None:
                  "||config('database.connections.pgsql.database')!=='cdnf_scale_qualification'"
                  "||config('database.connections.pgsql.host')!=='127.0.0.1')"
                  "{throw new RuntimeException('Isolated scale database guard failed');}")
-    subprocess.run(['php', '-r', bootstrap + expression], cwd=ROOT, env=ENVIRONMENT,
-                   check=True, capture_output=True, text=True, timeout=600)
+    result = subprocess.run(['php', '-r', bootstrap + expression], cwd=ROOT, env=ENVIRONMENT,
+                            capture_output=True, text=True, timeout=600)
+    if result.returncode:
+        output = (result.stdout + result.stderr).replace(PASSWORD, '[redacted]')
+        print('\n'.join(output.splitlines()[-12:]), file=sys.stderr, flush=True)
+        raise RuntimeError(f'{step} failed with PHP exit status {result.returncode}')
 
 
 def quote(value: str) -> str:
@@ -68,7 +73,7 @@ def scenario() -> None:
     assert counts == "500000:1000000", counts
     dataset_seconds = time.monotonic() - dataset_started
 
-    artisan("App\\Models\\User::query()->create(['name'=>'Scale','email'=>" + quote(EMAIL) + ",'password'=>Illuminate\\Support\\Facades\\Hash::make(" + quote(PASSWORD) + "),'type'=>'admin']);")
+    artisan('Create fixture administrator', "App\\Models\\User::query()->create(['name'=>'Scale','email'=>" + quote(EMAIL) + ",'password'=>Illuminate\\Support\\Facades\\Hash::make(" + quote(PASSWORD) + "),'type'=>'admin']);")
     login = api("POST", "/api/auth/login", {"email": EMAIL, "password": PASSWORD, "device_name": "e2e-scale"})
     token = login["data"]["token"]
     domains: list[int] = []
@@ -115,19 +120,23 @@ def main() -> None:
                                check=True, capture_output=True, timeout=300)
                 port = subprocess.check_output(['docker', 'port', CONTAINER, '5432/tcp'], text=True).strip().rsplit(':', 1)[1]
                 for _ in range(120):
-                    if subprocess.run(['docker', 'exec', CONTAINER, 'pg_isready', '-U', 'postgres'], capture_output=True).returncode == 0:
+                    if subprocess.run(['docker', 'exec', CONTAINER, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], capture_output=True).returncode == 0:
                         break
                     time.sleep(.5)
                 else:
                     raise RuntimeError('Disposable PostgreSQL did not become ready')
                 ENVIRONMENT = {**os.environ, 'APP_ENV': 'qualification', 'APP_DEBUG': 'false',
                                'APP_KEY': 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-                               'APP_CONFIG_CACHE': str(root/'config.php'), 'DB_CONNECTION': 'pgsql', 'DB_URL': '',
+                               'APP_CONFIG_CACHE': str(root/'config.php'), 'APP_PACKAGES_CACHE': str(root/'packages.php'),
+                               'APP_SERVICES_CACHE': str(root/'services.php'), 'DB_CONNECTION': 'pgsql', 'DB_URL': '',
                                'DB_HOST': '127.0.0.1', 'DB_PORT': port, 'DB_DATABASE': DATABASE,
                                'DB_USERNAME': 'postgres', 'DB_PASSWORD': 'isolated-fixture-only',
                                'CACHE_STORE': 'array', 'QUEUE_CONNECTION': 'database', 'SESSION_DRIVER': 'array',
                                'LOG_CHANNEL': 'stderr', 'CDNF_SCALE_STORAGE': STORAGE, 'PHP_CLI_SERVER_WORKERS': '4'}
-                artisan("Illuminate\\Support\\Facades\\Artisan::call('migrate',['--force'=>true]);")
+                artisan('Migrate isolated scale database',
+                        "$artisan=Illuminate\\Support\\Facades\\Artisan::getFacadeRoot(); "
+                        "$status=$artisan->call('migrate',['--force'=>true]); "
+                        "echo $artisan->output(); exit($status);")
                 with socket.socket() as listener:
                     listener.bind(('127.0.0.1', 0)); http_port = listener.getsockname()[1]
                 BASE = f'http://127.0.0.1:{http_port}'
