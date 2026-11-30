@@ -47,6 +47,7 @@ services:
       - |
         cp -a /opt/cdnf-vendor/. /app/vendor/
         mkdir -p /app/storage/framework/views /app/storage/framework/cache /app/storage/framework/sessions /app/storage/logs
+        php artisan filament:assets --no-interaction
         php artisan migrate --force --no-interaction
         php artisan tinker --execute="require '/tests/browser/seed.php';"
         php -S 127.0.0.1:8123 /tests/browser/clickhouse-stub.php >/dev/null 2>&1 &
