@@ -152,12 +152,13 @@ test('a client that does not ask for HTML gets JSON with the same status and ref
     expect(JSON.stringify(body)).not.toMatch(/cdnf|openresty|nginx/i);
 });
 
-// The pages the edge writes when the origin cannot answer: the same neutral template, a different status and wording for each class.
+// The real cell renders the same neutral template for origin failures and disabled sites.
 for (const [site, status, heading, sentence] of [
     ['refused.localhost', 502, 'Site unavailable', 'The site could not be reached. Try again shortly.'],
+    ['maintenance.localhost', 503, 'Temporarily unavailable', 'This site cannot answer right now. Try again shortly.'],
     ['slow.localhost', 504, 'Site did not answer', 'The site took too long to answer. Try again shortly.'],
 ] as const) {
-    test(`an origin failure (${status}) gets the neutral page, readable at every width`, async ({ page }) => {
+    test(`a site failure (${status}) gets the neutral page, readable at every width`, async ({ page }) => {
         const response = await page.goto(`http://${site}:18090/page`);
         expect(response?.status()).toBe(status);
         await expect(page.getByRole('heading', { name: heading })).toBeVisible();
@@ -173,7 +174,7 @@ for (const [site, status, heading, sentence] of [
         await expect(page).toHaveScreenshot(`origin-${status}.png`);
     });
 
-    test(`an origin failure (${status}) is JSON for a client that does not ask for HTML, and HEAD has no body`, async ({ request }) => {
+    test(`a site failure (${status}) is JSON for a client that does not ask for HTML, and HEAD has no body`, async ({ request }) => {
         const json = await request.get('http://127.0.0.1:18090/page', { headers: { Host: site, Accept: 'application/json' } });
         expect(json.status()).toBe(status);
         const body = await json.json();

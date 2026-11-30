@@ -63,13 +63,14 @@ def main() -> None:
                        "response_timeout_ms": 2000, "retry_count": 0, "websocket": False, "health_check": None,
                        "private_allowlist": ["172.16.0.0/12"], "blocked_networks": [], "blocked_addresses": []},
         }
-        # Two more sites for the pages the edge writes when the origin fails: one whose origin refuses the connection, one that never answers.
+        # Exercise real connection refusal, timeout and a disabled site's maintenance response.
         plain = {**config, "security": {**config["security"], "rules": []}}
         refused = {**plain, "domain": "refused.localhost", "domain_id": 802, "origin": {**config["origin"], "port": 81}}
         slow = {**plain, "domain": "slow.localhost", "domain_id": 803, "origin": {**config["origin"], "host": slow_ip, "response_timeout_ms": 1000}}
+        maintenance = {**plain, "domain": "maintenance.localhost", "domain_id": 804, "settings": {"enabled": False}}
         runtime = temporary / "runtime.json"
         runtime.write_text(json.dumps({"schema_version": 1, "sequence": 1, "generation_id": "challenge-browser-1", "certificates": {},
-                                       "hosts": {HOSTNAME: config, "refused.localhost": refused, "slow.localhost": slow}}))
+                                       "hosts": {HOSTNAME: config, "refused.localhost": refused, "slow.localhost": slow, "maintenance.localhost": maintenance}}))
         runtime.chmod(0o644)
         run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", f"/CN={HOSTNAME}", "-keyout", str(temporary / "tls.key"), "-out", str(temporary / "tls.crt"))
         for item in (temporary / "tls.key", temporary / "tls.crt"):
