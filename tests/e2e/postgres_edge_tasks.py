@@ -71,7 +71,10 @@ if ($mode === 'init') {
     $domain->users()->attach($owner);
     $record = $domain->dnsRecords()->create(['type' => 'A', 'mode' => 'proxied', 'name' => $domain->name, 'content' => '8.8.8.8',
         'ttl' => 60, 'content_hash' => hash('sha256', '8.8.8.8'), 'origin' => ['host' => '8.8.8.8', 'port' => 80, 'scheme' => 'http']]);
-    App\Models\Edge::query()->where('name', 'task-qualification')->update(['registered_at' => now(), 'last_heartbeat_at' => now()]);
+    App\Models\Edge::query()->where('name', 'task-qualification')->update([
+        'registered_at' => now(), 'last_heartbeat_at' => now(),
+        'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_reported_at' => now(),
+    ]);
     $edge = App\Models\Edge::query()->where('name', 'task-qualification')->sole();
     $cell = $edge->cells()->create(['slot' => 1, 'status' => 'ready']);
     App\Models\DomainEdgeCell::query()->create(['domain_id' => $domain->id, 'edge_id' => $edge->id, 'replica' => 1,
@@ -178,7 +181,7 @@ def main() -> None:
                 require(process.returncode == 0, 'Dispatcher failed: '+error)
             task_count = int(subprocess.check_output(command('dispatch', operation), env=env, text=True).strip())
             print(json.dumps({'origin_dispatch_waited': dispatch_waited, 'origin_dispatch_task_count': task_count}))
-            require(task_count == 1, 'Concurrent origin dispatch created duplicate tasks.')
+            require(task_count == 1, f'Concurrent origin dispatch created {task_count} tasks; expected exactly one.')
         finally:
             subprocess.run(['docker', 'rm', '-f', identifier], check=True, capture_output=True)
 
