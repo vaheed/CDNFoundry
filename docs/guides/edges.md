@@ -150,6 +150,10 @@ Start the role explicitly with
 not inspect enrollment state or edit `.env.prod`. Always keep the agent state
 volume.
 
+## Usage counters
+
+Each cell counts requests per domain and closes five-minute UTC buckets. About once a minute the agent reads them from every cell's private `/usage` listing, which needs the same status token as the rest of the cell's private endpoints, and writes them to a journal in its state directory. It sends unacknowledged reports to `POST /edge/v1/usage/reports` over the same mutual-TLS identity as the heartbeat, at most 24 reports per request, and removes a report only after the control plane answers it. A bucket the agent never read is sent as an explicit lost marker. The journal holds at most 2,000 reports and 10 MB: past that the oldest counts become lost markers, so a long control-plane outage loses counts visibly and never reports them as zero. How the control plane uses the reports is described in [Two measurements of one hour](./analytics.md#two-measurements-of-one-hour).
+
 ## Identity renewal
 
 Edge identity certificates last `EDGE_IDENTITY_VALIDITY_DAYS` (default 365). At

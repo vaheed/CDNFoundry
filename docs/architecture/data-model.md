@@ -95,6 +95,8 @@ amount of bounded history. Every table that grows with activity has a retention 
 | `edge_artifacts` | signed snapshots | pruned with the derived history of `edge_revisions` |
 | `edge_probe_results` | PoP-to-PoP and origin observations | one latest row per observer, target and address |
 | `domain_name_tombstones` | deleted domain names | deleted 30 days after their reclaim time |
+| `usage_counter_producers` | one row per cell process generation: every cell restart adds a row | one row per producer generation, never per interval or domain; at most 64 open gaps and 64 lost intervals each (check constraints); deleted once the generation closed or stopped reporting longer than the hourly usage retention |
+| `usage_counter_unattributed` | counts a cell could not give a domain, one row per hour | one row per hour, deleted with the hourly retention window |
 | `backups` | one row per scheduled backup attempt | about one row a day (151 rows over 4.5 months on the development stack). No prune: the growth is negligible, and the row history is what the restore screen lists |
 | `job_batches`, `jobs`, `sessions`, `cache`, `cache_locks` | Laravel stores | configured to Valkey; the tables are present for fallback and stay empty in the supported topology |
 

@@ -178,7 +178,9 @@ built hour:
 Each row has a status: `finalized`, `corrected` (a rebuild changed a finalized
 hour because telemetry arrived late; the earlier values and the reason are kept
 in `corrections`, at most five), or `incomplete` when it sums an hour the
-telemetry did not cover. `provisional` and `reconciled` are reserved. Each row
+telemetry did not cover. `provisional` is a row that only the counter path has
+reached so far, and `reconciled` is a finalized row whose two measurements agree (see
+below). Each row
 also keeps the `domain_name` and the `owner_user_ids` the domain had when it was
 written, so a later owner change or domain deletion does not rewrite history and
 rows are not deleted with the domain. An owner change inside one hour is
@@ -201,6 +203,55 @@ inside the retry window are delayed, and older gaps are stale.
 
 Usage is an operational measure built from telemetry that is delivered at least
 once and can be lost when a buffer is full. It is not an invoice-grade record.
+
+### Two measurements of one hour
+
+Each hourly row can hold two independent measurements. The analytics path (cells,
+Vector, ClickHouse) fills `requests`, `bytes_in`, `bytes_out` and `cache_hits`.
+The counter path is much smaller: each cell counts requests per domain in fixed
+keys and closes UTC-aligned five-minute buckets, its edge agent keeps them in a
+durable journal, and the control plane adds them into the `counted_*` columns
+(`counted_requests`, `counted_bytes_in`, `counted_bytes_out`,
+`counted_cache_hits`, `counted_cache_bytes`, `counted_origin_requests` and
+`counted_mitigations`). The counter path never needs ClickHouse and adds no
+network call to a request. Both paths use the same definitions: requests are
+allowed requests, bytes in are the request length, bytes out are the bytes sent
+with headers, and a cache hit is a request answered from the edge cache.
+
+A producer (one cell process) numbers its buckets from 1 in a generation that
+begins when the cell starts. The control plane keeps one ledger row per producer
+generation: the last contiguous sequence, the highest one, at most 64 open gaps
+and at most 64 lost intervals. A report that arrives twice changes nothing, a
+report that arrives late fills its gap, and a bucket the agent never received is
+reported as an explicit lost marker. A restart starts a new generation and its
+first bucket is partial. Counts for a domain the platform does not know, or for
+an hour already summed into a day, are kept as unattributed and are never added
+to a domain.
+
+`cdnf:usage:reconcile` judges every ended hour twenty minutes after it ends. The
+counters **cover** an hour only when every cell that reported has all twelve of
+its buckets with no gap, no lost or partial interval, and no enabled edge that was
+alive during the hour is silent. The result is stored on each row as
+`counter_state` (`complete` or `partial`) and `reconciliation`:
+
+| `reconciliation.state` | Meaning |
+| --- | --- |
+| `agreed` | The counters cover the hour and every compared value is within 1 percent of the analytics value. A `finalized` row becomes `reconciled`. |
+| `disagreed` | The counters cover the hour and a value differs by more than 1 percent. The row keeps its analytics values, records each ratio, and raises the `UsageCountersDisagree` alert. Nothing is resolved silently. |
+| `counted` | The counters cover the hour and the analytics path has nothing for it (telemetry was lost). The counters supply the values and the row says so. |
+| `partial` | The counters cannot prove the hour. Nothing was compared and no value was filled from them: missing data is never a zero and never an estimate. |
+
+What these measurements do not give you: delivery is at least once and ingestion
+is idempotent, so a delivered report is counted once, but loss remains possible
+in these windows, which the counters do not close. A cell crash loses up to the
+bucket it had open. An agent that crashes between a pull and the durable write
+loses one pull. A host that never returns loses what it had not reported.
+Requests refused before the cell's request line (a gateway refusal, a connection
+dropped early) and DNS queries are not counted. DNS usage is not counter-backed:
+the `dns_queries` column is analytics-grade. The 1 percent tolerance is a
+candidate that has not been ratified, and the counters have not run for the 30
+days of reconciliation that billing-grade completeness would need. Usage stays an
+operational measure.
 
 To keep the control database small for years, a daily job sums old rows without changing any total: hourly rows
 older than 35 days become one row per day, and daily rows older than a year become one row per month. Monthly rows are
