@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,44 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['domain_id', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status', 'source_finalized_at', 'domain_name', 'owner_user_ids', 'corrections', 'counted_requests', 'counted_bytes_in', 'counted_bytes_out', 'counted_cache_hits', 'counted_cache_bytes', 'counted_origin_requests', 'counted_mitigations', 'counter_state', 'reconciliation'])]
 class UsageRollup extends Model
 {
+    /**
+     * The one word a usage interval shows, and why. The word follows what the two measurements proved, never a color alone.
+     *
+     * @return array{label: string, tone: string, title: string|null}
+     */
+    public function stateBadge(): array
+    {
+        $reconciliation = is_array($this->reconciliation) ? ($this->reconciliation['state'] ?? null) : null;
+
+        return match (true) {
+            $this->status === 'corrected' => ['label' => 'Corrected', 'tone' => 'warning', 'title' => 'A late report changed this interval'],
+            $reconciliation === 'disagreed' => ['label' => 'Differs', 'tone' => 'warning', 'title' => 'Cell counters and analytics differ by more than 1 percent'],
+            $this->status === 'reconciled' => ['label' => 'Reconciled', 'tone' => 'success', 'title' => 'Cell counters and analytics agree'],
+            $reconciliation === 'counted' => ['label' => 'Counted', 'tone' => 'info', 'title' => 'Analytics had nothing for this interval, so the values are the cell counters'],
+            default => ['label' => 'Finalized', 'tone' => 'success', 'title' => null],
+        };
+    }
+
+    /**
+     * What the cell counters proved for the hourly rows of a range: hours they covered completely or only in part, and how many
+     * intervals agree with, differ from, or were supplied instead of the analytics values. Null when no counter reached the range.
+     *
+     * @param  list<int>|null  $domainIds
+     * @return array{covered: int, partial: int, agreed: int, differ: int, counted: int}|null
+     */
+    public static function counterSummary(CarbonInterface $from, CarbonInterface $to, ?array $domainIds = null): ?array
+    {
+        $rows = static fn () => self::query()->where('granularity', 'hour')->where('interval_start', '>=', $from)->where('interval_start', '<', $to)
+            ->when($domainIds !== null, fn ($query) => $query->whereIn('domain_id', $domainIds === [] ? [0] : $domainIds));
+        $hours = $rows()->whereNotNull('counter_state')->selectRaw('counter_state, count(distinct interval_start) as total')->groupBy('counter_state')->pluck('total', 'counter_state');
+        if ($hours->isEmpty()) {
+            return null;
+        }
+        $state = static fn (string $name): int => $rows()->where('reconciliation->state', $name)->count();
+
+        return ['covered' => (int) ($hours['complete'] ?? 0), 'partial' => (int) ($hours['partial'] ?? 0), 'agreed' => $state('agreed'), 'differ' => $state('disagreed'), 'counted' => $state('counted')];
+    }
+
     public function domain(): BelongsTo
     {
         return $this->belongsTo(Domain::class);
