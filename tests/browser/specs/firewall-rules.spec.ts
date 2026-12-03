@@ -10,7 +10,6 @@ async function openRules(page: Page): Promise<void> {
     await page.locator('table tbody tr a').first().click();
     await settle(page);
     await page.getByRole('tab', { name: /^Firewall$/ }).click();
-    await page.getByRole('tab', { name: /^Rules(?:\s+\d+)?$/ }).click();
     await settle(page);
 }
 
