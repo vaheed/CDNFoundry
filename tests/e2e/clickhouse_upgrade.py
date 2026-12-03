@@ -62,7 +62,14 @@ def main() -> None:
             raise RuntimeError('Isolated ClickHouse did not initialize')
 
         def insert() -> None:
-            query("INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, bytes_out) VALUES (now(), 42, 'qualification.test', 'GET', '/', 200, 123)")
+            # The image's entrypoint answers on a temporary server while it initializes and then restarts, so the readiness probe can pass
+            # just before the real server restarts. An insert that lands in that window is retried; a persistent failure still fails the run.
+            statement = "INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, bytes_out) VALUES (now(), 42, 'qualification.test', 'GET', '/', 200, 123)"
+            for attempt in range(30):
+                if query(statement, check=False).returncode == 0:
+                    return
+                time.sleep(1)
+            query(statement)
 
         def verify(count: int) -> None:
             assert query('SELECT count() FROM cdnf.edge_events').stdout.strip() == str(count)

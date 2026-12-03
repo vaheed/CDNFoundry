@@ -374,8 +374,18 @@ def qualify_scale(admin: str) -> None:
         "toUInt64(900000000+number), 'scale.e2e.test', 'GET', '/scale', 200, 0, 1, 'HIT', 0, '', '', '', '', "
         "'edge-scale', '192.0.2.1', 'ZZ', 'ZZ', '', '', 'request' FROM numbers(20000)"
     )
-    started = time.monotonic()
-    _, result = api("GET", "/api/admin/analytics/summary", token=admin)
+    # The analytics client remembers an outage for ten seconds, so a request right after the store restarted answers 503 at once.
+    # Wait that out, then measure the query itself: a store that stays unavailable still fails the run.
+    deadline = time.monotonic() + 45
+    while True:
+        started = time.monotonic()
+        try:
+            _, result = api("GET", "/api/admin/analytics/summary", token=admin)
+            break
+        except ApiError as error:
+            if error.status != 503 or time.monotonic() > deadline:
+                raise
+            time.sleep(2)
     elapsed = time.monotonic() - started
     assert "data" in result and elapsed < 10, (elapsed, result)
 
