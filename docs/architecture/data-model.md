@@ -44,6 +44,22 @@ erDiagram
 | Analytics and operations | `usage_rollups`, `generated_reports`, `backups`, `fleet_releases`, `fleet_rollouts`, `fleet_rollout_edges`, `control_nodes`, `control_plane_state`, Laravel jobs and failed jobs |
 | Product policy | `system_settings`: JSONB groups checked against `core/config/platform.php` |
 
+## PostgreSQL dataset classes
+
+The inventory covers the base PostgreSQL schema and later migrations. A table
+in a class can still support another purpose. For example, the panels read
+stored accounting totals during a ClickHouse outage.
+
+| Class | Tables | Main write and read paths |
+| --- | --- | --- |
+| Authoritative configuration | `acme_accounts`, `control_nodes`, `control_plane_state`, `dns_clusters`, `dns_records`, `domain_user`, `domains`, `edge_cells`, `edge_pool_endpoints`, `edge_pools`, `edges`, `ip_lists`, `log_push_destinations`, `notification_channels`, `platform_dns_settings`, `platform_ruleset_domains`, `platform_ruleset_enforced_domains`, `platform_ruleset_rules`, `platform_rulesets`, `request_rules`, `security_rules`, `system_settings`, `tls_certificates`, `users`, `waf_exclusions` | Panel and API mutations, enrollment, certificate issuance and control-plane recovery write the current state. Authorization, planners and runtime renderers read it. |
+| Transactional state and delivery history | `acme_challenges`, `backups`, `cache_purges`, `dns_deployments`, `dns_zone_changes`, `domain_edge_cells`, `domain_edge_placements`, `domain_name_tombstones`, `edge_artifacts`, `edge_revisions`, `edge_tasks`, `failed_jobs`, `fleet_releases`, `fleet_rollout_edges`, `fleet_rollouts`, `job_batches`, `jobs`, `migrations`, `notifications`, `operations`, `password_reset_tokens`, `personal_access_token_domains`, `personal_access_tokens`, `platform_dns_deployments`, `tls_orders` | Reconciliation, delivery, Laravel authentication, notification and queue code write these records. Workers, control-plane APIs, panels and recovery tooling read them. |
+| Live security state | `challenge_keys`, `client_reputation`, `emergency_modes`, `rate_mitigations` | Challenge rotation, reputation and rate aggregation, and authorized emergency actions write the latest evidence or decision. Edge agents read the bounded dataset for serving. |
+| Accounting summary | `usage_rollups` | The usage builder writes interval aggregates. Usage APIs, exports and both panels read them. |
+| Dashboard fallback and export summaries | `generated_reports`, `usage_coverage` | Usage and report jobs record build results and interval coverage. Reports and panel usage cards read them. |
+| Temporary coordination | `cache`, `cache_locks`, `client_reputation_reports`, `edge_probe_results`, `idempotency_keys`, `nameserver_address_probes`, `rate_window_reports`, `sessions` | Authenticated edge reports, request idempotency, and Laravel's configured stores write temporary values. Placement, security aggregation and request retries read them. |
+| Historical evidence | `audit_logs`, `client_script_sightings`, `security_events` | Authorized mutations, the client-report synchronizer, and edge summaries record evidence. Operators, domain investigations and notifications read it. Script sightings also retain approval state. |
+
 ## Growth and retention
 
 Request rules have a unique `(domain_id, type, fingerprint)` constraint and an
@@ -65,6 +81,9 @@ amount of bounded history. Every table that grows with activity has a retention 
 | `tls_orders`, `acme_challenges` | issuance and renewal | finished orders deleted after 180 days, newest per domain kept |
 | `failed_jobs`, `personal_access_tokens`, `idempotency_keys` | failures, tokens, retries | deleted after 90 days, expiry, and one day |
 | `edge_revisions` | proxy deploys | bounded history per domain |
+| `client_script_sightings` | distinct reported resource, kind and page combinations | at most 1,000 per domain. The synchronizer refreshes existing last-seen timestamps after the cap. |
+| `client_reputation_reports` | unique client keys reported by a cell for a domain | one row per edge, cell, domain and client key. Ingest takes at most 50 entries per call. Aggregation deletes reports older than 60 minutes and domains that disabled sharing. |
+| `rate_window_reports` | unique rate-window keys reported by a cell | one row per edge, cell, domain, rule, key hash and window. Ingest takes at most 50 entries per call. Reconciliation deletes reports older than 50 hours. |
 
 **Size of the usage table.** Measured on a disposable PostgreSQL 18 with the real migrations, with one row for every hour of 35 days, every day of 330 days and every month of a year for 1,000 domains (1,184,000 rows, the worst case where every domain has traffic every hour): 387 MB, which is 342 bytes a row (243 MB table, 143 MB indexes) and about 0.41 MB a domain. The table grows with the number of domains that have traffic, not with the request rate: a request count of 10 or 10 million is the same row. Expected size, by that measure: about 4 GB for 10,000 and 41 GB for 100,000 domains that all have traffic every hour; domains that have traffic in a tenth of the hours cost about a tenth of the hourly part. Reading one domain's 30 days of hourly rows takes about 20 ms, and the fleet-wide top 20 over the daily rows of 1,000 domains about 250 ms.
 

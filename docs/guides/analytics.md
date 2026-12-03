@@ -109,6 +109,18 @@ After that window, the next query tests recovery. Failure of the optional cache
 does not turn a successful store query into an outage. Stored usage remains
 readable from PostgreSQL.
 
+On the administrator telemetry page, the summary, traffic, DNS, compression,
+log previews and selected drilldown report query failures in their own sections.
+Successful sections remain visible with their data. If every query fails, the
+page shows the ClickHouse outage while keeping stored usage and Vector metrics
+accessible.
+
+Analytics components in both panels share a four-second ClickHouse deadline
+across the queries they issue for one result. A query that uses up its
+component's deadline leaves other components eligible to query. Connection
+failures and upstream availability responses still use the shared failure
+memory.
+
 ## Privacy
 
 Vector removes authorization headers, cookies, request bodies, and query strings.

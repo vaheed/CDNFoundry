@@ -194,6 +194,10 @@ How a test works:
   missing worker never polls again. Unavailable workers do not establish an
   origin failure: without an origin observation the active state is unknown;
   a failed origin observation with unavailable confirmation stays degraded.
+- The agent pauses probe delivery when a cell reaches 80% of its CPU quota
+  or connection limit. Every configured cell must report available capacity
+  within 15 seconds. The worker has a lower CPU scheduling weight than the
+  serving containers and keeps its hard CPU quota.
 - Editing an origin clears its old health. Late results for a changed origin stay
   in the operation history and do not replace current health.
 - Old agent builds keep their old probe behavior until upgraded. Probes do not

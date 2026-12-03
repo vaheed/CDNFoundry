@@ -250,7 +250,8 @@ Run `python3 tests/e2e/accounting_counter_cost.py --edge-image IMAGE
 --output /tmp/accounting-evidence` as one command to alternate baseline and
 candidate runs with one and four cell workers, followed by DNS cost runs. The
 output directory must be new. It retains complete logs and a JSON summary.
-Python compilation and CLI checks passed; the full cost campaign has not run.
+At this checkpoint, Python compilation and CLI checks passed. The
+development-host cost measurements are recorded below.
 Durable journals, authenticated accounting report ingestion, ownership-period
 attribution and counter-backed usage remain unimplemented. Accounting stays
 operational, and Stage B.7 remains open.
@@ -319,3 +320,85 @@ allocated the same heap and index bytes at both traffic rates. WAL differed
 by at most 3.9% across the paired runs. These are batch insert measurements
 for one sparse fixture. The dense retention case, the fleet's daily WAL
 budget and the per-table growth audit remain open.
+
+## Phase 10.5 analytics availability and accounting cost {#phase-105-analytics-availability-and-accounting-cost}
+
+On 1 December, the administrator telemetry page began handling query failures
+by section. A failed summary, traffic, DNS, compression, log preview or
+drilldown displays an unavailable state while successful sections remain
+visible. When every query fails, the page still exposes PostgreSQL usage and
+coverage. The error states sit outside horizontally scrolling tables.
+
+The targeted Analytics API, availability and operations dashboard tests
+passed 36 tests and 297 assertions in 14.15 seconds on in-memory SQLite.
+PHPStan, the scoped Pint check and Compose validation passed.
+
+All 16 scoped Playwright cases passed across the final run and a focused
+retry. The first run exposed clipping in the phone screenshot. The updated
+error state passed all four snapshot comparisons and the axe checks. A
+sign-in locator timed out in one unrelated security-card case on the rerun.
+The same case passed on a fresh fixture.
+
+A separate seeded SQLite browser stack queried the pinned ClickHouse 26.8
+image on a private network. Two desktop Playwright checks passed with the
+store running, and both passed again after stopping the store. The panels
+showed the live analytics outage and retained stored usage and its
+coverage. Both domain list pages stayed readable. No development data
+or serving containers were used in this fixture.
+
+The HTTP accounting experiment completed 12 trials at 100 hostnames, with
+three 20-second baseline and counter trials per worker count. All reported
+zero request errors. Median cell CPU cost was 437.7 versus 444.9 µs per
+request with one worker (+1.65%) and 416.5 versus 446.0 µs with four workers
+(+7.08%). The 707 preallocated counters used about 196 KiB of dictionary
+space, or 284 bytes per counter at this fixture size. Served requests
+allocated no extra keys. The trials ran on a shared development host with
+overlapping checks, and individual CPU samples varied. Production CPU and
+latency budgets still need production-like evidence. The benchmark now warms
+all hostnames in one Docker exec session, carrying out the same three
+requests per hostname and verifying the final cache hit before measurement.
+
+The DNS fixture makes its generated files readable to the unprivileged
+containers under a restrictive umask. With no GeoIP volume, it uses
+SQLite-only PowerDNS configuration. Three 20-second baseline and three
+counter trials at 10,000 offered queries per second used 100 zones and
+dnsperf 2.10.0. Median DNSdist CPU cost rose from 148.55 to 177.22 µs per
+received query (+19.30%). The three baseline trials lost zero queries.
+The three counter trials lost 801, 626 and 1,614 queries respectively, each
+matching the DNSdist UDP receive-buffer error count for that trial. This
+candidate failed the 1% CPU budget and loss check. DNS usage stays on the
+analytics path.
+
+The pinned PowerDNS 5.1.4 image emitted a mandatory update notice during a
+fixture startup. [PowerDNS advisory](https://doc.powerdns.com/authoritative/security-advisories/powerdns-advisory-2026-13.html).
+
+Independent widget deadlines, durable accounting journals and ingestion,
+and production-like qualification remain open. No schema migration or
+deployment was required for this increment.
+
+## Phase 10.5 Fleet live activation follow-up {#phase-105-fleet-live-activation-follow-up}
+
+The local Fleet fixture exercised the engine's generated Compose commands
+with the production-pinned images. Loki, DNSdist, PowerDNS Authoritative
+and ClickHouse each recovered after a targeted restart. The target kept
+its container ID and changed start time. Every unrelated service kept its
+container ID, start time and restart count.
+
+The shipped ClickHouse migration command applied a fixture migration once
+and skipped it on the next run. A second activation restarted DNSdist
+successfully, rejected an edit to the applied migration's checksum, and
+stopped before the planned Loki recreation. DNSdist answered again and
+ClickHouse remained readable. This exercised command ordering and failure
+propagation. Grouped rollback still needs a real-host run.
+
+A separate disposable Caddy test issued 73 requests to a serving path
+during an allowlist reload. All returned HTTP 200. Caddy preserved its
+container ID, start time and restart count. The test also refused an invalid
+allowlist and restored the previous valid list. The measurements cover
+one local gateway. DNS continuity during a reload and the continuity
+measurements during a targeted recreation still need qualification.
+
+The Fleet live activation and actions tests reported 45 passes and one
+gateway skip. The gateway test passed on a focused rerun using the
+production-pinned image. This update adds qualification coverage and
+documentation. The full browser gate and real-host release gates remain open.

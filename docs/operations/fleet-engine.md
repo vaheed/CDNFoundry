@@ -318,11 +318,30 @@ status:
 
 Fleet flags an expired classification.
 
+## Origin probe policy reconciliation
+
+`cdnfoundry-fleet reconcile-origin-probe` reads the active control plane's
+origin monitoring policy and compares it with each installed edge's recorded
+worker profile. Fleet starts the optional worker and waits for its health
+check when the platform and Fleet settings both enable it. It stops the
+running worker when either setting disables it. Repeating the command after
+the recorded profile matches has no host side effects.
+
+Schedule the command on the Fleet operator host, for example once a minute with
+a systemd timer. Use the existing Fleet user's vault, pinned SSH access and a
+passphrase file supplied through `CDNF_FLEET_PASSPHRASE_FILE`. Run from the
+checkout that matches the installed release. Observe failures through the
+scheduler's service log. An unreadable policy leaves the current bundle in
+place. If an edge has other pending configuration changes or has no recorded
+service hashes, review and apply its configuration explicitly before relying on
+scheduled reconciliation.
+
 ## Service-level impact of a configuration change
 
 `apply-config` prints the node plan, then the **service-level impact**: one row per host and service with the
 minimum safe action for what changed. The ladder, narrowest first, is none, firewall, atomic file update, live
-reload, targeted restart, targeted recreation, and node-wide activation.
+reload, targeted restart, targeted recreation, worker reconciliation, and
+node-wide activation.
 
 | Changed input | Action named in the plan |
 | --- | --- |
@@ -337,6 +356,7 @@ reload, targeted restart, targeted recreation, and node-wide activation.
 | ClickHouse and PowerDNS migrations, Grafana database provisioning | run the one-shot tool with `run --rm --no-deps`, waiting for its exit status |
 | Database files | targeted recreation, never as a side effect |
 | A service whose Compose configuration hash changed | recreate that service only (`up -d --no-deps`) |
+| The origin probe profile changed | reconcile only the optional `origin-probe` worker |
 | Documentation, operator scripts, the geo routing record | none |
 | Certificates, TLS material, secrets, a file the map does not know, or a host with no recorded baseline | node-wide |
 

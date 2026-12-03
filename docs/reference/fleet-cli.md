@@ -362,6 +362,12 @@ Print the Fleet SSH public key; add it to root's authorized_keys on every node.
 
 No options beyond the shared ones.
 
+## reconcile-origin-probe
+
+Start or stop only origin probe workers to match platform policy.
+
+No options beyond the shared ones.
+
 ## recover
 
 Restore boot material and start existing release containers; deploys no images or configs.
