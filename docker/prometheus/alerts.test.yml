@@ -442,3 +442,22 @@ tests:
         summary: A Vector telemetry buffer is full and is discarding new events without counting them
         runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
         dashboard_url: /d/cdnf-telemetry-pipeline
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_usage_counter_disagreeing_rows
+    values: 0 0 2+0x200
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: UsageCountersDisagree
+    exp_alerts: []
+  - eval_time: 125m
+    alertname: UsageCountersDisagree
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+        dashboard_url: /d/cdnf-telemetry-pipeline

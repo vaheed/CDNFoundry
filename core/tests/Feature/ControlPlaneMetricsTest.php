@@ -127,6 +127,8 @@ class ControlPlaneMetricsTest extends TestCase
         $this->assertStringContainsString("cdnfoundry_origin_monitoring_enabled 0\n", $body, 'a new installation has monitoring off');
         $this->assertStringContainsString("cdnfoundry_origin_probe_oldest_pending_seconds 0\n", $body);
         $this->assertStringContainsString("cdnfoundry_usage_incomplete_hours 0\n", $body);
+        $this->assertStringContainsString("cdnfoundry_usage_counter_open_gaps 0\n", $body);
+        $this->assertStringContainsString("cdnfoundry_usage_counter_disagreeing_rows 0\n", $body);
         $this->assertStringNotContainsString('cdnfoundry_usage_coverage_age_seconds', $body, 'with no built hour there is no age to report, and none is invented');
 
         $this->enableOriginMonitoring();

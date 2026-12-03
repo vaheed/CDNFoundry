@@ -43,6 +43,7 @@ Schedule::command('cdnf:log-push:dispatch')->everyMinute()->withoutOverlapping()
 Schedule::command('cdnf:health:publish')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:waf:expire-exclusions')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:usage:finalize')->hourlyAt(20)->withoutOverlapping();
+Schedule::command('cdnf:usage:reconcile')->hourlyAt(35)->withoutOverlapping();
 Schedule::command('cdnf:audit:prune')->dailyAt('03:10')->withoutOverlapping();
 Schedule::command('cdnf:security-events:prune')->dailyAt('03:20')->withoutOverlapping();
 Schedule::command('cdnf:operations:prune')->dailyAt('03:30')->withoutOverlapping();

@@ -88,6 +88,15 @@ groups:
           summary: Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
           dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: UsageCountersDisagree
+        # The cells' counters and the analytics path both measure usage. Rows where they differ by more than the tolerance are recorded, not resolved.
+        expr: cdnfoundry_usage_counter_disagreeing_rows > 0
+        for: 2h
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+          dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: UsageFinalizationStale
         # The finalizer builds every hour without coverage, hourly. A newest built hour older than three hours means it is not running.
         expr: cdnfoundry_usage_coverage_age_seconds > 10800

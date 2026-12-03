@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 85 alerts.
+There are 86 alerts.
 
 ## Team: noc
 
@@ -102,6 +102,7 @@ There are 85 alerts.
 | `TelemetryCollectorUnavailable` | warning | 2m | Prometheus cannot scrape the Vector telemetry collector | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryDeliveryFailures` | warning | 2m | Vector is failing to deliver telemetry | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryEventsDropped` | warning | 1m | Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert) | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `UsageCountersDisagree` | warning | 2h | The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure | [Runbook](../operations/runbooks.md#usage-counters) | Telemetry pipeline |
 | `UsageCoverageIncomplete` | warning | 6h | Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero | [Runbook](../operations/runbooks.md#usage-coverage) | Telemetry pipeline |
 | `UsageFinalizationStale` | warning | 30m | Usage finalization is behind by more than three hours | [Runbook](../operations/runbooks.md#usage-coverage) | Control plane |
 | `Watchdog` | none | Immediately | Alerting pipeline heartbeat; it must always be firing | [Runbook](../operations/runbooks.md#alerting-heartbeat) | Now |

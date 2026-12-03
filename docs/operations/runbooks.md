@@ -270,6 +270,16 @@ Every alert links here. To find a runbook from an alert's name, look it up in th
 
 **Expected result:** the incomplete hours either turn final after telemetry returns or stay visibly incomplete; the newest built hour is less than three hours old.
 
+## Usage counters disagree {#usage-counters}
+
+**Open:** the alert and `meta.coverage` of the usage API.
+
+**What it means:** each hourly usage row can hold two measurements. The analytics path (cells, Vector, ClickHouse) fills `requests`, `bytes_in`, `bytes_out` and `cache_hits`. The counter path (cells, edge agent, PostgreSQL) fills the `counted_*` columns from sequenced five-minute reports. When the counters cover the whole hour and agree within 1 percent the row becomes `reconciled`. When they differ the row keeps its analytics values, records the measured ratio in `reconciliation`, and stays `finalized`: nothing is resolved silently.
+
+**Likely causes:** a cell restart (its first bucket is partial and the bucket before it is lost), events dropped by a full telemetry buffer ([ClickHouse or Vector outage](#clickhouse-or-vector-outage)), a gateway or kernel refusal that only one path sees, or a retried delivery counted twice by the analytics path.
+
+**First action:** read `reconciliation.differences` on the row. If `counter_state` is `partial` the counters cannot prove the hour and nothing was compared. `cdnfoundry_usage_counter_open_gaps` above zero for a long time means a producer never delivered some sequences; check the edge agent journal and the control plane reachability. Usage stays an operational measure, not an invoice-grade record.
+
 ## Control backup stale {#backup-stale}
 
 **Open:** Backups and recovery.

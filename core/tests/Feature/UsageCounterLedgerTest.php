@@ -11,6 +11,7 @@ use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\AnalyticsStore;
 use App\Support\UsageCounterLedger;
+use App\Support\UsageCounterReconciler;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -195,5 +196,115 @@ class UsageCounterLedgerTest extends TestCase
 
         $this->assertSame(['accepted', 'duplicate', 'rejected', 'rejected', 'rejected'], array_column($results, 'result'));
         $this->assertSame(4, UsageRollup::query()->where('domain_id', $domain->id)->sole()->counted_requests);
+    }
+
+    /** Reports for every bucket of an hour, so the counter path covers it. */
+    private function coverHour(Edge $edge, array $domains = [], int $from = 1, int $to = 12, string $generation = 'generation-0001'): void
+    {
+        for ($sequence = $from; $sequence <= $to; $sequence++) {
+            UsageCounterLedger::ingest($edge, 'cell', 'cell-01', $generation, $sequence, self::BASE + ($sequence - 1) * 300, false, false, $sequence === $from ? $domains : []);
+        }
+    }
+
+    private function analyticsRow(Domain $domain, int $requests, int $bytesIn, int $bytesOut, int $hits): UsageRollup
+    {
+        $hour = CarbonImmutable::createFromTimestampUTC(self::BASE);
+
+        return UsageRollup::query()->updateOrCreate(['domain_id' => $domain->id, 'interval_start' => $hour, 'granularity' => 'hour'], [
+            'interval_end' => $hour->addHour(), 'requests' => $requests, 'bytes_in' => $bytesIn, 'bytes_out' => $bytesOut, 'cache_hits' => $hits,
+            'status' => 'finalized', 'source_finalized_at' => now(), 'domain_name' => $domain->name,
+        ]);
+    }
+
+    public function test_agreeing_paths_with_a_complete_hour_make_the_row_reconciled(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('agree.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 1000, 'bi' => 5000, 'bo' => 900000, 'ch' => 800]]);
+        $this->analyticsRow($domain, 1005, 5000, 900000, 800);
+
+        $summary = UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE));
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame('complete', $summary['state']);
+        $this->assertSame(['complete', 'reconciled', 'agreed'], [$row->counter_state, $row->status, $row->reconciliation['state']]);
+    }
+
+    public function test_a_disagreement_beyond_the_tolerance_is_recorded_with_its_ratio_and_not_resolved(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('disagree.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 1000, 'bi' => 5000, 'bo' => 900000, 'ch' => 800]]);
+        $this->analyticsRow($domain, 900, 5000, 900000, 800);
+
+        UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE));
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame('finalized', $row->status);
+        $this->assertSame(900, $row->requests, 'the analytics value is kept: nothing is resolved silently');
+        $this->assertSame('disagreed', $row->reconciliation['state']);
+        $this->assertSame(['analytics' => 900, 'counted' => 1000, 'ratio' => 0.1], $row->reconciliation['differences']['requests']);
+    }
+
+    public function test_a_gap_or_a_lost_bucket_makes_the_hour_partial_and_nothing_is_reconciled(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('gap.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 10]], 1, 5);
+        $this->coverHour($edge, [], 7, 12);
+        $this->analyticsRow($domain, 10, 0, 0, 0);
+
+        $this->assertSame('partial', UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE))['state']);
+        $this->assertSame('finalized', UsageRollup::query()->where('domain_id', $domain->id)->sole()->status);
+
+        UsageCounterLedger::ingest($edge, 'cell', 'cell-01', 'generation-0001', 6, self::BASE + 5 * 300, true, false, []);
+        $this->assertSame('partial', UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE))['state'], 'a lost marker fills the gap but the interval stays unproven');
+    }
+
+    public function test_a_silent_edge_that_was_alive_makes_the_hour_partial(): void
+    {
+        $reporting = $this->edge();
+        $silent = $this->edge();
+        $silent->update(['registered_at' => CarbonImmutable::createFromTimestampUTC(self::BASE - 86400), 'last_heartbeat_at' => CarbonImmutable::createFromTimestampUTC(self::BASE + 600)]);
+        $this->coverHour($reporting);
+
+        $this->assertSame('partial', UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE))['state']);
+    }
+
+    public function test_complete_counters_supply_the_values_when_the_analytics_path_has_nothing(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('outage.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 40, 'bi' => 400, 'bo' => 4000, 'ch' => 10]]);
+
+        $summary = UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE));
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame(1, $summary['supplied']);
+        $this->assertSame([40, 4000, 10, 'finalized'], [$row->requests, $row->bytes_out, $row->cache_hits, $row->status]);
+        $this->assertSame(['counted', 'counters', 'unavailable'], [$row->reconciliation['state'], $row->reconciliation['source'], $row->reconciliation['analytics']]);
+    }
+
+    public function test_incomplete_counters_never_supply_values_and_a_restart_in_the_hour_is_partial(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('restart.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 40]], 1, 5);
+        // The cell restarted: the new generation's first bucket is partial and the buckets between were never counted.
+        UsageCounterLedger::ingest($edge, 'cell', 'cell-01', 'generation-0002', 1, self::BASE + 8 * 300, false, true, []);
+        $this->coverHourGeneration($edge, 'generation-0002', 2, 4, self::BASE + 8 * 300);
+
+        $summary = UsageCounterReconciler::hour(CarbonImmutable::createFromTimestampUTC(self::BASE));
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame('partial', $summary['state']);
+        $this->assertSame([0, 'provisional'], [$row->requests, $row->status], 'a partial hour never turns missing data into a final value');
+    }
+
+    private function coverHourGeneration(Edge $edge, string $generation, int $from, int $to, int $firstStart): void
+    {
+        for ($sequence = $from; $sequence <= $to; $sequence++) {
+            UsageCounterLedger::ingest($edge, 'cell', 'cell-01', $generation, $sequence, $firstStart + ($sequence - 1) * 300, false, false, []);
+        }
     }
 }
