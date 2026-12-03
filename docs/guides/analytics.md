@@ -201,6 +201,15 @@ the age of the last coverage build and, when it differs, the last finalized
 build. A recorded incomplete interval marks coverage incomplete. Unbuilt hours
 inside the retry window are delayed, and older gaps are stale.
 
+When the cell counters have reached the range, both cards add a **Cell counters**
+strip: how many hours the counters covered, how many were only partial, and how many
+intervals agree with, differ from, or were counted instead of the analytics values.
+Each interval in the table carries one state word: Finalized, Reconciled (the counters
+cover the hour and agree), Differs (they disagree; the analytics values are kept),
+Counted (the analytics path had nothing and the counters supplied the values) or
+Corrected (a late report changed it). Without counters the strip is absent and the
+state is Finalized.
+
 Usage is an operational measure built from telemetry that is delivered at least
 once and can be lost when a buffer is full. It is not an invoice-grade record.
 
