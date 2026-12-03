@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\UsageController as AdminUsageController;
 use App\Http\Controllers\AlertmanagerReceiverController;
 use App\Http\Controllers\EdgeAgentController;
+use App\Http\Controllers\EdgeUsageReportController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\MetricsController;
 use App\Http\Controllers\UsageController;
@@ -20,6 +21,7 @@ Route::prefix('edge/v1')->middleware(['api', 'control.epoch'])->group(function (
     Route::middleware(['edge.auth', 'throttle:edge-agent'])->group(function (): void {
         Route::post('/identity/renew', [EdgeAgentController::class, 'renewIdentity']);
         Route::post('/heartbeat', [EdgeAgentController::class, 'heartbeat']);
+        Route::post('/usage/reports', [EdgeUsageReportController::class, 'store']);
         Route::get('/probes/targets', [EdgeAgentController::class, 'probeTargets']);
         Route::post('/probes', [EdgeAgentController::class, 'probeResults']);
         Route::get('/gateway/config', [EdgeAgentController::class, 'gatewayConfig']);

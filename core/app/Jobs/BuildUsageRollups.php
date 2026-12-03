@@ -99,6 +99,12 @@ class BuildUsageRollups implements ShouldQueue
 
             return;
         }
+        // A row the counters created before the analytics build ran has no analytics values yet: this is its first build, not a correction.
+        if ($row->source_finalized_at === null) {
+            $row->update([...$values, 'status' => 'finalized', 'source_finalized_at' => now()]);
+
+            return;
+        }
         $previous = array_combine(self::MEASURES, array_map(fn (string $measure): int => (int) $row->{$measure}, self::MEASURES));
         if ($previous === $values) {
             return;
