@@ -12,16 +12,27 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
+from urllib.error import URLError
+from urllib.request import urlopen
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from cdnfoundry_fleet import actions as a  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-GATEWAY_IMAGE = "caddy:2.11-alpine"
+
+
+def production_image(service: str) -> str:
+    return yaml.safe_load((ROOT / "compose.prod.yml").read_text())["services"][service]["image"]
+
+
+GATEWAY_IMAGE = production_image("caddy")
 
 
 def sh(script: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
@@ -141,9 +152,11 @@ def docker(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["docker", *args], cwd=cwd, capture_output=True, text=True, check=False, timeout=180)
 
 
-def inspect(container: str) -> tuple[str, str]:
-    data = json.loads(docker("inspect", container).stdout)[0]
-    return data["Id"], data["State"]["StartedAt"]
+def inspect(container: str) -> tuple[str, str, int]:
+    result = docker("inspect", container)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)[0]
+    return data["Id"], data["State"]["StartedAt"], data["RestartCount"]
 
 
 @needs_gateway
@@ -180,8 +193,30 @@ def test_an_allowlist_edit_reloads_the_gateway_without_recreating_it_and_a_bad_f
         (nxt / "generated/allowlists/management-networks.caddy").write_text("remote_ip 0.0.0.0/0 ::/0\n")
         (project / ".cdnf-good").write_text("")
         script = f"set -e; {a.sync_script(str(nxt), str(project), keep_good_copy=True)}; cd {project}" + "".join(f" && {{ {c}; }}" for c in a.live_commands([("caddy", "reload")]))
-        done = sh(script)
+        stop, started = Event(), Event()
+        samples: list[int | str] = []
+
+        def sample_serving_path() -> None:
+            while not stop.is_set():
+                try:
+                    with urlopen(f"http://127.0.0.1:{port}/", timeout=1) as response:
+                        samples.append(response.status)
+                except (URLError, TimeoutError) as error:
+                    samples.append(str(error))
+                started.set()
+                stop.wait(0.02)
+
+        with ThreadPoolExecutor(max_workers=1) as monitor:
+            probe = monitor.submit(sample_serving_path)
+            try:
+                assert started.wait(3), "continuity probe did not start"
+                done = sh(script)
+            finally:
+                stop.set()
+            probe.result()
         assert done.returncode == 0, done.stdout + done.stderr
+        assert len(samples) > 1 and set(samples) == {200}, samples
+        print(f"gateway_reload_requests={len(samples)} gateway_reload_failures=0")
         assert status() == 200, "the gateway reads the new list"
         assert inspect(container) == before, "the gateway container was neither recreated nor restarted"
 
@@ -200,12 +235,6 @@ def test_an_allowlist_edit_reloads_the_gateway_without_recreating_it_and_a_bad_f
         assert status() == 403 and inspect(container) == before
     finally:
         docker("compose", "--env-file", ".env.prod", "--profile", "*", "down", "-t", "1", cwd=project)
-
-
-def production_image(service: str) -> str:
-    import yaml
-
-    return yaml.safe_load((ROOT / "compose.prod.yml").read_text())["services"][service]["image"]
 
 
 def have_images(*services: str) -> bool:
@@ -271,7 +300,7 @@ services:
     base = ["docker", "compose", "--env-file", ".env.prod", "--profile", "*"]
     nxt = tmp_path / "node.next"
 
-    def ids() -> dict[str, tuple[str, str]]:
+    def ids() -> dict[str, tuple[str, str, int]]:
         return {s: inspect(f"{name}-{s}-1") for s in ("prometheus", "alertmanager", "vector")}
 
     try:
@@ -320,3 +349,255 @@ services:
         assert last["prometheus"] == after["prometheus"] and last["alertmanager"] == after["alertmanager"]
     finally:
         subprocess.run([*base, "down", "-t", "1"], cwd=project, capture_output=True, timeout=120)
+
+
+@pytest.mark.skipif(
+    not have_images("loki", "dnsdist", "pdns-auth", "clickhouse"),
+    reason="the pinned DNS and telemetry images are not on this host",
+)
+def test_dns_and_telemetry_activation_preserves_unrelated_containers(tmp_path: Path) -> None:
+    project = tmp_path / "node"
+    name = f"cdnf-live-runtime-{os.getpid()}"
+    write_tree(project, {
+        ".env.prod": "",
+        "loki.yml": (ROOT / "docker/loki/loki.yml").read_text(),
+        "dnsdist.conf": 'setLocal("0.0.0.0:53")\nsetACL({"0.0.0.0/0"})\naddAction(AllRule(), SpoofAction("192.0.2.10"))\n',
+        "migrations/001_fixture.sql": "CREATE TABLE IF NOT EXISTS cdnf.fixture (id UInt8) ENGINE = TinyLog;\n",
+    })
+    (project / "migrations").chmod(0o755)
+    for fixture in ("loki.yml", "dnsdist.conf", "migrations/001_fixture.sql"):
+        (project / fixture).chmod(0o644)
+    (project / "compose.yml").write_text(f"""name: {name}
+services:
+  loki:
+    image: {production_image('loki')}
+    user: "0:0"
+    command: [-config.file=/etc/loki/loki.yml, -config.expand-env=true]
+    environment:
+      LOKI_RETENTION_PERIOD: 168h
+      LOKI_MAX_QUERY_LENGTH: 168h
+    volumes: ['./loki.yml:/etc/loki/loki.yml:ro']
+    tmpfs: [/loki]
+  dnsdist:
+    image: {production_image('dnsdist')}
+    command: [--supervised, --disable-syslog]
+    volumes: ['./dnsdist.conf:/etc/dnsdist/dnsdist.conf:ro']
+  pdns-auth:
+    image: {production_image('pdns-auth')}
+    entrypoint: [sh, -ec]
+    command: ['if [ ! -s /tmp/pdns.sqlite3 ]; then sqlite3 /tmp/pdns.sqlite3 < /usr/local/share/doc/pdns/schema.sqlite3.sql; fi; exec pdns_server --launch=gsqlite3 --gsqlite3-database=/tmp/pdns.sqlite3 --daemon=no --guardian=no']
+  clickhouse:
+    image: {production_image('clickhouse')}
+    environment: {{CLICKHOUSE_DB: cdnf, CLICKHOUSE_USER: cdnf, CLICKHOUSE_PASSWORD: fixture-only}}
+    tmpfs: [/var/lib/clickhouse]
+  clickhouse-migrate:
+    image: {production_image('clickhouse')}
+    entrypoint: [sh, /migrate.sh]
+    environment: {{CLICKHOUSE_HOST: clickhouse, CLICKHOUSE_USER: cdnf, CLICKHOUSE_PASSWORD: fixture-only}}
+    volumes: [{ROOT}/docker/clickhouse/migrate.sh:/migrate.sh:ro, ./migrations:/migrations:ro]
+    profiles: [tools]
+""")
+    base = ("compose", "--env-file", ".env.prod", "--profile", "*")
+    services = ("clickhouse", "loki", "dnsdist", "pdns-auth")
+
+    def snapshot() -> dict[str, tuple[str, str, int]]:
+        return {service: inspect(f"{name}-{service}-1") for service in services}
+
+    checked = {
+        "loki": ("clickhouse", "wget", "-qO-", "http://loki:3100/ready"),
+        "dnsdist": ("clickhouse", "nslookup", "-type=A", "fixture.example", "dnsdist"),
+        "pdns-auth": ("pdns-auth", "pdns_control", "rping"),
+        "clickhouse": ("clickhouse", "clickhouse-client", "--user=cdnf", "--password=fixture-only", "--query=SELECT 1"),
+    }
+
+    def wait_ready(service: str) -> None:
+        for _ in range(45):
+            result = docker(*base, "exec", "-T", *checked[service], cwd=project)
+            if result.returncode == 0 and (service != "dnsdist" or "192.0.2.10" in result.stdout):
+                return
+            time.sleep(1)
+        logs = docker(*base, "logs", "--tail", "12", service, cwd=project)
+        pytest.fail(f"{service} did not become ready: {result.stderr}\n{logs.stdout}\n{logs.stderr}")
+
+    try:
+        started = docker(*base, "up", "-d", *services, cwd=project)
+        assert started.returncode == 0, started.stderr
+        for service in services:
+            wait_ready(service)
+        before = snapshot()
+        for service in services:
+            restarted = run_live(project, tmp_path / "node.next", [(service, "restart")])
+            assert restarted.returncode == 0, restarted.stderr
+            wait_ready(service)
+            after = snapshot()
+            assert after[service][0] == before[service][0]
+            assert after[service][1] != before[service][1]
+            assert {key: value for key, value in after.items() if key != service} == {
+                key: value for key, value in before.items() if key != service
+            }
+            before = after
+
+        one_shot = [("clickhouse-migrate", "restart")]
+        first = run_live(project, tmp_path / "node.next", one_shot)
+        assert first.returncode == 0, first.stderr
+        assert "clickhouse_migrations_applied=1" in first.stdout
+        repeat = run_live(project, tmp_path / "node.next", one_shot)
+        assert repeat.returncode == 0, repeat.stderr
+        assert "clickhouse_migrations_applied=0" in repeat.stdout
+        assert snapshot() == before
+
+        nxt = tmp_path / "node.next"
+        stage(project, nxt, {
+            "compose.yml": (project / "compose.yml").read_text().replace("LOKI_RETENTION_PERIOD: 168h", "LOKI_RETENTION_PERIOD: 192h"),
+            "migrations/001_fixture.sql": "-- edited after application\n",
+        })
+        failed = run_live(project, nxt, [("dnsdist", "restart"), *one_shot, ("loki", "recreate")])
+        assert failed.returncode != 0
+        assert "001_fixture.sql changed after it was applied" in failed.stderr
+        wait_ready("dnsdist")
+        wait_ready("clickhouse")
+        after = snapshot()
+        assert after["dnsdist"][0] == before["dnsdist"][0]
+        assert after["dnsdist"][1] != before["dnsdist"][1]
+        assert {key: value for key, value in after.items() if key != "dnsdist"} == {
+            key: value for key, value in before.items() if key != "dnsdist"
+        }
+    finally:
+        docker(*base, "down", "-t", "1", cwd=project)
+
+
+@pytest.mark.skipif(
+    not have_images("control-db", "pdns-db") or docker("image", "inspect", "cdnfoundry-dev-core").returncode != 0,
+    reason="the pinned PostgreSQL and locally built control-plane images are required",
+)
+def test_postgres_migration_and_provisioning_tools_are_repeatable(tmp_path: Path) -> None:
+    project = tmp_path / "node"
+    name = f"cdnf-live-postgres-{os.getpid()}"
+    services = yaml.safe_load((ROOT / "compose.prod.yml").read_text())["services"]
+    write_tree(project, {
+        ".env.prod": "",
+        "pdns-before.sql": "CREATE TABLE domains (id integer PRIMARY KEY);\n",
+    })
+    (project / "pdns-before.sql").chmod(0o644)
+    databases = {"control-db": "cdnf", "pdns-db": "pdns"}
+    compose_services = {
+        service: {
+            "image": services[service]["image"],
+            "environment": {"POSTGRES_USER": database, "POSTGRES_DB": database, "POSTGRES_PASSWORD": "fixture-only"},
+            "tmpfs": ["/var/lib/postgresql"],
+        }
+        for service, database in databases.items()
+    }
+    compose_services["pdns-db"]["volumes"] = ["./pdns-before.sql:/docker-entrypoint-initdb.d/10-fixture.sql:ro"]
+    compose_services.update({
+        "migrate": {
+            "image": "cdnfoundry-dev-core",
+            "pull_policy": "never",
+            "profiles": ["tools"],
+            "entrypoint": ["sh", "-ec", 'cp -a /opt/cdnf-vendor/. /app/vendor/; exec "$$@"', "--"],
+            "command": services["migrate"]["command"],
+            "environment": {
+                "APP_ENV": "local", "DB_CONNECTION": "pgsql", "DB_HOST": "control-db",
+                "DB_DATABASE": "cdnf", "DB_USERNAME": "cdnf", "DB_PASSWORD": "fixture-only", "DB_URL": "",
+                "CACHE_STORE": "array", "QUEUE_CONNECTION": "sync", "LOG_CHANNEL": "stderr",
+            },
+            "volumes": [f"{ROOT}/core:/app:ro"],
+            "tmpfs": ["/app/vendor:size=512m", "/app/storage:size=64m", "/app/bootstrap/cache:size=16m"],
+        },
+        "pdns-migrate": {
+            "image": services["pdns-migrate"]["image"],
+            "profiles": ["tools"],
+            "command": services["pdns-migrate"]["command"],
+            "environment": {"PGPASSWORD": "fixture-only"},
+            "volumes": [f"{ROOT}/docker/postgres/pdns-migrations:/migrations:ro"],
+        },
+        "grafana-control-db-provision": {
+            "image": services["grafana-control-db-provision"]["image"],
+            "profiles": ["tools"],
+            "command": services["grafana-control-db-provision"]["command"],
+            "environment": {
+                "PGHOST": "control-db", "PGDATABASE": "cdnf", "PGUSER": "cdnf", "PGPASSWORD": "fixture-only",
+                "GRAFANA_POSTGRES_PASSWORD": "grafana-fixture-only",
+            },
+            "volumes": [f"{ROOT}/docker/grafana/postgres:/provision:ro"],
+        },
+    })
+    (project / "compose.yml").write_text(yaml.safe_dump({"name": name, "services": compose_services}))
+    base = ("compose", "--env-file", ".env.prod", "--profile", "*")
+    commands = [(service, "restart") for service in ("migrate", "pdns-migrate", "grafana-control-db-provision")]
+
+    try:
+        started = docker(*base, "up", "-d", *databases, cwd=project)
+        assert started.returncode == 0, started.stderr
+        for service, database in databases.items():
+            for _ in range(45):
+                ready = docker(*base, "exec", "-T", service, "pg_isready", "-h", "127.0.0.1", "-U", database, "-d", database, cwd=project)
+                if ready.returncode == 0:
+                    break
+                time.sleep(1)
+            else:
+                pytest.fail(f"{service} did not become ready: {ready.stderr}")
+        before = {service: inspect(f"{name}-{service}-1") for service in databases}
+        for attempt in range(2):
+            applied = run_live(project, tmp_path / "node.next", commands)
+            assert applied.returncode == 0, applied.stdout + applied.stderr
+            if attempt == 1:
+                assert "Nothing to migrate" in applied.stdout
+        assert {service: inspect(f"{name}-{service}-1") for service in databases} == before
+
+        pdns = docker(*base, "exec", "-T", "pdns-db", "psql", "-U", "pdns", "-d", "pdns", "-Atc",
+                      "SELECT count(*) FROM pg_tables WHERE tablename IN ('comments', 'cryptokeys', 'domainmetadata', 'supermasters', 'tsigkeys')", cwd=project)
+        assert pdns.returncode == 0 and pdns.stdout.strip() == "5", pdns.stderr
+        grants = docker(*base, "exec", "-T", "control-db", "psql", "-U", "cdnf", "-d", "cdnf", "-Atc",
+                        "SELECT has_column_privilege('cdnf_grafana', 'domains', 'name', 'SELECT') AND NOT has_table_privilege('cdnf_grafana', 'domains', 'UPDATE')",
+                        cwd=project)
+        assert grants.returncode == 0 and grants.stdout.strip() == "t", grants.stderr
+    finally:
+        docker(*base, "down", "-t", "1", cwd=project)
+
+
+@needs_gateway
+def test_origin_probe_lifecycle_only_touches_the_worker(tmp_path: Path) -> None:
+    project = tmp_path / "node"
+    nxt = tmp_path / "node.next"
+    name = f"cdnf-worker-lifecycle-{os.getpid()}"
+    serving = f"""name: {name}
+services:
+  serving:
+    image: {GATEWAY_IMAGE}
+    entrypoint: [sleep, '300']
+"""
+    with_worker = serving + f"""  origin-probe:
+    image: {GATEWAY_IMAGE}
+    profiles: [origin-probe]
+    entrypoint: [sleep, '300']
+"""
+    write_tree(project, {".env.prod": "", "compose.yml": serving})
+    base = ("compose", "--env-file", ".env.prod", "--profile", "*")
+    action = [("origin-probe", "reconcile")]
+    serving_name, worker_name = (f"{name}-{service}-1" for service in ("serving", "origin-probe"))
+    try:
+        started = docker(*base, "up", "-d", "serving", cwd=project)
+        assert started.returncode == 0, started.stderr
+        before = inspect(serving_name)
+        stage(project, nxt, {"compose.yml": with_worker})
+        enabled = run_live(project, nxt, action)
+        assert enabled.returncode == 0, enabled.stdout + enabled.stderr
+        worker = inspect(worker_name)
+        assert inspect(serving_name) == before
+
+        stage(project, nxt, {"compose.yml": serving})
+        disabled = run_live(project, nxt, action)
+        assert disabled.returncode == 0, disabled.stdout + disabled.stderr
+        repeated = run_live(project, nxt, action)
+        assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+        assert docker("inspect", "--format", "{{.State.Status}}", worker_name).stdout.strip() == "exited"
+        assert inspect(serving_name) == before
+
+        restored = sh(f"set -e; {a.sync_script(str(project) + '.previous', str(project), keep_good_copy=False)}; cd {project}; " + a.ORIGIN_PROBE_ACTIVATION)
+        assert restored.returncode == 0, restored.stdout + restored.stderr
+        assert inspect(worker_name)[0] == worker[0]
+        assert inspect(worker_name)[1] != worker[1]
+        assert inspect(serving_name) == before
+    finally:
+        docker(*base, "down", "-t", "1", "--remove-orphans", cwd=project)

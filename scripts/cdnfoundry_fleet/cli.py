@@ -28,7 +28,7 @@ DEFAULT_VAULT = Path.home() / ".config" / "cdnfoundry-fleet" / "fleet.db"
 PASSPHRASE_ENV = "CDNF_FLEET_PASSPHRASE"
 PASSPHRASE_FILE_ENV = "CDNF_FLEET_PASSPHRASE_FILE"
 
-ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "vault-backup", "inventory", "watch", "management-networks"}
+ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "vault-backup", "inventory", "watch", "management-networks"}
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_VALIDATION = 3
@@ -269,6 +269,7 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
     cfg = sub.add_parser("apply-config", parents=[command_common], help="deploy re-rendered configs to the nodes whose bundle changed")
     cfg.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
+    sub.add_parser("reconcile-origin-probe", parents=[command_common], help="start or stop only origin probe workers to match platform policy")
     rb = sub.add_parser("rollback", parents=[command_common], help="return nodes to the previous release and config")
     rb.add_argument("--node", action="append", help="repeatable; default is the whole fleet")
     recovery = sub.add_parser("recover", parents=[command_common], help="restore boot material and start existing release containers; deploys no images or configs")
@@ -1289,12 +1290,14 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
             return EXIT_OK
         _confirm(args, f"Upgrade the fleet to {manifest['release']}")
         return outcome(engine.upgrade(document, key_pem=key))
+    elif args.command == "reconcile-origin-probe":
+        return outcome(engine.reconcile_origin_probe())
     elif args.command == "apply-config":
         plan, digests = engine.config_plan()
         print("\n".join(plan.describe()))
         rows = engine.service_plan({n for n, (old, new) in digests.items() if old != new or n in {s.node for s in plan.steps}})
         if rows:
-            print("Service-level impact (the minimum safe action per service; apply still activates each changed host as a whole):")
+            print("Service-level impact")
             print("\n".join(f"  {r.line()}" for r in rows))
         if args.plan_only or not plan.steps:
             return EXIT_OK

@@ -18,10 +18,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-LADDER = ("none", "firewall", "file", "reload", "restart", "recreate", "node")
+LADDER = ("none", "firewall", "file", "reload", "restart", "recreate", "reconcile", "node")
 # The actions that have an activation narrower than the full one (see actions.plan_config_change). A file that no mapped service
 # reads and a service the node does not run produce no row.
-NARROW = ("none", "firewall", "file", "reload", "restart", "recreate")
+NARROW = ("none", "firewall", "file", "reload", "restart", "recreate", "reconcile")
 
 # (path prefix or exact name, kind, services that read it, action, reason, availability, validation, rollback)
 # Files are matched in order; the first match wins.
@@ -128,8 +128,8 @@ def plan_node(host: str, before: dict[str, Any] | None, after: dict[str, Any]) -
         recreated = {s for s in set(before["services"]) | set(after["services"]) if before["services"].get(s) != after["services"].get(s)}
         if ("origin-probe" in before["services"]) != ("origin-probe" in after["services"]):
             recreated.discard("origin-probe")
-            rows.append(Change(host, "origin-probe", "worker profile changed", "node",
-                               "The start script starts or stops the probe worker",
+            rows.append(Change(host, "origin-probe", "worker profile changed", "reconcile",
+                               "Start or stop the probe worker to match the rendered bundle",
                                "The probe worker changes state and its agent reconnects",
                                "The node health gate", "The previous bundle restores the probe profile"))
     else:
@@ -178,5 +178,5 @@ def widest(rows: list[Change]) -> str:
 
 def live_items(rows: list[Change]) -> list[tuple[str, str]]:
     """The (service, action) pairs of a narrow activation, from the rows of one host. A firewall row is the pair ("host", "firewall")."""
-    return sorted({(r.service, r.action) for r in rows if r.action in {"firewall", "file", "reload", "restart", "recreate"}},
+    return sorted({(r.service, r.action) for r in rows if r.action in {"firewall", "file", "reload", "restart", "recreate", "reconcile"}},
                   key=lambda item: (LADDER.index(item[1]), item[0]))

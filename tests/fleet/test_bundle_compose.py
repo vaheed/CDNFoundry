@@ -86,9 +86,10 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
         return yaml.safe_load((out / name / "compose.yml").read_text())["services"]
 
     render()
-    for name, _, _ in nodes:
+    for name, role, _ in nodes:
         assert "origin-probe" not in services(name), f"{name}: the worker is not deployed while the feature is off"
-        assert "--profile origin-probe" not in (out / name / "start.sh").read_text()
+        start = (out / name / "start.sh").read_text()
+        assert ("grep -Fxq origin-probe" in start) == (role in {"edge", "dns-edge"})
     store.configure_feature(store.load(), "origin_probe", {"mode": "enabled"})
     render()
     assert "origin-probe" not in services("pop-2"), "offline render has no current control-plane approval"
@@ -100,10 +101,10 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
         if role in {"edge", "dns-edge"}:
             worker = services(name)["origin-probe"]
             assert worker["read_only"] and worker["cap_drop"] == ["ALL"] and worker["mem_limit"] == "128m" and worker["pids_limit"] == 128 and worker["cpus"] == 0.25
+            assert worker["cpu_shares"] == 128
             assert list(worker["networks"]) == ["egress"], "the worker joins the egress network alone"
             assert "ports" not in worker
-            assert "--profile origin-probe" in start
-            assert 'docker stop --time 10' not in start
+            assert "grep -Fxq origin-probe" in start and "up -d --no-deps --wait --wait-timeout 60 origin-probe" in start
             assert "EDGE_PROBE_SOCKET=/run/probe/probe.sock" in (out / name / ".env.prod").read_text()
             done = subprocess.run(["docker", "compose", "--env-file", ".env.prod", "--profile", "origin-probe", "--profile", "edge", "config", "--quiet"], cwd=out / name,
                                   capture_output=True, text=True, check=False)
@@ -114,7 +115,9 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
     before = impact.profile(out / "pop-2")
     render()
     assert "origin-probe" not in services("pop-2")
-    assert impact.widest(impact.plan_node("pop-2", before, impact.profile(out / "pop-2"))) == "node"
+    rows = impact.plan_node("pop-2", before, impact.profile(out / "pop-2"))
+    assert impact.live_items(rows) == [("origin-probe", "reconcile")]
+    assert impact.widest(rows) == "reconcile"
 
 
 def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,3 +150,39 @@ def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, mon
     state["features"]["origin_probe"]["mode"] = "disabled"
     assert not engine._origin_probe_allowed(state)
     assert len(calls) == 3
+
+
+def test_probe_policy_reconciliation_uses_only_the_installed_worker_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = FleetEngine(tmp_path / "state", ROOT, tmp_path / "bundles")
+    nodes = {"pop": {"role": "edge"}, "uninstalled": {"role": "edge"}}
+    state = {"nodes": nodes, "global": {"release": "v2.0.0"}}
+    monkeypatch.setattr(engine, "state", lambda: state)
+    monkeypatch.setattr(engine, "installed", lambda: {"pop"})
+    monkeypatch.setattr(engine, "_origin_probe_allowed", lambda _: True)
+    manifest = {"release": "v2.0.0"}
+    monkeypatch.setattr(engine, "release_manifest", lambda: manifest)
+    path = engine._profile_file("pop")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"services":{"edge-agent":"already running"}}')
+    monkeypatch.setattr(engine, "_render", lambda supplied_state, *, origin_probe_allowed: None)
+    worker = SimpleNamespace(service="origin-probe", action="reconcile")
+    other = SimpleNamespace(service="edge-agent", action="recreate")
+    monkeypatch.setattr(engine, "service_plan", lambda names: [worker, other])
+    assert not engine.reconcile_origin_probe().ok
+
+    monkeypatch.setattr(engine, "service_plan", lambda names: [worker])
+    monkeypatch.setattr(engine, "_missing_access", lambda supplied_state, names: None)
+
+    def apply(plan, release, *, log):
+        assert release == manifest
+        assert {step.node for step in plan.steps} == {"pop"}
+        assert [step.kind for step in plan.steps] == ["upload", "validate", "activate_live", "gate"]
+        assert plan.steps[2].detail == "origin-probe:reconcile"
+        path.write_text('{"services":{"edge-agent":"already running","origin-probe":"current"}}')
+        return SimpleNamespace(ok=True, done=[step.id for step in plan.steps])
+
+    monkeypatch.setattr(engine, "_engine", lambda _: SimpleNamespace(apply=apply))
+    result = engine.reconcile_origin_probe()
+    assert result.ok and len(result.done) == 4
+    result = engine.reconcile_origin_probe()
+    assert result.ok and result.done == []

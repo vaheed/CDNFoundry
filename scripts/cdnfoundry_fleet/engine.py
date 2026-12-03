@@ -559,6 +559,40 @@ class FleetEngine:
         current = self.release_manifest() or {"release": state["global"]["release"], "roles": {}, "images": {}}
         return self._engine(state).apply(plan, current, log=log or self.say)
 
+    def reconcile_origin_probe(self) -> actions.Outcome:
+        """Apply changes to the optional worker using the installed release and recorded service hashes."""
+        state = self.state()
+        allowed = self._origin_probe_allowed(state)
+        installed = self.installed()
+        changed = set()
+        for name, node in state["nodes"].items():
+            if name not in installed or node["role"] not in {"edge", "dns-edge"} or not node.get("enabled", True):
+                continue
+            path = self._profile_file(name)
+            services = load_json(path).get("services") if path.exists() else None
+            if services is None:
+                return actions.Outcome(False, [], name, "Record the running bundle with Fleet before reconciling its probe worker.")
+            if ("origin-probe" in services) != allowed:
+                changed.add(name)
+        if not changed:
+            return actions.Outcome(True, [])
+
+        current = self.release_manifest()
+        if not current or current["release"] != state["global"]["release"]:
+            return actions.Outcome(False, [], detail="The installed release must match the Fleet checkout before probe reconciliation.")
+        self._render(state, origin_probe_allowed=allowed)
+        worker_action = [("origin-probe", "reconcile")]
+        for name in sorted(changed):
+            rows = self.service_plan({name})
+            if [(row.service, row.action) for row in rows] != worker_action:
+                return actions.Outcome(False, [], name, "Review the other pending configuration changes before reconciling this worker.")
+        self._missing_access(state, sorted(changed))
+        plan = actions.plan_config_change(
+            state["nodes"], changed, current["release"],
+            narrow=dict.fromkeys(changed, "reconcile"), live=dict.fromkeys(changed, worker_action),
+        )
+        return self._engine(state).apply(plan, current, log=self.say)
+
     def target_release(self) -> str:
         """The release to install or upgrade to.
 

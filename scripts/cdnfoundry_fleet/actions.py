@@ -32,6 +32,16 @@ PREREQUISITES = Path(__file__).with_name('host-bootstrap.sh').read_bytes()
 
 
 COMPOSE = "docker compose --env-file .env.prod --profile '*'"
+ORIGIN_PROBE_ACTIVATION = f"""probe_services="$({COMPOSE} config --services)"
+if printf '%s\\n' "$probe_services" | grep -Fxq origin-probe; then
+    {COMPOSE} up -d --no-deps --wait --wait-timeout 60 origin-probe
+else
+    probe_containers="$({COMPOSE} ps --all --orphans --format '{{{{.Service}}}} {{{{.State}}}} {{{{.ID}}}}')"
+    probe_workers="$(printf '%s\\n' "$probe_containers" | awk '$1 == "origin-probe" && ($2 == "running" || $2 == "restarting") {{print $3}}')"
+    if [ -n "$probe_workers" ]; then
+        printf '%s\\n' "$probe_workers" | xargs docker stop --time 10 >/dev/null
+    fi
+fi"""
 # Directories whose files other users must read (the same fix start.sh applies); the configuration of services that run as another user.
 RUNTIME_DIRS = ("docker", "generated")
 WAIT_ATTEMPTS = 15
@@ -110,6 +120,8 @@ def live_commands(items: list[tuple[str, str]]) -> list[str]:
     recreated = [service for service, action in items if action == "recreate"]
     if recreated:
         commands.append(f"{COMPOSE} up -d --no-deps {' '.join(recreated)}")
+    if ("origin-probe", "reconcile") in items:
+        commands.append(ORIGIN_PROBE_ACTIVATION)
     return commands
 
 
@@ -573,7 +585,7 @@ def plan_bootstrap(name: str, release: str, *, enroll: bool = False, prepull: bo
 
 
 NARROW_ACTIVATION = {"none": "activate_files", "firewall": "activate_firewall"}
-LIVE_ACTIONS = ("file", "reload", "restart", "recreate")
+LIVE_ACTIONS = ("file", "reload", "restart", "recreate", "reconcile")
 
 
 def plan_config_change(nodes: dict[str, dict[str, Any]], changed: set[str], release: str, *, ha_standby: str | None = None,
@@ -597,7 +609,8 @@ def plan_config_change(nodes: dict[str, dict[str, Any]], changed: set[str], rele
             activation, detail = "activate_live", encode_live(live[name])
         else:
             activation = NARROW_ACTIVATION.get(wide, "activate")
-        kinds = (("provision",) if nodes[name]["role"] in {"edge", "dns-edge"} else ()) + ("upload", "validate", activation, "gate")
+        probe_only = activation == "activate_live" and live.get(name) == [("origin-probe", "reconcile")]
+        kinds = (("provision",) if nodes[name]["role"] in {"edge", "dns-edge"} and not probe_only else ()) + ("upload", "validate", activation, "gate")
         for kind in kinds:
             plan.steps.append(Step(f"{name}:{kind}", name, kind, detail if kind == activation else ""))
     return plan
