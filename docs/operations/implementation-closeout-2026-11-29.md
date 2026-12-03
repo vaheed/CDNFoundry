@@ -5,7 +5,7 @@ description: Corrections, local qualification and the remaining owner release ga
 
 # Implementation closeout, 29 November 2026
 
-This session resumes the eight ordered items in the [session closeout](../roadmap.md#session-closeout-and-remaining-owner-reports-29-november-2026).
+This session resumes the eight ordered items in the session closeout of the previous roadmap (`git show af43a189:docs/roadmap.md`).
 Historical counts remain dated evidence. Local qualification does not close the
 [owner staging sequence](production-qualification.md#owner-staging-sequence-for-phases-0-to-10).
 Phase 11 is unstarted.
