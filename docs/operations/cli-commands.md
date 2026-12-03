@@ -170,6 +170,7 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:platform:settin
 | Command and syntax | Purpose and effects | Scheduled |
 | --- | --- | --- |
 | `cdnf:usage:finalize` | Dispatches idempotent builds for every UTC usage hour that has no coverage record, up to 48 hours per run, and retries incomplete hours of the last 24 hours. It does not wait for ClickHouse aggregation. | Hourly at minute 20 |
+| `cdnf:usage:reconcile {--hours=48}` | Judges ended usage hours twenty minutes after they end: records whether the cells' counters cover the hour, compares them with the analytics totals within 1 percent, marks agreeing rows `reconciled` and records disagreements, and prunes ledger rows older than `usage_hourly_retention_days`. It never fills a value from an incomplete hour. | Hourly at minute 35 |
 | `cdnf:reports:build {kind} [--period=]` | `kind` is `usage` or `operations`. `--period` is `YYYY-MM` for usage and `YYYY-Www` for operations. Builds the monthly usage report or weekly operations report from rollups as CSV and PDF, and records each file with its checksum. A period that has not finished is refused. | Usage on the 2nd at 03:40 UTC; operations Mondays at 06:00 UTC |
 
 ## Scheduler
@@ -204,6 +205,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:security:reconcile-readiness` | Every minute | Advance bounded security recovery |
 | `cdnf:waf:expire-exclusions` | Every minute | Remove due WAF exclusions |
 | `cdnf:usage:finalize` | Hourly at minute 20 | Queue the finalized usage hour |
+| `cdnf:usage:reconcile` | Hourly at minute 35 | Reconcile the counter and analytics usage paths |
 | `cdnf:reports:build usage` | Monthly on the 2nd at 03:40 | Build last month's usage report |
 | `cdnf:reports:build operations` | Mondays at 06:00 | Build last week's operations report |
 | `cdnf:audit:prune` | Daily at 03:10 | Delete one expired audit batch |
