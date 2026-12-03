@@ -129,7 +129,11 @@ Never scan or delete a cache volume for a normal full purge.
 
 1. Confirm DNS and HTTP still serve.
 2. Expect analytics HTTP 503 and visible partial/outage labels.
-3. Inspect Vector buffer bytes, discarded events, and delivery errors.
+3. Inspect Vector buffer bytes, discarded events, and delivery errors. A disk buffer writes 128 MiB data files and never starts one that
+   could pass its maximum, so it stops accepting events at its maximum minus 128 MiB: about 896 MiB of the 1 GiB edge buffer, and only
+   128 MiB of the 256 MiB security, DNS and origin-probe buffers. Events refused after that are lost **without** a discard metric or a log
+   line (measured: 62,500 of 100,000 events in a saturation run, `tests/e2e/telemetry_buffer_saturation.py`). `TelemetryBufferNearLimit`
+   and `TelemetryBufferFull` read the usable capacity for this reason; `TelemetryEventsDropped` cannot see this loss.
 4. Repair ClickHouse first; restart Vector only if delivery does not resume.
 5. Confirm backlog drains without resource starvation.
 6. Record the telemetry-loss interval; do not invent missing usage.

@@ -222,11 +222,11 @@ groups:
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogBufferNearLimit
-        expr: vector_buffer_size_bytes{job=~"operational-log-collector.*",component_id="loki"} / vector_buffer_max_size_bytes{job=~"operational-log-collector.*",component_id="loki"} > 0.8
-        for: 5m
+        expr: vector_buffer_size_bytes{job=~"operational-log-collector.*",component_id="loki"} / (vector_buffer_max_size_bytes{job=~"operational-log-collector.*",component_id="loki"} - 134217728) > 0.8
+        for: 1m
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
-          summary: An operational-log disk buffer is above 80 percent
+          summary: An operational-log disk buffer is above 80 percent of the capacity it can use
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: LokiIngestionRejected
@@ -293,12 +293,24 @@ groups:
           summary: Vector is failing to deliver telemetry
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
+      # A Vector disk buffer writes 128 MiB data files and never starts one that could pass its configured maximum, so it stops
+      # accepting events once it holds the maximum minus 134217728 bytes: 896 MiB of the 1 GiB edge buffer, and only 128 MiB of the
+      # 256 MiB minimum used for the security, DNS and origin-probe sinks. Events refused after that are dropped without a discard
+      # metric (measured in tests/e2e/telemetry_buffer_saturation.py), so the alerts below read the usable capacity, not the maximum.
       - alert: TelemetryBufferNearLimit
-        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} > 0.8
-        for: 5m
+        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / (vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} - 134217728) > 0.8
+        for: 1m
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
-          summary: A Vector telemetry buffer is above 80 percent of its 1 GiB limit
+          summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryBufferFull
+        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / (vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} - 134217728) > 0.98
+        for: 30s
+        labels: { team: platform, severity: critical, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: A Vector telemetry buffer is full and is discarding new events without counting them
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryCollectorUnavailable

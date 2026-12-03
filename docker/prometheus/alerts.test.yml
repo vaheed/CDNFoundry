@@ -394,3 +394,51 @@ tests:
   - eval_time: 13m
     alertname: OriginProbesBacklogged
     exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: vector_buffer_size_bytes{component_id="clickhouse_edge",instance="vector-a"}
+    values: 0 800000000 800000000 800000000
+  - series: vector_buffer_max_size_bytes{component_id="clickhouse_edge",instance="vector-a"}
+    values: 1073741824 1073741824 1073741824 1073741824
+  - series: vector_buffer_size_bytes{component_id="clickhouse_security",instance="vector-a"}
+    values: 0 133000000 134094024 134094024
+  - series: vector_buffer_max_size_bytes{component_id="clickhouse_security",instance="vector-a"}
+    values: 268435488 268435488 268435488 268435488
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: TelemetryBufferNearLimit
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        component_id: clickhouse_edge
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+    - exp_labels:
+        severity: warning
+        component_id: clickhouse_security
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+  # The 256 MiB sink stops at one data file (134094024 bytes measured): half of its maximum, where the old alert at 80 percent of the maximum never fired.
+  - eval_time: 3m
+    alertname: TelemetryBufferFull
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        component_id: clickhouse_security
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is full and is discarding new events without counting them
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline

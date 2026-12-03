@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 84 alerts.
+There are 85 alerts.
 
 ## Team: noc
 
@@ -71,6 +71,7 @@ There are 84 alerts.
 | `SLOBurnConfigPropagationFast` | critical | 2m | Config propagation (applied within 120 s) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnPurgePropagationFast` | critical | 2m | Purge propagation (applied within 30 s) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnTelemetryDeliveryFast` | critical | 2m | Telemetry delivery is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#telemetry-delivery-burn) | SLOs |
+| `TelemetryBufferFull` | critical | 30s | A Vector telemetry buffer is full and is discarding new events without counting them | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `CDNFoundryComponentUnhealthy` | warning | 5m | A CDNFoundry dependency or reconciliation component is degraded | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `CDNFoundryDnsDeploymentsDrifted` | warning | 10m | DNS deployments are failing for platform reasons, not because of a customer's records | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `CDNFoundryFailedOperations` | warning | 1m | CDNFoundry has failed operations requiring inspection | [Runbook](../operations/runbooks.md#failed-operations) | Control plane |
@@ -88,7 +89,7 @@ There are 84 alerts.
 | `LokiUnavailable` | warning | 2m | Loki operational-log storage is unavailable; traffic serving remains independent | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalCriticalServiceSilent` | warning | 10m | A previously active critical service has stopped emitting operational logs | [Runbook](../operations/runbooks.md#operational-error-logs) | Logs explorer |
 | `OperationalErrorLogSpike` | warning | 2m | A service emitted more than 20 error logs in five minutes | [Runbook](../operations/runbooks.md#operational-error-logs) | Logs explorer |
-| `OperationalLogBufferNearLimit` | warning | 5m | An operational-log disk buffer is above 80 percent | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
+| `OperationalLogBufferNearLimit` | warning | 1m | An operational-log disk buffer is above 80 percent of the capacity it can use | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogCollectorUnavailable` | warning | 2m | Prometheus cannot scrape an operational-log collector | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogDeliveryFailures` | warning | 2m | An operational-log collector cannot deliver to Loki | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogsDropped` | warning | 1m | An operational-log collector dropped events after reaching a bound | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
@@ -97,7 +98,7 @@ There are 84 alerts.
 | `SLOBurnConfigPropagationSlow` | warning | 15m | Config propagation (applied within 120 s) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnPurgePropagationSlow` | warning | 15m | Purge propagation (applied within 30 s) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnTelemetryDeliverySlow` | warning | 15m | Telemetry delivery is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#telemetry-delivery-burn) | SLOs |
-| `TelemetryBufferNearLimit` | warning | 5m | A Vector telemetry buffer is above 80 percent of its 1 GiB limit | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `TelemetryBufferNearLimit` | warning | 1m | A Vector telemetry buffer is above 80 percent of the capacity it can use | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryCollectorUnavailable` | warning | 2m | Prometheus cannot scrape the Vector telemetry collector | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryDeliveryFailures` | warning | 2m | Vector is failing to deliver telemetry | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryEventsDropped` | warning | 1m | Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert) | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
