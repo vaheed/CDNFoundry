@@ -15,6 +15,7 @@ use App\Support\UsageCounterReconciler;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -306,5 +307,20 @@ class UsageCounterLedgerTest extends TestCase
         for ($sequence = $from; $sequence <= $to; $sequence++) {
             UsageCounterLedger::ingest($edge, 'cell', 'cell-01', $generation, $sequence, $firstStart + ($sequence - 1) * 300, false, false, []);
         }
+    }
+
+    public function test_the_ledger_rows_of_stopped_generations_are_pruned_with_the_hourly_retention_window(): void
+    {
+        $edge = $this->edge();
+        $this->report($edge, 1, [], 'generation-old1');
+        UsageCounterLedger::ingest($edge, 'cell', 'cell-01', 'generation-0002', 1, self::BASE, false, false, []);
+        UsageCounterProducer::query()->where('generation', 'generation-old1')->update(['closed_at' => now()->subDays(40)]);
+        DB::table('usage_counter_unattributed')->insert(['interval_start' => now()->subDays(40), 'requests' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('usage_counter_unattributed')->insert(['interval_start' => now()->subDay(), 'requests' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->artisan('cdnf:usage:reconcile')->assertSuccessful();
+
+        $this->assertSame(['generation-0002'], UsageCounterProducer::query()->pluck('generation')->all());
+        $this->assertSame(1, DB::table('usage_counter_unattributed')->count());
     }
 }

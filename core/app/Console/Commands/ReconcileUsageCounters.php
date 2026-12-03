@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Models\UsageCounterProducer;
+use App\Support\PlatformSettings;
 use App\Support\UsageCounterReconciler;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class ReconcileUsageCounters extends Command
 {
@@ -12,7 +15,7 @@ class ReconcileUsageCounters extends Command
 
     protected $description = 'Compare the counter path with the analytics path for recent ended hours and record the result on each hourly usage row';
 
-    public function handle(): int
+    public function handle(PlatformSettings $settings): int
     {
         $hours = max(1, min(168, (int) $this->option('hours')));
         $last = CarbonImmutable::now('UTC')->subMinutes(UsageCounterReconciler::GRACE_MINUTES)->startOfHour()->subHour();
@@ -27,7 +30,12 @@ class ReconcileUsageCounters extends Command
             $reconciled += $summary['reconciled'];
             $disagreements += $summary['disagreements'];
         }
-        $this->info("Judged {$judged} hours: {$reconciled} reconciled rows, {$disagreements} disagreements, {$partial} partial hours.");
+        // A ledger row is needed only while an hour it covers can still be judged, which is the hourly retention window. A generation
+        // that stopped reporting for that long is a decommissioned cell, and the unattributed totals of those hours go with it.
+        $cutoff = now()->subDays($settings->integer('operations', 'usage_hourly_retention_days'));
+        $pruned = UsageCounterProducer::query()->where(fn ($query) => $query->where('closed_at', '<', $cutoff)->orWhere('last_report_at', '<', $cutoff))->delete();
+        DB::table('usage_counter_unattributed')->where('interval_start', '<', $cutoff)->delete();
+        $this->info("Judged {$judged} hours: {$reconciled} reconciled rows, {$disagreements} disagreements, {$partial} partial hours; pruned {$pruned} ledger rows.");
 
         return self::SUCCESS;
     }
