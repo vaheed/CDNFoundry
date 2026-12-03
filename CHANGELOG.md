@@ -7,6 +7,28 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-03
+
+### Added
+
+- Counter-backed usage. Each cell counts requests, request bytes, bytes sent, cache hits and bytes, origin requests and mitigations per domain in fixed shared-dictionary keys and closes UTC-aligned five-minute buckets. The edge agent keeps them in a durable journal (at most 2,000 reports and 10 MB) and sends them to `POST /edge/v1/usage/reports` until the control plane answers; a bucket it never saw is sent as an explicit lost marker. The control plane keeps one ledger row per producer generation (`usage_counter_producers`), adds the counts into the `counted_*` columns of `usage_rollups`, and keeps counts it cannot attribute in `usage_counter_unattributed`. Reports are idempotent: a duplicate changes nothing, a late report fills its gap, and a restart is a new generation. `cdnf:usage:reconcile` (hourly at minute 35) marks an hour `complete` or `partial` and compares the two paths: agreement within 1 percent makes the row `reconciled`, a difference is recorded and never resolved silently, and counters that cover an hour the analytics path missed supply its values. Apply the migration `2026_12_03_000100_add_usage_counter_ledger`. Usage stays an operational measure, not an invoice-grade record; DNS usage is not counter-backed.
+- Both usage cards in the panels show a **Cell counters** strip and one state word per interval: Finalized, Reconciled, Differs, Counted or Corrected.
+- `EDGE_USAGE_COUNTERS_DISABLED=true` stops counting on a cell. The cell keeps serving and reports no generation.
+- Alerts `TelemetryBufferFull` and `UsageCountersDisagree`, and the gauges `cdnfoundry_usage_counter_open_gaps` and `cdnfoundry_usage_counter_disagreeing_rows`.
+- Fleet `reconcile-origin-probe` starts or stops only the origin probe worker to match the platform policy.
+- A test that fails when a migrated table has no dataset class in the data model, and a recorded growth audit of the other tables.
+
+### Changed
+
+- `TelemetryBufferNearLimit` and `OperationalLogBufferNearLimit` divide by the capacity a Vector disk buffer can use (its maximum minus one 128 MiB data file) instead of its maximum. A full buffer drops new events without a discard metric, so `TelemetryEventsDropped` cannot see that loss.
+- The administrator Telemetry page isolates a failing analytics section instead of failing the page, and both panels keep stored usage and the domain list while ClickHouse is down.
+
+### Fixed
+
+- A placement row that never had an active cell violated `domain_edge_cells_target_check` when an edge had no cell in the target pool, which failed the reconcile job and produced no artifact. Such a row is now dropped.
+- The Telemetry usage table coloured a reconciled interval as a warning.
+
+
 ### Added
 
 - Cell heartbeats report the SHA-256 fingerprint of their active named IP lists, without list contents or client addresses. Invalid version reports preserve the last valid report.

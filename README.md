@@ -120,12 +120,12 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Release 2.1.5
+## Release 2.2.0
 
-This release fixes browser verification on GET-only domains, including Under Attack mode. It also adds daily signed
-IPFire location updates, live GeoIP database refreshes, and administrator removal of disabled, drained edges.
-There are no new database migrations since 2.1.4. Review the
-[2.1.5 release notes](docs/operations/releases/v2.1.5.md) for deployment, rollback, and qualification limits.
+This release adds edge security (named IP lists, rate limits, browser challenges, JWT validation, shadow rules and shared
+reputation), attack investigation, a dedicated origin probe worker, narrow Fleet activation, and counter-backed usage that
+the panels show next to the analytics totals. It adds 22 PostgreSQL and 4 ClickHouse migrations. Review the
+[2.2.0 release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
 
 ## Read the docs
 
