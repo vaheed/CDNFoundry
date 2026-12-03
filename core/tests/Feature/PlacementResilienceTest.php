@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\PlanDomainEdgeCells;
 use App\Actions\PromoteReadyEdgePlacements;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\Domain;
@@ -58,6 +59,22 @@ class PlacementResilienceTest extends TestCase
         PromoteReadyEdgePlacements::execute();
 
         $this->assertSame('deploying', $placement->fresh()->state);
+    }
+
+    public function test_an_edge_without_a_cell_in_the_target_pool_drops_a_never_active_row_and_keeps_an_active_one(): void
+    {
+        $shared = EdgePool::query()->where('kind', 'shared')->firstOrFail();
+        $target = EdgePool::query()->create(['name' => 'plan-target', 'kind' => 'reserved', 'enabled' => true]);
+        $fresh = $this->readyEdge($shared, 'never-active');
+        $serving = $this->readyEdge($shared, 'serving');
+        $placement = $this->deployingPlacement('plan.example', $shared, [$fresh, $serving]);
+        $servingRow = DomainEdgeCell::query()->where('domain_id', $placement->domain_id)->where('edge_id', $serving->id)->firstOrFail();
+        $servingRow->update(['active_cell_id' => $servingRow->target_cell_id, 'state' => 'active']);
+
+        PlanDomainEdgeCells::execute(Domain::query()->findOrFail($placement->domain_id), $placement, $target);
+
+        $this->assertDatabaseMissing('domain_edge_cells', ['domain_id' => $placement->domain_id, 'edge_id' => $fresh->id]);
+        $this->assertDatabaseHas('domain_edge_cells', ['domain_id' => $placement->domain_id, 'edge_id' => $serving->id, 'target_cell_id' => null, 'active_cell_id' => $servingRow->active_cell_id]);
     }
 
     public function test_the_scheduled_walk_reaches_placements_beyond_the_first_page(): void

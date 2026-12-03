@@ -25,6 +25,8 @@ final class PlanDomainEdgeCells
                 ->whereHas('edge.poolEndpoints', fn ($endpoints) => $endpoints->where('edge_pool_id', $target->id))
                 ->whereNotIn('status', ['degraded', 'drained', 'stopped'])->orderBy('id')->get();
             if ($candidates->isEmpty()) {
+                // A row that never became active has nothing to keep: clearing its target would leave no cell at all.
+                DomainEdgeCell::query()->where('domain_id', $domain->id)->where('edge_id', $edge->id)->whereNull('active_cell_id')->delete();
                 DomainEdgeCell::query()->where('domain_id', $domain->id)->where('edge_id', $edge->id)
                     ->update(['target_cell_id' => null, 'desired_revision' => $placement->desired_revision, 'state' => 'deploying', 'drain_after' => null, 'last_error' => null]);
 
