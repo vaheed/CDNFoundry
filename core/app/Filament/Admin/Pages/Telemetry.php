@@ -142,6 +142,7 @@ class Telemetry extends Page
             'usageCoverage' => UsageCoverage::dashboardSummary(
                 $rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $rawTo,
             ),
+            'usageCounters' => UsageRollup::counterSummary($rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $domain === null ? null : [(int) $domain->getKey()]),
             'filters' => [
                 'range' => $context->range, 'domain' => $domain, 'edge' => $context->edgeId,
                 'view' => $investigationView, 'status_family' => $statusFamily, 'errors' => $filterErrors,
@@ -254,6 +255,7 @@ class Telemetry extends Page
                 'bytes' => $row->bytes_in + $row->bytes_out,
                 'dns_queries' => $row->dns_queries,
                 'status' => $row->status,
+                'state' => $row->stateBadge(),
             ])->all();
     }
 

@@ -18,6 +18,7 @@ use App\Models\PlatformRuleset;
 use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
 use App\Models\UsageCoverage;
+use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use App\Support\OriginHealth;
@@ -322,4 +323,17 @@ UsageCoverage::query()->create([
     'reason' => 'no_telemetry_for_interval',
     'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
 ]);
+// One interval for each state the usage cards can show: reconciled, differing, counted from cells, partial counters, corrected and analytics only.
+foreach ([
+    [2, 'reconciled', 'complete', 'agreed', 1204], [3, 'finalized', 'complete', 'disagreed', 987], [4, 'finalized', 'partial', 'partial', 640],
+    [5, 'finalized', 'complete', 'counted', 412], [6, 'corrected', null, null, 233], [7, 'finalized', null, null, 58],
+] as [$hoursAgo, $usageStatus, $counterState, $reconciliationState, $usageRequests]) {
+    $usageStart = now()->utc()->startOfHour()->subHours($hoursAgo);
+    UsageRollup::query()->create([
+        'domain_id' => $navigationReview->id, 'interval_start' => $usageStart, 'interval_end' => $usageStart->copy()->addHour(), 'granularity' => 'hour',
+        'requests' => $usageRequests, 'bytes_in' => $usageRequests * 900, 'bytes_out' => $usageRequests * 52000, 'cache_hits' => intdiv($usageRequests * 3, 4),
+        'status' => $usageStatus, 'source_finalized_at' => $usageStart->copy()->addHour(), 'domain_name' => $navigationReview->name,
+        'counter_state' => $counterState, 'reconciliation' => $reconciliationState === null ? null : ['state' => $reconciliationState],
+    ]);
+}
 echo "browser seed complete\n";

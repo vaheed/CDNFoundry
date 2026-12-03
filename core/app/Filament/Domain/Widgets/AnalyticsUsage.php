@@ -50,12 +50,14 @@ class AnalyticsUsage extends Widget
             'multiple' => count($domains) > 1,
             'csvDomain' => count($domains) === 1 ? $domains[0] : null,
             'coverage' => $coverage,
+            'counters' => $domains === [] || $start >= $end ? null : UsageRollup::counterSummary($start, $end, array_map(fn ($domain): int => (int) $domain->getKey(), $domains)),
             'rows' => $rows->take($this->limit)->map(fn (UsageRollup $row): array => [
                 'domain' => $row->domain_name ?? $row->domain?->name,
                 'interval' => $row->interval_start->toIso8601String(),
                 'requests' => number_format($row->requests),
                 'bytes' => $this->formatBytes($row->bytes_in + $row->bytes_out),
                 'dns' => number_format($row->dns_queries),
+                'state' => $row->stateBadge(),
             ])->all(),
             'hasMore' => $rows->count() > $this->limit,
         ];

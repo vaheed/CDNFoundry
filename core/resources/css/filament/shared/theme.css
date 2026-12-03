@@ -927,6 +927,22 @@ body,
     width: 6.5rem;
 }
 
+/* A state column holds a dot badge and a word such as "Reconciled", which the set number width would cut. */
+.cdn-data-table--fixed .cdn-col-state {
+    width: 8.5rem;
+}
+
+/* A time column holds "2026-12-03 07:00" and is cut to its year without this; below the medium width the cell prints the short form. */
+.cdn-data-table--fixed .cdn-col-time {
+    width: 8rem;
+}
+
+@media (min-width: 768px) {
+    .cdn-data-table--fixed .cdn-col-time {
+        width: 11rem;
+    }
+}
+
 /* An auto table sizes number and address columns to their full content, so a heading such as "Mitigated share" or a
    masked IPv6 client is never cut; only the first column gives way, with an ellipsis. */
 .cdn-data-table--auto th,

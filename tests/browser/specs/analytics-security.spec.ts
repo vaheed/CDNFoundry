@@ -42,6 +42,19 @@ test('stored usage shows incomplete coverage and the build age', async ({ page }
     const builtAt = coverage.locator('time');
     await expect(builtAt).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
     await expect(builtAt).toContainText('ago');
+    const counters = page.getByTestId('analytics-usage-coverage-counters');
+    await expect(counters).toContainText('Cell counters');
+    await expect(counters).toContainText('3 hours covered');
+    await expect(counters).toContainText('1 partial');
+    await expect(counters).toContainText('1 agree with analytics');
+    await expect(counters).toContainText('1 differ from analytics');
+    await expect(counters).toContainText('1 counted from cells');
+    const states = page.getByTestId('analytics-usage-state');
+    await expect(states.filter({ hasText: 'Reconciled' })).toHaveCount(1);
+    await expect(states.filter({ hasText: 'Differs' })).toHaveCount(1);
+    await expect(states.filter({ hasText: 'Counted' })).toHaveCount(1);
+    await expect(states.filter({ hasText: 'Corrected' })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expect(page.getByTestId('analytics-usage')).toHaveScreenshot('analytics-usage-coverage.png', { mask: [builtAt] });
     await expectAccessible(page);
 });
@@ -53,6 +66,10 @@ test('administrator telemetry shows the age of stored usage coverage', async ({ 
     const coverage = page.getByTestId('admin-usage-coverage');
     await expect(coverage).toContainText('Coverage incomplete. 1 of 24 closed hours finalized.');
     await expect(coverage.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
+    const counters = page.getByTestId('admin-usage-coverage-counters');
+    await expect(counters).toContainText('3 hours covered');
+    await expect(counters).toContainText('1 differ from analytics');
+    await expect(page.getByTestId('admin-usage-coverage-counters')).toHaveScreenshot('admin-usage-counters.png');
     await expectAccessible(page);
 });
 
