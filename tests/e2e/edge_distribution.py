@@ -17,6 +17,9 @@ import uuid
 
 BASE = os.environ.get("CDNF_BASE_URL", "http://localhost:8080").rstrip("/")
 COMPOSE = os.environ.get("CDNF_COMPOSE_FILE", "compose.dev.yml")
+COMPOSE_PROJECT = os.environ.get("COMPOSE_PROJECT_NAME", "cdnfoundry-dev")
+DNS_PORT = os.environ.get("CDNF_DNS_PORT", "1053")
+DNS_TRANSFER_ENDPOINT = os.environ.get("CDNF_DNS_TRANSFER_ENDPOINT", "172.28.30.10:5300")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = f"{int(time.time())}-{secrets.token_hex(3)}"
 EMAIL = f"e2e-{RUN}@example.test"
@@ -29,7 +32,7 @@ ANYCAST_POOL = f"anycast-{RUN}"
 EDGE_CONTROL_NAME = f"cdnf-e2e-control-{RUN}"
 CONTROL_NETWORK = os.environ.get(
     "CDNF_CONTROL_NETWORK",
-    f"{os.environ.get('COMPOSE_PROJECT_NAME', 'cdnfoundry-dev')}_control",
+    f"{COMPOSE_PROJECT}_control",
 )
 
 
@@ -178,7 +181,7 @@ def wait_operation(token: str, operation_id: str, timeout: int = 60) -> dict:
 
 def dig(owner: str, record_type: str) -> list[str]:
     result = subprocess.run(
-        ["dig", "@127.0.0.1", "-p", "1053", owner, record_type, "+short"],
+        ["dig", "@127.0.0.1", "-p", DNS_PORT, owner, record_type, "+short"],
         cwd=ROOT,
         check=True,
         text=True,
@@ -248,7 +251,7 @@ def ensure_cluster(token: str) -> dict:
             "name": f"e2e-pdns-{RUN}",
             "location": "local-compose",
             "api_url": "http://pdns-primary:8081",
-                "transfer_endpoint": "172.28.30.10:5300",
+            "transfer_endpoint": DNS_TRANSFER_ENDPOINT,
             "api_key": "pdns-dev-api-key",
             "server_id": "localhost",
             "nameservers": [{"hostname": "ns1.cdnf.test"}, {"hostname": "ns2.cdnf.test"}],
@@ -307,7 +310,7 @@ def start_edge_control(directory: pathlib.Path) -> pathlib.Path:
     # The control plane checks the shared proxy secret that the development stack generated, so this
     # standalone edge-control takes the same file from the stack's PKI volume instead of inventing one.
     volume = subprocess.run(
-        ["docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=cdnfoundry-dev",
+        ["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={COMPOSE_PROJECT}",
          "--filter", "label=com.docker.compose.volume=dev-pki"],
         check=True, capture_output=True, text=True, timeout=20,
     ).stdout.split()[0]
@@ -330,8 +333,7 @@ def start_edge_control(directory: pathlib.Path) -> pathlib.Path:
         "nginx:1.30.3-alpine",
     ], cwd=ROOT, check=True, capture_output=True, text=True, timeout=30)
     # PHP-FPM listens only on its own private network, which this nginx must also join to reach the control plane.
-    project = os.environ.get("COMPOSE_PROJECT_NAME", "cdnfoundry-dev")
-    subprocess.run(["docker", "network", "connect", f"{project}_fpm", EDGE_CONTROL_NAME],
+    subprocess.run(["docker", "network", "connect", f"{COMPOSE_PROJECT}_fpm", EDGE_CONTROL_NAME],
                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30)
     time.sleep(0.5)
     running = subprocess.run(
@@ -695,9 +697,9 @@ def main() -> None:
     PROBE_RESTORE.append((token, next(field["value"] for field in group["data"]["fields"] if field["key"] == "probe_min_vantage_points")))
     call("PATCH", "/api/admin/system/settings", {"group": "edge_runtime", "values": {"probe_min_vantage_points": 20}}, token)
     cluster = ensure_cluster(token)
-    apply_platform_identity(token)
     if not cluster["enabled"]:
         call("POST", f"/api/admin/dns/clusters/{cluster['id']}/enable", {}, token)
+    apply_platform_identity(token)
 
     with tempfile.TemporaryDirectory(prefix="cdnf-e2e-control-") as directory:
         temporary = pathlib.Path(directory)

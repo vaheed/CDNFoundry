@@ -175,23 +175,38 @@ def start(args: argparse.Namespace, directory: pathlib.Path) -> None:
     data = directory / "pdns"
     data.mkdir()
     data.chmod(0o777)
-    (directory / "zones.sql").write_text(zone_sql(args.zones))
+    pdns_conf = ROOT / "docker/pdns/pdns.conf"
+    if not args.mmdb_volume:
+        settings = [
+            "launch=gsqlite3" if line.startswith("launch=") else line
+            for line in pdns_conf.read_text().splitlines()
+            if not line.startswith("geoip-")
+        ]
+        pdns_conf = directory / "pdns.conf"
+        pdns_conf.write_text("\n".join(settings) + "\n")
+        pdns_conf.chmod(0o644)
+    for name, content in (
+        ("zones.sql", zone_sql(args.zones)),
+        ("vector.yaml", VECTOR_CONFIG),
+        ("dnsdist.conf", dnsdist_config(args)),
+    ):
+        fixture = directory / name
+        fixture.write_text(content)
+        fixture.chmod(0o644)
     run("docker", "run", "--rm", "-v", f"{data}:/data", "-v", f"{directory / 'zones.sql'}:/zones.sql:ro", "--entrypoint", "sh", PDNS_IMAGE,
         "-c", "sqlite3 /data/pdns.sqlite3 < /usr/local/share/doc/pdns/schema.sqlite3.sql && sqlite3 /data/pdns.sqlite3 < /zones.sql "
               "&& chmod 666 /data/pdns.sqlite3", timeout=900)
-    (directory / "vector.yaml").write_text(VECTOR_CONFIG)
     run("docker", "run", "-d", "--name", VECTOR, "--network", NETWORK, "--network-alias", "vector", "--cpus", "2",
         "-v", f"{directory / 'vector.yaml'}:/etc/vector/vector.yaml:ro", VECTOR_IMAGE, "--config", "/etc/vector/vector.yaml")
     pdns_command = ["docker", "run", "-d", "--name", PDNS, "--network", NETWORK, "--network-alias", "pdns-auth",
                     "--cpus", str(args.pdns_cpus), "--memory", "512m",
-                    "-v", f"{ROOT / 'docker/pdns/pdns.conf'}:/etc/powerdns/pdns.conf:ro",
+                    "-v", f"{pdns_conf}:/etc/powerdns/pdns.conf:ro",
                     "-v", f"{ROOT / 'docker/pdns/geoip-zones.yml'}:/etc/powerdns/geoip-zones.yml:ro",
                     "-v", f"{data}:/var/lib/powerdns"]
     if args.mmdb_volume:
         pdns_command += ["-v", f"{args.mmdb_volume}:/mmdb:ro"]
     pdns_command += [PDNS_IMAGE, "--disable-syslog", "--daemon=no", "--guardian=no"] + list(args.pdns_arg)
     run(*pdns_command)
-    (directory / "dnsdist.conf").write_text(dnsdist_config(args))
     for _ in range(60):
         if run("docker", "exec", PDNS, "pdns_control", "rping", check=False).returncode == 0:
             break
@@ -285,7 +300,7 @@ def main() -> None:
     parser.add_argument("--dnsdist-cpus", type=float, default=2)
     parser.add_argument("--pdns-cpus", type=float, default=2)
     parser.add_argument("--loadgen-cpus", type=float, default=4)
-    parser.add_argument("--mmdb-volume", default="cdnfoundry-dev_mmdb")
+    parser.add_argument("--mmdb-volume", default="cdnfoundry-dev_mmdb", help="GeoIP volume, or an empty value for SQLite zones only")
     parser.add_argument("--lift-source-limit", action="store_true", help="raise MaxQPSIPRule(500) so one load generator is not truncated")
     parser.add_argument("--lift-global-limit", action="store_true", help="raise MaxQPSRule(50000) to measure past the platform ceiling")
     parser.add_argument("--keep", action="store_true")

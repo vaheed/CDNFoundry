@@ -379,10 +379,17 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
     else:
         raise RuntimeError("cell did not become ready:\n" + run("docker", "logs", CELL, check=False).stderr[-4000:])
     if not args.no_cache:
-        for hostname in hostnames:
-            for _ in range(3):
-                run("docker", "exec", "cdnf-bench-load", "curl", "-s", "-o", "/dev/null", "-H", f"Host: {hostname}",
-                    f"http://{CELL}:8080{args.path}")
+        warm_cache = """
+            url=$1
+            shift
+            for hostname do
+                for attempt in 1 2 3; do
+                    curl -fsS --max-time 10 -o /dev/null -H "Host: $hostname" "$url"
+                done
+            done
+        """
+        run("docker", "exec", "cdnf-bench-load", "sh", "-ec", warm_cache, "warm-cache",
+            f"http://{CELL}:8080{args.path}", *hostnames)
         head = run("docker", "exec", "cdnf-bench-load", "curl", "-s", "-D", "-", "-o", "/dev/null", "-H", f"Host: {hostnames[-1]}",
                    f"http://{CELL}:8080{args.path}").stdout.lower()
         if "x-cdnf-cache: hit" not in head:
