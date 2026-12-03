@@ -94,6 +94,7 @@ type client struct {
 	longRate                           []map[string]any
 	offenders                          []map[string]any
 	statusURLs                         []string
+	usageSyncedAt                      time.Time
 	cellAssignments                    map[string]string
 	cellTargets                        map[string]cellTarget
 	gatewayAddresses                   []string
@@ -1860,6 +1861,7 @@ func (c *client) expectedCellIdentity(cell map[string]any, generation string) st
 }
 
 func (c *client) heartbeat(sequence uint64) error {
+	c.syncUsage()
 	cells, failures, security := c.runtimeStatus()
 	// Only entries whose total changed are sent. Every domain with a change gets a slot before any domain gets a second one, and the
 	// domains reported longest ago come first, so a cell with more noisy domains than one heartbeat holds is covered over several.
