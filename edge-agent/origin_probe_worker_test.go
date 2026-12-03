@@ -13,6 +13,43 @@ import (
 	"time"
 )
 
+func TestAgentOnlyOffersOriginProbesWithFreshHeadroomFromAllCells(t *testing.T) {
+	var pressured atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/other" && pressured.Load() {
+			_, _ = w.Write([]byte(`{"probe_headroom":false}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"probe_headroom":true}`))
+	}))
+	defer server.Close()
+	c := &client{dir: t.TempDir(), http: server.Client(), statusURLs: []string{server.URL, server.URL + "/other"}}
+	t.Setenv("EDGE_PROBE_SOCKET", filepath.Join(t.TempDir(), "absent.sock"))
+
+	c.runtimeStatus()
+	if !c.hasOriginProbeHeadroom() || c.runOriginProbe(edgeTask{})["failure_reason"] != "worker_unavailable" {
+		t.Fatal("fresh capacity from both cells should allow a probe delivery attempt")
+	}
+
+	c.probeHeadroomAt = time.Now().Add(-4 * pollInterval)
+	if c.runOriginProbe(edgeTask{})["failure_reason"] != "worker_busy" || c.originProbeStatus().Ready {
+		t.Fatal("stale capacity must suppress probe delivery and readiness")
+	}
+
+	pressured.Store(true)
+	c.runtimeStatus()
+	if c.hasOriginProbeHeadroom() || c.runOriginProbe(edgeTask{})["failure_reason"] != "worker_busy" {
+		t.Fatal("one pressured cell must suppress probes for the host")
+	}
+
+	pressured.Store(false)
+	c.statusURLs = append(c.statusURLs, "http://127.0.0.1:1")
+	c.runtimeStatus()
+	if c.hasOriginProbeHeadroom() {
+		t.Fatal("unavailable capacity must not be interpreted as spare capacity")
+	}
+}
+
 func TestWorkerRechecksItsRouteOnlyAfterAProbeSlotBecomesAvailable(t *testing.T) {
 	worker := newProbeWorker()
 	for i := 0; i < probeWorkerSlots; i++ {

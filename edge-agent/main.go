@@ -120,6 +120,7 @@ type client struct {
 	telemetryURL                       string
 	tlsFailures                        tlsFailureReporter
 	probeObservations                  originProbeReporter
+	probeHeadroomAt                    time.Time
 }
 type manifest struct {
 	Sequence                              uint64  `json:"sequence"`
@@ -391,7 +392,7 @@ func (c *client) processTasks() error {
 			}
 			task = verified
 			// Origin checks stay in the worker's resource and network namespace, including when the worker is unavailable.
-			result = forwardToProbeWorker(env("EDGE_PROBE_SOCKET", ""), task)
+			result = c.runOriginProbe(task)
 			c.queueOriginProbeObservation(task, result)
 			status = "succeeded"
 		} else if strings.HasPrefix(task.Type, "cell_") {
@@ -1894,7 +1895,7 @@ func (c *client) heartbeat(sequence uint64) error {
 	payload := map[string]any{
 		"agent_version": version, "listener_ready": listenerReady, "active_sequence": sequence,
 		"active_generation": expectedGeneration, "cells": cells, "passive_origins": failures, "noisy_domains": security, "gateway": gateway,
-		"origin_probe_worker": readProbeWorkerStatus(env("EDGE_PROBE_SOCKET", "")),
+		"origin_probe_worker": c.originProbeStatus(),
 	}
 	if len(c.offenders) > 0 {
 		payload["client_offenders"] = c.offenders
@@ -2019,6 +2020,9 @@ func (c *client) gatewayStatus() map[string]any {
 }
 
 func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[string]any) {
+	sampledAt := time.Now()
+	c.probeHeadroomAt = time.Time{}
+	cellsWithHeadroom := 0
 	cells := []map[string]any{}
 	failures := []map[string]any{}
 	security := []map[string]any{}
@@ -2032,6 +2036,9 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		decoded, ok := c.runtimeEndpointStatus(endpoint)
 		if !ok {
 			continue
+		}
+		if decoded.ProbeHeadroom {
+			cellsWithHeadroom++
 		}
 		if restored, reported := decoded.Cell["purges_restored"].(bool); reported && !restored {
 			c.restorePurges(endpoint)
@@ -2082,6 +2089,9 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		// Every cell's events are kept here; heartbeat chooses fairly among those that changed.
 		security = append(security, decoded.Security...)
 	}
+	if cellsWithHeadroom > 0 && cellsWithHeadroom == len(c.statusURLs) {
+		c.probeHeadroomAt = sampledAt
+	}
 	return cells, failures, mergeSecurityEvents(security)
 }
 
@@ -2091,9 +2101,10 @@ func (c *client) cellStatus(endpoint string) (map[string]any, bool) {
 }
 
 type runtimeEndpointResponse struct {
-	Data     []map[string]any `json:"data"`
-	Security []map[string]any `json:"security"`
-	Cell     map[string]any   `json:"cell"`
+	Data          []map[string]any `json:"data"`
+	Security      []map[string]any `json:"security"`
+	Cell          map[string]any   `json:"cell"`
+	ProbeHeadroom bool             `json:"probe_headroom"`
 }
 
 func (c *client) runtimeEndpointStatus(endpoint string) (runtimeEndpointResponse, bool) {

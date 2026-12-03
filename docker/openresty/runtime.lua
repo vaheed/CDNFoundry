@@ -3685,25 +3685,44 @@ function M.passive_failures()
         if raw_limit ~= "max" then memory_limit = tonumber(raw_limit) end
         memory_limit_file:close()
     end
-    local cpu_usage_usec = 0
+    local cpu_usage_usec
     local cpu_file = io.open("/sys/fs/cgroup/cpu.stat", "r")
     if cpu_file then
         for line in cpu_file:lines() do
             local usage = line:match("^usage_usec%s+(%d+)$")
-            if usage then cpu_usage_usec = tonumber(usage) or 0; break end
+            if usage then cpu_usage_usec = tonumber(usage); break end
         end
         cpu_file:close()
     end
     local cache_free = ngx.shared.runtime_limits:free_space()
     local now = ngx.time()
+    local sample_time = ngx.now()
     local previous_cpu_usage = ngx.shared.runtime_limits:get("capacity:cpu_usage_usec")
     local previous_cpu_time = ngx.shared.runtime_limits:get("capacity:cpu_sample_time")
     local cpu_usage = 0
-    if previous_cpu_usage and previous_cpu_time and now > previous_cpu_time and cpu_usage_usec >= previous_cpu_usage then
-        cpu_usage = ((cpu_usage_usec - previous_cpu_usage) / ((now - previous_cpu_time) * 1000000)) * 100
+    local cpu_measured = cpu_usage_usec and previous_cpu_usage and previous_cpu_time
+        and sample_time > previous_cpu_time and cpu_usage_usec >= previous_cpu_usage
+    if cpu_measured then
+        cpu_usage = ((cpu_usage_usec - previous_cpu_usage) / ((sample_time - previous_cpu_time) * 1000000)) * 100
     end
-    ngx.shared.runtime_limits:set("capacity:cpu_usage_usec", cpu_usage_usec)
-    ngx.shared.runtime_limits:set("capacity:cpu_sample_time", now)
+    if cpu_usage_usec then
+        ngx.shared.runtime_limits:set("capacity:cpu_usage_usec", cpu_usage_usec)
+        ngx.shared.runtime_limits:set("capacity:cpu_sample_time", sample_time)
+    end
+    local cpu_quota, cpu_period
+    local cpu_limit_file = io.open("/sys/fs/cgroup/cpu.max", "r")
+    if cpu_limit_file then
+        local limits = cpu_limit_file:read("*l") or ""
+        cpu_limit_file:close()
+        cpu_quota, cpu_period = limits:match("^(%d+)%s+(%d+)$")
+        cpu_quota, cpu_period = tonumber(cpu_quota), tonumber(cpu_period)
+    end
+    -- The agent's status request is one connection. Use the same 80% pressure level as platform health.
+    local active_connections = math.max(0, (tonumber(ngx.var.connections_active) or 0) - 1)
+    local connection_limit = 4096
+    local probe_headroom = cpu_measured == true and cpu_quota ~= nil and cpu_quota > 0
+        and cpu_period ~= nil and cpu_period > 0 and cpu_usage < 80 * cpu_quota / cpu_period
+        and active_connections < 0.8 * connection_limit
     local requests_per_second = (ngx.shared.runtime_limits:get("capacity:requests:" .. now) or 0)
         + (ngx.shared.runtime_limits:get("capacity:requests:" .. (now - 1)) or 0)
     ngx.header["Content-Type"] = "application/json"
@@ -3712,6 +3731,7 @@ function M.passive_failures()
         data = #failures == 0 and cjson.empty_array or failures,
         origins = #origins == 0 and cjson.empty_array or origins,
         security = #security_events == 0 and cjson.empty_array or security_events,
+        probe_headroom = probe_headroom,
         cell = {
             name = os.getenv("EDGE_CELL_NAME") or "unknown",
             status = drained and "drained" or "ready",
@@ -3732,8 +3752,7 @@ function M.passive_failures()
                 openresty_version = ngx.config.nginx_version,
                 ruleset_versions = ruleset_versions,
                 dataset_versions = state.dataset_versions,
-                -- The agent's own status request is one of Nginx's open connections; the count is the clients'.
-                active_connections = math.max(0, (tonumber(ngx.var.connections_active) or 0) - 1),
+                active_connections = active_connections,
                 requests_per_second = requests_per_second,
                 origin_connections = ngx.shared.runtime_limits:get("capacity:origin_connections") or 0,
                 cpu_usage = cpu_usage,
@@ -3742,7 +3761,7 @@ function M.passive_failures()
                 cache_usage = 10 * 1024 * 1024 - cache_free,
                 cache_limit = 10 * 1024 * 1024,
                 cache_free_bytes = cache_free,
-                connection_limit = 4096,
+                connection_limit = connection_limit,
                 temporary_storage_usage = cjson.null,
                 telemetry_buffer_usage = cjson.null,
                 rejected_requests = ngx.shared.runtime_limits:get("capacity:rejected_requests") or 0,

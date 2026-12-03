@@ -138,8 +138,25 @@ func unixClient(socket string, timeout time.Duration) *http.Client {
 		}}}
 }
 
-// forwardToProbeWorker has the worker run an origin test and returns its result. An unreachable or busy worker is a result of its own
-// (worker_unavailable, worker_busy), never a verdict on the origin, so the control plane can ask another worker.
+func (c *client) runOriginProbe(task edgeTask) map[string]any {
+	if !c.hasOriginProbeHeadroom() {
+		return map[string]any{"status": "unhealthy", "failure_reason": "worker_busy", "latency_ms": 0}
+	}
+	return forwardToProbeWorker(env("EDGE_PROBE_SOCKET", ""), task)
+}
+
+func (c *client) originProbeStatus() originProbeWorkerStatus {
+	if !c.hasOriginProbeHeadroom() {
+		return originProbeWorkerStatus{}
+	}
+	return readProbeWorkerStatus(env("EDGE_PROBE_SOCKET", ""))
+}
+
+func (c *client) hasOriginProbeHeadroom() bool {
+	return time.Since(c.probeHeadroomAt) <= 3*pollInterval
+}
+
+// forwardToProbeWorker reports worker availability separately from the origin's result.
 func forwardToProbeWorker(socket string, task edgeTask) map[string]any {
 	failed := func(reason string) map[string]any {
 		return map[string]any{"status": "unhealthy", "failure_reason": reason, "latency_ms": 0}

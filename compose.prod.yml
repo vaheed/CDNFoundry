@@ -1052,7 +1052,7 @@ services:
       # Set only on a PoP that also runs a DNS node: the agent drives that node's local PowerDNS API.
       EDGE_DNS_API_URL: ${EDGE_DNS_API_URL}
       EDGE_DNS_API_KEY: ${EDGE_DNS_API_KEY}
-      # Set (to /run/probe/probe.sock) only on a host that runs the origin-probe worker; empty means the agent probes itself.
+      # Keep the socket path stable while Fleet starts and stops the optional probe worker.
       EDGE_PROBE_SOCKET: ${EDGE_PROBE_SOCKET}
     volumes:
       - origin-probe-socket:/run/probe
@@ -1113,6 +1113,7 @@ services:
     tmpfs: [/tmp:size=8m]
     mem_limit: 128m
     cpus: 0.25
+    cpu_shares: 128
     pids_limit: 128
     deploy:
       resources:
