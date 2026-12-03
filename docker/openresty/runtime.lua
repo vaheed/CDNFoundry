@@ -857,6 +857,8 @@ do
     local USAGE = {BUCKET = 300, -- the production width; EDGE_USAGE_BUCKET_SECONDS (10 to 300) exists only so the cell test does not wait five minutes
          KEEP = 6, MAXIMUM_DOMAINS = 50000, NAMES = {"r", "bi", "bo", "ch", "cb", "or", "m"}, KEYS = {}, SEEN = {}, SEEN_COUNT = 0}
     for index, name in ipairs(USAGE.NAMES) do USAGE.KEYS[index] = "u:0:" .. name end
+    -- EDGE_USAGE_COUNTERS_DISABLED=true stops counting and rotating on this cell; the listing then reports no generation, so the agent sends nothing.
+    USAGE.DISABLED = (os.getenv("EDGE_USAGE_COUNTERS_DISABLED") or "") == "true"
     do
         local override = tonumber(os.getenv("EDGE_USAGE_BUCKET_SECONDS") or "")
         if override and override >= 10 and override <= 300 and override % 1 == 0 then USAGE.BUCKET = override end
@@ -895,6 +897,7 @@ do
     end
 
     function M.usage_count()
+        if USAGE.DISABLED then return end
         local dictionary = ngx.shared.usage_counters
         if not dictionary or not ngx.shared.usage_buckets then return end
         -- An allowed request is served after an internal redirect, which resets ngx.ctx; the variable the access log reads survives it.
@@ -971,6 +974,7 @@ do
     end
 
     function M.usage_start()
+        if USAGE.DISABLED then return end
         local dictionary, buckets = ngx.shared.usage_counters, ngx.shared.usage_buckets
         if not dictionary or not buckets then return end
         -- The first worker of a cell process starts a generation. A reload keeps the dictionaries and so the generation; a restart does not.

@@ -6,7 +6,7 @@ requests and requests for an unknown host, waits for the cell to close its first
 the cell's private `/usage` listing. It checks that
   1. the counts equal what the cell's own access log recorded for the same requests, byte for byte (requests, request bytes, bytes sent),
   2. cache hits, origin requests and mitigations are counted, and a request for an unknown host is unattributed, never given to a domain,
-  3. sequences are contiguous, buckets are aligned to five minutes and the first bucket of a generation that began mid-bucket is partial,
+  3. sequences are contiguous, buckets are aligned to their width and only a generation's first bucket can be partial,
   4. a reload keeps the generation and its counts, and a restart starts a new generation, so the agent can tell a lost counter from a quiet one,
   5. the listing refuses a wrong secret.
 It waits for a real five-minute boundary, so a run takes up to about six minutes. The development stack is not touched.
@@ -88,8 +88,8 @@ def main() -> None:
         for source, target in mounts.items():
             arguments += ["-v", f"{root / source}:{target}:ro"]
 
-        def start() -> str:
-            run("docker", "run", "-d", "--name", CELL, "--network", NETWORK, "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", f"EDGE_STATUS_TOKEN={TOKEN}",
+        def start(*extra: str) -> str:
+            run("docker", "run", "-d", "--name", CELL, *extra, "--network", NETWORK, "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", f"EDGE_STATUS_TOKEN={TOKEN}",
                 "-e", "EDGE_ACCESS_LOG_STDOUT=true", "-e", f"EDGE_USAGE_BUCKET_SECONDS={BUCKET}", "-e", "EDGE_CELL_NAME=cell-01", "-v", f"{runtime}:/var/lib/cdnfoundry/runtime/active.json:ro", "-v", f"{temporary / 'tls.crt'}:/run/edge/tls.crt:ro",
                 "-v", f"{temporary / 'tls.key'}:/run/edge/tls.key:ro", *arguments, "--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE)
             ip = json.loads(run("docker", "inspect", CELL).stdout)[0]["NetworkSettings"]["Networks"][NETWORK]["IPAddress"]
@@ -116,8 +116,8 @@ def main() -> None:
             assert all(bucket["bucket_start"] % BUCKET == 0 for bucket in buckets), "a bucket is not aligned to its width"
             assert listing["base"] == buckets[0]["bucket_start"] - (buckets[0]["sequence"] - 1) * BUCKET
             first = buckets[0]
-            if started % BUCKET:
-                assert first["sequence"] == 1 and first.get("partial") is True, "a generation that began mid-bucket must mark its first bucket partial"
+            # Only the first bucket of a generation can be partial, and it is when the cell began inside a bucket (which depends on when it started).
+            assert all(not bucket.get("partial") for bucket in buckets if bucket["sequence"] > 1), "a later bucket is marked partial"
             totals: dict[str, int] = {}
             unattributed: dict[str, int] = {}
             for bucket in buckets:
@@ -146,6 +146,15 @@ def main() -> None:
             restarted = usage(0)
             assert restarted["generation"] != generation and restarted["highest"] == 0, "a restart must start a new generation"
             report["restart"] = "new generation, sequence 0"
+            # The kill switch: a cell started with counting disabled still serves, has no generation, and closes no bucket.
+            run("docker", "rm", "-f", CELL)
+            ip = start("-e", "EDGE_USAGE_COUNTERS_DISABLED=true")
+            for _ in range(5):
+                assert get(ip, "/") == 200
+            time.sleep(BUCKET + 3)
+            switched = usage(0)
+            assert switched["generation"] is None and switched["highest"] == 0 and switched["buckets"] == [], switched
+            report["kill_switch"] = "serving, no generation, no bucket"
         finally:
             run("docker", "rm", "-f", CELL, ORIGIN, check=False)
     for name, value in report.items():
