@@ -34,7 +34,7 @@ class AnalyticsSummary extends Widget
             return [...$base, 'state' => 'empty'];
         }
         try {
-            $summary = $store->summary($scope['domains'], $range);
+            $summary = $store->withinWidgetBudget()->summary($scope['domains'], $range);
         } catch (Throwable) {
             return [...$base, 'state' => 'unavailable'];
         }

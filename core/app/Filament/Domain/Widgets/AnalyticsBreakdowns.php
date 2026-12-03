@@ -52,7 +52,7 @@ class AnalyticsBreakdowns extends Widget
         }
         $range = $this->analyticsRange();
         $raw = $this->analyticsRawRange();
-        $store = app(AnalyticsStore::class);
+        $store = app(AnalyticsStore::class)->withinWidgetBudget();
         try {
             [$columns, $rows, $note] = match ($tab) {
                 'status' => $this->shares(['label' => 'Status', 'requests' => 'Requests', 'share' => 'Share'], $store->aggregate($scope['domains'], $range, 'status-codes'), fn (array $row): string => (string) $row['status']),

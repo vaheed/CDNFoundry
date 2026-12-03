@@ -36,6 +36,7 @@ test('stored usage shows incomplete coverage and the build age', async ({ page }
     await signIn(page, 'app', 'user@browser.test', userPassword);
     await page.goto('/app/analytics');
     await settle(page);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const coverage = page.getByTestId('analytics-usage-coverage');
     await expect(coverage).toContainText(/Coverage incomplete\. 1 of \d+ closed hours finalized\./);
     const builtAt = coverage.locator('time');
@@ -52,5 +53,17 @@ test('administrator telemetry shows the age of stored usage coverage', async ({ 
     const coverage = page.getByTestId('admin-usage-coverage');
     await expect(coverage).toContainText('Coverage incomplete. 1 of 24 closed hours finalized.');
     await expect(coverage.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
+    await expectAccessible(page);
+});
+
+test('administrator telemetry keeps available sections after a query error', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/telemetry');
+    await settle(page);
+    await expect(page.getByText('Some analytics unavailable')).toBeVisible();
+    await expect(page.getByRole('row', { name: 'AAAA NOERROR 27' })).toBeVisible();
+    const compression = page.getByTestId('telemetry-compression');
+    await expect(compression.getByRole('status')).toContainText('Compression analytics unavailable');
+    await expect(compression).toHaveScreenshot('admin-telemetry-compression-unavailable.png');
     await expectAccessible(page);
 });

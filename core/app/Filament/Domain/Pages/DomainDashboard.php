@@ -51,7 +51,7 @@ class DomainDashboard extends Dashboard
         $now = CarbonImmutable::now('UTC');
         $range = ['from' => $now->subDay(), 'to' => $now, 'raw' => false, 'error' => null, 'bucket' => 'hour'];
         try {
-            $store = app(AnalyticsStore::class);
+            $store = app(AnalyticsStore::class)->withinWidgetBudget();
             $summary = $store->summary($domains, $range);
             $byDomain = collect($store->aggregate($domains, $range, 'domains'))->keyBy(fn (array $row): int => (int) $row['domain_id'])->all();
         } catch (Throwable) {

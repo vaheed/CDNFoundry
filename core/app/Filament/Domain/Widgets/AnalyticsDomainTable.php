@@ -36,7 +36,7 @@ class AnalyticsDomainTable extends Widget
         }
         $domains = collect($scope['domains'])->keyBy('id');
         try {
-            $rows = app(AnalyticsStore::class)->aggregate($scope['domains'], $this->analyticsRange(), 'domains');
+            $rows = app(AnalyticsStore::class)->withinWidgetBudget()->aggregate($scope['domains'], $this->analyticsRange(), 'domains');
         } catch (Throwable) {
             return ['visible' => true, 'state' => 'unavailable', 'rows' => [], 'hasMore' => false];
         }

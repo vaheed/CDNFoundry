@@ -52,7 +52,7 @@ class AnalyticsRecentLogs extends Widget
             return [...$base, 'state' => 'expired'];
         }
         try {
-            $result = app(AnalyticsStore::class)->logs($scope['domains'], $raw, $stream, null);
+            $result = app(AnalyticsStore::class)->withinWidgetBudget()->logs($scope['domains'], $raw, $stream, null);
         } catch (Throwable) {
             return [...$base, 'state' => 'unavailable'];
         }

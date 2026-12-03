@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\Domain;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,6 +24,16 @@ final class AnalyticsStore
     private const RAW_MAX_HOURS = 24;
 
     private const FAILURE_MEMORY_SECONDS = 10;
+
+    private ?int $widgetDeadline = null;
+
+    public function withinWidgetBudget(): self
+    {
+        $store = clone $this;
+        $store->widgetDeadline = (int) hrtime(true) + (int) (config('services.clickhouse.timeout') * 1_000_000_000);
+
+        return $store;
+    }
 
     public function range(Request $request, bool $raw = false): array
     {
@@ -525,17 +537,24 @@ final class AnalyticsStore
         if ($unavailable) {
             throw new AnalyticsUnavailableException;
         }
-        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $configuration['max_execution_time'], 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
+        $timeout = $this->widgetDeadline === null
+            ? $configuration['timeout']
+            : min($configuration['timeout'], ($this->widgetDeadline - hrtime(true)) / 1_000_000_000);
+        if ($timeout < 0.001) {
+            throw new AnalyticsUnavailableException;
+        }
+        $executionLimit = min($configuration['max_execution_time'], (int) ceil($timeout));
+        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
         foreach ($parameters as $key => $value) {
             $query["param_{$key}"] = $value;
         }
         try {
             $response = Http::withBasicAuth($configuration['username'], $configuration['password'])
-                ->connectTimeout($configuration['connect_timeout'])->timeout($configuration['timeout'])
+                ->connectTimeout(min($configuration['connect_timeout'], $timeout))->timeout($timeout)
                 ->withQueryParameters($query)->withBody($sql.' FORMAT JSONEachRow', 'text/plain')
                 ->post(rtrim($configuration['url'], '/'));
         } catch (Throwable $exception) {
-            if ($exception instanceof ConnectionException) {
+            if ($exception instanceof ConnectionException && ! $this->widgetQueryTimedOut($exception)) {
                 $this->rememberOutage($failureKey);
             }
             throw new AnalyticsUnavailableException(previous: $exception);
@@ -553,6 +572,13 @@ final class AnalyticsStore
         } catch (Throwable $exception) {
             throw new AnalyticsUnavailableException(previous: $exception);
         }
+    }
+
+    private function widgetQueryTimedOut(ConnectionException $exception): bool
+    {
+        $transfer = $exception->getPrevious();
+
+        return $this->widgetDeadline !== null && ($transfer instanceof NetworkTimeoutException || $transfer instanceof ResponseTimeoutException);
     }
 
     private function rememberOutage(string $failureKey): void

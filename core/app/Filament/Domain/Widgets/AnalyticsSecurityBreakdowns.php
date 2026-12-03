@@ -54,7 +54,7 @@ class AnalyticsSecurityBreakdowns extends Widget
             return [...$base, 'state' => 'no_data'];
         }
         $columns = ['label' => ucfirst(strtolower(self::TABS[$tab])), 'requests' => 'Requests', 'mitigated' => 'Mitigated', 'share' => 'Mitigated share'];
-        $store = app(AnalyticsStore::class);
+        $store = app(AnalyticsStore::class)->withinWidgetBudget();
         $note = null;
         try {
             $rows = match ($tab) {

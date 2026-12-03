@@ -65,7 +65,7 @@ test('a redirect added in the sheet appears in the list', async ({ page }) => {
     const sheet = page.locator('.fi-modal-window:visible');
     await sheet.getByRole('combobox', { name: /^Field/ }).selectOption('path');
     await settle(page);
-    await sheet.getByRole('textbox', { name: 'Value*' }).fill('/browser-old');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).fill('/browser-old');
     await sheet.getByRole('textbox', { name: /^URL/ }).fill('/browser-new');
     await sheet.getByRole('button', { name: 'Add redirect' }).click();
     await settle(page);

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Exceptions\AnalyticsUnavailableException;
 use App\Http\Controllers\Admin\UsageController;
 use App\Models\Domain;
 use App\Models\Edge;
@@ -123,6 +124,7 @@ class Telemetry extends Page
         }
         $state = [
             'available' => false,
+            'failedSections' => [],
             'meta' => [
                 'from' => $range['from']->toIso8601String(), 'to' => $range['to']->toIso8601String(),
                 'partial' => true,
@@ -148,56 +150,42 @@ class Telemetry extends Page
         if (! $context->isValid() || count($filterErrors) > count($context->errors)) {
             return $state;
         }
-        try {
-            $state['meta'] = $store->metadata($range);
-            $state['meta']['raw_window_hours'] = $rawHours;
-            $state['summary'] = $store->summary($domain, $range);
-            $traffic = $store->aggregate($domain, $range, 'traffic');
-            $latestTrafficBucket = collect($traffic)->pluck('bucket')->filter()->sort()->last();
-            $state['meta']['aggregate_source_timestamp'] = is_string($latestTrafficBucket)
-                ? CarbonImmutable::parse($latestTrafficBucket, 'UTC')->toIso8601String()
-                : null;
-            $aggregateAge = is_string($latestTrafficBucket)
-                ? abs(CarbonImmutable::now('UTC')->diffInSeconds(CarbonImmutable::parse($latestTrafficBucket, 'UTC')))
-                : null;
-            $state['meta']['aggregate_state'] = match (true) {
-                $aggregateAge === null => 'no_data',
-                $aggregateAge > 14400 => 'stale',
-                $aggregateAge > 7200 => 'delayed',
-                default => 'fresh',
-            };
-            $state['traffic'] = [
-                'items' => array_slice($traffic, 0, $this->trafficLimit),
-                'has_more' => count($traffic) > $this->trafficLimit,
-                'expanded' => $this->trafficLimit > 12,
-            ];
-            $dns = $store->aggregate($domain, $range, 'dns');
-            $state['dns'] = [
-                'items' => array_slice($dns, 0, $this->dnsLimit),
-                'has_more' => count($dns) > $this->dnsLimit,
-                'expanded' => $this->dnsLimit > 12,
-            ];
-            $compression = $store->aggregate($domain, $rawRange, 'compression');
-            $state['compression'] = [
-                'items' => array_slice($compression, 0, $this->compressionLimit),
-                'has_more' => count($compression) > $this->compressionLimit,
-                'expanded' => $this->compressionLimit > 5,
-            ];
-            foreach (array_keys($state['logs']) as $stream) {
-                $result = $store->logs($domain, $rawRange, $stream, null, $stream === 'security' ? null : $statusFamily);
-                $limit = $this->logLimits[$stream] ?? 5;
-                $state['logs'][$stream] = [
-                    'items' => array_slice($result['items'], 0, $limit),
-                    'has_more' => count($result['items']) > $limit || $result['next_cursor'] !== null,
-                    'expanded' => $limit > 5,
-                ];
+        $read = static function (string $section, callable $query) use (&$state, $store): array {
+            try {
+                $result = $query($store->withinWidgetBudget());
+                $state['available'] = true;
+
+                return $result;
+            } catch (AnalyticsUnavailableException) {
+                $state['failedSections'][$section] = true;
+
+                return [];
             }
-            if ($investigationView !== null) {
-                $state['investigation'] = $store->investigation($domain, $range, $rawRange, $investigationView, $statusFamily);
-            }
-            $state['available'] = true;
-        } catch (Throwable) {
-            // PostgreSQL usage and Vector health remain independently useful.
+        };
+
+        $state['meta'] = $store->metadata($range);
+        $state['meta']['raw_window_hours'] = $rawHours;
+        $state['summary'] = $read('summary', fn (AnalyticsStore $analytics) => $analytics->summary($domain, $range));
+        $traffic = $read('traffic', fn (AnalyticsStore $analytics) => $analytics->aggregate($domain, $range, 'traffic'));
+        $latestTrafficBucket = collect($traffic)->pluck('bucket')->filter()->sort()->last();
+        $latestTraffic = is_string($latestTrafficBucket) ? CarbonImmutable::parse($latestTrafficBucket, 'UTC') : null;
+        $state['meta']['aggregate_source_timestamp'] = $latestTraffic?->toIso8601String();
+        $aggregateAge = $latestTraffic === null ? null : abs($rawTo->diffInSeconds($latestTraffic));
+        $state['meta']['aggregate_state'] = match (true) {
+            $aggregateAge === null => 'no_data',
+            $aggregateAge > 14400 => 'stale',
+            $aggregateAge > 7200 => 'delayed',
+            default => 'fresh',
+        };
+        $state['traffic'] = $this->preview($traffic, $this->trafficLimit, 12);
+        $state['dns'] = $this->preview($read('dns', fn (AnalyticsStore $analytics) => $analytics->aggregate($domain, $range, 'dns')), $this->dnsLimit, 12);
+        $state['compression'] = $this->preview($read('compression', fn (AnalyticsStore $analytics) => $analytics->aggregate($domain, $rawRange, 'compression')), $this->compressionLimit, 5);
+        foreach (array_keys($state['logs']) as $stream) {
+            $result = $read($stream, fn (AnalyticsStore $analytics) => $analytics->logs($domain, $rawRange, $stream, null, $stream === 'security' ? null : $statusFamily));
+            $state['logs'][$stream] = $this->preview($result['items'] ?? [], $this->logLimits[$stream] ?? 5, 5, isset($result['next_cursor']));
+        }
+        if ($investigationView !== null) {
+            $state['investigation'] = $read('investigation', fn (AnalyticsStore $analytics) => $analytics->investigation($domain, $range, $rawRange, $investigationView, $statusFamily));
         }
 
         return $state;
@@ -243,6 +231,15 @@ class Telemetry extends Page
     {
         abort_unless(in_array($stream, ['errors', 'security', 'requests'], true), 404);
         $this->logLimits[$stream] = 5;
+    }
+
+    private function preview(array $items, int $limit, int $defaultLimit, bool $hasNextPage = false): array
+    {
+        return [
+            'items' => array_slice($items, 0, $limit),
+            'has_more' => count($items) > $limit || $hasNextPage,
+            'expanded' => $limit > $defaultLimit,
+        ];
     }
 
     private function recentUsage(?Domain $domain): array

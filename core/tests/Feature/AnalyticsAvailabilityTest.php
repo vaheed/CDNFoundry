@@ -6,7 +6,10 @@ use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\Domain;
 use App\Support\AnalyticsStore;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\Psr7\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -15,6 +18,56 @@ use Tests\TestCase;
 class AnalyticsAvailabilityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_a_widget_shares_one_budget_across_queries(): void
+    {
+        config(['services.clickhouse.timeout' => 0.05]);
+        $calls = 0;
+        Http::fake(function () use (&$calls) {
+            if (++$calls === 1) {
+                usleep(75_000);
+            }
+
+            return Http::response('');
+        });
+        $store = app(AnalyticsStore::class);
+        $range = ['from' => CarbonImmutable::now()->subHour(), 'to' => CarbonImmutable::now()];
+
+        try {
+            $store->withinWidgetBudget()->summary(null, $range);
+            $this->fail('The second summary query should not start after the widget deadline.');
+        } catch (AnalyticsUnavailableException) {
+            $this->assertSame(1, $calls);
+        }
+
+        $this->assertSame([], $store->withinWidgetBudget()->aggregate(null, $range, 'traffic'));
+        $this->assertSame(2, $calls);
+    }
+
+    public function test_a_connected_widget_query_timeout_does_not_mark_the_store_down(): void
+    {
+        $calls = 0;
+        Http::fake(function () use (&$calls) {
+            if (++$calls === 1) {
+                $timeout = new NetworkTimeoutException('Widget read timed out', new Request('POST', 'http://clickhouse.test'));
+
+                throw new ConnectionException($timeout->getMessage(), 0, $timeout);
+            }
+
+            return Http::response('');
+        });
+        $store = app(AnalyticsStore::class);
+        $range = ['from' => CarbonImmutable::now()->subHour(), 'to' => CarbonImmutable::now()];
+
+        try {
+            $store->withinWidgetBudget()->aggregate(null, $range, 'traffic');
+            $this->fail('The timed out query should be unavailable.');
+        } catch (AnalyticsUnavailableException) {
+            $this->assertSame([], $store->withinWidgetBudget()->aggregate(null, $range, 'dns'));
+        }
+
+        $this->assertSame(2, $calls);
+    }
 
     public function test_a_query_error_keeps_other_widgets_available(): void
     {

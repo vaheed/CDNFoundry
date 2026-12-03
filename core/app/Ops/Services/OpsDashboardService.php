@@ -33,9 +33,10 @@ final class OpsDashboardService
         return $this->remember('traffic', $context, 15, function () use ($context): array {
             try {
                 $domain = $context->domainId === null ? null : Domain::query()->find($context->domainId);
-                $current = $this->normalizeTrafficRows($this->analytics->operationalTrafficSeries($domain, $context->rangeValue(), $context->edgeId));
+                $analytics = $this->analytics->withinWidgetBudget();
+                $current = $this->normalizeTrafficRows($analytics->operationalTrafficSeries($domain, $context->rangeValue(), $context->edgeId));
                 $previous = $context->compare
-                    ? $this->normalizeTrafficRows($this->analytics->operationalTrafficSeries($domain, $context->comparisonRange(), $context->edgeId))
+                    ? $this->normalizeTrafficRows($analytics->operationalTrafficSeries($domain, $context->comparisonRange(), $context->edgeId))
                     : [];
 
                 return [
@@ -68,9 +69,10 @@ final class OpsDashboardService
         return $this->remember('dns', $context, 30, function () use ($context): array {
             try {
                 $domain = $context->domainId === null ? null : Domain::query()->find($context->domainId);
-                $current = $this->normalizeDnsRows($this->analytics->operationalDnsSeries($domain, $context->rangeValue()));
+                $analytics = $this->analytics->withinWidgetBudget();
+                $current = $this->normalizeDnsRows($analytics->operationalDnsSeries($domain, $context->rangeValue()));
                 $previous = $context->compare
-                    ? $this->normalizeDnsRows($this->analytics->operationalDnsSeries($domain, $context->comparisonRange()))
+                    ? $this->normalizeDnsRows($analytics->operationalDnsSeries($domain, $context->comparisonRange()))
                     : [];
                 $clusters = DnsCluster::query()->where('enabled', true)
                     ->selectRaw("COUNT(*) AS enabled, SUM(CASE WHEN last_health_status = 'healthy' THEN 1 ELSE 0 END) AS healthy")

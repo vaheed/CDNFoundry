@@ -10,6 +10,7 @@ async function openRules(page: Page): Promise<void> {
     await page.locator('table tbody tr a').first().click();
     await settle(page);
     await page.getByRole('tab', { name: /^Firewall$/ }).click();
+    await page.getByRole('tab', { name: /^Rules(?:\s+\d+)?$/ }).click();
     await settle(page);
 }
 
@@ -55,10 +56,10 @@ test('a header field asks for the header name, and the preview reads the rule ba
     const sheet = page.locator('.fi-modal-window:visible');
     await sheet.getByRole('combobox', { name: /^Field/ }).selectOption('header');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Name*' })).toHaveAttribute('placeholder', 'X-Api-Key');
-    await sheet.getByRole('textbox', { name: 'Name*' }).fill('X-Api-Key');
-    await sheet.getByRole('textbox', { name: 'Value*' }).fill('secret');
-    await sheet.getByRole('textbox', { name: 'Value*' }).press('Tab');
+    await expect(sheet.getByRole('textbox', { name: 'Name', exact: true })).toHaveAttribute('placeholder', 'X-Api-Key');
+    await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('X-Api-Key');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).fill('secret');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).press('Tab');
     await settle(page);
     await expect(sheet).toContainText('Header X-Api-Key equals secret');
 });
@@ -72,7 +73,7 @@ test('the attack score field explains its scale and asks for an example number',
     await sheet.getByRole('combobox', { name: /^Operator/ }).selectOption('less_than');
     await settle(page);
     await expect(sheet.getByText('From 1 (attack) to 99 (clean)', { exact: false })).toBeVisible();
-    await expect(sheet.getByRole('spinbutton', { name: 'Value*' })).toHaveAttribute('placeholder', '20');
+    await expect(sheet.getByRole('spinbutton', { name: 'Value', exact: true })).toHaveAttribute('placeholder', '20');
     await expectAccessible(page);
 });
 
@@ -87,7 +88,7 @@ test('the rate limit fields appear with the toggle, with examples and a per-cell
     await expect(sheet.getByRole('spinbutton', { name: /^Then for/ })).toHaveAttribute('placeholder', '300');
     await sheet.getByRole('combobox', { name: /^Count by/ }).selectOption('header');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Header name*' })).toHaveAttribute('placeholder', 'X-Api-Key');
+    await expect(sheet.getByRole('textbox', { name: 'Header name', exact: true })).toHaveAttribute('placeholder', 'X-Api-Key');
     // A rate limit offers block, challenge, and log only.
     const actions = await sheet.getByRole('combobox', { name: /^Action/ }).locator('option').allTextContents();
     expect(actions.join('|')).not.toContain('Allow');
@@ -164,8 +165,8 @@ test('the sheet offers shadow mode for block and challenge only, an end time, an
     await expect(sheet.getByRole('combobox', { name: /^Mode/ })).toBeVisible();
     await sheet.getByRole('combobox', { name: /^Field/ }).selectOption('path');
     await settle(page);
-    await sheet.getByRole('textbox', { name: 'Value*' }).fill('/signup');
-    await sheet.getByRole('textbox', { name: 'Value*' }).press('Tab');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).fill('/signup');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).press('Tab');
     await settle(page);
     await sheet.getByText('Details').click();
     await expect(sheet.getByText('Ends at')).toBeVisible();
@@ -201,19 +202,19 @@ test('a rate limit offers window, scope, response counting and combined keys, ea
     const key = sheet.getByRole('combobox', { name: /^Count by/ });
     await key.selectOption('cookie');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Cookie name*' })).toHaveAttribute('placeholder', 'session');
+    await expect(sheet.getByRole('textbox', { name: 'Cookie name', exact: true })).toHaveAttribute('placeholder', 'session');
     await key.selectOption('query_arg');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Argument name*' })).toHaveAttribute('placeholder', 'token');
+    await expect(sheet.getByRole('textbox', { name: 'Argument name', exact: true })).toHaveAttribute('placeholder', 'token');
 
     // A second key shows its own name field only when it needs one.
-    await expect(sheet.getByRole('textbox', { name: 'Second name*' })).toHaveCount(0);
+    await expect(sheet.getByRole('textbox', { name: 'Second name', exact: true })).toHaveCount(0);
     await sheet.getByRole('combobox', { name: /^And also by/ }).selectOption('header');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Second name*' })).toHaveAttribute('placeholder', 'user');
+    await expect(sheet.getByRole('textbox', { name: 'Second name', exact: true })).toHaveAttribute('placeholder', 'user');
     await sheet.getByRole('combobox', { name: /^And also by/ }).selectOption('country');
     await settle(page);
-    await expect(sheet.getByRole('textbox', { name: 'Second name*' })).toHaveCount(0);
+    await expect(sheet.getByRole('textbox', { name: 'Second name', exact: true })).toHaveCount(0);
 
     // Response counting is a list of statuses with an example and a hint.
     const statuses = sheet.getByRole('combobox', { name: /^Count only responses/ });
@@ -233,7 +234,7 @@ test('a rate limit rule is saved with its window, scope and counted statuses, an
     await sheet.getByRole('combobox', { name: /^Action/ }).selectOption('block');
     await sheet.getByRole('combobox', { name: /^Count by/ }).selectOption('cookie');
     await settle(page);
-    await sheet.getByRole('textbox', { name: 'Cookie name*' }).fill('sid');
+    await sheet.getByRole('textbox', { name: 'Cookie name', exact: true }).fill('sid');
     await sheet.getByRole('spinbutton', { name: /^Requests/ }).fill('5');
     await sheet.getByRole('combobox', { name: /^Per/ }).selectOption('600');
     await sheet.getByRole('combobox', { name: /^Window/ }).selectOption('sliding');

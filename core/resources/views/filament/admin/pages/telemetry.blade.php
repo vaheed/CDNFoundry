@@ -4,6 +4,7 @@
         $display = app(\App\Support\PlatformSettings::class);
         $filterOptions = $this->filterOptions;
         $summary = $state['summary'];
+        $failed = $state['failedSections'];
         $formatBytes = function (int|float|string|null $value): string {
             $bytes = max(0, (float) ($value ?? 0));
             $units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -34,7 +35,13 @@
 
         <x-filament::section heading="Telemetry status" :description="'Finalized through ' . $display->formatTimestamp($state['meta']['finalized_until'] ?? null, 'Y-m-d H:i')" icon="phosphor-pulse">
             <div class="flex flex-wrap gap-3">
-                <x-ui.status-pill :tone="$state['available'] ? 'success' : 'danger'">ClickHouse {{ $state['available'] ? 'available' : 'unavailable' }}</x-ui.status-pill>
+                @if (!$state['available'])
+                    <x-ui.status-pill tone="danger">ClickHouse unavailable</x-ui.status-pill>
+                @elseif ($failed)
+                    <x-ui.status-pill tone="warning">Some analytics unavailable</x-ui.status-pill>
+                @else
+                    <x-ui.status-pill tone="success">ClickHouse available</x-ui.status-pill>
+                @endif
                 <x-ui.status-pill :tone="$state['buffer']['available'] ? 'success' : 'warning'">Vector metrics {{ $state['buffer']['available'] ? 'available' : 'unavailable' }}</x-ui.status-pill>
                 <x-ui.status-pill :tone="($state['meta']['partial'] ?? true) ? 'info' : 'success'">{{ ($state['meta']['partial'] ?? true) ? 'Live window included' : 'Fully finalized range' }}</x-ui.status-pill>
             </div>
@@ -53,6 +60,9 @@
             @if ($state['filters']['view'])
                 <x-filament::section :heading="str($state['filters']['view'])->headline() . ' details'" description="Detail tables for the selected focus, filtered by the range and domain above." icon="phosphor-magnifying-glass" data-testid="telemetry-investigation">
                     <div class="cdn-dashboard-columns">
+                        @if (isset($failed['investigation']))
+                            <x-ui.empty-state title="Analytics details unavailable" />
+                        @endif
                         @foreach ($state['investigation'] as $table)
                             <div @class(['min-w-0', 'lg:col-span-2' => array_key_exists('path', $table['columns']) || array_key_exists('qname', $table['columns']) || array_key_exists('origin_error', $table['columns'])])>
                                 <div class="cdn-row-title">{{ $table['title'] }}</div>
@@ -76,18 +86,22 @@
                 </x-filament::section>
             @endif
 
-            <div class="cdn-stat-grid">
-                @foreach ([
-                    ['label' => 'Requests', 'value' => number_format((int) ($summary['requests'] ?? 0)), 'description' => null, 'tone' => 'success'],
-                    ['label' => 'Bandwidth', 'value' => $formatBytes(((int) ($summary['bytes_in'] ?? 0)) + ((int) ($summary['bytes_out'] ?? 0))), 'description' => null, 'tone' => 'success'],
-                    ['label' => 'Cache hit ratio', 'value' => number_format(((float) ($summary['cache_ratio'] ?? 0)) * 100, 1) . '%', 'description' => number_format((int) ($summary['cache_hits'] ?? 0)) . ' cached', 'tone' => 'success'],
-                    ['label' => 'DNS queries', 'value' => number_format((int) ($summary['dns_queries'] ?? 0)), 'description' => null, 'tone' => 'success'],
-                    ['label' => 'Origin errors', 'value' => number_format((int) ($summary['origin_errors'] ?? 0)), 'description' => null, 'tone' => ((int) ($summary['origin_errors'] ?? 0)) > 0 ? 'warning' : 'success'],
-                    ['label' => 'Security blocks', 'value' => number_format((int) ($summary['security_blocks'] ?? 0)), 'description' => null, 'tone' => 'warning'],
-                ] as $stat)
-                    <x-ui.stat-card :label="$stat['label']" :value="$stat['value']" :description="$stat['description']" :tone="$stat['tone']" />
-                @endforeach
-            </div>
+            @if (isset($failed['summary']))
+                <x-ui.empty-state title="Analytics summary unavailable" />
+            @else
+                <div class="cdn-stat-grid">
+                    @foreach ([
+                        ['label' => 'Requests', 'value' => number_format((int) ($summary['requests'] ?? 0)), 'description' => null, 'tone' => 'success'],
+                        ['label' => 'Bandwidth', 'value' => $formatBytes(((int) ($summary['bytes_in'] ?? 0)) + ((int) ($summary['bytes_out'] ?? 0))), 'description' => null, 'tone' => 'success'],
+                        ['label' => 'Cache hit ratio', 'value' => number_format(((float) ($summary['cache_ratio'] ?? 0)) * 100, 1) . '%', 'description' => number_format((int) ($summary['cache_hits'] ?? 0)) . ' cached', 'tone' => 'success'],
+                        ['label' => 'DNS queries', 'value' => number_format((int) ($summary['dns_queries'] ?? 0)), 'description' => null, 'tone' => 'success'],
+                        ['label' => 'Origin errors', 'value' => number_format((int) ($summary['origin_errors'] ?? 0)), 'description' => null, 'tone' => ((int) ($summary['origin_errors'] ?? 0)) > 0 ? 'warning' : 'success'],
+                        ['label' => 'Security blocks', 'value' => number_format((int) ($summary['security_blocks'] ?? 0)), 'description' => null, 'tone' => 'warning'],
+                    ] as $stat)
+                        <x-ui.stat-card :label="$stat['label']" :value="$stat['value']" :description="$stat['description']" :tone="$stat['tone']" />
+                    @endforeach
+                </div>
+            @endif
 
             <div class="cdn-dashboard-columns">
                 @livewire(\App\Filament\Admin\Widgets\TrafficOverviewChart::class, ['pageFilters' => ['range' => $state['filters']['range'], 'compare' => true, 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-traffic-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
@@ -96,91 +110,103 @@
 
             <div class="cdn-dashboard-columns">
                 <x-filament::section heading="Global traffic" icon="phosphor-chart-bar">
-                    <x-ui.data-table caption="Global hourly traffic" auto class="[&_.cdn-data-table]:min-w-[24rem]" role="region" tabindex="0" aria-label="Global hourly traffic, scrolls sideways on a narrow screen">
-                        <x-slot:header><tr><th>Hour</th><th class="text-right">Requests</th><th class="text-right">Transfer</th></tr></x-slot:header>
-                                @forelse ($state['traffic']['items'] as $row)
-                                    <tr><td class="px-3 py-2" title="{{ $display->formatTimestamp($row['bucket'] ?? null) }}">{{ $display->formatTimestamp($row['bucket'] ?? null, 'M j, H:i') }}</td><td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['requests'] ?? 0)) }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes(((int) ($row['bytes_in'] ?? 0)) + ((int) ($row['bytes_out'] ?? 0))) }}</td></tr>
-                                @empty
-                                    <tr><td colspan="3" class="px-3 py-6 text-center text-gray-500">No traffic was recorded in this range.</td></tr>
-                                @endforelse
-                    </x-ui.data-table>
-                    @if ($state['traffic']['has_more'] || $state['traffic']['expanded'])
-                        <div class="mt-3 flex justify-end gap-2">
-                            @if ($state['traffic']['has_more'])
-                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreTraffic">Show more</x-filament::button>
-                            @endif
-                            @if ($state['traffic']['expanded'])
-                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerTraffic">Show fewer</x-filament::button>
-                            @endif
-                        </div>
+                    @if (isset($failed['traffic']))
+                        <x-ui.empty-state title="Traffic analytics unavailable" />
+                    @else
+                        <x-ui.data-table caption="Global hourly traffic" auto class="[&_.cdn-data-table]:min-w-[24rem]" role="region" tabindex="0" aria-label="Global hourly traffic, scrolls sideways on a narrow screen">
+                            <x-slot:header><tr><th>Hour</th><th class="text-right">Requests</th><th class="text-right">Transfer</th></tr></x-slot:header>
+                                    @forelse ($state['traffic']['items'] as $row)
+                                        <tr><td class="px-3 py-2" title="{{ $display->formatTimestamp($row['bucket'] ?? null) }}">{{ $display->formatTimestamp($row['bucket'] ?? null, 'M j, H:i') }}</td><td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['requests'] ?? 0)) }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes(((int) ($row['bytes_in'] ?? 0)) + ((int) ($row['bytes_out'] ?? 0))) }}</td></tr>
+                                    @empty
+                                        <tr><td colspan="3" class="px-3 py-6 text-center text-gray-500">No traffic was recorded in this range.</td></tr>
+                                    @endforelse
+                        </x-ui.data-table>
+                        @if ($state['traffic']['has_more'] || $state['traffic']['expanded'])
+                            <div class="mt-3 flex justify-end gap-2">
+                                @if ($state['traffic']['has_more'])
+                                    <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreTraffic">Show more</x-filament::button>
+                                @endif
+                                @if ($state['traffic']['expanded'])
+                                    <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerTraffic">Show fewer</x-filament::button>
+                                @endif
+                            </div>
+                        @endif
                     @endif
                 </x-filament::section>
 
                 <x-filament::section heading="Global DNS" icon="phosphor-globe">
-                    <x-ui.data-table caption="Global DNS responses" auto class="[&_.cdn-data-table]:min-w-[24rem]" role="region" tabindex="0" aria-label="Global DNS responses, scrolls sideways on a narrow screen">
-                        <x-slot:header><tr><th>Type</th><th>Response</th><th class="text-right">Queries</th></tr></x-slot:header>
-                                @forelse ($state['dns']['items'] as $row)
-                                    <tr><td class="px-3 py-2 font-medium">{{ $row['qtype'] ?? 'Unknown' }}</td><td class="px-3 py-2">{{ $row['rcode'] ?? 'Unknown' }}</td><td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['queries'] ?? 0)) }}</td></tr>
-                                @empty
-                                    <tr><td colspan="3" class="px-3 py-6 text-center text-gray-500">No DNS activity was recorded in this range.</td></tr>
-                                @endforelse
-                    </x-ui.data-table>
-                    @if ($state['dns']['has_more'] || $state['dns']['expanded'])
-                        <div class="mt-3 flex justify-end gap-2">
-                            @if ($state['dns']['has_more'])
-                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreDns" data-testid="telemetry-dns-more">Show more</x-filament::button>
-                            @endif
-                            @if ($state['dns']['expanded'])
-                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerDns">Show fewer</x-filament::button>
-                            @endif
-                        </div>
+                    @if (isset($failed['dns']))
+                        <x-ui.empty-state title="DNS analytics unavailable" />
+                    @else
+                        <x-ui.data-table caption="Global DNS responses" auto class="[&_.cdn-data-table]:min-w-[24rem]" role="region" tabindex="0" aria-label="Global DNS responses, scrolls sideways on a narrow screen">
+                            <x-slot:header><tr><th>Type</th><th>Response</th><th class="text-right">Queries</th></tr></x-slot:header>
+                                    @forelse ($state['dns']['items'] as $row)
+                                        <tr><td class="px-3 py-2 font-medium">{{ $row['qtype'] ?? 'Unknown' }}</td><td class="px-3 py-2">{{ $row['rcode'] ?? 'Unknown' }}</td><td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['queries'] ?? 0)) }}</td></tr>
+                                    @empty
+                                        <tr><td colspan="3" class="px-3 py-6 text-center text-gray-500">No DNS activity was recorded in this range.</td></tr>
+                                    @endforelse
+                        </x-ui.data-table>
+                        @if ($state['dns']['has_more'] || $state['dns']['expanded'])
+                            <div class="mt-3 flex justify-end gap-2">
+                                @if ($state['dns']['has_more'])
+                                    <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreDns" data-testid="telemetry-dns-more">Show more</x-filament::button>
+                                @endif
+                                @if ($state['dns']['expanded'])
+                                    <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerDns">Show fewer</x-filament::button>
+                                @endif
+                            </div>
+                        @endif
                     @endif
                 </x-filament::section>
             </div>
 
-            <x-filament::section heading="Compression savings" :description="'Latest ' . $state['meta']['raw_window_hours'] . ' hours'" icon="phosphor-arrows-in">
-                <x-ui.data-table caption="Compression savings by encoding" class="[&_.cdn-data-table]:min-w-[48rem]" role="region" tabindex="0" aria-label="Compression savings by encoding">
-                    <x-slot:header><tr><th class="text-left">Encoding / profile</th><th class="text-left">Fallback</th><th class="text-right">Requests</th><th class="text-right">Delivered</th><th class="text-right">Saved</th><th class="text-right">Savings</th></tr></x-slot:header>
-                    @forelse ($state['compression']['items'] as $row)
-                        @php
-                            $encoding = strtolower((string) ($row['encoding'] ?? 'identity'));
-                            $encodingLabel = strtoupper($encoding);
-                            $profileLabel = $encoding === 'identity'
-                                ? 'No content encoding'
-                                : str($row['profile'] ?? 'off')->replace('_', ' ')->headline()->toString();
-                            $fallback = (string) ($row['fallback'] ?? 'none');
-                            $fallbackLabel = match ($fallback) {
-                                'client_identity' => 'Client requested uncompressed',
-                                'cpu_pressure_identity' => 'Skipped to protect CPU capacity',
-                                'emergency_disabled' => 'Skipped: compression disabled',
-                                'range_identity' => 'Skipped: partial range response',
-                                'none', '' => $encoding === 'identity'
-                                    ? 'Normal: not eligible or below size limit'
-                                    : 'Not needed',
-                                default => str($fallback)->replace('_', ' ')->headline()->toString(),
-                            };
-                        @endphp
-                        <tr>
-                            <td class="px-3 py-2 text-left"><div class="font-medium">{{ $encodingLabel }}</div><div class="text-xs text-gray-500">{{ $profileLabel }}</div></td>
-                            <td class="px-3 py-2 text-left">{{ $fallbackLabel }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['requests'] ?? 0)) }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes($row['delivered_bytes'] ?? 0) }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes($row['bytes_saved'] ?? 0) }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">{{ number_format(((float) ($row['savings_ratio'] ?? 0)) * 100, 1) }}%</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6" class="px-3 py-6 text-center text-gray-500">No compression events were recorded in the latest {{ $state['meta']['raw_window_hours'] }} hours.</td></tr>
-                    @endforelse
-                </x-ui.data-table>
-                @if ($state['compression']['has_more'] || $state['compression']['expanded'])
-                    <div class="mt-3 flex justify-end gap-2">
-                        @if ($state['compression']['has_more'])
-                            <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreCompression">Show more</x-filament::button>
-                        @endif
-                        @if ($state['compression']['expanded'])
-                            <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerCompression">Show fewer</x-filament::button>
-                        @endif
-                    </div>
+            <x-filament::section heading="Compression savings" :description="'Latest ' . $state['meta']['raw_window_hours'] . ' hours'" icon="phosphor-arrows-in" data-testid="telemetry-compression">
+                @if (isset($failed['compression']))
+                    <x-ui.empty-state title="Compression analytics unavailable" />
+                @else
+                    <x-ui.data-table caption="Compression savings by encoding" class="[&_.cdn-data-table]:min-w-[48rem]" role="region" tabindex="0" aria-label="Compression savings by encoding">
+                        <x-slot:header><tr><th class="text-left">Encoding / profile</th><th class="text-left">Fallback</th><th class="text-right">Requests</th><th class="text-right">Delivered</th><th class="text-right">Saved</th><th class="text-right">Savings</th></tr></x-slot:header>
+                        @forelse ($state['compression']['items'] as $row)
+                            @php
+                                $encoding = strtolower((string) ($row['encoding'] ?? 'identity'));
+                                $encodingLabel = strtoupper($encoding);
+                                $profileLabel = $encoding === 'identity'
+                                    ? 'No content encoding'
+                                    : str($row['profile'] ?? 'off')->replace('_', ' ')->headline()->toString();
+                                $fallback = (string) ($row['fallback'] ?? 'none');
+                                $fallbackLabel = match ($fallback) {
+                                    'client_identity' => 'Client requested uncompressed',
+                                    'cpu_pressure_identity' => 'Skipped to protect CPU capacity',
+                                    'emergency_disabled' => 'Skipped: compression disabled',
+                                    'range_identity' => 'Skipped: partial range response',
+                                    'none', '' => $encoding === 'identity'
+                                        ? 'Normal: not eligible or below size limit'
+                                        : 'Not needed',
+                                    default => str($fallback)->replace('_', ' ')->headline()->toString(),
+                                };
+                            @endphp
+                            <tr>
+                                <td class="px-3 py-2 text-left"><div class="font-medium">{{ $encodingLabel }}</div><div class="text-xs text-gray-500">{{ $profileLabel }}</div></td>
+                                <td class="px-3 py-2 text-left">{{ $fallbackLabel }}</td>
+                                <td class="px-3 py-2 text-right tabular-nums">{{ number_format((int) ($row['requests'] ?? 0)) }}</td>
+                                <td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes($row['delivered_bytes'] ?? 0) }}</td>
+                                <td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes($row['bytes_saved'] ?? 0) }}</td>
+                                <td class="px-3 py-2 text-right tabular-nums">{{ number_format(((float) ($row['savings_ratio'] ?? 0)) * 100, 1) }}%</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="px-3 py-6 text-center text-gray-500">No compression events were recorded in the latest {{ $state['meta']['raw_window_hours'] }} hours.</td></tr>
+                        @endforelse
+                    </x-ui.data-table>
+                    @if ($state['compression']['has_more'] || $state['compression']['expanded'])
+                        <div class="mt-3 flex justify-end gap-2">
+                            @if ($state['compression']['has_more'])
+                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreCompression">Show more</x-filament::button>
+                            @endif
+                            @if ($state['compression']['expanded'])
+                                <x-filament::button size="sm" color="gray" icon="phosphor-caret-up" wire:click="showFewerCompression">Show fewer</x-filament::button>
+                            @endif
+                        </div>
+                    @endif
                 @endif
             </x-filament::section>
 
@@ -201,10 +227,14 @@
                                         @if (isset($row['status']))<span class="cdn-status-pill" data-tone="{{ (int) $row['status'] >= 500 ? 'danger' : 'warning' }}">{{ $row['status'] }}</span>@endif
                                     </div>
                                 @empty
-                                    <x-ui.empty-state :title="'No ' . ($stream === 'requests' ? 'edge request' : $stream) . ' events'" :description="'Nothing was recorded in the latest ' . $state['meta']['raw_window_hours'] . ' hours.'" />
+                                    @if (isset($failed[$stream]))
+                                        <x-ui.empty-state title="Log preview unavailable" />
+                                    @else
+                                        <x-ui.empty-state :title="'No ' . ($stream === 'requests' ? 'edge request' : $stream) . ' events'" :description="'Nothing was recorded in the latest ' . $state['meta']['raw_window_hours'] . ' hours.'" />
+                                    @endif
                                 @endforelse
                             </div>
-                            @if ($logState['has_more'] || $logState['expanded'])
+                            @if (!isset($failed[$stream]) && ($logState['has_more'] || $logState['expanded']))
                                 <div class="mt-3 flex justify-center gap-2">
                                     @if ($logState['has_more'])
                                         <x-filament::button size="sm" color="gray" icon="phosphor-caret-down" wire:click="showMoreLogs('{{ $stream }}')">Show more</x-filament::button>

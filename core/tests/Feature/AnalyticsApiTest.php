@@ -257,6 +257,24 @@ class AnalyticsApiTest extends TestCase
         $this->actingAs($admin)->get('/admin/telemetry')->assertOk()->assertSee('ClickHouse unavailable')->assertSee('Traffic serving is independent');
     }
 
+    public function test_a_failed_admin_telemetry_query_keeps_other_sections_visible(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Http::fake([
+            config('services.clickhouse.url').'*' => fn ($request) => str_contains($request->body(), 'AS bytes_saved')
+                ? Http::response('query exceeded its memory limit', 500)
+                : Http::response(''),
+            'http://vector:9598/metrics' => Http::response('', 503),
+        ]);
+
+        $this->actingAs($admin)->get('/admin/telemetry')
+            ->assertOk()
+            ->assertSee('Some analytics unavailable')
+            ->assertSee('Compression analytics unavailable')
+            ->assertSee('No DNS activity was recorded')
+            ->assertSee('Finalized usage');
+    }
+
     private function ownedDomain(): array
     {
         $user = User::factory()->create();

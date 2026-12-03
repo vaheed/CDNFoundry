@@ -57,7 +57,7 @@ test('create rule starts from the request, and an exception is offered only wher
     await rows.nth(0).getByRole('button', { name: 'Create rule' }).click();
     const sheet = page.locator('.fi-modal-window:visible');
     await expect(sheet.getByRole('heading', { name: 'Create a rule from this request' })).toBeVisible();
-    await expect(sheet.getByRole('textbox', { name: 'Value*' }).first()).toHaveValue('/admin/login');
+    await expect(sheet.getByRole('textbox', { name: 'Value', exact: true }).first()).toHaveValue('/admin/login');
     await expect(sheet.getByRole('heading', { name: 'Path equals /admin/login' })).toBeVisible();
     await expect(sheet.getByTestId('rule-reads-as')).toContainText('Path equals /admin/login');
     await expectAccessible(page);

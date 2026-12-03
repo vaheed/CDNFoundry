@@ -5,6 +5,11 @@
 // refused with a query error so browsers can show partial analytics without poisoning the shared outage cache.
 
 $sql = (string) file_get_contents('php://input');
+if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
+    echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
+
+    return;
+}
 if (($_GET['param_domain_id'] ?? '') === '3' && (str_contains($sql, 'solved_challenges') || str_contains($sql, 'GROUP BY minute'))) {
     return;
 }
