@@ -1,6 +1,6 @@
 ---
 title: Staging qualification, 4 December 2026
-description: Verified the 2.2.0 fleet upgrade on the three-host staging fleet, found and fixed two Fleet check bugs, and recorded serving continuity through the transition. Roadmap item A1 is partially evidenced; A2 to A12 remain open.
+description: Verified the 2.2.0 fleet upgrade on the three-host staging fleet, found and fixed three Fleet/platform-health bugs, and under an owner-granted maintenance window ran five continuity drills (control outage, node restart, cell kill, agent kill, ClickHouse outage) with serving continuity recorded through each. Roadmap items A1, A2 and A7 are partially evidenced; A3, A4, A6 and A8 to A12 remain open.
 ---
 
 # Staging qualification, 4 December 2026
@@ -138,6 +138,71 @@ Fleet `doctor` check, single bounded `curl`/`dig` probes at ordinary request vol
 loopback-alias line on each host, to silence `sudo`'s hostname-resolution warning; nothing else on any host's
 configuration changed).
 
+## Maintenance-window drills: control outage and a node restart under real traffic
+
+Later the same day, the owner gave explicit go-ahead for a maintenance window on this fleet, accepting that the real
+domains found above (see [Safety finding](#safety-finding-this-fleet-is-not-synthetic-only)) could see visible impact
+during each drill. Both drills below used only the declared test domain (`10dl.ir`) as the probed hostname; the
+drills themselves act on whole hosts/services, so the real domains shared the same fate as the test domain for each
+drill's duration, by design of the drill, not by targeting them.
+
+Both drills used `tests/e2e/staging_continuity.py`, an existing script that was not run against this fleet before
+today. Before each run, a stable static asset (`/favicon.ico`, the same byte-for-byte response confirmed from both
+PoPs) was selected as the probe target, so a wrong or stale answer would be caught by its SHA-256.
+
+**A2/A5: bounded control-plane outage.** `core`, `horizon` and `scheduler` were stopped on control-1, sampled from
+both edges three times two seconds apart while stopped, then restarted. Result: `passed`. Both edges answered `10dl.ir`
+with status 200 and the expected byte-identical content before, throughout, and after the outage; TLS certificate
+fingerprints matched across every sample; named Docker volumes were unchanged (verified by a sorted volume-name
+inventory hash taken before and after). This demonstrates DNS and HTTP serving do not depend on the control plane
+being reachable, for a bounded (under two minutes) outage — the roadmap's longer windows (one hour, over 24 hours)
+remain open, see [Limitations](#limitations).
+
+**A2/A7: a real PoP node restart under load.** `systemctl restart docker` was issued against pop-1 (the EU edge),
+restarting every container on that host (DNS, edge agent, all OpenResty cells) at once, while pop-2 (the other real
+edge) was sampled three times during the restart and pop-1 was polled every three seconds after the command returned
+until it answered correctly again. Result: `passed`. The peer edge (pop-2) served `10dl.ir` correctly throughout
+pop-1's restart; pop-1 itself recovered and served the expected content again; named Docker volumes on pop-1 were
+unchanged. This is real evidence of "a node restart under load" (A2) and "a real PoP restart" (A7) on the actual
+fleet, not a synthetic or local-host substitute.
+
+**A2: a single cell killed alone.** `cell-02` (one of pop-2's eight OpenResty cells) was stopped alone through
+`docker compose stop cell-02`, leaving its seven siblings, the edge agent and edge gateway running. Sampled from both
+edges three times while stopped. Result: `passed`. Both edges, including pop-2 itself, kept answering `10dl.ir` with
+status 200 and the expected content throughout — the edge gateway routed around the dead cell without a visible
+failure. `cell-02` was restarted and returned to `running`.
+
+**A2: the edge agent killed alone, cells untouched.** `edge-agent` on pop-2 was stopped alone, leaving all eight cells
+and the edge gateway running. Sampled from both edges three times while stopped. Result: `passed`. Both edges kept
+serving `10dl.ir` correctly, confirming the request path does not depend on the agent being up — it handles control
+communication and telemetry, not serving. `edge-agent` was restarted and returned to `running`.
+
+**A2: a ClickHouse outage.** `clickhouse` on control-1 was stopped alone (a separate service from `core`/`horizon`/
+`scheduler`, so this is a different check than the control-plane outage above), sampled from both edges three times
+while stopped. Result: `passed`. Both edges kept serving `10dl.ir` correctly — cells and DNS never call ClickHouse
+directly, only Vector does, so losing it has no path to affect serving. `clickhouse` was restarted and returned to
+`running`. This drill did not attempt to saturate the telemetry buffer or measure analytics-side data loss during the
+outage; it only proves serving continuity.
+
+All five reports are saved in full (masked IPs only within this document; raw addresses stay in the untracked
+`.stage/qualification-2026-12-04-window/` directory): `a2-control-outage-report.json`,
+`a5-edge-restart-pop1-report.json`, `a2-cell-kill-pop2-report.json`, `a2-agent-kill-pop2-report.json`, and
+`a2-clickhouse-outage-report.json`.
+
+**New capability added for these drills.** `tests/e2e/staging_continuity.py` gained a third mode, `service-stop`,
+which stops one named compose service alone (validated against a plain service-name pattern) and samples both edges
+while it is down, restoring it in `finally`, the same safety shape as the existing two modes. This is what ran the
+cell-kill, agent-kill and ClickHouse-outage drills above; `control-outage` and `edge-restart` are unchanged.
+
+**What this does not close.** A2 still needs: 24 hours of real traffic as a baseline, a control-plane outage of one
+hour and of more than 24 hours (today's was under two minutes), and duplicate/reordered agent reports. A7 still
+needs: the Stage J outage matrix run against this real fleet (today's Stage J matrix run referenced in the 3
+December record used a disposable local cell, not this fleet), resource exhaustion, the production 1 GiB telemetry
+buffer saturated for real, and PoP-to-PoP probe cost at 80 and 100 edges (this fleet has two). A5 still needs the
+Fleet-driven reload/targeted-recreation/grouped-rollback and one-shot migration/bootstrap container paths
+specifically (today's drills used `docker compose`/`systemctl` directly, not a Fleet release action, because no new
+release is being deployed in this window).
+
 ## Storage shape, checked against the intended model
 
 The owner's intended shape: the control database holds desired state and bounded summaries; a usage/reporting store
@@ -174,10 +239,14 @@ Run once at the start of the session (before the `SystemHealth` fix) and once af
 - The actual upgrade and any rollback were not executed or observed step-by-step in this session; they were already
   applied. A1 is **not** closed: it still needs the mixed-version window (old cell, new agent, and the reverse) and a
   real rollback drill with recorded request/DNS success rates under real traffic, run deliberately and observed.
-- A2 through A12 (24-hour counter-path soak, hot-path/DNS counter cost measurement, live activation on real hosts,
-  origin probe worker convergence and G.10 scenarios, the Stage J outage matrix, legacy header end-of-life, Grafana
-  fixtures, storage/WAL sizing, 30-day usage reconciliation, and the full release record) were not attempted this
-  session: each needs sustained real traffic, injected failures, or elapsed time (hours to 30 days) that a single
-  working session cannot produce. Phase 11 and Phase 12 remain fully open behind Part A.
-- No test was run that this record does not list above. The fleet pytest count above is the only automated
-  qualification executed this session.
+- A2 and A7 gained real evidence (the control-outage, node-restart, cell-kill, agent-kill and ClickHouse-outage
+  drills above) but are not closed: the 24-hour/1-hour/>24-hour windows, duplicate/reordered reports, the Stage J
+  matrix on this fleet, resource exhaustion, telemetry buffer saturation, and the 80/100-edge probe cost all remain
+  open, each needing sustained real traffic, injected failures, or elapsed time a single working session cannot
+  produce.
+- A3, A4, A6, A8 through A12 (hot-path/DNS counter cost measurement, live Fleet-driven activation, origin probe
+  worker convergence and G.10 scenarios, legacy header end-of-life, Grafana fixtures, storage/WAL sizing, 30-day
+  usage reconciliation, and the full release record) were not attempted this session. Phase 11 and Phase 12 remain
+  fully open behind Part A.
+- No test was run that this record does not list above. The fleet pytest count and the five `staging_continuity.py`
+  drills above are the only automated/runtime qualification executed this session.
