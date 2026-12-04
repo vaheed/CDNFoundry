@@ -1,0 +1,73 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot pull request without human action, but only once CI has actually passed on
+# it and only for a patch or minor bump (including a security update at that level). A major bump
+# always waits for a human: it can change behavior the contract does not let an agent judge alone.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the pull request this run belongs to
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Read the pull request author and branch
+        id: lookup
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh api "repos/$REPO/pulls/$NUMBER" > pr.json
+          echo "login=$(jq -r .user.login pr.json)" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(jq -r .head.ref pr.json)" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$(jq -r .base.ref pr.json)" >> "$GITHUB_OUTPUT"
+      - name: Checkout (needed only to read dependency metadata)
+        if: steps.lookup.outputs.login == 'dependabot[bot]'
+        uses: actions/checkout@v4
+      - name: Classify the update
+        id: metadata
+        if: steps.lookup.outputs.login == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Approve and merge a patch or minor update
+        if: >
+          steps.lookup.outputs.login == 'dependabot[bot]' &&
+          steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr review "$NUMBER" --repo "$REPO" --approve
+          gh pr merge "$NUMBER" --repo "$REPO" --squash --delete-branch
+      - name: Leave a major update for a human
+        if: >
+          steps.lookup.outputs.login == 'dependabot[bot]' &&
+          steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr comment "$NUMBER" --repo "$REPO" \
+            --body "CI passed, but this is a major-version update. It stays for a human to review and merge, not auto-merged."
