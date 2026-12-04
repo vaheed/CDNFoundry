@@ -945,6 +945,9 @@ services:
     image: prom/alertmanager:v0.34.1@sha256:e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a
     profiles: [telemetry]
     entrypoint: [/bin/sh, /usr/local/bin/alertmanager-start]
+    # The webhook bearer token is root:82 mode 0640, the same group Prometheus joins to read it. Without the group every
+    # notification fails with "permission denied" and no alert reaches the control plane.
+    group_add: ["82"]
     volumes:
       - ./docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./docker/alertmanager/start.sh:/usr/local/bin/alertmanager-start:ro
