@@ -103,7 +103,8 @@ default GitHub Pages project path.
 
 ## Documentation checks
 
-`make docs-check` runs, in order: the design-token match with the product theme,
+`make docs-check` runs, in order: a check that no tracked file names real staging addresses or domains (it reads the
+untracked `.stage` folder and `.stage/denylist.txt` when present, and prints only file and line), the design-token match with the product theme,
 the generated Fleet CLI reference check, the link and environment-key checks, every
 shell block marked `test`, the Markdown lint, the VitePress build, and the built-site
 check. Each step is a script under `tests/docs/` or `scripts/ci/`. Regenerate the Fleet CLI reference with

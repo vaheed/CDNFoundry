@@ -211,6 +211,7 @@ docs-build:
 	npm --prefix docs run build
 
 docs-check: check-no-screenshots
+	python3 tests/docs/check_no_real_infrastructure.py
 	python3 tests/docs/check_tokens.py
 	python3 tests/docs/check_screenshots.py
 	python3 scripts/ci/generate_fleet_cli_reference.py --check
