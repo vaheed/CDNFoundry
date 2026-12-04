@@ -100,6 +100,16 @@ class CustomerHealthSeparationTest extends TestCase
         $this->assertSame(1, $health->customerHealth()['origin_tests_failed']);
     }
 
+    public function test_a_failed_origin_test_whose_task_was_dispatched_is_counted_once(): void
+    {
+        $dispatched = $this->dispatchFailure($this->domain('dispatched.example'));
+        $this->dispatchFailure($this->domain('undispatched.example'));
+        $task = $this->task('origin_test', 'failed');
+        $task->update(['payload' => ['operation_id' => $dispatched->id]]);
+
+        $this->assertSame(2, app(SystemHealth::class)->customerHealth()['origin_tests_failed']);
+    }
+
     public function test_a_platform_type_unresolved_operation_failure_still_degrades_platform_health(): void
     {
         Operation::query()->create(['type' => 'dns.zone_reconcile', 'status' => 'failed', 'input' => [], 'finished_at' => now()]);

@@ -206,7 +206,8 @@ final class SystemHealth
             return $taskFailures;
         }
         $dispatchedOperationIds = EdgeTask::query()->where('type', 'origin_test')
-            ->whereIn('payload->operation_id', $failedOperationIds)->pluck('payload->operation_id');
+            ->whereIn('payload->operation_id', $failedOperationIds)->get(['payload'])
+            ->map(fn (EdgeTask $task) => $task->payload['operation_id'] ?? null);
 
         return $taskFailures + $failedOperationIds->diff($dispatchedOperationIds)->count();
     }
