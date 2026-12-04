@@ -1487,8 +1487,8 @@ def test_remote_control_postgres_removes_embedded_database(store: FleetState, so
     assert env["GRAFANA_POSTGRES_HOST"] == "postgres.internal.example"
     assert env["GRAFANA_POSTGRES_PROVISION_HOST"] == "postgres.internal.example"
     start = (output / "control-1/start.sh").read_text(encoding="utf-8")
-    assert "up -d --wait redis" in start
-    assert "up -d --wait control-db redis" not in start
+    assert "up -d --wait --wait-timeout 180 redis" in start
+    assert "up -d --wait --wait-timeout 180 control-db redis" not in start
 
 
 def test_set_secret_replaces_external_database_password(source_repo: Path, tmp_path: Path) -> None:

@@ -1040,10 +1040,10 @@ docker compose --env-file .env.prod --profile '*' ps
                 "'i=0; until pg_isready -q -h 127.0.0.1 -U cdnf -d cdnf; do i=$((i+1)); [ \"$i\" -lt 60 ] || exit 1; sleep 2; done'\n"
             )
             return (
-                f"docker compose --env-file .env.prod up -d --wait {dependencies}\n"
+                f"docker compose --env-file .env.prod up -d --wait --wait-timeout 180 {dependencies}\n"
                 f"{ready}"
                 "docker compose --env-file .env.prod --profile tools run --rm migrate\n"
-                "docker compose --env-file .env.prod up -d --wait pdns-db\n"
+                "docker compose --env-file .env.prod up -d --wait --wait-timeout 180 pdns-db\n"
                 "docker compose --env-file .env.prod exec -T pdns-db "
                 "sh /usr/local/bin/ensure-pdns-runtime.sh\n"
                 "docker compose --env-file .env.prod --profile tools run --rm pdns-migrate"
@@ -1164,7 +1164,7 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
         if self._is_monitoring_host(state, node):
             # The telemetry schema is migrated the same way as the databases: explicitly, once per version.
             clickhouse_migration = (
-                "docker compose --env-file .env.prod --profile telemetry up -d --wait clickhouse\n"
+                "docker compose --env-file .env.prod --profile telemetry up -d --wait --wait-timeout 300 clickhouse\n"
                 "docker compose --env-file .env.prod --profile telemetry --profile tools run --rm clickhouse-migrate"
             )
             migration = clickhouse_migration if migration.startswith("#") else f"{migration}\n{clickhouse_migration}"
