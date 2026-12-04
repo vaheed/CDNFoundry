@@ -356,10 +356,34 @@ final class AnalyticsStore
      */
     public function topBlocked(Domain $domain, array $range, string $dimension, int $limit = 5): array
     {
-        abort_unless(in_array($dimension, ['client_key', 'path', 'security_rule'], true), 422);
-        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' AND {$dimension} != '' GROUP BY value ORDER BY blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => max(1, min(20, $limit))]);
+        return $this->blockedBreakdown($domain, $range, $dimension, $limit)['rows'];
+    }
 
-        return array_map(fn (array $row): array => ['value' => (string) $row['value'], 'blocked' => (int) $row['blocked']], $rows);
+    /**
+     * The same top values as topBlocked, plus how many blocked requests carry no value in that column. A request refused by a
+     * rate limit or a challenge never sets a rule, so those requests would otherwise vanish from the breakdown. One query: the
+     * empty group sorts first, then the most frequent values, and the extra row of the limit makes room for it.
+     *
+     * @param  'client_key'|'path'|'security_rule'  $dimension
+     * @return array{rows: list<array{value: string, blocked: int}>, unattributed: int}
+     */
+    public function blockedBreakdown(Domain $domain, array $range, string $dimension, int $limit = 5): array
+    {
+        abort_unless(in_array($dimension, ['client_key', 'path', 'security_rule'], true), 422);
+        $limit = max(1, min(20, $limit));
+        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1]);
+        $unattributed = 0;
+        $named = [];
+        foreach ($rows as $row) {
+            if ((string) $row['value'] === '') {
+                $unattributed = (int) $row['blocked'];
+
+                continue;
+            }
+            $named[] = ['value' => (string) $row['value'], 'blocked' => (int) $row['blocked']];
+        }
+
+        return ['rows' => array_slice($named, 0, $limit), 'unattributed' => $unattributed];
     }
 
     /** Most false-positive candidates one answer lists. */

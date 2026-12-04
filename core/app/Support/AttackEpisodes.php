@@ -49,16 +49,32 @@ final class AttackEpisodes
         $episodes = [];
         foreach (self::group($store->blockedMinutes($domain, $range)) as $episode) {
             $window = ['from' => $episode['start'], 'to' => $episode['end']->addMinute(), 'raw' => true];
+            $clients = $store->blockedBreakdown($domain, $window, 'client_key');
+            $paths = $store->blockedBreakdown($domain, $window, 'path');
+            $rules = $store->blockedBreakdown($domain, $window, 'security_rule');
             $episodes[] = [
                 'start' => $episode['start']->toIso8601String(), 'end' => $episode['end']->addMinute()->toIso8601String(),
                 'duration_minutes' => $episode['start']->diffInMinutes($episode['end']) + 1,
                 'blocked' => $episode['blocked'], 'peak_per_minute' => $episode['peak_per_minute'],
-                'top_client_keys' => $store->topBlocked($domain, $window, 'client_key'),
-                'top_paths' => $store->topBlocked($domain, $window, 'path'),
-                'top_rules' => $store->topBlocked($domain, $window, 'security_rule'),
+                'top_client_keys' => $clients['rows'],
+                'top_paths' => $paths['rows'],
+                'top_rules' => $rules['rows'],
+                // Blocked requests with no value in the column, and the named ones below the listed rows, so each column adds up to blocked.
+                'unattributed' => ['client_keys' => $clients['unattributed'], 'paths' => $paths['unattributed'], 'rules' => $rules['unattributed']],
+                'beyond_top' => [
+                    'client_keys' => self::remainder($episode['blocked'], $clients),
+                    'paths' => self::remainder($episode['blocked'], $paths),
+                    'rules' => self::remainder($episode['blocked'], $rules),
+                ],
             ];
         }
 
         return $episodes;
+    }
+
+    /** @param array{rows: list<array{value: string, blocked: int}>, unattributed: int} $breakdown */
+    private static function remainder(int $blocked, array $breakdown): int
+    {
+        return max(0, $blocked - $breakdown['unattributed'] - array_sum(array_column($breakdown['rows'], 'blocked')));
     }
 }

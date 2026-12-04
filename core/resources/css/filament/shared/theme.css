@@ -1754,6 +1754,11 @@ a.cdn-stat-card:hover {
 
 /* ---------------------------------------------------------------- detail rows: label left, value right */
 
+.cdn-episode-remainder {
+    color: var(--cdn-text-subtle);
+    font-size: 12px;
+}
+
 .cdn-dl-row {
     display: grid;
     gap: 0.125rem var(--cdn-space-4);

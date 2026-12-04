@@ -85,6 +85,50 @@ class AttackEpisodesTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson("/api/domains/{$domain->id}/security/client-keys")->assertNotFound();
     }
 
+    public function test_blocked_requests_without_a_rule_or_below_the_top_rows_are_counted_so_each_column_adds_up(): void
+    {
+        $user = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'attribution.example', 'display_name' => 'A', 'revision' => 1, 'lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
+        $domain->users()->attach($user->id);
+        $now = now('UTC')->toImmutable()->startOfMinute();
+        $minutes = [['minute' => $now->subMinutes(30)->format('Y-m-d H:i:s'), 'blocked' => 258]];
+        $sent = [];
+        Http::fake([config('services.clickhouse.url').'*' => function ($request) use ($minutes, &$sent) {
+            $body = $request->body();
+            $sent[] = $body;
+            $rows = match (true) {
+                str_contains($body, 'GROUP BY minute') => $minutes,
+                // The empty group comes first, then the named ones, as the query orders them.
+                str_contains($body, 'security_rule AS value') => [['value' => '', 'blocked' => 228], ['value' => 'waf', 'blocked' => 30]],
+                str_contains($body, 'path AS value') => [['value' => '/a', 'blocked' => 40], ['value' => '/b', 'blocked' => 30], ['value' => '/c', 'blocked' => 25], ['value' => '/d', 'blocked' => 20], ['value' => '/e', 'blocked' => 18], ['value' => '/f', 'blocked' => 15]],
+                str_contains($body, 'client_key AS value') => [['value' => 'aaaaaaaaaaaa', 'blocked' => 258]],
+                default => [],
+            };
+
+            return Http::response(collect($rows)->map(fn ($row) => json_encode($row))->implode("\n"));
+        }]);
+
+        $episode = $this->actingAs($user)->getJson("/api/domains/{$domain->id}/security/episodes")->assertOk()->json('data.0');
+
+        $this->assertSame([['value' => 'waf', 'blocked' => 30]], $episode['top_rules']);
+        $this->assertSame(228, $episode['unattributed']['rules']);
+        $this->assertSame(0, $episode['beyond_top']['rules']);
+        $this->assertCount(5, $episode['top_paths']);
+        $this->assertSame(0, $episode['unattributed']['paths']);
+        $this->assertSame(258 - (40 + 30 + 25 + 20 + 18), $episode['beyond_top']['paths'], 'the path below the listed rows is counted, not dropped');
+        foreach (['rules', 'paths', 'client_keys'] as $column) {
+            $listed = array_sum(array_column($episode['top_'.$column], 'blocked'));
+            $this->assertSame($episode['blocked'], $listed + $episode['unattributed'][$column] + $episode['beyond_top'][$column], "{$column} must reconcile with the blocked total");
+        }
+        $this->assertStringContainsString("ORDER BY value = '' DESC", collect($sent)->first(fn (string $body): bool => str_contains($body, 'security_rule AS value')));
+
+        $html = view('filament.domain.security-episodes', ['state' => 'ready', 'episodes' => [$episode], 'minimum' => 20, 'quiet' => 5])->render();
+        $this->assertStringContainsString('No rule recorded (228)', $html);
+        $this->assertStringContainsString('Other paths (125)', $html);
+        $this->assertStringContainsString('Managed WAF (30)', $html);
+        $this->assertStringNotContainsString('No path recorded', $html);
+    }
+
     public function test_false_positive_candidates_are_scoped_to_the_domain_user_and_say_which_signals_are_unavailable(): void
     {
         $user = User::factory()->create();
