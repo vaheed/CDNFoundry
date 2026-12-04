@@ -66,12 +66,12 @@ platform does not know are kept as unattributed totals, and unattributed mitigat
 every cell generation is partial; a Vector disk buffer drops new events without a counter once it holds its maximum minus
 128 MiB (alerts read that capacity).
 
-::: warning This staging fleet carries real domains
+::: tip The real domains on staging are test targets
 The [4 December staging check](operations/staging-qualification-2026-12-04.md#safety-finding-this-fleet-is-not-synthetic-only)
-found real, actively served domains configured alongside the declared test domain on the current staging fleet, reachable
-from the public Internet. A2 through A7 and the G.10 scenarios inject load or failures that share capacity with those
-domains. None of that work proceeds against this fleet without the owner's explicit go-ahead for a maintenance window, or a
-disposable fleet that carries no real domain. Read-only checks, configuration review, and code-level fixes remain unaffected.
+found real-looking domains configured beside the declared test domain. On 5 December the owner confirmed that no production
+service sits behind any of them, so A2 through A7 and the G.10 scenarios may target them. Keep a canary from a separate
+source address, take a backup first, set stop conditions, and restore after each scenario. A destructive run still needs
+the fleet deployed from a signed release.
 :::
 
 ## Part B: usage and reporting storage on a dedicated node
@@ -89,7 +89,7 @@ and TLS state, rather than a separate one.
 | B1 | A new optional Fleet node role, `usage`, alongside the existing `monitoring` role: a second PostgreSQL instance that the control plane's usage/reporting code path writes to and reads from over its own connection, while every other table stays on the control database. Single-node installs keep usage colocated on the control database by default; nothing changes for them. | Implementation | A fresh install and an existing colocated install both pass `cdnf:usage:*` and the usage panel's tests unchanged. Enabling the dedicated role moves only the usage tables, verified by `pg_stat_user_tables` on both instances before and after. |
 | B2 | The admin and domain panels read a domain's usage/report data from the usage connection and its desired state from the control connection in the same page, so the split is invisible to the user the owner named this requirement for ("panel must show data from usage and main database"). | Implementation, tests | A domain page renders correctly with the usage connection unreachable: control-plane fields still show, the usage section shows a bounded "unavailable" state, consistent with the contract's fail-closed-without-losing-the-rest rule. Browser test added for both states. |
 | B3 | Backup, restore and HA for the `usage` role follow the same Fleet actions already proven for `control` (own encrypted backup, own restore drill), not a new mechanism. | Implementation, tests | A restore drill on a `usage`-role node restores usage history without touching the control database, and a control database restore does not require the usage node. |
-| B4 | Migrate existing colocated installs to the dedicated role without losing usage history. | Tests, runtime qualification | A staging install (once a maintenance window is available, per the safety note above) migrates its existing `usage_rollups` history to a new `usage`-role node with row counts and totals verified equal before and after, and zero application downtime during the copy. |
+| B4 | Migrate existing colocated installs to the dedicated role without losing usage history. | Tests, runtime qualification | A staging install migrates its existing `usage_rollups` history to a new `usage`-role node with row counts and totals verified equal before and after, and zero application downtime during the copy. |
 
 Not in scope: moving `operations`, `audit_logs` or `security_events` off the control database — the 4 December check found
 their existing retention already bounded, so there is no measured problem to justify moving them, and the contract's

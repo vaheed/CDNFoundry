@@ -120,18 +120,17 @@ the existing 90-day prune, not unbounded, but worth deploying the worker or turn
 
 ## Safety finding: this fleet is not synthetic-only
 
-`domains` on control-1 holds six rows, not all test fixtures: alongside `10dl.ir` (the declared test domain), three
+`domains` on control-1 holds six rows, not all test fixtures: alongside the declared test domain, three
 domains with real-sounding registrant names are configured and active, with matching real-looking `users` email
-addresses (not `@example.*` or similar). This fleet is reachable from the public Internet and is actively serving
-these domains' real traffic, not only synthetic test traffic.
+addresses (not `@example.*` or similar). This fleet is reachable from the public Internet and serves these
+domains, which looked like real customers. The owner later confirmed they are not (see below).
 
 **This changes what is safe to run here.** Load generation (A3, A4), scaled synthetic topology (A6's G.10), and
 failure injection (A2's kill/restart/outage drills, A7's resource exhaustion and PoP restart) all share the same
 cells, control plane, and capacity as those domains. Running them without the owner's explicit go-ahead and a
-maintenance window risks degrading real service for real users. None of that was attempted this session. It stays
-blocked in the roadmap until the owner either schedules a maintenance window for this fleet or stands up a
-disposable fleet that carries no real domain. This finding, not effort, is why A2 through A7 and the G.10 scenarios
-are not further along.
+maintenance window risks degrading real service for real users. None of that was attempted this session. It stayed
+blocked until the owner confirmed on 5 December that no production service sits behind any of these domains, which
+made them valid test targets.
 
 Everything this session did against the real fleet was read-only (SQL `SELECT`, `docker ps`, `migrate:status`, the
 Fleet `doctor` check, single bounded `curl`/`dig` probes at ordinary request volume) or additive-only (an `/etc/hosts`
@@ -142,7 +141,7 @@ configuration changed).
 
 Later the same day, the owner gave explicit go-ahead for a maintenance window on this fleet, accepting that the real
 domains found above (see [Safety finding](#safety-finding-this-fleet-is-not-synthetic-only)) could see visible impact
-during each drill. Both drills below used only the declared test domain (`10dl.ir`) as the probed hostname; the
+during each drill. Both drills below used only the declared test domain (the declared test domain) as the probed hostname; the
 drills themselves act on whole hosts/services, so the real domains shared the same fate as the test domain for each
 drill's duration, by design of the drill, not by targeting them.
 
@@ -151,7 +150,7 @@ today. Before each run, a stable static asset (`/favicon.ico`, the same byte-for
 PoPs) was selected as the probe target, so a wrong or stale answer would be caught by its SHA-256.
 
 **A2/A5: bounded control-plane outage.** `core`, `horizon` and `scheduler` were stopped on control-1, sampled from
-both edges three times two seconds apart while stopped, then restarted. Result: `passed`. Both edges answered `10dl.ir`
+both edges three times two seconds apart while stopped, then restarted. Result: `passed`. Both edges answered the declared test domain
 with status 200 and the expected byte-identical content before, throughout, and after the outage; TLS certificate
 fingerprints matched across every sample; named Docker volumes were unchanged (verified by a sorted volume-name
 inventory hash taken before and after). This demonstrates DNS and HTTP serving do not depend on the control plane
@@ -161,25 +160,25 @@ remain open, see [Limitations](#limitations).
 **A2/A7: a real PoP node restart under load.** `systemctl restart docker` was issued against pop-1 (the EU edge),
 restarting every container on that host (DNS, edge agent, all OpenResty cells) at once, while pop-2 (the other real
 edge) was sampled three times during the restart and pop-1 was polled every three seconds after the command returned
-until it answered correctly again. Result: `passed`. The peer edge (pop-2) served `10dl.ir` correctly throughout
+until it answered correctly again. Result: `passed`. The peer edge (pop-2) served the declared test domain correctly throughout
 pop-1's restart; pop-1 itself recovered and served the expected content again; named Docker volumes on pop-1 were
 unchanged. This is real evidence of "a node restart under load" (A2) and "a real PoP restart" (A7) on the actual
 fleet, not a synthetic or local-host substitute.
 
 **A2: a single cell killed alone.** `cell-02` (one of pop-2's eight OpenResty cells) was stopped alone through
 `docker compose stop cell-02`, leaving its seven siblings, the edge agent and edge gateway running. Sampled from both
-edges three times while stopped. Result: `passed`. Both edges, including pop-2 itself, kept answering `10dl.ir` with
+edges three times while stopped. Result: `passed`. Both edges, including pop-2 itself, kept answering the declared test domain with
 status 200 and the expected content throughout — the edge gateway routed around the dead cell without a visible
 failure. `cell-02` was restarted and returned to `running`.
 
 **A2: the edge agent killed alone, cells untouched.** `edge-agent` on pop-2 was stopped alone, leaving all eight cells
 and the edge gateway running. Sampled from both edges three times while stopped. Result: `passed`. Both edges kept
-serving `10dl.ir` correctly, confirming the request path does not depend on the agent being up — it handles control
+serving the declared test domain correctly, confirming the request path does not depend on the agent being up — it handles control
 communication and telemetry, not serving. `edge-agent` was restarted and returned to `running`.
 
 **A2: a ClickHouse outage.** `clickhouse` on control-1 was stopped alone (a separate service from `core`/`horizon`/
 `scheduler`, so this is a different check than the control-plane outage above), sampled from both edges three times
-while stopped. Result: `passed`. Both edges kept serving `10dl.ir` correctly — cells and DNS never call ClickHouse
+while stopped. Result: `passed`. Both edges kept serving the declared test domain correctly — cells and DNS never call ClickHouse
 directly, only Vector does, so losing it has no path to affect serving. `clickhouse` was restarted and returned to
 `running`. This drill did not attempt to saturate the telemetry buffer or measure analytics-side data loss during the
 outage; it only proves serving continuity.
