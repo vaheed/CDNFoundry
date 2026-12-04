@@ -1,6 +1,6 @@
 ---
 title: CDNFoundry roadmap
-description: What remains after release 2.2.0 - the Phase 10.5 qualification that needs real hosts, Phase 11 and Phase 12 - with the gate rules and the staging session prompt.
+description: What remains after release 2.2.0 - the Phase 10.5 qualification that needs real hosts, the release validation programme, Phase 11 and Phase 12 - with the gate rules and the staging session prompt.
 ---
 
 # CDNFoundry roadmap
@@ -95,6 +95,42 @@ Not in scope: moving `operations`, `audit_logs` or `security_events` off the con
 their existing retention already bounded, so there is no measured problem to justify moving them, and the contract's
 prohibition on an added service applies equally to them. Not in scope: any new query language, a GraphQL layer, or exposing
 the usage database directly to a customer; the panel remains the only interface to it.
+
+## Part C: release validation programme
+
+**Admitted by the owner on 2026-12-04.** One execution run takes the current `dev` to the next stable release: audit, real
+staging validation, stress and recovery testing, fixes, a public validation report, a documentation rebuild, completion of
+this roadmap, a clean release-candidate cycle, and publication of the release. The owner's admission authorizes publishing
+the release (tag, GitHub Release, images and artifacts through the existing pipeline) once every gate below passes. It does
+not authorize any change to production infrastructure, and it does not rewrite shared history.
+
+Operating rules for the run. The run is sequential and in one session, with no second agent. A result is recorded only with
+evidence; a failure is a finding, never a skipped or weakened test. Active security, load, fault and destructive tests run
+only against the authorized staging fleet, after a backup or snapshot, with a stated resource budget and an automatic stop
+condition, and the fleet is restored to healthy after each scenario. Raw evidence stays in the untracked `.stage` directory.
+Everything published (documents, reports, benchmark artifacts, screenshots, release notes, commits) uses only documentation
+addresses and names (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `example.com`, `example.net`,
+`example.org`), and an automated privacy and secret scan covers documentation and generated reports. A finding is classified
+critical, high, medium or low, fixed at its root cause with regression coverage, deployed to staging, and the affected test is
+repeated. Priorities stay security, then performance, then simplicity.
+
+| ID | Work | Acceptance |
+| --- | --- | --- |
+| C1 | Repository and infrastructure audit: branches, tags, every `AGENTS.md`, Compose files, migrations, workflows, deployment procedures, and a feature validation matrix built from the source for every implemented component | The matrix lists every feature with its expected behavior and the test that proves it; nothing is listed from memory of the old documentation. |
+| C2 | Real staging validation of every matrix row: domain lifecycle (including nameserver hijack and duplicate-claim protection), DNS (record types, UDP and TCP, EDNS, IPv4 and IPv6, wildcard, delegation, malformed queries, no open recursion), HTTP (HTTP/1.1, HTTP/2, HTTP/3 and QUIC, methods, streaming, large bodies, compression, WebSocket, ranges, redirects, origin reuse, timeouts and failure), cache (keys, purge, isolation between domains, stampede, stale, eviction, private responses never cached), WAF and security (injection, traversal, SSRF, smuggling and desynchronization, rate limits, lists, challenges and replay, exclusions, rule order, origin logs proving a blocked request never reached the origin, no project name or internal identifier in public responses, public header prefix follows the administrator setting), edge isolation (per domain and per cell CPU, memory, connections, descriptors, disk; a noisy neighbour leaves other domains served; origin checks use their own worker), authentication and authorization (separate identities, tenant isolation, tokens, sessions, recovery, CSRF), analytics and accounting (generated requests against edge counters, Vector, ClickHouse, API, both dashboards and accounting, every difference explained; ClickHouse down leaves both panels usable without invented numbers), and observability (every Grafana panel, every scrape target, Loki from every role, alert delivery and recovery, redaction, retention, buffers, limits) | Every row records normal, invalid, boundary, permission, dependency-failure and recovery behavior with logs and metrics, or is recorded as not verified with the reason. |
+| C3 | Docker socket proxy: review the pinned upstream implementation and the exact reachable endpoints, then enforce the smallest method and path allowlist the operational Vector collector needs, with no container inspection, environment, archive, export, statistics, image, secret, exec or mutation access, on an isolated internal network with no published port | Positive and negative authorization tests with disposable containers and synthetic secrets pass against the running staging configuration, not only locally. Found 2026-12-04: the stock proxy cuts every idle container log stream after 10 minutes, which Vector counts as delivery errors and which keeps `TelemetryDeliveryFailures` firing. |
+| C4 | Stress, performance, stability and recovery: baselines (rates, throughput, TTFB, p50/p95/p99, errors, CPU, memory, disk, network, connections, database, queues, telemetry delay) with cache hit and miss kept apart; progressive, peak, burst, concurrent-domain, cache-heavy, origin-heavy, WAF-heavy, DNS-heavy, large-file, streaming and combined load; a sustained run that shows leaks and growth; fault injection for every service and for network, DNS, TLS and disk exhaustion; fresh install, upgrade from the latest stable release, migrations, backup and restore, and rollback | Real bottlenecks are measured and fixed without weakening security; each fault shows isolation, degradation, recovery, reconciliation and data integrity; limits that protect the fleet (per-client rate limits) are recorded as results, not worked around. |
+| C5 | Findings backlog: every finding has a severity, a root cause, a fix, a regression test, a staging retest and its documentation | No confirmed defect remains open before C8. |
+| C6 | Public validation report under `docs/operations/validation/`: release candidate and commit, method, sanitized topology, coverage matrix, security, performance, resource use, stress, failure, upgrade and rollback, integrity, findings and fixes, retests, limitations, reproduction steps and a verdict, with sanitized machine-readable results; every result marked passed, failed, fixed and retested, not applicable or not verified | The privacy and secret scan passes over the documentation and report, and `.stage` cannot be committed. |
+| C7 | Documentation rebuilt against the implementation and the staging results: every Markdown file in the repository read and corrected (README, architecture, installation, operations, security, API, monitoring, troubleshooting, upgrade, backup and recovery, development, sizing, diagrams), duplicated and obsolete text removed, history kept apart from current behavior, documented commands executed on staging, and the root `README.md` rewritten for a reader who has never seen the project | `make docs-check` passes; a statement not verified on staging says so. |
+| C8 | This roadmap reconciled: every Part A and Part B row, Phase 11 and Phase 12 inspected, never trusted by marker, classified as verified, partial, missing, superseded or externally blocked, then every remaining valid item implemented, tested, deployed to staging, validated and documented; after it, the functional, security, performance and resilience tests that the changes touch are repeated and the report is updated | An externally blocked row is named as a release blocker with its exact limitation and all independent work continues. |
+| C9 | Release candidate cycle from the exact release commit: unit, feature, end-to-end, security regression and browser tests, CI, image builds, Compose and migration validation, fresh install, upgrade from the latest stable release, rollback, documentation, secret and privacy scans, dependency audits, a healthy staging fleet, and a repository with no temporary files or private artifacts | A failing or incomplete candidate is not released. |
+| C10 | Release: the next version from the tags and semantic versioning, a changelog and release notes generated from the real changes, upgrade and migration instructions and verified limitations, logical commits as the repository owner, the existing review and merge process and branch protection, the tag, the GitHub Release, images and artifacts from the existing pipeline, and a check of the published notes, artifacts, image tags and CI | The release is verified after publication; production deployment is not part of it. |
+
+Findings opened by this programme so far, 2026-12-04, from the first staging pass on release 2.2.1: scheduled health and the
+administrator dashboard failed on PostgreSQL because origin test classification read a JSON path with `pluck` (fixed, see
+`SystemHealth`); origin tests fail since the worker is not deployed, because an upgrade could not read the origin probe
+policy (the gate was fixed and the worker still has to be reconciled); and the log stream cut described in C3.
 
 ## Staging session prompt
 
