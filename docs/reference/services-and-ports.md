@@ -24,6 +24,7 @@ profile of `compose.prod.yml`.
 | `telemetry` | `telemetry-gateway`, `clickhouse`, `vector`, `loki`, `prometheus`, `grafana`, `alertmanager`, `blackbox`, `node-exporter`, and one-shot setup services (`loki-data-init`, `grafana-plugins-init`, `grafana-control-db-provision`, `grafana-bootstrap`) |
 | `edge` | `cell-01` through `cell-08`, `edge-agent`, `edge-gateway`, `edge-gateway-state-init`, `vector`, `node-exporter`, `mmdb-updater` |
 | `logs` | `log-collector` and `docker-socket-proxy` on the current host. Combine it once with a role profile |
+| `origin-probe` | The optional `origin-probe` worker (the edge-agent image started with `--origin-probe-worker`), beside the edge profile on the same host. It has no published port, joins only `egress`, and talks to `edge-agent` over the `origin-probe-socket` volume. Fleet starts and stops it from the platform's origin monitoring policy |
 | `tools` | The one-shot `migrate`, `pdns-migrate`, and `clickhouse-migrate` services. Run them on purpose |
 
 `compose.prod.yml` is the only production Compose file. Fleet generates a
@@ -88,8 +89,10 @@ firewalls.
 `redis`, `pdns-db`, `pdns-node`, `clickhouse`, `vector-data`,
 `operational-vector-data`, `loki-data`, `loki-tools`, `prometheus`,
 `grafana-data`, `grafana-plugins`, `edge-agent-state`, `edge-gateway-state`,
-`mmdb`, one cache volume for each cell (`cell-01-cache` to `cell-08-cache`),
-and the Caddy data and config volumes for both Caddy services.
+`mmdb`, `origin-probe-socket` (the Unix socket shared by `edge-agent` and the
+origin probe worker), one cache volume for each cell (`cell-01-cache` to
+`cell-08-cache`), and the data and config volumes of both Caddy services
+(`caddy-data`, `caddy-config`, `telemetry-caddy-data`, `telemetry-caddy-config`).
 
 `edge-runtime-memory` is a tmpfs volume of 512 MB shared by the edge agent and
 the cells. It lives in memory and is empty after a restart. The persistent

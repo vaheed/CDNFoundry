@@ -27,6 +27,8 @@ management outage from becoming a serving outage.
 | `redis` | Valkey 9 | Queues, sessions, locks (append-only file, no eviction) |
 | `cache` | Valkey 9 | Application cache (no persistence, least-recently-used eviction) |
 | `edge-control` | Nginx plus the core image | Mutual-TLS entry point for edge agents |
+| `caddy` | Caddy 2.11 | Public HTTPS ingress for the browser and API. Terminates TLS and forwards to `web` |
+| `migrate` | Core image, one-shot | Runs the Laravel migrations on purpose. Starting `core` never migrates |
 
 `core`, Horizon, and the scheduler are separate processes. Starting the
 application image does not run database migrations. You run them explicitly.
@@ -52,6 +54,8 @@ CDNFoundry treats any edit made there as drift.
 | `cell-01` through `cell-08` | Fixed-name, resource-limited OpenResty slots. The control plane assigns each slot to a pool |
 | `edge-gateway` | Listens on the service addresses on the host network. Routes by destination, Host, and SNI to the assigned cells |
 | `mmdb-updater` | Downloads, validates, and activates the GeoIP database in one step |
+| `edge-gateway-state-init` | One-shot job that prepares the gateway's state volume before `edge-gateway` starts |
+| `origin-probe` | Optional worker (the edge-agent image with `--origin-probe-worker`) that runs the platform's active origin checks. It shares a Unix socket with `edge-agent`, joins only `egress`, and never uses serving cells or their headroom |
 
 OpenResty reads certificates and domain settings from runtime JSON. It applies
 limits on requests, connections, headers, bodies, origins, and cache. A normal
@@ -71,6 +75,11 @@ domain change creates no Nginx server block and no reload. See
 | `log-pusher` | Laravel queue worker for the `log-push` lane; reads one domain's rows from ClickHouse and is the only sender to customer log endpoints |
 | `notifier` | Laravel queue worker for the `notifications` lane; the only sender to Telegram, Discord, Slack, and webhooks |
 | `node-exporter` | Host resource and clock metrics |
+| `blackbox` | Probes named endpoints from outside the services they monitor and feeds Prometheus |
+| `telemetry-gateway` | Caddy in front of Loki push and ClickHouse ingestion. Admits an exact source allowlist over TLS |
+| `docker-socket-proxy` | Gives `log-collector` read-only access to container logs and events. A strict GET-only allowlist: no inspect, environment, archive, export, statistics, exec or mutation. It sits on an isolated internal network with no published port |
+| `clickhouse-migrate` | One-shot job that applies the ClickHouse migrations in order |
+| `loki-data-init`, `grafana-plugins-init`, `grafana-bootstrap` | One-shot setup jobs for Loki's volume, the Grafana plugins, and the provisioned datasources and dashboards. Safe to repeat |
 | `grafana` | Provisioned read-only dashboards in folders such as overview, NOC, SOC, and platform admin |
 | `grafana-control-db-provision` | One-shot job that creates the restricted PostgreSQL role for Grafana. Safe to repeat |
 

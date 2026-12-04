@@ -57,7 +57,9 @@ become unreachable exactly when you need it to repair DNS.
 | Durable control data | PostgreSQL, Valkey | Desired state, audit, operation records, queues, sessions, cache |
 | Authoritative DNS | DNSdist, PowerDNS, PowerDNS PostgreSQL | Public DNS ingress and private authoritative answers |
 | Edge HTTP | Edge agent, edge gateway, bounded OpenResty cells | Artifact activation, destination/Host/SNI routing, TLS selection, proxying, cache, security |
-| Observability | Vector, ClickHouse, Prometheus, Alertmanager, Grafana | Bounded event delivery, analytics, metrics, alerts, read-only operator diagnosis |
+| Observability | Vector, host log collectors, ClickHouse, Loki, Prometheus, Alertmanager, Grafana | Bounded event delivery, analytics, operational logs, metrics, alerts, read-only operator diagnosis |
+| Notifications | `notifier`, `log-pusher` | The only senders to chat, webhook and customer log endpoints, each on its own queue lane |
+| Infrastructure operations | Fleet (CLI and a local web page on the operator host) | Hosts, roles, signed digest-pinned releases, certificates, backups and HA. Fleet never edits domains, DNS records, pools, TLS, WAF or users; those stay in the panels and PostgreSQL |
 
 Only three things belong on public ingress: DNSdist, the edge-gateway service
 listeners, and the reverse proxy for the browser and API. Edge control uses
