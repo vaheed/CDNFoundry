@@ -374,4 +374,16 @@ class FilamentPanelAccessTest extends TestCase
         $this->actingAs($user)->get('/horizon')->assertForbidden();
         $this->actingAs($disabledAdmin)->get('/horizon')->assertForbidden();
     }
+
+    public function test_the_horizon_dashboard_runs_under_the_content_security_policy(): void
+    {
+        $response = $this->actingAs(User::factory()->admin()->create())->get('/horizon')->assertOk();
+
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertSame(1, preg_match("/script-src [^;]*'nonce-([^']+)'/", $policy, $match), $policy);
+        $html = $response->getContent();
+        // Horizon writes its whole script inline. Without the nonce the policy blocks it and the page stays blank.
+        $this->assertStringContainsString('<script type="module" nonce="'.$match[1].'">', $html);
+        $this->assertStringContainsString('<style data-scheme="light" nonce="'.$match[1].'">', $html);
+    }
 }
