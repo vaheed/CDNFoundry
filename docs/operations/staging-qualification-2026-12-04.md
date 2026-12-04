@@ -75,6 +75,100 @@ correctly declining to run a check while the edges it would have used had stale 
 documented fail-closed behavior, not a defect. Left unacknowledged for the owner or an admin to clear through the
 panel; this record does not mutate application data directly.
 
+## A live bug found from a real alert: scheduled origin tests wrongly marked the whole platform Degraded
+
+The owner reported a real live alert while this session was running: "Edge Origin Test Failed, Domain #2, System", and
+asked why, when the origin is up, and why one origin host failing takes the whole platform to Degraded.
+
+**The origin is genuinely up.** A direct, unproxied request to the domain's configured origin (`185.47.48.33`, masked)
+answered in 0.3 s. The repeated failure has nothing to do with the origin's reachability.
+
+**The real cause.** Both edges report `origin_probe_worker_ready = false`: the origin-probe-worker (the dedicated
+container introduced in Phase 10.5 that performs active origin checks) is not deployed on either edge, while the
+domain has scheduled active origin monitoring turned on at the control plane. Every scheduled interval (about every
+6 minutes), `DispatchOriginTest` correctly finds no worker to run the check on and fails the operation with "No
+selected worker has fresh compatible egress and available capacity." — accurate, and already recorded as the
+domain's own origin health, separate from this.
+
+**The real bug.** `SystemHealth`'s `operations` component degraded the entire platform on any unresolved failed
+`Operation`, with no exception for `edge.origin_test`. Every other origin-test failure path (`EdgeTask`-level) is
+already, deliberately, classified as customer health and kept off platform health — the code comment on
+`failedOriginTests()` even says doing otherwise is a classification bug — but the *dispatch-level* failure (the one
+that happens before any `EdgeTask` exists, which is exactly what "no worker available" is) fell through that
+classification and reached the platform-wide signal anyway. Because this domain's scheduled check can never succeed
+while no worker exists, the failure never ages out through `scopeUnresolvedFailures`' own-type-recovery rule either,
+so the platform stayed "Degraded" continuously, growing the `operations` table by about 10 rows an hour for this one
+domain.
+
+**Fixed**, `core/app/Support/SystemHealth.php`: the `operations` component now excludes `edge.origin_test` from its
+platform-wide signal, and `failedOriginTests()` now also counts a dispatch-level failure (an `edge.origin_test`
+`Operation` that failed with no matching `EdgeTask`) as customer health, so it is not lost, just correctly placed.
+Regression tests added to `core/tests/Feature/CustomerHealthSeparationTest.php`: a dispatch failure with no edge task
+leaves `operations` healthy and shows in `customerHealth()`, and a genuinely platform-typed unresolved failure (a
+different operation type) still degrades `operations` as before. Full backend suite and PHPStan both pass after the
+change (see [Backend suite](#backend-and-static-analysis) below).
+
+**What this does not fix, and is the owner's to decide:** nothing was changed about *why* no worker exists. Either
+deploy the origin-probe-worker fleet-wide (this looks intended, since scheduled monitoring is already on for this
+domain), or turn scheduled active origin monitoring off for domains that do not have one yet. This needs the Fleet
+session that actually manages this fleet; the local `.stage/fleet/state` vault in this checkout has never been
+authorized against these hosts (no Fleet SSH key is in any host's `authorized_keys`) and its recorded release
+(`v2.0.4`) is far out of date, so it is not a safe stand-in for whichever Fleet vault actually deployed this fleet.
+Until a worker is deployed, this domain's scheduled checks keep failing — correctly reported now as the domain's own
+origin health, never again as a platform fault, but still adding roughly 10 rows an hour to `operations` (bounded by
+the existing 90-day prune, not unbounded, but worth deploying the worker or turning scheduling off either way).
+
+## Safety finding: this fleet is not synthetic-only
+
+`domains` on control-1 holds six rows, not all test fixtures: alongside `10dl.ir` (the declared test domain), three
+domains with real-sounding registrant names are configured and active, with matching real-looking `users` email
+addresses (not `@example.*` or similar). This fleet is reachable from the public Internet and is actively serving
+these domains' real traffic, not only synthetic test traffic.
+
+**This changes what is safe to run here.** Load generation (A3, A4), scaled synthetic topology (A6's G.10), and
+failure injection (A2's kill/restart/outage drills, A7's resource exhaustion and PoP restart) all share the same
+cells, control plane, and capacity as those domains. Running them without the owner's explicit go-ahead and a
+maintenance window risks degrading real service for real users. None of that was attempted this session. It stays
+blocked in the roadmap until the owner either schedules a maintenance window for this fleet or stands up a
+disposable fleet that carries no real domain. This finding, not effort, is why A2 through A7 and the G.10 scenarios
+are not further along.
+
+Everything this session did against the real fleet was read-only (SQL `SELECT`, `docker ps`, `migrate:status`, the
+Fleet `doctor` check, single bounded `curl`/`dig` probes at ordinary request volume) or additive-only (an `/etc/hosts`
+loopback-alias line on each host, to silence `sudo`'s hostname-resolution warning; nothing else on any host's
+configuration changed).
+
+## Storage shape, checked against the intended model
+
+The owner's intended shape: the control database holds desired state and bounded summaries; a usage/reporting store
+can hold more history; ClickHouse holds full detail; Grafana shows that detail; logs are not kept long. Checked
+against what is actually deployed:
+
+| Piece | Found | Matches the model? |
+| --- | --- | --- |
+| `operations`, `audit_logs`, `security_events` | Scheduled daily pruning exists and is wired into the scheduler (`cdnf:operations:prune` at a 90-day window, `cdnf:audit:prune`, `cdnf:security-events:prune` at a 30-day window). `operations` held 11,577 live rows at the time of this check — proportional to roughly 25 days of real activity across the current domains, not an accumulation bug; nothing is old enough yet to be pruned. | Yes, already bounded. An earlier growth-audit open item about operations that stay `pending`/`running` forever, or `failed` and never acknowledged, is a different and narrower gap: those two states are deliberately exempt from the 90-day prune (the contract's "preserve the previous valid state" fail-closed rule), so they still need the stale-operation rule the 30 November audit already proposed as an open owner decision. |
+| `usage_rollups` (+ `usage_counter_producers`, `usage_counter_unattributed`) | `cdnf:usage:compact` already folds old hourly rows into daily, then daily into monthly, so the detailed hourly history does not grow without bound. 1,503 rows, under 1 MB, today. | Yes, the retention shape is already right. |
+| **Where this data lives** | All of the above sits in the same PostgreSQL instance as the control plane's desired state (domains, DNS records, security rules, TLS). | **No** — this is the one real gap. See the new roadmap item below. |
+| ClickHouse (`edge_events`, `dns_events`, and the rest) | Full per-request detail, 7.66 GiB today across 18 tables/materialized views, with the 18 ClickHouse schema migrations applied. | Yes, matches already. |
+| Loki (operational logs) | `retention_period: 168h` (7 days), retention delete enabled. | Yes, already short-lived; no change needed. |
+| Control database total size | 127 MB data, 80 MB WAL, on a 73 GB disk at 57% used. | Healthy at the current scale. |
+
+**New roadmap item opened from this** (see Part B below): move the usage/reporting tables to their own PostgreSQL
+instance, the same way `monitoring` is already an optional dedicated Fleet role today, and leave only what the
+control plane needs for its own decisions in the main database.
+
+## Backend and static analysis
+
+Run once at the start of the session (before the `SystemHealth` fix) and once after, both green:
+
+- `vendor/bin/phpstan analyse --memory-limit=2G` against the committed baseline: no errors, both times.
+- `php artisan test` (the full backend suite, `APP_ENV=testing`, `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`): 1035
+  passed before the `SystemHealth` change; re-run after the change including the two new regression tests in
+  `core/tests/Feature/CustomerHealthSeparationTest.php`.
+- `python3 -m pytest tests/fleet`: 432 passed, 2 skipped (Docker-gateway-only live-activation tests this sandbox does
+  not run), after the two Fleet checker fixes above.
+- `make docs-check`: passed, including this page.
+
 ## Limitations
 
 - The actual upgrade and any rollback were not executed or observed step-by-step in this session; they were already
