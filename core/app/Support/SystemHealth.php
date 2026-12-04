@@ -178,7 +178,13 @@ final class SystemHealth
 
         $usageLag = UsageRollup::query()->where('status', 'finalized')->max('interval_end');
         $components['usage'] = $this->state($usageLag === null || now()->diffInHours($usageLag) > 3 ? 'degraded' : 'healthy', ['last_finalized_interval' => $usageLag]);
-        $components['operations'] = $this->state(Operation::query()->unresolvedFailures()->exists() ? 'degraded' : 'healthy', ['failed' => Operation::query()->unresolvedFailures()->count()]);
+        // An origin test operation that failed before any edge task existed (no fresh compatible worker) says the same thing an
+        // origin test failure always says: the customer's origin or its reachability, not the platform. It is counted in
+        // failedOriginTests() instead, so it never reaches this platform-wide signal.
+        $components['operations'] = $this->state(
+            Operation::query()->unresolvedFailures()->where('type', '!=', 'edge.origin_test')->exists() ? 'degraded' : 'healthy',
+            ['failed' => Operation::query()->unresolvedFailures()->where('type', '!=', 'edge.origin_test')->count()],
+        );
         $lastBackup = Backup::query()->where('status', 'succeeded')->whereNotNull('verified_at')->max('verified_at');
         $backupStale = $lastBackup === null || now()->diffInHours($lastBackup) > app(PlatformSettings::class)->integer('operations', 'backup_stale_hours');
         // The newest weekly integrity check decides too: a repository that fails `restic check` cannot be trusted to restore.
@@ -191,7 +197,18 @@ final class SystemHealth
     /** Origin tests that failed in the last day; customer health, not a fault of the edges that ran them. */
     private function failedOriginTests(): int
     {
-        return EdgeTask::query()->where('status', 'failed')->where('type', 'origin_test')->where('finished_at', '>=', now()->subDay())->count();
+        $taskFailures = EdgeTask::query()->where('status', 'failed')->where('type', 'origin_test')->where('finished_at', '>=', now()->subDay())->count();
+        // An origin test operation can fail before any edge task exists (no fresh compatible worker, no approved address
+        // family, or the probe budget used up): still the customer's origin health, counted once here rather than above.
+        $failedOperationIds = Operation::query()->where('type', 'edge.origin_test')->where('status', 'failed')
+            ->where('finished_at', '>=', now()->subDay())->pluck('id');
+        if ($failedOperationIds->isEmpty()) {
+            return $taskFailures;
+        }
+        $dispatchedOperationIds = EdgeTask::query()->where('type', 'origin_test')
+            ->whereIn('payload->operation_id', $failedOperationIds)->pluck('payload->operation_id');
+
+        return $taskFailures + $failedOperationIds->diff($dispatchedOperationIds)->count();
     }
 
     /**

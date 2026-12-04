@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Domain;
 use App\Models\Edge;
 use App\Models\EdgeTask;
+use App\Models\Operation;
 use App\Models\TlsOrder;
 use App\Models\User;
 use App\Support\SystemHealth;
@@ -86,6 +87,27 @@ class CustomerHealthSeparationTest extends TestCase
         $this->assertSame('degraded', app(SystemHealth::class)->components()['tls']['status']);
     }
 
+    public function test_an_origin_test_dispatch_failure_with_no_edge_task_is_customer_health_not_platform_health(): void
+    {
+        $domain = $this->domain('no-worker.example');
+        $this->dispatchFailure($domain);
+        $health = app(SystemHealth::class);
+
+        $components = $health->components();
+
+        $this->assertSame('healthy', $components['operations']['status']);
+        $this->assertSame(0, $components['operations']['details']['failed']);
+        $this->assertSame(1, $health->customerHealth()['origin_tests_failed']);
+    }
+
+    public function test_a_platform_type_unresolved_operation_failure_still_degrades_platform_health(): void
+    {
+        Operation::query()->create(['type' => 'dns.zone_reconcile', 'status' => 'failed', 'input' => [], 'finished_at' => now()]);
+        $health = app(SystemHealth::class);
+
+        $this->assertSame('degraded', $health->components()['operations']['status']);
+    }
+
     public function test_many_unverified_domains_and_old_origin_test_failures_change_nothing_on_the_platform(): void
     {
         for ($index = 0; $index < 30; $index++) {
@@ -148,5 +170,14 @@ class CustomerHealthSeparationTest extends TestCase
         $edge = Edge::query()->first() ?? Edge::query()->create(['name' => 'edge-x', 'country_code' => 'DE', 'continent_code' => 'EU']);
 
         return EdgeTask::query()->create(['edge_id' => $edge->id, 'type' => $type, 'status' => $status, 'payload' => [], 'finished_at' => now()]);
+    }
+
+    private function dispatchFailure(Domain $domain): Operation
+    {
+        return Operation::query()->create([
+            'type' => 'edge.origin_test', 'status' => 'failed', 'domain_id' => $domain->id,
+            'input' => ['domain_id' => $domain->id], 'error' => 'No selected worker has fresh compatible egress and available capacity.',
+            'finished_at' => now(),
+        ]);
     }
 }
