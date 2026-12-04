@@ -29,6 +29,14 @@ int inet_pton(int af, const char *src, void *dst);
 local resty_sha256 = require "resty.sha256"
 local resty_string = require "resty.string"
 local M = {}
+
+-- A JSON null decodes to the truthy cjson.null userdata. Optional origin blocks (backup, failover) are stored as null when
+-- unset, so a plain truthiness test treats them as present and the next field access raises. This is a module field, not a
+-- local, because the file is at LuaJIT's limit of 200 locals in the main chunk.
+function M.present(value)
+    if value == nil or value == cjson.null then return nil end
+    return value
+end
 local telemetry_proof
 local state = { hosts = {}, certificates = {}, sequence = 0, generation_id = "bootstrap" }
 local path = os.getenv("EDGE_RUNTIME_FILE") or "/var/lib/cdnfoundry/runtime/active.json"
@@ -3294,7 +3302,7 @@ function M.origin_access()
         return security_reject(503, cache_mode == "normal" and "edge_emergency_mode" or "cache_mode_origin_disabled")
     end
     local primary = config.origin
-    local failover = primary.backup and primary.failover or nil
+    local failover = M.present(primary.backup) and M.present(primary.failover) or nil
     local state_key = "origin:failover:" .. host
     local active_role = failover and (dictionary:get(state_key .. ":active") or "primary") or "primary"
     local now = ngx.now()
@@ -3647,7 +3655,7 @@ function M.origin_done()
     if not domain then return end
     local status = tonumber((ngx.var.upstream_status or ""):match("(%d+)%s*$")) or tonumber(ngx.status) or 0
     local failed = ngx.ctx.origin_failed == true or status >= 500 or status == 0
-    local failover = (config and config.origin and config.origin.backup and config.origin.failover) or ngx.ctx.origin_failover
+    local failover = (config and config.origin and M.present(config.origin.backup) and M.present(config.origin.failover)) or M.present(ngx.ctx.origin_failover)
     if failover and host ~= "" then
         local prefix = "origin:failover:" .. host
         local failures_key = prefix .. ":" .. role .. ":failures"
@@ -3827,7 +3835,7 @@ function M.passive_failures()
     local origins = {}
     for hostname, config in pairs(state.hosts) do
         assigned = assigned + 1
-        if config.origin and config.origin.backup and #origins < 100 then
+        if config.origin and M.present(config.origin.backup) and #origins < 100 then
             local prefix = "origin:failover:" .. hostname
             origins[#origins + 1] = {
                 hostname = hostname,
