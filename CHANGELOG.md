@@ -7,6 +7,19 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-04
+
+### Fixed
+
+- A scheduled origin test that failed before any edge task existed (no fresh compatible worker, no approved address family, or the probe budget used up) degraded the whole platform's health. It is now counted with every other origin test failure as the domain's own health, never the platform's.
+- Fleet's `doctor` check read the Watchdog alert with a direct host `curl` to Prometheus, which publishes no host port in production and so could never succeed. It now reads it through `docker compose exec`, like the existing reload checks.
+- A transient restart of the control node's own `core` container during its own upgrade step could fail Fleet's origin-probe-policy read and block any pending config apply, including ones for unrelated edge hosts. It now retries before giving up.
+
+### Documentation
+
+- Recorded the 4 December staging check: the already-applied 2.2.0 upgrade (migration counts, image digests, rollback bundles, serving continuity), a storage-shape audit against the control/usage/ClickHouse model, and that the current staging fleet carries real domains, which blocks load and failure injection without a maintenance window.
+- Added roadmap Part B: move usage and reporting storage to its own optional Fleet node role, the same way monitoring already can be, now that the control database's existing summaries (operations, audit log, security events, usage rollups) were confirmed already bounded by retention and compaction that was already in place.
+
 ## [2.2.0] - 2026-12-03
 
 ### Added
