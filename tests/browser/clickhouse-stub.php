@@ -57,9 +57,17 @@ if (str_contains($sql, 'GROUP BY minute')) {
 
     return;
 }
-foreach (['client_key AS value' => ['0a1b2c3d4e5f', 120], 'path AS value' => ['/wp-login.php', 140], 'security_rule AS value' => ['r1', 150]] as $marker => [$value, $blocked]) {
+// The episode blocked 150 requests. Most carry no rule (a rate limit sets none), and the client and path columns each leave a
+// remainder below the listed row, so the sheet has to account for all 150 in every column.
+foreach ([
+    'client_key AS value' => [['0a1b2c3d4e5f', 120]],
+    'path AS value' => [['/wp-login.php', 140]],
+    'security_rule AS value' => [['', 100], ['r1', 50]],
+] as $marker => $values) {
     if (str_contains($sql, $marker)) {
-        echo json_encode(['value' => $value, 'blocked' => $blocked])."\n";
+        foreach ($values as [$value, $blocked]) {
+            echo json_encode(['value' => $value, 'blocked' => $blocked])."\n";
+        }
 
         return;
     }

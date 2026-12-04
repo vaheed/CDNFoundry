@@ -40,9 +40,9 @@ def main() -> None:
         add(start + dt.timedelta(minutes=minute), 25, client_key=key, security_rule=rule, path=path)
         plan[minute] += 25
     # Attack B and the noise.
-    add(start + dt.timedelta(minutes=50), 10, client_key="dddddddddddd", path="/b")
-    add(start + dt.timedelta(minutes=51), 10, client_key="dddddddddddd", path="/b")
-    add(start + dt.timedelta(minutes=53), 10, client_key="dddddddddddd", path="/b")
+    add(start + dt.timedelta(minutes=50), 10, client_key="dddddddddddd", path="/b", security_rule="", security_reason="rate_limited")
+    add(start + dt.timedelta(minutes=51), 10, client_key="dddddddddddd", path="/b", security_rule="", security_reason="rate_limited")
+    add(start + dt.timedelta(minutes=53), 10, client_key="dddddddddddd", path="/b", security_rule="", security_reason="rate_limited")
     add(start - dt.timedelta(hours=1), 5, client_key="eeeeeeeeeeee")
     add(start + dt.timedelta(minutes=2), 400, security_action="allow", security_reason="", security_rule="", client_key="")
     add(start + dt.timedelta(minutes=3), 500, domain=domain_id + 1000)
@@ -59,6 +59,9 @@ def main() -> None:
         newest, oldest = episodes
         assert newest["duration_minutes"] == 4 and newest["peak_per_minute"] == 10, newest
         assert [(row["value"], row["blocked"]) for row in newest["top_client_keys"]] == [("dddddddddddd", 30)], newest["top_client_keys"]
+        # Attack B was refused by a rate limit, which sets no rule: the column must say so instead of dropping the 30 requests.
+        assert newest["top_rules"] == [] and newest["unattributed"]["rules"] == 30 and newest["beyond_top"]["rules"] == 0, newest
+        assert oldest["unattributed"] == {"client_keys": 0, "paths": 0, "rules": 0} and oldest["beyond_top"] == {"client_keys": 0, "paths": 0, "rules": 0}, oldest
         assert oldest["duration_minutes"] == 12 and oldest["peak_per_minute"] == 50, oldest
         assert [(row["value"], row["blocked"]) for row in oldest["top_client_keys"]] == [("aaaaaaaaaaaa", 150), ("bbbbbbbbbbbb", 100), ("cccccccccccc", 50)], oldest["top_client_keys"]
         assert [(row["value"], row["blocked"]) for row in oldest["top_rules"]] == [("r1", 250), ("waf", 50)], oldest["top_rules"]

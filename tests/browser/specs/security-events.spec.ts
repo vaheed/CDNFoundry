@@ -90,6 +90,12 @@ test('the episodes sheet lists an attack with its top sources', async ({ page })
     await expect(row).toContainText('150');
     await expect(row).toContainText('0a1b2c3d4e5f (120)');
     await expect(row).toContainText('/wp-login.php (140)');
+    // The 150 blocked requests are accounted for in every column: the ones with no rule, and the ones below the listed rows.
+    await expect(row.getByTestId('attack-episode-rules')).toContainText('r1 (50)');
+    await expect(row.getByTestId('attack-episode-rules-unattributed')).toHaveText('No rule recorded (100)');
+    await expect(row.getByTestId('attack-episode-paths-other')).toHaveText('Other paths (10)');
+    await expect(row.getByTestId('attack-episode-client_keys-other')).toHaveText('Other client keys (30)');
+    await expect(row.getByTestId('attack-episode-paths-unattributed')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await expectAccessible(page);
     await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
