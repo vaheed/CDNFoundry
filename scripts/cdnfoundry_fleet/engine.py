@@ -290,14 +290,22 @@ class FleetEngine:
         if target is None:
             raise ValidationError(f"{control}: store SSH access before checking origin probe policy")
         expression = 'echo App\\Support\\OriginMonitoring::manualAllowed() ? "allowed\\n" : "disabled\\n";'
-        result = self.transport.run(
-            target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T core "
-            f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
-        )
-        answer = result.stdout.strip()
-        if not result.ok or answer not in {"allowed", "disabled"}:
+        read_answer = ""
+
+        def read() -> tuple[bool, str]:
+            nonlocal read_answer
+            result = self.transport.run(
+                target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T core "
+                f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
+            )
+            read_answer = result.stdout.strip()
+            return result.ok and read_answer in {"allowed", "disabled"}, read_answer
+
+        # The control node's core container can be mid-restart during its own upgrade; a render for an unrelated node
+        # must not fail hard on that brief window, so this retries like the other node gates before giving up.
+        if not gate_with_retry(read, attempts=3, delay=5.0)[0]:
             raise ValidationError(f"{control}: could not read origin probe policy. Check the control plane before applying Fleet changes.")
-        return answer == "allowed"
+        return read_answer == "allowed"
 
     def _render(self, state: dict[str, Any], *, origin_probe_allowed: bool | None = None) -> dict[str, tuple[str, str]]:
         if origin_probe_allowed is None:
