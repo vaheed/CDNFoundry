@@ -130,7 +130,7 @@ privileged. It runs in `make config-check` and in CI.
 
 The per-host operational Vector collector has no Docker socket. It reads container
 logs through `docker-socket-proxy`, a separate container on a private network. The
-proxy answers only container listing, logs, and events, and refuses every write.
+proxy runs a strict allowlist (`GET` only: ping, version, container list, one container's metadata by ID, logs, and events) and refuses everything else, including archive, export, statistics, exec, and every write.
 It is the one service that mounts the socket, read-only. Limit host access to
 deployment administrators and never publish its port. The collector's root
 filesystem is read-only and all capabilities are dropped. Journal mounts are
