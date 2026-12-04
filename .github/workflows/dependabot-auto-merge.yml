@@ -47,11 +47,11 @@ jobs:
           echo "is_security=$(jq -r '[.labels[].name] | any(. == "security")' pr.json)" >> "$GITHUB_OUTPUT"
       - name: Checkout (needed only to read dependency metadata)
         if: steps.lookup.outputs.login == 'dependabot[bot]' && steps.lookup.outputs.base_ref != 'main'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Classify the update
         id: metadata
         if: steps.lookup.outputs.login == 'dependabot[bot]' && steps.lookup.outputs.base_ref != 'main'
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Approve and merge
