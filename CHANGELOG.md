@@ -18,9 +18,14 @@ single source of truth; `make version-check` enforces it.
 - An origin configured without a backup raised a Lua error in the cell's log phase on every failed upstream request, because an unset `backup` and `failover` are stored as JSON null and decoded to a truthy value. Passive failure accounting now completes; the e2e fixture stores explicit nulls and fails if the log phase raises.
 - Alertmanager could not read the metrics bearer token (`permission denied`), so no notification reached the control plane. It now joins the token's group, the same way Prometheus does, and a contract test covers both services.
 - Scheduled health and the administrator dashboard failed on PostgreSQL because origin test classification read a JSON path with `pluck`. Failed origin tests that never dispatched are now counted with a plain query. This is what made the "Operational health could not be evaluated" panel and the `ControlPlaneMetricsUnavailable` alert fire.
+- The Horizon dashboard at `/horizon` showed a blank page. Horizon writes its script and styles inline, and the panels' nonce-only Content-Security-Policy blocked them. The policy middleware now hands its nonce to Horizon. The dashboard stays limited to active administrators on the management networks, with a bare 403 for every other address.
 - Fleet waits as long for the origin-probe gate as a real node restart takes, instead of failing an apply during one.
 - The attack episodes table counted only blocked requests that had a rule, so most of an episode could be missing from its Top rules column with no sign of it (issue #81). Each column now also shows the blocked requests with no value ("No rule recorded") and the named values below the five listed ("Other paths"), and the API adds `unattributed` and `beyond_top` per episode, so every column adds up to the Blocked total.
 - Raised the `cryptography` dependency past three flagged advisories.
+
+### Tests
+
+- A new end-to-end check runs the real health publisher on a disposable PostgreSQL with both kinds of failed origin test. It reproduces the 2.2.1 crash exactly and passes on this release, which the SQLite suite could not do.
 
 ### Changed
 
@@ -28,6 +33,7 @@ single source of truth; `make version-check` enforces it.
 
 ### Documentation
 
+- Brought the architecture pages in line with the running stack: every Compose service is named, the origin probe profile and volume are listed, and the data flows now cover usage counters, active origin checks, and alerts and notifications.
 - Described the Docker socket proxy allowlist and how to verify it, and admitted the release validation programme into the roadmap.
 
 ## [2.2.1] - 2026-12-04
