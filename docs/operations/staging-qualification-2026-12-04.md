@@ -80,7 +80,7 @@ panel; this record does not mutate application data directly.
 The owner reported a real live alert while this session was running: "Edge Origin Test Failed, Domain #2, System", and
 asked why, when the origin is up, and why one origin host failing takes the whole platform to Degraded.
 
-**The origin is genuinely up.** A direct, unproxied request to the domain's configured origin (`185.47.48.33`, masked)
+**The origin is genuinely up.** A direct, unproxied request to the domain's configured origin (`192.0.2.10`, masked)
 answered in 0.3 s. The repeated failure has nothing to do with the origin's reachability.
 
 **The real cause.** Both edges report `origin_probe_worker_ready = false`: the origin-probe-worker (the dedicated
