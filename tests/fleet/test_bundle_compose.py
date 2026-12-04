@@ -147,17 +147,18 @@ def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, mon
     assert not engine._origin_probe_allowed(state)
     assert len(calls) == 2
 
-    # A control node whose core container is mid-restart answers badly for a moment; this retries before giving up,
-    # the same tolerance node_gate already gives other checks, so it never blocks an unrelated edge-only apply.
+    # A control node whose core container is mid-restart (its own image pull and migration, not just a brief blip)
+    # answers badly for a while; this waits as long as node_gate already waits for a node to come back before
+    # giving up, so a real upgrade's own restart window never blocks an unrelated edge-only apply.
     answer.ok = False
     with pytest.raises(ValidationError, match="could not read origin probe policy"):
         engine._origin_probe_allowed(state)
-    assert len(calls) == 5  # three retried attempts
+    assert len(calls) == 20  # gate_with_retry's default 18 attempts
 
     answer.ok = True
     state["features"]["origin_probe"]["mode"] = "disabled"
     assert not engine._origin_probe_allowed(state)
-    assert len(calls) == 5  # the feature check short-circuits before it ever reaches the control node
+    assert len(calls) == 20  # the feature check short-circuits before it ever reaches the control node
 
 
 def test_probe_policy_reconciliation_uses_only_the_installed_worker_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -301,9 +301,10 @@ class FleetEngine:
             read_answer = result.stdout.strip()
             return result.ok and read_answer in {"allowed", "disabled"}, read_answer
 
-        # The control node's core container can be mid-restart during its own upgrade; a render for an unrelated node
-        # must not fail hard on that brief window, so this retries like the other node gates before giving up.
-        if not gate_with_retry(read, attempts=3, delay=5.0)[0]:
+        # The control node's core container can be mid-restart during its own upgrade, including the time its own
+        # image pull and migration take; a render for an unrelated node must not fail hard on that window, so this
+        # waits as long as node_gate already waits for a node to come back, not a shorter hand-picked budget.
+        if not gate_with_retry(read)[0]:
             raise ValidationError(f"{control}: could not read origin probe policy. Check the control plane before applying Fleet changes.")
         return read_answer == "allowed"
 
