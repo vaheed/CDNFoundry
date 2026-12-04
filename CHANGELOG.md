@@ -7,6 +7,29 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-04
+
+### Security
+
+- The Docker socket proxy that feeds the log collector now runs a strict, GET-only allowlist: ping, version, the container list, container metadata by ID, logs and events. Archive, export, statistics, process list, changes, attach, inspect-style environment access and every mutating call return 403. A log or event stream no longer has a server timeout, so a quiet container's stream is no longer cut every ten minutes, which Vector counted as a delivery error. Fleet treats a changed proxy template as a proxy restart.
+
+### Fixed
+
+- An origin configured without a backup raised a Lua error in the cell's log phase on every failed upstream request, because an unset `backup` and `failover` are stored as JSON null and decoded to a truthy value. Passive failure accounting now completes; the e2e fixture stores explicit nulls and fails if the log phase raises.
+- Alertmanager could not read the metrics bearer token (`permission denied`), so no notification reached the control plane. It now joins the token's group, the same way Prometheus does, and a contract test covers both services.
+- Scheduled health and the administrator dashboard failed on PostgreSQL because origin test classification read a JSON path with `pluck`. Failed origin tests that never dispatched are now counted with a plain query. This is what made the "Operational health could not be evaluated" panel and the `ControlPlaneMetricsUnavailable` alert fire.
+- Fleet waits as long for the origin-probe gate as a real node restart takes, instead of failing an apply during one.
+- The attack episodes table counted only blocked requests that had a rule, so most of an episode could be missing from its Top rules column with no sign of it (issue #81). Each column now also shows the blocked requests with no value ("No rule recorded") and the named values below the five listed ("Other paths"), and the API adds `unattributed` and `beyond_top` per episode, so every column adds up to the Blocked total.
+- Raised the `cryptography` dependency past three flagged advisories.
+
+### Changed
+
+- Dependabot patch, minor and security updates merge automatically into `dev` once CI passes. Nothing merges automatically into `main`.
+
+### Documentation
+
+- Described the Docker socket proxy allowlist and how to verify it, and admitted the release validation programme into the roadmap.
+
 ## [2.2.1] - 2026-12-04
 
 ### Fixed
