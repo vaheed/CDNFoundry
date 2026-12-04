@@ -722,7 +722,12 @@ attack and anomaly scores, the client key, and the snapshot sequence.
 per attack. An episode starts at the first blocked minute, ends after 5 minutes
 without a blocked request, and is listed only when it blocked at least 20 requests.
 Each shows its start, end, blocked total, peak per minute, and its top five rules,
-paths, and client keys. The answer covers up to 24 hours, at most 20 episodes,
+paths, and client keys. Every column adds up to the blocked total: `unattributed`
+counts the blocked requests that carry no value in that column (a request refused by
+a rate limit or a challenge sets no rule, so most of an episode can be unattributed
+to a rule), and `beyond_top` counts the named values below the five listed. The
+panel shows both as "No rule recorded" and "Other rules" (or paths, client keys)
+under the list. The answer covers up to 24 hours, at most 20 episodes,
 newest first, from the same 7-day event store. `GET
 /api/domains/{domain}/security/client-keys` lists the 20 client keys with the most
 blocked requests in the range. Both are computed from stored events when asked, with
