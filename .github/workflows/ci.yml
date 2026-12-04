@@ -316,7 +316,7 @@ jobs:
           exit 1
       - name: Qualify generated production observability topology
         run: |
-          if ! sudo -E python3 tests/e2e/production_observability.py --release ci > /tmp/cdnfoundry-production-observability.log 2>&1; then
+          if ! sudo -E timeout 600 python3 tests/e2e/production_observability.py --release ci > /tmp/cdnfoundry-production-observability.log 2>&1; then
             grep -Ei 'unhealthy|dependency failed|error response|permission denied|returned non-zero|failed to|invalid|timed out' /tmp/cdnfoundry-production-observability.log | tail -n 35 > /tmp/cdnfoundry-production-observability-tail.log || true
             tail -n 90 /tmp/cdnfoundry-production-observability.log >> /tmp/cdnfoundry-production-observability-tail.log
             cat /tmp/cdnfoundry-production-observability-tail.log
