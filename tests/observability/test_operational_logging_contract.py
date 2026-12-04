@@ -60,6 +60,10 @@ class OperationalLoggingContractTest(unittest.TestCase):
         proxy = self.production["services"]["docker-socket-proxy"]
         socket = next(volume for volume in proxy["volumes"] if volume.get("target") == "/var/run/docker.sock")
         self.assertTrue(socket["read_only"])
+        allowlist = next((v for v in proxy["volumes"] if v.get("target") == "/usr/local/etc/haproxy/haproxy.cfg.template"), None)
+        self.assertIsNotNone(allowlist, "the proxy must run the repository allowlist, not the upstream default")
+        self.assertTrue(allowlist["read_only"])
+        self.assertTrue(allowlist["source"].endswith("docker/docker-socket-proxy/haproxy.cfg.template"))
         self.assertEqual("2147483648", service["environment"]["LOG_BUFFER_BYTES"])
         self.assertIn("when_full: drop_newest", self.vector)
         self.assertIn("retry_attempts: 10", self.vector)

@@ -1,0 +1,59 @@
+# Strict allowlist for the operational log collector. Only GET requests reach the Docker socket, and only for the container
+# list, one container's metadata, its logs, container events, and the ping and version calls. Vector's docker_logs source
+# cannot emit a container's logs without that metadata (measured: with it denied the collector logs "Failed to fetch container
+# metadata" and ships nothing), so inspection of one container by ID stays allowed; Docker returns its environment in that
+# answer, which is why the proxy is reachable only from the collector. Archives, exports, statistics, process lists, filesystem
+# changes, attach, images, secrets, exec and every mutation are denied.
+global
+    log stdout format raw daemon "${LOG_LEVEL}"
+    pidfile /run/haproxy.pid
+    maxconn 4000
+    server-state-file /var/lib/haproxy/server-state
+
+defaults
+    mode http
+    log global
+    option httplog
+    option dontlognull
+    option http-server-close
+    option redispatch
+    retries 3
+    timeout http-request 10s
+    timeout queue 1m
+    timeout connect 10s
+    timeout client 10m
+    timeout server 10m
+    timeout http-keep-alive 10s
+    timeout check 10s
+    maxconn 3000
+    load-server-state-from-file global
+    errorfile 400 /usr/local/etc/haproxy/errors/400.http
+    errorfile 403 /usr/local/etc/haproxy/errors/403.http
+    errorfile 408 /usr/local/etc/haproxy/errors/408.http
+    errorfile 500 /usr/local/etc/haproxy/errors/500.http
+    errorfile 502 /usr/local/etc/haproxy/errors/502.http
+    errorfile 503 /usr/local/etc/haproxy/errors/503.http
+    errorfile 504 /usr/local/etc/haproxy/errors/504.http
+
+backend dockerbackend
+    server dockersocket $SOCKET_PATH
+
+# A followed log and the event stream are idle while nothing happens, so they have no server timeout. The default 10 minute
+# timeout cut every quiet container's stream and Vector counted each cut as a delivery error.
+backend docker-streams
+    server dockersocket $SOCKET_PATH
+    timeout server 0
+
+frontend dockerfrontend
+    bind ${BIND_CONFIG}
+    acl method_get method GET
+    acl path_ping path_reg -i ^(/v[0-9.]+)?/_ping$
+    acl path_version path_reg -i ^(/v[0-9.]+)?/version$
+    acl path_list path_reg -i ^(/v[0-9.]+)?/containers/json$
+    acl path_inspect path_reg -i ^(/v[0-9.]+)?/containers/[a-f0-9]{12,64}/json$
+    acl path_logs path_reg -i ^(/v[0-9.]+)?/containers/[a-zA-Z0-9_.-]+/logs$
+    acl path_events path_reg -i ^(/v[0-9.]+)?/events$
+    http-request deny unless method_get
+    http-request deny unless path_ping || path_version || path_list || path_inspect || path_logs || path_events
+    use_backend docker-streams if path_logs || path_events
+    default_backend dockerbackend
