@@ -5,9 +5,9 @@ namespace App\Console\Commands;
 use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
 use App\Support\PlatformSettings;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Keeps usage_rollups small for years: hourly rows become one row per day after the hourly window, and daily rows become
@@ -75,7 +75,7 @@ class CompactUsageRollups extends Command
         // An hour the telemetry did not cover is not a known zero, so the period it sits in is incomplete too.
         $uncovered = $from === 'hour' && UsageCoverage::query()->where('status', 'incomplete')->where('interval_start', '>=', $start)->where('interval_start', '<', $end)->exists();
         foreach ($rows->chunk(self::DOMAINS_PER_TRANSACTION) as $chunk) {
-            DB::transaction(function () use ($chunk, $detail, $to, $start, $end, $uncovered): void {
+            UsageDatabase::connection()->transaction(function () use ($chunk, $detail, $to, $start, $end, $uncovered): void {
                 // The name and owners recorded with the detail rows move to the sum: they are history, not the domain's current state.
                 $identity = $detail()->whereIn('domain_id', $chunk->pluck('domain_id'))->orderBy('interval_start')->get(['domain_id', 'domain_name', 'owner_user_ids'])
                     ->groupBy('domain_id')->map(fn ($group): array => [

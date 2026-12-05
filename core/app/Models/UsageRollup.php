@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\StoredInUsageDatabase;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['domain_id', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status', 'source_finalized_at', 'domain_name', 'owner_user_ids', 'corrections', 'counted_requests', 'counted_bytes_in', 'counted_bytes_out', 'counted_cache_hits', 'counted_cache_bytes', 'counted_origin_requests', 'counted_mitigations', 'counter_state', 'reconciliation'])]
 class UsageRollup extends Model
 {
+    use StoredInUsageDatabase;
+
     /**
      * The one word a usage interval shows, and why. The word follows what the two measurements proved, never a color alone.
      *
@@ -59,9 +62,10 @@ class UsageRollup extends Model
         return ['covered' => (int) ($hours['complete'] ?? 0), 'partial' => (int) ($hours['partial'] ?? 0), 'agreed' => $state('agreed'), 'differ' => $state('disagreed'), 'counted' => $state('counted')];
     }
 
+    /** The domain lives on the control database. A plain belongsTo would inherit this model's usage connection, so the query is built on the domain's own. */
     public function domain(): BelongsTo
     {
-        return $this->belongsTo(Domain::class);
+        return new BelongsTo(Domain::query(), $this, 'domain_id', 'id', 'domain');
     }
 
     protected function casts(): array

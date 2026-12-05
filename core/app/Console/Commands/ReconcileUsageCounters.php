@@ -2,12 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Edge;
 use App\Models\UsageCounterProducer;
 use App\Support\PlatformSettings;
 use App\Support\UsageCounterReconciler;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 class ReconcileUsageCounters extends Command
 {
@@ -34,7 +35,13 @@ class ReconcileUsageCounters extends Command
         // that stopped reporting for that long is a decommissioned cell, and the unattributed totals of those hours go with it.
         $cutoff = now()->subDays($settings->integer('operations', 'usage_hourly_retention_days'));
         $pruned = UsageCounterProducer::query()->where(fn ($query) => $query->where('closed_at', '<', $cutoff)->orWhere('last_report_at', '<', $cutoff))->delete();
-        DB::table('usage_counter_unattributed')->where('interval_start', '<', $cutoff)->delete();
+        // A deleted edge takes its ledger rows with it. The usage database cannot hold a foreign key to the control database's edges.
+        $known = UsageCounterProducer::query()->distinct()->pluck('edge_id')->all();
+        $gone = array_values(array_diff($known, Edge::query()->whereIn('id', $known)->pluck('id')->all()));
+        foreach (array_chunk($gone, 500) as $chunk) {
+            $pruned += UsageCounterProducer::query()->whereIn('edge_id', $chunk)->delete();
+        }
+        UsageDatabase::table('usage_counter_unattributed')->where('interval_start', '<', $cutoff)->delete();
         $this->info("Judged {$judged} hours: {$reconciled} reconciled rows, {$disagreements} disagreements, {$partial} partial hours; pruned {$pruned} ledger rows.");
 
         return self::SUCCESS;

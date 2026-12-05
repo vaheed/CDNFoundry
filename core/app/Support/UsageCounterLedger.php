@@ -38,7 +38,7 @@ final class UsageCounterLedger
             throw new InvalidArgumentException('usage_report_invalid');
         }
 
-        return DB::transaction(function () use ($edge, $kind, $name, $generation, $sequence, $bucketStart, $lost, $partial, $domains, $unattributed): array {
+        return UsageDatabase::connection()->transaction(function () use ($edge, $kind, $name, $generation, $sequence, $bucketStart, $lost, $partial, $domains, $unattributed): array {
             $producer = UsageCounterProducer::query()->where(['edge_id' => $edge->id, 'kind' => $kind, 'name' => $name, 'generation' => $generation])->lockForUpdate()->first();
             $base = $bucketStart - ($sequence - 1) * UsageCounterProducer::BUCKET_SECONDS;
             if ($producer === null) {
@@ -164,7 +164,7 @@ final class UsageCounterLedger
             }
         }
         // A day or month that already covers this hour is final; late counts for it are not added to a new hourly row.
-        $compacted = DB::table('usage_rollups')->whereIn('granularity', ['day', 'month'])->where('interval_start', '<=', $hour)->where('interval_end', '>=', $hour->addHour())
+        $compacted = UsageDatabase::table('usage_rollups')->whereIn('granularity', ['day', 'month'])->where('interval_start', '<=', $hour)->where('interval_end', '>=', $hour->addHour())
             ->whereIn('domain_id', array_keys($known) ?: [0])->pluck('domain_id')->map(fn ($id): int => (int) $id)->all();
         $lostRequests = $lostIn = $lostOut = 0;
         foreach ($domains as $key => $values) {
@@ -191,7 +191,7 @@ final class UsageCounterLedger
                 $bindings[] = $value;
             }
             $assignments = implode(', ', array_map(fn (string $column): string => "counted_{$column} = usage_rollups.counted_{$column} + excluded.counted_{$column}", array_keys($counted)));
-            DB::statement(
+            UsageDatabase::connection()->statement(
                 'INSERT INTO usage_rollups ('.implode(', ', $columns).') VALUES ('.implode(', ', array_fill(0, count($columns), '?')).') '
                 ."ON CONFLICT (domain_id, interval_start, granularity) DO UPDATE SET {$assignments}, updated_at = excluded.updated_at",
                 $bindings,
@@ -202,7 +202,7 @@ final class UsageCounterLedger
         $lostOut += (int) ($unattributed['bo'] ?? 0);
         if ($lostRequests + $lostIn + $lostOut > 0) {
             $now = now();
-            DB::statement(
+            UsageDatabase::connection()->statement(
                 'INSERT INTO usage_counter_unattributed (interval_start, requests, bytes_in, bytes_out, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) '
                 .'ON CONFLICT (interval_start) DO UPDATE SET requests = usage_counter_unattributed.requests + excluded.requests, bytes_in = usage_counter_unattributed.bytes_in + excluded.bytes_in, bytes_out = usage_counter_unattributed.bytes_out + excluded.bytes_out, updated_at = excluded.updated_at',
                 [$hour, $lostRequests, $lostIn, $lostOut, $now, $now],

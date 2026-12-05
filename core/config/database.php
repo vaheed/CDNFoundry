@@ -30,6 +30,18 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Usage database connection
+    |--------------------------------------------------------------------------
+    |
+    | The connection the usage tables live on: the dedicated `usage` connection when USAGE_DB_HOST is set, otherwise the
+    | default connection, so a single-node install keeps usage beside the control data and nothing changes for it.
+    |
+    */
+
+    'usage_connection' => env('USAGE_DB_HOST') ? 'usage' : null,
+
     'connections' => [
 
         'sqlite' => [
@@ -99,6 +111,24 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
             'options' => extension_loaded('pdo_pgsql') ? [
                 PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 3),
+            ] : [],
+        ],
+
+        // The usage and reporting store. Unset, usage stays on the control database and this connection is never used.
+        'usage' => [
+            'driver' => 'pgsql',
+            'host' => env('USAGE_DB_HOST'),
+            'port' => env('USAGE_DB_PORT', '5432'),
+            'database' => env('USAGE_DB_DATABASE', 'cdnfoundry_usage'),
+            'username' => env('USAGE_DB_USERNAME', 'cdnfoundry_usage'),
+            'password' => env('USAGE_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('USAGE_DB_SSLMODE', 'prefer'),
+            'options' => extension_loaded('pdo_pgsql') ? [
+                PDO::ATTR_TIMEOUT => (int) env('USAGE_DB_CONNECT_TIMEOUT', 2),
             ] : [],
         ],
 
