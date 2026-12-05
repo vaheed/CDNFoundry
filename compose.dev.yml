@@ -272,7 +272,7 @@ services:
   migrate:
     logging: *bounded-logging
     <<: *core
-    command: [php, artisan, migrate, --force]
+    command: [sh, -ec, "php artisan migrate --force && php artisan cdnf:usage:migrate"]
     restart: "no"
 
   control-db:

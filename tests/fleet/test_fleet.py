@@ -1358,6 +1358,30 @@ def test_optional_extra_env_is_preserved_for_manual_edge_registration(store: Fle
     assert json.loads(env["EDGE_GATEWAY_ADDRESS_MAP"]) == {"198.51.100.10": "198.51.100.10"}
 
 
+def test_dedicated_usage_database_reaches_the_control_bundle_with_its_password_from_the_vault(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    control = node("control-1", "control", "192.0.2.180")
+    control["extra_env"] = {"USAGE_DB_HOST": "usage-db.example.net", "USAGE_DB_PORT": "5433"}
+    add(store, control)
+    store.write_secret("usage-db-password", "generated-usage-password", node="control-1")
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert env["USAGE_DB_HOST"] == "usage-db.example.net"
+    assert env["USAGE_DB_PORT"] == "5433"
+    assert env["USAGE_DB_PASSWORD"] == "generated-usage-password"
+    compose = yaml.safe_load((output / "control-1/compose.yml").read_text(encoding="utf-8"))
+    assert compose["services"]["migrate"]["environment"]["USAGE_DB_HOST"] == "${USAGE_DB_HOST:-}"
+    assert "php artisan cdnf:usage:migrate" in " ".join(compose["services"]["migrate"]["command"])
+
+
+def test_a_colocated_control_bundle_carries_no_usage_database_values(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.181"))
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert not [key for key in env if key.startswith("USAGE_DB_")]
+
+
 def test_inspected_edge_host_gateway_is_embedded_in_rendered_bundle(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
     add(store, node("control-1", "control", "192.0.2.174"))
     edge = node("edge-1", "edge", "192.0.2.175")

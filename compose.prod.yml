@@ -24,6 +24,13 @@ x-core-env: &core-env
   DB_USERNAME: cdnf
   DB_PASSWORD: ${CONTROL_DB_PASSWORD:?CONTROL_DB_PASSWORD is required}
   DB_SSLMODE: ${DB_SSLMODE}
+  # Optional dedicated usage database. Unset, usage stays on the control database.
+  USAGE_DB_HOST: ${USAGE_DB_HOST:-}
+  USAGE_DB_PORT: ${USAGE_DB_PORT:-5432}
+  USAGE_DB_DATABASE: ${USAGE_DB_DATABASE:-cdnfoundry_usage}
+  USAGE_DB_USERNAME: ${USAGE_DB_USERNAME:-cdnfoundry_usage}
+  USAGE_DB_PASSWORD: ${USAGE_DB_PASSWORD:-}
+  USAGE_DB_SSLMODE: ${USAGE_DB_SSLMODE:-verify-full}
   CACHE_STORE: redis
   SESSION_DRIVER: redis
   QUEUE_CONNECTION: redis
@@ -342,7 +349,8 @@ services:
     logging: *bounded-logging
     <<: *core
     profiles: [tools]
-    command: [php, artisan, migrate, --force]
+    # The usage step does nothing unless USAGE_DB_HOST names a dedicated usage database.
+    command: [sh, -ec, "php artisan migrate --force && php artisan cdnf:usage:migrate"]
     # The deployment workflow starts and health-checks control-db and redis
     # explicitly before this one-shot tool. A cross-profile depends_on makes
     # the tools profile invalid on DNS-only hosts.

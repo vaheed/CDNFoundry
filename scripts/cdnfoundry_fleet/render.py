@@ -340,6 +340,7 @@ class Renderer:
             "CDNF_TELEMETRY_REGION": node["region"],
             "EDGE_BOOTSTRAP_TOKEN": self._optional_node_secret("edge-bootstrap-token", node),
             "PDNS_DB_PASSWORD": self._optional_node_secret("pdns-db-password", node),
+            "USAGE_DB_PASSWORD": self._optional_node_secret("usage-db-password", node),
             "PDNS_API_KEY": self._optional_node_secret("pdns-api-key", node),
             "RESTIC_REPOSITORY": state["features"]["backups"].get("repository") or "",
             "RESTIC_PASSWORD_FILE": "./secrets/restic-password",
@@ -495,7 +496,7 @@ class Renderer:
         if node["role"] == "dns-edge":
             always |= {"EDGE_DNS_API_URL", "EDGE_DNS_API_KEY"}
         if node["role"] == "control":
-            always |= {"PDNS_DB_PASSWORD", "PDNS_API_KEY"} | ha.always_variables(state, node)
+            always |= {"PDNS_DB_PASSWORD", "PDNS_API_KEY", "USAGE_DB_PASSWORD"} | ha.always_variables(state, node)
         if state["features"]["logs"]["mode"] == "centralized":
             always |= {
                 "LOG_ROLE", "LOG_HOST", "LOG_COLLECTOR_ID", "LOKI_ENDPOINT",

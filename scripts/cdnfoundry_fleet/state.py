@@ -64,6 +64,7 @@ OPTIONAL_GLOBAL_SECRET_NAMES = {"control-replication-password"}
 
 NODE_SECRET_NAMES = {
     "pdns-db-password",
+    "usage-db-password",
     "pdns-api-key",
     "edge-status-token",
     "edge-bootstrap-token",
