@@ -55,6 +55,13 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `DB_HOST` | control | Default `control-db` |
 | `DB_PORT` | control | Default `5432` |
 | `DB_SSLMODE` | control | Default `prefer`; use verified TLS across hosts |
+| `USAGE_DB_HOST` | control | Empty keeps usage on the control database. Set it to move usage to a [dedicated usage database](../operations/usage-database.md) |
+| `USAGE_DB_PORT` | control | Default `5432` |
+| `USAGE_DB_DATABASE` | control | Default `cdnfoundry_usage` |
+| `USAGE_DB_USERNAME` | control | Default `cdnfoundry_usage` |
+| `USAGE_DB_PASSWORD` | control | Secret. With Fleet, the node secret `usage-db-password` |
+| `USAGE_DB_SSLMODE` | control | Default `prefer` in the application and `verify-full` in the production Compose file |
+| `USAGE_DB_CONNECT_TIMEOUT` | control | Seconds to wait when connecting. Default `2` |
 | `REDIS_URL` | external Valkey | Full URL; empty uses host and port |
 | `REDIS_HOST` | control | Default `redis` |
 | `REDIS_PORT` | control | Default `6379` |
