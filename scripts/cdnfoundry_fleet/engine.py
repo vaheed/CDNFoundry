@@ -299,7 +299,7 @@ class FleetEngine:
                 f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
             )
             read_answer = result.stdout.strip()
-            detail = read_answer if result.ok else ((getattr(result, "stderr", "") or "").strip().splitlines() or [f"exit {result.code}"])[-1][:200]
+            detail = read_answer if result.ok else ((getattr(result, "stderr", "") or "").strip().splitlines() or ["the command failed"])[-1][:200]
             return result.ok and read_answer in {"allowed", "disabled"}, detail or "empty answer"
 
         # The control node's core container can be mid-restart during its own upgrade, including the time its own
