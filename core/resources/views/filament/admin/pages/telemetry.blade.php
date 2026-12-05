@@ -217,14 +217,15 @@
                             <div class="cdn-row-title mb-2">{{ $stream === 'requests' ? 'Edge requests' : str($stream)->headline() }}</div>
                             <div class="cdn-activity-list">
                                 @forelse ($logState['items'] as $row)
+                                    @php($status = \App\Support\EdgeLogRow::status($row))
                                     <div class="cdn-activity-row">
                                         <div class="min-w-0">
-                                            <div class="cdn-row-title">{{ $row['hostname'] ?? $row['edge_id'] ?? (\App\Models\Domain::nameFor($row['domain_id'] ?? null) ?? 'Unknown domain') }}</div>
-                                            <div class="cdn-row-meta truncate" title="{{ ($row['method'] ?? $row['event_type'] ?? 'event') . ' ' . ($row['path'] ?? '') }}">{{ $row['method'] ?? $row['event_type'] ?? 'event' }} {{ $row['path'] ?? '' }}</div>
+                                            <div class="cdn-row-title truncate" title="{{ \App\Support\EdgeLogRow::title($row) }}">{{ \App\Support\EdgeLogRow::title($row) }}</div>
+                                            <div class="cdn-row-meta truncate" title="{{ \App\Support\EdgeLogRow::summary($row) }}">{{ \App\Support\EdgeLogRow::summary($row) }}</div>
+                                            @if ($reason = \App\Support\EdgeLogRow::reason($row))<div class="cdn-row-meta truncate" title="{{ $reason }}">{{ $reason }}</div>@endif
                                             <div class="cdn-row-meta">{{ $display->formatTimestamp($row['occurred_at'] ?? null) }}</div>
-                                            @if (isset($row['security_reason']) || isset($row['origin_error']) || isset($row['tls_error']))<div class="cdn-row-meta">{{ $row['security_reason'] ?? $row['origin_error'] ?? $row['tls_error'] }}</div>@endif
                                         </div>
-                                        @if (isset($row['status']))<span class="cdn-status-pill" data-tone="{{ (int) $row['status'] >= 500 ? 'danger' : 'warning' }}">{{ $row['status'] }}</span>@endif
+                                        @if ($status)<span class="cdn-status-pill" data-tone="{{ $status['tone'] === 'success' ? 'success' : $status['tone'] }}">{{ $status['label'] }}</span>@endif
                                     </div>
                                 @empty
                                     @if (isset($failed[$stream]))

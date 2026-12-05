@@ -34,7 +34,7 @@
                                 <span class="font-medium">{{ $row['method'] ?? '' }}</span> <span class="cdn-code">{{ $request }}</span>
                                 @if ($reason = $this->reason($row))<div class="cdn-row-meta" title="{{ $reason }}">{{ $reason }}</div>@endif
                             </td>
-                            <td class="px-3 py-2 text-right"><x-ui.status-pill :tone="(int) ($row['status'] ?? 0) >= 500 ? 'danger' : ((int) ($row['status'] ?? 0) >= 400 ? 'warning' : 'success')">{{ $row['status'] ?? '' }}</x-ui.status-pill></td>
+                            <td class="px-3 py-2 text-right">@if ($status = \App\Support\EdgeLogRow::status($row))<x-ui.status-pill :tone="$status['tone']">{{ $status['label'] }}</x-ui.status-pill>@endif</td>
                             <td class="hidden px-3 py-2 md:table-cell" title="{{ $row['client_ip'] ?? '' }}"><span class="cdn-code">{{ $row['client_ip'] ?? '' }}</span></td>
                             <td class="px-3 py-2 text-right tabular-nums" title="{{ $this->displayTime($row['occurred_at'] ?? null, 'Y-m-d H:i:s') }}">{{ $this->displayTime($row['occurred_at'] ?? null, 'H:i:s') }}</td>
                         </tr>
