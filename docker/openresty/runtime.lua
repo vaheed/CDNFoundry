@@ -254,9 +254,15 @@ local function note_client_event(domain, reason)
 end
 
 -- Whether the request's client is serving a ban on this cell.
-local function client_banned(domain)
+-- Seconds left on a client's temporary block for this domain, or nil when the client is not blocked. The block is a key with
+-- an expiry, so the remaining time is what the 429 tells the client to wait.
+local function client_ban_remaining(domain)
     local clients = ngx.shared.client_events
-    return clients ~= nil and clients:get("cb:" .. domain .. ":" .. ngx.md5(event_client())) == true
+    if clients == nil then return nil end
+    local key = "cb:" .. domain .. ":" .. ngx.md5(event_client())
+    if clients:get(key) ~= true then return nil end
+    local remaining = clients:ttl(key)
+    return (remaining and remaining > 0) and remaining or 1
 end
 
 -- Counts a security event for the reason and, when the request belongs to a domain, queues it for the next heartbeat.
@@ -3027,7 +3033,11 @@ function M.access()
     local client_counting_key = client_limit_key(client)
     ngx.ctx.security_client = client_counting_key
     -- A client that caused too many escalating events is contained here, before it costs the domain anything more.
-    if client_banned(tostring(ngx.ctx.security_domain)) then return security_reject(429, "client_temporarily_blocked") end
+    local ban_remaining = client_ban_remaining(tostring(ngx.ctx.security_domain))
+    if ban_remaining then
+        ngx.ctx.retry_after = ban_remaining
+        return security_reject(429, "client_temporarily_blocked")
+    end
     local country, continent = geography(client)
     ngx.var.cdn_client_ip = client
     -- One internal header carries the address to the origin hop; nothing from

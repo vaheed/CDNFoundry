@@ -27,8 +27,8 @@ CELL = "cdnf-e2e-containment"
 ORIGIN = "cdnf-e2e-containment-origin"
 
 
-def fetch(cell_ip: str, hostname: str, source: str) -> tuple[int, str]:
-    """One request from `source`: its status and the security reason the cell gave."""
+def fetch(cell_ip: str, hostname: str, source: str, headers: dict | None = None) -> tuple[int, str]:
+    """One request from `source`: its status and the security reason the cell gave. Pass a dict to also receive the response headers."""
     request = f"GET / HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n".encode()
     with socket.create_connection((cell_ip, 8081), timeout=10) as connection:
         connection.sendall(proxy_header(source) + request)
@@ -40,6 +40,8 @@ def fetch(cell_ip: str, hostname: str, source: str) -> tuple[int, str]:
             data += chunk
     head = data.split(b"\r\n\r\n", 1)[0].decode("latin1")
     reason = next((line.split(":", 1)[1].strip() for line in head.split("\r\n") if line.lower().startswith("x-cdnf-security-reason:")), "")
+    if headers is not None:
+        headers.update({line.split(":", 1)[0].lower(): line.split(":", 1)[1].strip() for line in head.split("\r\n")[1:] if ":" in line})
     return int(head.split(" ", 2)[1]), reason
 
 
@@ -143,6 +145,10 @@ def main() -> None:
             assert all(reason == "client_temporarily_blocked" for reason in reasons[contained_at:]), "a contained client got through again"
             assert all(status == 429 for status, reason in results if reason)
             assert time.monotonic() - started < 10, "single-client containment exceeded ten seconds"
+            # A contained client is told how long to wait: the time left on its block, a positive whole number of seconds.
+            contained_headers: dict = {}
+            assert fetch(ip, noisy_hostname, "203.0.113.10", contained_headers) == (429, "client_temporarily_blocked")
+            assert contained_headers.get("retry-after", "").isdigit() and int(contained_headers["retry-after"]) >= 1, contained_headers
             if fixture:
                 for _ in range(880):
                     time.sleep(0.015)
