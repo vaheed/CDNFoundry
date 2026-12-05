@@ -94,7 +94,7 @@ class ResticBackupRepository
         if (! $this->configured()) {
             throw new RuntimeException('Encrypted off-host backup repository is not configured.');
         }
-        $process = new Process($command, null, [
+        $environment = [
             'RESTIC_REPOSITORY' => config('services.backups.repository'),
             'RESTIC_PASSWORD_FILE' => config('services.backups.password_file'),
             'AWS_ACCESS_KEY_ID' => config('services.backups.access_key'),
@@ -105,7 +105,13 @@ class ResticBackupRepository
             'PGDATABASE' => config('database.connections.pgsql.database'),
             'PGUSER' => config('database.connections.pgsql.username'),
             'PGPASSWORD' => config('database.connections.pgsql.password'),
-        ]);
+            // A remote control database is reached over verified TLS, so the dump and the restore use the application's TLS settings.
+            'PGSSLMODE' => (string) config('database.connections.pgsql.sslmode'),
+        ];
+        if (config('database.connections.pgsql.sslrootcert')) {
+            $environment['PGSSLROOTCERT'] = (string) config('database.connections.pgsql.sslrootcert');
+        }
+        $process = new Process($command, null, $environment);
         $process->setTimeout($timeout)->mustRun();
 
         return $process->getOutput();

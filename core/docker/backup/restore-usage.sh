@@ -7,7 +7,8 @@ requested="${1:-latest}"
 case "$requested" in latest) ;; *[!a-f0-9]*|'') exit 64 ;; esac
 : "${USAGE_DB_HOST:?USAGE_DB_HOST is required}"
 export PGHOST="$USAGE_DB_HOST" PGPORT="${USAGE_DB_PORT:-5432}" PGDATABASE="${USAGE_DB_DATABASE:-cdnfoundry_usage}" PGUSER="${USAGE_DB_USERNAME:-cdnfoundry_usage}"
-export PGPASSWORD="${USAGE_DB_PASSWORD:-}" PGSSLMODE="${USAGE_DB_SSLMODE:-verify-full}" PGSSLROOTCERT="${USAGE_DB_SSLROOTCERT:-}"
+export PGPASSWORD="${USAGE_DB_PASSWORD:-}" PGSSLMODE="${USAGE_DB_SSLMODE:-verify-full}"
+if [ -n "${USAGE_DB_SSLROOTCERT:-}" ]; then export PGSSLROOTCERT="$USAGE_DB_SSLROOTCERT"; fi
 if [ "$requested" = latest ]; then
     snapshot_id="$(restic snapshots --tag cdnfoundry-usage --latest 1 --json | grep -o '"short_id":"[a-f0-9]*"' | tail -n 1 | sed 's/.*:"\(.*\)"/\1/')"
     [ -n "$snapshot_id" ] || { echo "no usage snapshot exists" >&2; exit 1; }

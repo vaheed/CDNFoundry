@@ -43,7 +43,7 @@ fi
 if [ -n "${USAGE_DB_HOST:-}" ]; then
     if ! restic backup --stdin-from-command --stdin-filename usage.pgdump --tag cdnfoundry-usage --json -- \
         env PGHOST="$USAGE_DB_HOST" PGPORT="${USAGE_DB_PORT:-5432}" PGDATABASE="${USAGE_DB_DATABASE:-cdnfoundry_usage}" PGUSER="${USAGE_DB_USERNAME:-cdnfoundry_usage}" \
-        PGPASSWORD="${USAGE_DB_PASSWORD:-}" PGSSLMODE="${USAGE_DB_SSLMODE:-verify-full}" PGSSLROOTCERT="${USAGE_DB_SSLROOTCERT:-}" \
+        PGPASSWORD="${USAGE_DB_PASSWORD:-}" PGSSLMODE="${USAGE_DB_SSLMODE:-verify-full}" ${USAGE_DB_SSLROOTCERT:+PGSSLROOTCERT="$USAGE_DB_SSLROOTCERT"} \
         pg_dump --format=custom --no-owner --no-privileges; then
         echo '{"message_type":"error","message":"the usage database was not backed up"}' >&2
     fi
