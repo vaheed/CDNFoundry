@@ -15,6 +15,8 @@ DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
 PROM = {"type": "prometheus", "uid": "prometheus"}
 CH = {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"}
 PG = {"type": "postgres", "uid": "control-db"}
+# Usage history lives on its own database when the fleet has a dedicated usage store; the datasource follows that choice.
+USAGE_PG = {"type": "postgres", "uid": "usage-db"}
 LOKI = {"type": "loki", "uid": "loki"}
 
 # One shared set of thresholds. A panel names the set it uses; the JSON carries the steps.
@@ -124,8 +126,8 @@ def ch(sql: str, *, table: bool = False, ref: str = "A") -> dict[str, Any]:
     return target
 
 
-def pg(sql: str, *, table: bool = True, ref: str = "A") -> dict[str, Any]:
-    return {"datasource": PG, "editorMode": "code", "format": "table" if table else "time_series", "rawQuery": True, "rawSql": sql, "refId": ref}
+def pg(sql: str, *, table: bool = True, ref: str = "A", usage: bool = False) -> dict[str, Any]:
+    return {"datasource": USAGE_PG if usage else PG, "editorMode": "code", "format": "table" if table else "time_series", "rawQuery": True, "rawSql": sql, "refId": ref}
 
 
 def loki(expr: str, *, ref: str = "A", instant: bool = False, legend: str | None = None) -> dict[str, Any]:

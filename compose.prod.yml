@@ -834,9 +834,18 @@ services:
       PGSSLMODE: ${DB_SSLMODE}
       GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
+      # A dedicated usage database gets its own read-only role. Empty means usage is in the control database, which the first run covers.
+      GRAFANA_USAGE_PROVISION_HOST: ${GRAFANA_USAGE_PROVISION_HOST:-}
+      GRAFANA_USAGE_PROVISION_PORT: ${GRAFANA_USAGE_PROVISION_PORT:-5432}
+      GRAFANA_USAGE_PROVISION_DATABASE: ${GRAFANA_USAGE_PROVISION_DATABASE:-}
+      GRAFANA_USAGE_PROVISION_USER: ${GRAFANA_USAGE_PROVISION_USER:-}
+      GRAFANA_USAGE_PROVISION_PASSWORD: ${GRAFANA_USAGE_PROVISION_PASSWORD:-}
+      GRAFANA_USAGE_PROVISION_SSLMODE: ${GRAFANA_USAGE_PROVISION_SSLMODE:-verify-full}
+      GRAFANA_USAGE_POSTGRES_SSLROOTCERT: ${GRAFANA_USAGE_POSTGRES_SSLROOTCERT:-}
     volumes:
       - ./docker/grafana/postgres:/provision:ro
       - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
+      - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
     command: [sh, /provision/provision.sh]
     networks: [control, egress]
     restart: "no"
@@ -879,9 +888,15 @@ services:
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
       GRAFANA_POSTGRES_SSLMODE: ${GRAFANA_POSTGRES_SSLMODE}
       GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
+      GRAFANA_USAGE_POSTGRES_HOST: ${GRAFANA_USAGE_POSTGRES_HOST}
+      GRAFANA_USAGE_POSTGRES_PORT: ${GRAFANA_USAGE_POSTGRES_PORT}
+      GRAFANA_USAGE_POSTGRES_DATABASE: ${GRAFANA_USAGE_POSTGRES_DATABASE}
+      GRAFANA_USAGE_POSTGRES_SSLMODE: ${GRAFANA_USAGE_POSTGRES_SSLMODE}
+      GRAFANA_USAGE_POSTGRES_SSLROOTCERT: ${GRAFANA_USAGE_POSTGRES_SSLROOTCERT:-}
     volumes:
       - grafana-data:/var/lib/grafana
       - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
+      - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
       - grafana-plugins:/var/lib/grafana/plugins:ro
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro

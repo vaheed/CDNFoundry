@@ -32,7 +32,7 @@ RUNBOOK_ANCHORS = set(re.findall(r"\{#([a-z0-9-]+)\}", RUNBOOKS)) | {
 }
 STANDARD_VARIABLES = ["environment", "region", "pop", "edge", "pool", "domain", "hostname"]
 HOMES = {"cdnf-now"} | {team["home"] for team in ACCESS["teams"].values()}
-ALLOWED_DATASOURCES = {"prometheus", "clickhouse", "control-db", "loki", "-- Mixed --", "-- Grafana --", "alertmanager"}
+ALLOWED_DATASOURCES = {"prometheus", "clickhouse", "control-db", "usage-db", "loki", "-- Mixed --", "-- Grafana --", "alertmanager"}
 COUNTER_SUFFIXES = ("_total", "_count", "_sum", "_bucket")
 
 
@@ -380,7 +380,7 @@ class GrafanaContractTest(unittest.TestCase):
                     sql = query_text(target)
                     if target["datasource"]["uid"] == "clickhouse":
                         self.assertLessEqual(set(re.findall(r"cdnf\.(\w+)", sql)), granted, f"{uid}/{panel['title']}")
-                    if target["datasource"]["uid"] == "control-db":
+                    if target["datasource"]["uid"] in {"control-db", "usage-db"}:
                         tables = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)(?![\w(])", re.sub(r"extract\(\w+ FROM", "extract(", sql)))
                         self.assertLessEqual({t for t in tables if t.startswith("grafana_")}, views, f"{uid}/{panel['title']}")
                         self.assertLessEqual({t for t in tables if not t.startswith("grafana_")}, {"domains", "pg_stat_activity", "pg_database"}, f"{uid}/{panel['title']}")
@@ -425,7 +425,7 @@ class GrafanaContractTest(unittest.TestCase):
 
     def test_required_provisioning_contracts_are_versioned(self) -> None:
         datasources = (GRAFANA / "provisioning/datasources/datasources.yml").read_text()
-        for uid in ("prometheus", "clickhouse", "control-db", "loki", "alertmanager"):
+        for uid in ("prometheus", "clickhouse", "control-db", "usage-db", "loki", "alertmanager"):
             self.assertRegex(datasources, rf"(?m)^\s+uid: {re.escape(uid)}$")
         self.assertIn("isDefault: true", datasources)
         self.assertRegex(datasources, r'(?m)^\s+queryTimeout: "30"$')

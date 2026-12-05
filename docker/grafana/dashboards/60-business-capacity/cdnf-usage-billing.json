@@ -334,7 +334,7 @@
     {
       "datasource": {
         "type": "postgres",
-        "uid": "control-db"
+        "uid": "usage-db"
       },
       "description": "Requests served this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
@@ -393,7 +393,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "control-db"
+            "uid": "usage-db"
           },
           "editorMode": "code",
           "format": "table",
@@ -408,7 +408,7 @@
     {
       "datasource": {
         "type": "postgres",
-        "uid": "control-db"
+        "uid": "usage-db"
       },
       "description": "Authoritative DNS queries this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
@@ -467,7 +467,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "control-db"
+            "uid": "usage-db"
           },
           "editorMode": "code",
           "format": "table",
@@ -857,9 +857,9 @@
     {
       "datasource": {
         "type": "postgres",
-        "uid": "control-db"
+        "uid": "usage-db"
       },
-      "description": "Hourly usage rollups kept in the control database, which the monthly report uses. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "description": "Hourly usage rollups kept in the usage database (the control database unless the fleet has a dedicated one), which the monthly report uses. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -934,7 +934,7 @@
         {
           "datasource": {
             "type": "postgres",
-            "uid": "control-db"
+            "uid": "usage-db"
           },
           "editorMode": "code",
           "format": "table",

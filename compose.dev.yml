@@ -700,6 +700,10 @@ services:
       GRAFANA_POSTGRES_USER: cdnf_grafana
       GRAFANA_POSTGRES_PASSWORD: cdnf-grafana-dev-only
       GRAFANA_POSTGRES_SSLMODE: disable
+      GRAFANA_USAGE_POSTGRES_HOST: control-db
+      GRAFANA_USAGE_POSTGRES_PORT: 5432
+      GRAFANA_USAGE_POSTGRES_DATABASE: cdnf
+      GRAFANA_USAGE_POSTGRES_SSLMODE: disable
       GRAFANA_LOKI_URL: http://loki:3100
     volumes:
       - grafana-data:/var/lib/grafana
