@@ -144,7 +144,7 @@ class LogPushTest extends TestCase
         };
     }
 
-    public function test_a_push_sends_gzip_ndjson_with_only_allowlisted_fields_and_advances_the_cursor(): void
+    public function test_a_push_sends_plain_ndjson_with_only_allowlisted_fields_and_advances_the_cursor(): void
     {
         $this->setting(['domain_user_log_push' => true]);
         Http::fake(['*' => Http::response('', 200)]);
@@ -157,10 +157,10 @@ class LogPushTest extends TestCase
         (new PushDomainLogs($destination->id))->handle($store, app(LogPushSender::class), app(PlatformSettings::class));
 
         Http::assertSent(function ($request) {
-            $body = gzdecode($request->body());
+            $body = $request->body();
             $line = json_decode(trim($body), true);
 
-            return $request->url() === 'https://93.184.216.34/ingest' && $request->header('Content-Encoding')[0] === 'gzip'
+            return $request->url() === 'https://93.184.216.34/ingest' && ! $request->hasHeader('Content-Encoding') && ! str_starts_with($body, "\x1f\x8b") && str_ends_with($body, "\n")
                 && str_starts_with($request->header('X-CDNFoundry-Signature')[0], 'sha256=') && $request->header('X-CDNFoundry-Dataset')[0] === 'http_requests'
                 && $line['client_ip'] === '203.0.113.0' && ! array_key_exists('edge_id', $line) && ! array_key_exists('cell', $line) && ! array_key_exists('origin_error', $line)
                 && array_keys($line) === ['dataset', 'event_id', 'occurred_at', ...LogDatasets::fields('http_requests')];
@@ -238,7 +238,9 @@ class LogPushTest extends TestCase
         (new TestLogPushDestination($operationId))->handle(app(LogPushSender::class));
         $this->assertSame('succeeded', Operation::query()->findOrFail($operationId)->status);
         Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_starts_with($request->url(), 'https://93.184.216.34:9000/cdn-logs/cdnf/'.$domain->name.'/test/')
-            && str_contains($request->header('Authorization')[0], 'AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE1/') && str_contains($request->header('Authorization')[0], 'Signature='));
+            && str_contains($request->header('Authorization')[0], 'AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE1/') && str_contains($request->header('Authorization')[0], 'Signature=')
+            && str_ends_with($request->url(), '.ndjson') && ! $request->hasHeader('Content-Encoding') && ! str_starts_with($request->body(), "\x1f\x8b")
+            && json_decode(trim($request->body()), true)['message'] === 'CDNFoundry log push test');
     }
 
     public function test_pause_resume_and_delete_are_audited(): void

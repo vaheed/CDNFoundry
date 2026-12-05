@@ -35,7 +35,7 @@ class TestLogPushDestination implements ShouldQueue
         }
         try {
             $line = json_encode(['dataset' => 'test', 'message' => 'CDNFoundry log push test', 'occurred_at' => now()->toIso8601String()])."\n";
-            $sender->send($destination, 'test', (string) gzencode($line, 6), '00000000');
+            $sender->send($destination, 'test', $line, '00000000');
             $operation->update(['status' => 'succeeded', 'result' => ['destination_id' => $destination->id, 'delivered' => true], 'error' => null, 'finished_at' => now()]);
         } catch (Throwable $exception) {
             $operation->update(['status' => 'failed', 'error' => mb_substr($exception->getMessage(), 0, 500), 'finished_at' => now()]);

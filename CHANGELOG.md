@@ -9,6 +9,9 @@ single source of truth; `make version-check` enforces it.
 
 ### Changed
 
+- Log push deliveries are plain NDJSON with no compression: S3 objects end in `.ndjson` instead of `.ndjson.gz` and open directly,
+  and HTTPS deliveries no longer send `Content-Encoding: gzip`. The rows, fields, signature (now over the plain body), cursor and
+  retry behavior are unchanged. Receivers that decompress the body must stop doing so.
 - A domain is shown and stored by its hostname wherever people or outside systems see it, never by its numeric key. S3 log push
   objects are written under `folder/<hostname>/dataset/...` instead of `folder/<number>/...` (existing objects stay where they are;
   new batches go to the hostname folder). The operation list gains a **Domain** column, the operations panel of the operations

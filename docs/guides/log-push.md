@@ -33,7 +33,7 @@ and stops deliveries within a minute.
    `Authorization` header. **Signature** adds an `X-CDNFoundry-Signature` header (`sha256=` and the HMAC-SHA256 of the body)
    and shows you the signing secret once.
 5. For S3, give the endpoint, bucket, region, an optional folder, and an access key. Each batch becomes one object named
-   `folder/example.com/log/year/month/day/time-id.ndjson.gz`, where the second part is the domain's hostname.
+   `folder/example.com/log/year/month/day/time-id.ndjson`, where the second part is the domain's hostname.
 6. Optionally truncate client addresses to `203.0.113.0` (IPv4 /24) or the first 48 bits (IPv6).
 7. Choose **Send test**. The test is an operation; it sends one line and does not move the cursor.
 
@@ -42,7 +42,7 @@ Credentials are stored encrypted and are never shown again. The same actions are
 
 ## What you receive
 
-A delivery is a gzip-compressed body of JSON lines, one row each, in time order. Each row has a `dataset`, an `event_id`, and
+A delivery is a plain-text body of JSON lines (NDJSON, no compression), one row each, in time order. Each row has a `dataset`, an `event_id`, and
 an `occurred_at` time (UTC) followed by that dataset's fields. Only rows of your own domain are ever read. Edge and cell names,
 internal addresses, platform hostnames, other domains' IDs, and raw query strings are never included; a request carries only
 its `query_hash`. Use `event_id` to drop a duplicate if a delivery is retried.

@@ -15,7 +15,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * One bounded push for one destination: reads the domain's own rows after its cursor, sends them as gzip NDJSON, and moves the
+ * One bounded push for one destination: reads the domain's own rows after its cursor, sends them as plain NDJSON, and moves the
  * cursor only after the destination accepted the batch. A failure keeps the cursor and backs off. Idle destinations write nothing.
  */
 class PushDomainLogs implements ShouldBeUnique, ShouldQueue
@@ -109,7 +109,7 @@ class PushDomainLogs implements ShouldBeUnique, ShouldQueue
             $lines[] = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         }
 
-        return (string) gzencode(implode("\n", $lines)."\n", 6);
+        return implode("\n", $lines)."\n";
     }
 
     private function recordFailure(LogPushDestination $destination, Throwable $exception, PlatformSettings $settings, CarbonImmutable $now): void
