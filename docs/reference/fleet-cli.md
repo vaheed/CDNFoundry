@@ -115,6 +115,22 @@ Set up backup settings.
 | `--repository` `REPOSITORY` | Backup repository location |
 | `--region` `REGION` | Region label |
 
+## configure-database
+
+Choose where the control database or the usage database runs: in the fleet, or on a PostgreSQL server you operate.
+
+| Option | Meaning |
+| --- | --- |
+| `--target` `TARGET` | control or usage (one of `control`, `usage`; required) |
+| `--mode` `MODE` | control: embedded or remote. usage: auto, colocated, node or remote (required) |
+| `--host` `HOST` | Remote server host name or address |
+| `--port` `PORT` | Remote server port (default 5432) |
+| `--database` `DATABASE` | Remote database name |
+| `--username` `USERNAME` | Remote database user |
+| `--sslmode` `SSLMODE` | verify-full (default) or verify-ca |
+| `--ca-file` `CA_FILE` | PEM file with the CA certificates that sign the server certificate; without it the system roots are used |
+| `--clear-ca` | Stop using a stored CA file and use the system roots |
+
 ## configure-edge-registration
 
 Store a control-plane-created edge UUID and one-time bootstrap token.
@@ -344,6 +360,20 @@ Certificates for the control, grafana, and telemetry names.
 | `--name` `NAME` | repeatable; the management names to change (one of `control`, `grafana`, `telemetry`) |
 | `--cert-file` `CERT_FILE` | PEM certificate chain, your certificate first (set) |
 | `--key-file` `KEY_FILE` | PEM private key without a password (set) |
+
+## move-control-database
+
+Move the control database from the embedded PostgreSQL to a server you operate, through a verified backup and restore.
+
+| Option | Meaning |
+| --- | --- |
+| `--host` `HOST` | Remote server host name or address (required) |
+| `--port` `PORT` | Remote server port (default 5432) |
+| `--database` `DATABASE` | Remote database name (it must be empty) |
+| `--username` `USERNAME` | Remote database user |
+| `--sslmode` `SSLMODE` | verify-full (default) or verify-ca |
+| `--ca-file` `CA_FILE` | PEM file with the CA certificates that sign the server certificate |
+| `--confirm` `CONFIRM` | type MOVE CONTROL DATABASE to proceed |
 
 ## node-ssh
 

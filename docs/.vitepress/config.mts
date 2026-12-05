@@ -158,6 +158,7 @@ const operate = [
       { text: 'Set up HA step by step', link: '/operations/set-up-control-plane-ha' },
       { text: 'Scaling', link: '/operations/scaling' },
       { text: 'Dedicated usage database', link: '/operations/usage-database' },
+      { text: 'Remote PostgreSQL', link: '/operations/remote-databases' },
       { text: 'Incident runbooks', link: '/operations/runbooks' },
       { text: 'Monitoring', link: '/operations/monitoring' },
       { text: 'How health is checked', link: '/operations/health-probes' },

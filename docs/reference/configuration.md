@@ -54,7 +54,11 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `DB_URL` | external DB | Full PostgreSQL URL; empty uses individual DB fields |
 | `DB_HOST` | control | Default `control-db` |
 | `DB_PORT` | control | Default `5432` |
-| `DB_SSLMODE` | control | Default `prefer`; use verified TLS across hosts |
+| `DB_SSLMODE` | control | Default `prefer`; use verified TLS across hosts. Fleet sets `verify-full` for a [remote control database](../operations/remote-databases.md) |
+| `DB_DATABASE`, `DB_USERNAME` | control | Default `cdnf` |
+| `DB_CA_FILE` | control | Host path of that CA file inside the bundle; Fleet sets it, default the fleet CA |
+| `USAGE_DB_CA_FILE` | control | Host path of the CA file for the usage database; Fleet sets it, default the fleet CA |
+| `DB_SSLROOTCERT` | control | Path to the CA that signed a remote control database's certificate, mounted at `/run/secrets/control-db-ca.crt` |
 | `USAGE_DB_HOST` | control | Empty keeps usage on the control database. Set it to move usage to a [dedicated usage database](../operations/usage-database.md) |
 | `USAGE_DB_PORT` | control | Default `5432` |
 | `USAGE_DB_DATABASE` | control | Default `cdnfoundry_usage` |

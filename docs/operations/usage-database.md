@@ -10,6 +10,8 @@ are bounded: hourly rows become daily rows after the hourly retention window and
 daily window. For a large fleet you can move them to a separate PostgreSQL server so that reporting history never competes
 with desired state.
 
+To use a server you operate for usage, the control database or both, see [Remote PostgreSQL](remote-databases.md).
+
 Nothing changes unless you set `USAGE_DB_HOST`. A single-node install keeps usage on the control database.
 
 ## What moves
