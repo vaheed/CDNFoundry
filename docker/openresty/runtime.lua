@@ -74,6 +74,22 @@ local function telemetry_proof_value()
     return telemetry_proof
 end
 
+-- The domain of the requested host, known before any access-phase code runs. The per-client request and connection limiters answer in an
+-- earlier phase than access(), so the access log of a request they refuse still names its domain. A host this cell does not serve is 0.
+function M.early_domain_id()
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local config = state.hosts[host]
+    return tostring(config and config.domain_id or 0)
+end
+
+-- The proof that goes with the early domain: only a host this cell serves gets one, so traffic for names nobody configured stays out of
+-- the telemetry exactly as before.
+function M.early_telemetry_proof()
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    if not state.hosts[host] then return "" end
+    return telemetry_proof_value()
+end
+
 -- Diagnostic headers (X-CDNF-* and Server) are shown only when the platform
 -- setting is on. Snapshots that predate the setting keep showing them.
 local function diagnostic_headers_enabled()
@@ -914,7 +930,8 @@ do
             local logged = ngx.var.cdn_domain_id
             if logged and logged ~= "" and logged ~= "0" and logged ~= "null" then domain = logged end
         end
-        local allowed = ngx.var.cdn_security_action == "allow"
+        -- A request the nginx limiters refused never reached access(), so its action is still "allow"; the limiter reason marks it a mitigation.
+        local allowed = ngx.var.cdn_security_action == "allow" and (ngx.var.cdn_limiter_reason or "") == ""
         local keys
         if domain ~= nil and usage_domain(dictionary, tostring(domain)) then keys = usage_keys(tostring(domain)) else keys = USAGE.KEYS end
         if not allowed then return usage_add(dictionary, keys, 7, 1) end
@@ -2933,6 +2950,27 @@ local function tls_host_matches_sni(host)
     return certificate ~= nil and certificate_covers(host, certificate.names)
 end
 
+-- Receives the request body inside the profile's maximum request duration. nginx's body timeout only bounds the wait between two reads, so a
+-- client that sends one byte every few seconds can keep a request open for as long as it likes. The read runs beside a timer in the same phase
+-- and the first to finish decides: a body that has not fully arrived in time is refused with 408. A request without a body, or one the body
+-- limit refuses anyway, costs nothing here. The duration covers the client sending its request; a long response is bounded by the origin and
+-- send timeouts, so a large download is never cut by it.
+function M.receive_body_within_limit(limits)
+    local duration = tonumber(limits.maximum_request_duration)
+    if not duration or duration <= 0 then return true end
+    local length = tonumber(ngx.var.http_content_length)
+    if (length == nil or length <= 0) and not ngx.var.http_transfer_encoding then return true end
+    if length and length > (tonumber(limits.maximum_request_body_size) or 8388608) then return true end
+    local remaining = duration - (ngx.now() - ngx.req.start_time())
+    if remaining <= 0 then return false end
+    local reader = ngx.thread.spawn(function() ngx.req.read_body(); return true end)
+    local clock = ngx.thread.spawn(function() ngx.sleep(remaining); return false end)
+    local _, finished = ngx.thread.wait(reader, clock)
+    ngx.thread.kill(reader)
+    ngx.thread.kill(clock)
+    return finished == true
+end
+
 function M.access()
     ngx.req.clear_header("X-CDN-Client-Address")
     ngx.req.clear_header("X-CDN-Cache-Bypass")
@@ -2951,6 +2989,7 @@ function M.access()
     ngx.ctx.security_domain = config.domain_id or config.domain
     ngx.ctx.security_hostname = host
     if config.settings and config.settings.enabled == false then return reject(503) end
+    if not M.receive_body_within_limit(effective_limits(config, config.security or {})) then return security_reject(408, "request_duration_exceeded") end
     M.prepare_waf()
     local body_result = request_body_safety(config)
     if body_result then return body_result end
