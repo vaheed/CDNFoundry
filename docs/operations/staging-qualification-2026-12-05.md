@@ -74,7 +74,11 @@ deployed to staging and not re-measured there**; the owner upgrades staging thro
    without these changes, so it predates them. Not root-caused; no test is committed for it.
 6. **`429` for `client_temporarily_blocked` had no `Retry-After`. Fixed in the checkout, not yet deployed to staging.** The cell now
    sends the time left on the block. Test: `tests/e2e/client_containment.py`.
-7. **Open: `TelemetryEventsRejected` fired during the run;** the cause was not traced.
+7. **`TelemetryEventsRejected` fired during the run. Cause found, fixed in the checkout, not yet deployed.** Prometheus on the fleet shows
+   a peak of 94,239 discarded events in ten minutes on one PoP, all marked intentional and all from `decoded_edge_syslog`. That
+   component dropped both lines that failed the node proof and lines that were cut short or had empty fields, and the alert read
+   both. Shape drops now happen in `framed_edge_syslog`, which the alert does not read, so it counts only failed proofs.
+   Tests: the Vector unit tests and `TelemetryRejectionAlertTest`. The reason of the lines behind the 94,239 was not sampled.
 
 ## Also run, with an administrator token generated for the test
 
