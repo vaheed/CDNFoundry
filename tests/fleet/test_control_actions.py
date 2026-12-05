@@ -190,3 +190,95 @@ def test_an_install_is_not_ready_when_the_first_backup_does_not_verify(tmp_path:
 
 def test_disabled_backups_are_reported_as_no_recovery_point_not_as_success(tmp_path: Path) -> None:
     assert ControlActions(engine(tmp_path, T(), backups="disabled")).ensure_recovery_point() is False
+
+
+# --- moving the control database to a server the operator runs ---
+
+from cdnfoundry_fleet.actions import Outcome  # noqa: E402
+from cdnfoundry_fleet.engine import ControlDatabaseMove  # noqa: E402
+
+REMOTE = {"host": "db.example.net", "database": "cdnf_prod", "username": "cdnf"}
+
+
+class MoveTransport(T):
+    def __init__(self, *, tables: int = 0, after: dict | None = None) -> None:
+        super().__init__()
+        self.tables, self.stdin, self.counts_calls = tables, [], 0
+        self.before = {"users": 3, "domains": 7}
+        self.after = after if after is not None else dict(self.before)
+
+    def run(self, target, command, **kwargs):
+        self.ran.append(command)
+        if kwargs.get("stdin") is not None:
+            self.stdin.append(kwargs["stdin"].decode())
+            return R(0, f"tables={self.tables}\n")
+        if "information_schema" in command:
+            self.counts_calls += 1
+            return R(0, json.dumps(self.before if self.counts_calls == 1 else self.after))
+        if "cdnf:backups:create" in command:
+            return R(0, RECEIPT)
+        if "->count()" in command:
+            return R(0, "0\n")
+        return R(0, "ok")
+
+
+def mover(tmp_path: Path, transport: MoveTransport, *, password: bool = True) -> tuple[ControlDatabaseMove, FleetEngine, list]:
+    e = engine(tmp_path, transport)
+    if password:
+        e.store.write_secret("control-db-password", "remote-pw")
+    calls: list = []
+    e.apply_config = lambda log=None: (calls.append(e.store.load()["features"].get("databases", {}).get("control", {}).get("mode", "embedded")), Outcome(True, ["control-1"]))[1]
+    return ControlDatabaseMove(e), e, calls
+
+
+def test_the_control_database_moves_through_a_verified_backup_and_the_rows_are_compared(tmp_path: Path) -> None:
+    t = MoveTransport()
+    m, e, calls = mover(tmp_path, t)
+    result = m.move(REMOTE, "MOVE CONTROL DATABASE", log=lambda _m: None)
+    assert result["status"] == "moved" and result["snapshot_id"] == SNAP and result["tables_compared"] == 2
+    assert e.store.load()["features"]["databases"]["control"]["host"] == "db.example.net"
+    assert calls == ["remote"]
+    order = [next(i for i, c in enumerate(t.ran) if needle in c) for needle in ("stop web", "cdnf:backups:create", f"--snapshot={SNAP}", "up -d --no-deps web")]
+    assert order == sorted(order), t.ran
+    # The password travels on standard input only, never in a command line.
+    assert not any("remote-pw" in c for c in t.ran)
+    assert "PGPASSWORD=remote-pw" in t.stdin[0] and "PGSSLMODE=verify-full" in t.stdin[0] and "PGSSLROOTCERT=system" in t.stdin[0]
+
+
+def test_a_remote_database_that_is_not_empty_stops_the_move_before_anything_is_touched(tmp_path: Path) -> None:
+    t = MoveTransport(tables=12)
+    m, e, calls = mover(tmp_path, t)
+    with pytest.raises(ValidationError, match="12 table"):
+        m.move(REMOTE, "MOVE CONTROL DATABASE", log=lambda _m: None)
+    assert not any("stop web" in c or "cdnf:backups" in c for c in t.ran)
+    assert "databases" not in e.store.load()["features"] and calls == []
+
+
+def test_a_restore_that_changes_rows_returns_the_control_node_to_the_embedded_database(tmp_path: Path) -> None:
+    t = MoveTransport(after={"users": 3, "domains": 6})
+    m, e, calls = mover(tmp_path, t)
+    with pytest.raises(ValidationError, match="back on the embedded database"):
+        m.move(REMOTE, "MOVE CONTROL DATABASE", log=lambda _m: None)
+    assert e.store.load()["features"]["databases"]["control"]["mode"] == "embedded"
+    assert calls == ["remote", "embedded"]
+    assert any("up -d --no-deps web" in c for c in t.ran), "the writers start again"
+
+
+def test_the_move_needs_its_confirmation_backups_and_a_working_remote_login(tmp_path: Path) -> None:
+    t = MoveTransport()
+    m, _, _ = mover(tmp_path / "a", t)
+    with pytest.raises(ValidationError, match="MOVE CONTROL DATABASE"):
+        m.move(REMOTE, "yes")
+    assert t.ran == []
+    class Refused(MoveTransport):
+        def run(self, target, command, **kwargs):
+            if kwargs.get("stdin") is not None:
+                return R(2, "", 'psql: error: connection to server failed: FATAL:  password authentication failed for user "cdnf"\n')
+            return super().run(target, command, **kwargs)
+    refused = Refused()
+    with pytest.raises(ValidationError, match="password authentication failed"):
+        mover(tmp_path / "b", refused)[0].move(REMOTE, "MOVE CONTROL DATABASE", log=lambda _m: None)
+    assert not any("stop web" in c for c in refused.ran)
+    disabled = ControlDatabaseMove(engine(tmp_path / "c", MoveTransport(), backups="disabled"))
+    with pytest.raises(ValidationError, match="backup"):
+        disabled.plan(REMOTE)

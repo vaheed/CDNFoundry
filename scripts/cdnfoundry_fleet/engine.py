@@ -12,7 +12,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Callable
 
-from . import actions, impact, manifest as mf, provision as tmpfs_material
+from . import actions, databases, impact, manifest as mf, provision as tmpfs_material
 from .checks import Check, gate_with_retry, node_gate, run_checks
 from .common import FleetError, ValidationError, atomic_json, load_json, utc_now
 from .control_cli import Runner, bundle_digest
@@ -957,6 +957,133 @@ class ControlActions:
             target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod run --rm --no-deps -e BACKUP_RESTORE_ALLOWED=true core php artisan cdnf:backups:restore {arg}", check=True,
         )
         return r.stdout.strip()[-300:]
+
+
+MOVE_CONFIRMATION = "MOVE CONTROL DATABASE"
+# Writers that stop while the data moves. DNS and HTTP traffic never pass through them, so serving continues from the last published state.
+MOVE_WRITERS = ("web", "horizon", "scheduler", "notifier", "edge-control")
+# Tables whose rows the backup and the restore themselves change, which a before-and-after comparison must leave out.
+MOVE_VOLATILE_TABLES = ("cache", "cache_locks", "jobs", "failed_jobs", "job_batches", "sessions", "audit_logs", "backups", "operations")
+
+
+class ControlDatabaseMove:
+    """Move the control database from the control node's embedded PostgreSQL to a server the operator runs.
+
+    The data travels through a verified backup and the control plane's own restore. The embedded volume is never touched, so a failed move
+    returns to it. Writers stop while the data moves; DNS and HTTP traffic do not pass through them.
+    """
+
+    def __init__(self, engine: FleetEngine) -> None:
+        self.e = engine
+        self.control = ControlActions(engine)
+
+    def plan(self, config: dict[str, Any]) -> dict[str, Any]:
+        state = self.e.state()
+        entry = databases.normalize("control", {**config, "mode": "remote"})
+        if databases.settings(state, "control")["mode"] != "embedded":
+            raise ValidationError("The control database is already remote. Move between servers with a backup and `restore`, or set it back with configure-database")
+        if state["features"]["backups"]["mode"] == "disabled":
+            raise ValidationError("The move goes through a verified backup; run configure-backups first")
+        name, _ = self.control._control(state, None)
+        path = self.e.store.secret_path("control-db-password")
+        if not path.exists():
+            raise ValidationError("Store the remote database password first: set-secret --secret control-db-password --from-file <file>")
+        return {"node": name, "target": entry, "confirm": MOVE_CONFIRMATION,
+                "steps": ["check the remote database from the control node", "stop the writers", "take a verified backup", "switch the control node to the remote database",
+                          "restore the backup into it", "compare the rows", "start the writers"]}
+
+    def _compose(self, command: str) -> str:
+        return f"cd {actions.REMOTE_ROOT} && {actions.COMPOSE} {command}"
+
+    def probe(self, target: Target, entry: dict[str, Any], password: str, ca_text: str | None) -> int:
+        """Connect from the control node exactly as the application will, and count the tables. Secrets travel on standard input only."""
+        quote = shlex.quote
+        lines = ["set -eu", "CA=$(mktemp)"]
+        if ca_text:
+            lines += ["cat > \"$CA\" <<'CDNF_CA_END'", ca_text.strip(), "CDNF_CA_END"]
+        trust = '"$CA"' if ca_text else "system"
+        lines += [f"export PGPASSWORD={quote(password)} PGHOST={quote(entry['host'])} PGPORT={entry['port']} PGDATABASE={quote(entry['database'])} "
+                  f"PGUSER={quote(entry['username'])} PGSSLMODE={entry['sslmode']} PGSSLROOTCERT={trust}",
+                  "psql -Atc \"select 'tables=' || count(*) from information_schema.tables where table_schema='public'\""]
+        script = "\n".join(lines) + "\n"
+        result = self.e.transport.run(target, self._compose("run --rm --no-deps -T --entrypoint sh core -s"), stdin=script.encode(), timeout=180)
+        if not result.ok:
+            detail = (result.stderr or result.stdout or "no output").strip().splitlines()[-1][:240]
+            raise ValidationError(f"The control node cannot use the remote database: {detail}")
+        for line in result.stdout.splitlines():
+            if line.startswith("tables="):
+                return int(line.split("=", 1)[1])
+        raise ValidationError("The remote database check returned no table count")
+
+    def counts(self, state: dict[str, Any], node: str) -> dict[str, int]:
+        skipped = ",".join(f'"{t}"' for t in MOVE_VOLATILE_TABLES)
+        expression = ('collect(Illuminate\\Support\\Facades\\DB::select("select table_name from information_schema.tables where table_schema = \'public\' and table_type = \'BASE TABLE\'"))'
+                      f'->pluck("table_name")->reject(fn ($t) => in_array($t, [{skipped}], true))'
+                      '->mapWithKeys(fn ($t) => [$t => Illuminate\\Support\\Facades\\DB::table($t)->count()])->all()')
+        rows = self.control._read_control(state, node, expression)
+        if not isinstance(rows, dict) or not rows:
+            raise ValidationError("The control node returned no table counts")
+        return {str(k): int(v) for k, v in rows.items()}
+
+    def move(self, config: dict[str, Any], confirm: str | None, *, log: Callable[[str], None] | None = None) -> dict[str, Any]:
+        say = log or self.e.say
+        plan = self.plan(config)
+        if confirm != plan["confirm"]:
+            raise ValidationError(f"Type exactly: {plan['confirm']}")
+        state = self.e.state()
+        name, target = self.control._control(state, None)
+        password = self.e.store.read_secret("control-db-password")
+        ca_file = config.get("ca_file")
+        stored = databases.ca_path(self.e.store.state_dir, "control")
+        ca_text = Path(str(ca_file)).read_text(encoding="utf-8") if ca_file else (stored.read_text(encoding="utf-8") if stored.exists() and not config.get("clear_ca") else None)
+        say("Checking the remote database from the control node")
+        tables = self.probe(target, plan["target"], password, ca_text)
+        if tables:
+            raise ValidationError(f"The remote database already holds {tables} table(s). Give the move an empty database")
+        previous = state["features"].get("databases", {}).get("control")
+        stopped = False
+        switched = False
+
+        def writers(verb: str) -> None:
+            names = " ".join(MOVE_WRITERS)
+            self.e.transport.run(target, self._compose(f"{verb} {'--no-deps ' if verb == 'up -d' else ''}{names}"), check=True, timeout=600)
+
+        def revert(reason: str) -> None:
+            say(f"Returning to the embedded database: {reason}")
+            if switched:
+                restored = {"target": "control", "mode": "embedded"} if previous is None else {**previous, "target": "control"}
+                self.e.store.configure_feature(self.e.state(), "databases", restored)
+                self.e.apply_config(log=say)
+            if stopped:
+                writers("up -d")
+
+        try:
+            say("Stopping the writers")
+            writers("stop")
+            stopped = True
+            before = self.counts(state, name)
+            say("Taking a verified backup")
+            receipt = json.loads(self.control.backup_now())
+            snapshot = receipt["snapshot_id"]
+            say("Switching the control node to the remote database")
+            self.e.store.configure_feature(self.e.state(), "databases", {**config, "target": "control", "mode": "remote"})
+            switched = True
+            outcome = self.e.apply_config(log=say)
+            if not outcome.ok:
+                raise ValidationError(f"The control node did not activate on the remote database: {outcome.detail or outcome.failed}")
+            say("Restoring the backup into the remote database")
+            self.control.restore(name, snapshot, f"RESTORE {snapshot}")
+            after = self.counts(self.e.state(), name)
+            differing = {t: (before[t], after.get(t)) for t in before if before[t] != after.get(t)}
+            if differing:
+                raise ValidationError(f"The remote database holds different rows after the restore: {differing}")
+            writers("up -d")
+            stopped = False
+        except Exception as exc:
+            revert(str(exc))
+            raise ValidationError(f"The move stopped and the control node is back on the embedded database. The embedded volume was not changed. Cause: {exc}") from exc
+        return {"status": "moved", "node": name, "snapshot_id": snapshot, "tables_compared": len(before),
+                "next": "The embedded control-db volume is still on the host and is no longer used. Keep it until you trust the remote server, then remove it by hand."}
 
 
 class StandbySetup:

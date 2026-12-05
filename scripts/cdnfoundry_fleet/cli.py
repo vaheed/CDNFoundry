@@ -30,7 +30,7 @@ DEFAULT_VAULT = Path.home() / ".config" / "cdnfoundry-fleet" / "fleet.db"
 PASSPHRASE_ENV = "CDNF_FLEET_PASSPHRASE"
 PASSPHRASE_FILE_ENV = "CDNF_FLEET_PASSPHRASE_FILE"
 
-ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "vault-backup", "inventory", "watch", "management-networks"}
+ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "move-control-database", "vault-backup", "inventory", "watch", "management-networks"}
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_VALIDATION = 3
@@ -308,6 +308,15 @@ def parser() -> argparse.ArgumentParser:
     rs.add_argument("--operation", help="preflight operation UUID, needed with --overwrite-live")
     rs.add_argument("--confirm", help="type RESTORE <snapshot> to proceed")
     rs.add_argument("--overwrite-live", action="store_true", help="allow restoring over a control node that holds data")
+    mv = sub.add_parser("move-control-database", parents=[command_common],
+                        help="move the control database from the embedded PostgreSQL to a server you operate, through a verified backup and restore")
+    mv.add_argument("--host", required=True, help="Remote server host name or address")
+    mv.add_argument("--port", type=int, help="Remote server port (default 5432)")
+    mv.add_argument("--database", help="Remote database name (it must be empty)")
+    mv.add_argument("--username", help="Remote database user")
+    mv.add_argument("--sslmode", help="verify-full (default) or verify-ca")
+    mv.add_argument("--ca-file", help="PEM file with the CA certificates that sign the server certificate")
+    mv.add_argument("--confirm", help="type MOVE CONTROL DATABASE to proceed")
     vb = sub.add_parser("vault-backup", parents=[command_common], help="back up the encrypted vault to the off-host restic repository")
     vr = sub.add_parser("vault-restore", parents=[command_common], help="restore the vault on a new workstation")
     vr.add_argument("--snapshot", default="latest", help="Backup snapshot to restore")
@@ -1363,6 +1372,16 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         plan = control.restore_plan(args.node, args.snapshot, args.overwrite_live)
         print(f"Restore snapshot {plan['snapshot']} into {plan['node']}; this replaces {plan['replaces']}.")
         print(control.restore(args.node, args.snapshot, args.confirm, overwrite_live=args.overwrite_live, operation=args.operation))
+    elif args.command == "move-control-database":
+        from .engine import ControlDatabaseMove
+
+        mover = ControlDatabaseMove(engine)
+        settings = {"host": args.host, "port": args.port, "database": args.database, "username": args.username, "sslmode": args.sslmode, "ca_file": args.ca_file}
+        plan = mover.plan(settings)
+        print("Move the control database to " + f"{plan['target']['host']}:{plan['target']['port']}/{plan['target']['database']} on {plan['node']}:")
+        for number, step in enumerate(plan["steps"], 1):
+            print(f"  {number}. {step}")
+        print(json.dumps(mover.move(settings, args.confirm)))
     elif args.command == "vault-backup":
         from .vault_backup import backup_vault, restic_env
 
