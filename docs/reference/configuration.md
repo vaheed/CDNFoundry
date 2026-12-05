@@ -58,6 +58,7 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `DB_DATABASE`, `DB_USERNAME` | control | Default `cdnf` |
 | `DB_CA_FILE` | control | Host path of that CA file inside the bundle; Fleet sets it, default the fleet CA |
 | `USAGE_DB_CA_FILE` | control | Host path of the CA file for the usage database; Fleet sets it, default the fleet CA |
+| `GRAFANA_POSTGRES_SSLROOTCERT` | control, monitoring | Path of the CA file Grafana and its provisioning step use for a remote control database; empty uses the system roots. Fleet sets it |
 | `DB_SSLROOTCERT` | control | Path to the CA that signed a remote control database's certificate, mounted at `/run/secrets/control-db-ca.crt` |
 | `USAGE_DB_HOST` | control | Empty keeps usage on the control database. Set it to move usage to a [dedicated usage database](../operations/usage-database.md) |
 | `USAGE_DB_PORT` | control | Default `5432` |
