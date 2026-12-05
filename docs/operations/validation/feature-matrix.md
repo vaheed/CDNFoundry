@@ -75,14 +75,14 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | Group | Routes | Tests naming it |
 | --- | --- | --- |
 | `/api/admin/analytics` | 8 | `AnalyticsApiTest.php` |
-| `/api/admin/audit-logs` | 1 | **none** |
+| `/api/admin/audit-logs` | 1 | `AdminAuditAndDeploymentApiTest.php` |
 | `/api/admin/backups` | 5 | `BackupApiTest.php` |
 | `/api/admin/challenge-keys` | 3 | `ChallengeKeysTest.php` |
 | `/api/admin/client-reputation` | 1 | `ClientReputationShadowTest.php` |
 | `/api/admin/dns` | 10 | `AdminDnsOperationTest.php`, `DnsDeploymentHealthTest.php`, `DnsPrimaryTransferTest.php` and 2 more |
 | `/api/admin/domains` | 9 | `DomainApiTest.php`, `DomainLifecycleTest.php`, `EdgeProxyTest.php` and 1 more |
 | `/api/admin/edge-cells` | 5 | `EdgeProxyTest.php` |
-| `/api/admin/edge-deployments` | 2 | **none** |
+| `/api/admin/edge-deployments` | 2 | `AdminAuditAndDeploymentApiTest.php` |
 | `/api/admin/edge-pools` | 16 | `CompressionPolicyTest.php`, `EdgeProxyTest.php`, `ManagedWafTest.php` and 4 more |
 | `/api/admin/edge-routing` | 1 | `EdgeProxyTest.php` |
 | `/api/admin/edges` | 10 | `EdgeProxyTest.php`, `ManagementNetworksTest.php`, `OriginMonitoringPolicyTest.php` and 1 more |
@@ -109,7 +109,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `/api/operations` | 1 | `CacheApiTest.php`, `DomainClaimSecurityTest.php`, `ErrorContractTest.php` and 6 more |
 | `/api/ready` | 1 | `ManagementNetworksTest.php` |
 
-2 of 34 groups have no feature test naming their prefix.
+0 of 34 groups have no feature test naming their prefix.
 
 ## Real-runtime scripts (154)
 
