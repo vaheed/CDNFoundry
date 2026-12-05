@@ -71,7 +71,8 @@ The [4 December staging check](operations/staging-qualification-2026-12-04.md#sa
 found real-looking domains configured beside the declared test domain. On 5 December the owner confirmed that no production
 service sits behind any of them, so A2 through A7 and the G.10 scenarios may target them. Keep a canary from a separate
 source address, take a backup first, set stop conditions, and restore after each scenario. A destructive run still needs
-the fleet deployed from a signed release.
+the fleet deployed from a signed release. The [5 December run](operations/staging-qualification-2026-12-05.md) covers load, stress, fault, accounting and
+observability results, and lists what stays open.
 :::
 
 ## Part B: usage and reporting storage on a dedicated node
