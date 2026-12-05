@@ -1,0 +1,2613 @@
+{
+ "cdnf-now": {
+  "1": {
+   "title": "Platform status",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Firing alerts",
+   "rows": {
+    "min": 10,
+    "max": 34
+   }
+  },
+  "4": {
+   "title": "Unhealthy",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Stale",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Failed ops",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "7": {
+   "title": "DNS drift",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "8": {
+   "title": "Alerts",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "9": {
+   "title": "Paused",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "11": {
+   "title": "Requests",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "12": {
+   "title": "Bandwidth",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "13": {
+   "title": "5xx ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "14": {
+   "title": "Cache hit",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "15": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "16": {
+   "title": "Origin p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "17": {
+   "title": "Requests by status class",
+   "rows": {
+    "min": 482,
+    "max": 1448
+   }
+  },
+  "18": {
+   "title": "Edge p95 by PoP",
+   "rows": {
+    "min": 361,
+    "max": 1087
+   }
+  },
+  "20": {
+   "title": "PoPs",
+   "rows": {
+    "min": 5,
+    "max": 19
+   }
+  },
+  "21": {
+   "title": "Requests by PoP",
+   "rows": {
+    "min": 361,
+    "max": 1087
+   }
+  },
+  "23": {
+   "title": "DNS queries",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "24": {
+   "title": "SERVFAIL ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "25": {
+   "title": "DNS answers by code",
+   "rows": {
+    "min": 723,
+    "max": 2171
+   }
+  },
+  "27": {
+   "title": "Events dropped",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "28": {
+   "title": "Delivery errors",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "29": {
+   "title": "Events delivered",
+   "rows": {
+    "min": 241,
+    "max": 725
+   }
+  }
+ },
+ "cdnf-cache": {
+  "1": {
+   "title": "Hit ratio (requests)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Hit ratio (bytes)",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "3": {
+   "title": "Egress saved",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "4": {
+   "title": "Purge pending age",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Cache status mix",
+   "rows": {
+    "min": 2163,
+    "max": 6491
+   }
+  },
+  "6": {
+   "title": "Hit ratio over time",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "7": {
+   "title": "Cache fill by PoP",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  },
+  "8": {
+   "title": "Purge volume",
+   "rows": {
+    "min": 84,
+    "max": 256
+   }
+  },
+  "9": {
+   "title": "Purge propagation time",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "10": {
+   "title": "Cache fill by cell",
+   "rows": {
+    "min": 6849,
+    "max": 20551
+   }
+  }
+ },
+ "cdnf-dns-authoritative": {
+  "1": {
+   "title": "Queries",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "SERVFAIL ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Backends up",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Serial pending age",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Queries by response code",
+   "rows": {
+    "min": 2163,
+    "max": 6491
+   }
+  },
+  "6": {
+   "title": "Queries by PoP",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "7": {
+   "title": "DNSdist backend health",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "8": {
+   "title": "DNSdist latency",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "9": {
+   "title": "Cache hits in DNSdist",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "10": {
+   "title": "DNS deployments pending",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "11": {
+   "title": "Answers by region",
+   "rows": {
+    "min": 541,
+    "max": 1627
+   }
+  }
+ },
+ "cdnf-edge-latency": {
+  "1": {
+   "title": "Edge p50",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Origin p95 vs edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "TTFB p95",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "5": {
+   "title": "Edge latency by PoP",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "6": {
+   "title": "Edge latency by protocol",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "7": {
+   "title": "Edge and origin time",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "8": {
+   "title": "Slowest countries",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  }
+ },
+ "cdnf-global-traffic": {
+  "1": {
+   "title": "Requests",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Bandwidth",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "5xx ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Cache hit",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Origin p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "7": {
+   "title": "Requests by region",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "8": {
+   "title": "Requests by PoP",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "9": {
+   "title": "Bandwidth by PoP",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "10": {
+   "title": "Requests by protocol",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "11": {
+   "title": "Requests by IP version",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "12": {
+   "title": "Top countries",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "13": {
+   "title": "Top ASNs (last 7 days)",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "14": {
+   "title": "Top domains by requests",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "15": {
+   "title": "Top domains by bandwidth",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "16": {
+   "title": "Top domains by errors",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  }
+ },
+ "cdnf-noc-wall": {
+  "1": {
+   "title": "Requests",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Bandwidth",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "5xx ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Cache hit",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Alerts",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "7": {
+   "title": "PoPs by health",
+   "rows": {
+    "min": 3,
+    "max": 11
+   }
+  },
+  "8": {
+   "title": "Probe results",
+   "rows": {
+    "min": 8,
+    "max": 28
+   }
+  },
+  "9": {
+   "title": "Alerts",
+   "rows": {
+    "min": 10,
+    "max": 34
+   }
+  },
+  "10": {
+   "title": "Requests by status class",
+   "rows": {
+    "min": 482,
+    "max": 1448
+   }
+  },
+  "11": {
+   "title": "5xx and p95",
+   "rows": {
+    "min": 241,
+    "max": 725
+   }
+  }
+ },
+ "cdnf-origin-health": {
+  "1": {
+   "title": "Origin p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Origin failures",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Failure ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Failover events (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Origin latency percentiles",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "6": {
+   "title": "Origin failures",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "7": {
+   "title": "Slowest origins",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "8": {
+   "title": "Failing origins",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "9": {
+   "title": "Status codes at the edge",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "10": {
+   "title": "Failover events",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  }
+ },
+ "cdnf-pop-detail": {
+  "1": {
+   "title": "Requests",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Bandwidth",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "5xx ratio",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Cache hit",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Origin p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "8": {
+   "title": "Ready gateways",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "9": {
+   "title": "Active connections",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "10": {
+   "title": "Rejected connections",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "11": {
+   "title": "Candidate rejections",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "12": {
+   "title": "Cell capacity",
+   "rows": {
+    "min": 20548,
+    "max": 61648
+   }
+  },
+  "13": {
+   "title": "Gateway connections",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  },
+  "15": {
+   "title": "CPU",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "16": {
+   "title": "Memory",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "17": {
+   "title": "Network",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "19": {
+   "title": "PoP logs",
+   "rows": {
+    "min": 100,
+    "max": 302
+   }
+  }
+ },
+ "cdnf-pop-fleet": {
+  "1": {
+   "title": "PoP fleet",
+   "rows": {
+    "min": 14,
+    "max": 44
+   }
+  },
+  "2": {
+   "title": "Edges behind",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Version drift",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Paused",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Gateways unready",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Heartbeat age by PoP",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  },
+  "7": {
+   "title": "Applied revision by PoP",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  }
+ },
+ "cdnf-propagation": {
+  "1": {
+   "title": "Oldest pending purge",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Oldest config",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Slowest purge (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Oldest DNS serial",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Purge propagation",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "6": {
+   "title": "Config propagation",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "7": {
+   "title": "Slowest PoP",
+   "rows": {
+    "min": 3,
+    "max": 11
+   }
+  }
+ },
+ "cdnf-synthetic-probes": {
+  "1": {
+   "title": "Probes up",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Probes down",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Slowest probe",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Soonest certificate",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Probe results",
+   "rows": {
+    "min": 8,
+    "max": 28
+   }
+  },
+  "6": {
+   "title": "Probe success by PoP",
+   "rows": {
+    "min": 2163,
+    "max": 6491
+   }
+  },
+  "7": {
+   "title": "Probe duration by PoP",
+   "rows": {
+    "min": 2163,
+    "max": 6491
+   }
+  }
+ },
+ "cdnf-access-audit": {
+  "1": {
+   "title": "Sign-ins",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Failed sign-ins (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "New-network admin sign-ins",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Token requests",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Sign-ins by result",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "6": {
+   "title": "Token use by ability",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "7": {
+   "title": "Recent sign-ins",
+   "rows": {
+    "min": 25,
+    "max": 77
+   }
+  },
+  "8": {
+   "title": "Settings and rule changes",
+   "rows": {
+    "min": 25,
+    "max": 77
+   }
+  },
+  "9": {
+   "title": "Audit entries per hour",
+   "rows": {
+    "min": 84,
+    "max": 256
+   }
+  }
+ },
+ "cdnf-dns-abuse": {
+  "1": {
+   "title": "NXDOMAIN share",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Response-limit hits",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Queries",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "REFUSED share",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "NXDOMAIN rate",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "6": {
+   "title": "Response-limit hits",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "7": {
+   "title": "Top queried zones",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "8": {
+   "title": "Zones with the most NXDOMAIN",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "9": {
+   "title": "Query types",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "10": {
+   "title": "Top client networks",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "11": {
+   "title": "Amplification-prone queries",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  }
+ },
+ "cdnf-l7-flood": {
+  "1": {
+   "title": "Request rate against baseline",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "2": {
+   "title": "Top client networks",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "3": {
+   "title": "Top ASNs",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "4": {
+   "title": "Top countries",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "5": {
+   "title": "Top user agents",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "6": {
+   "title": "Top paths",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "7": {
+   "title": "Cache abuse events",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "8": {
+   "title": "Requests by PoP",
+   "rows": {
+    "min": 1621,
+    "max": 4867
+   }
+  }
+ },
+ "cdnf-security-overview": {
+  "1": {
+   "title": "Blocked requests",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "2": {
+   "title": "WAF matches",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "3": {
+   "title": "Emergency modes",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Under attack alerts",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Security events by reason",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "6": {
+   "title": "Blocks per PoP",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "7": {
+   "title": "Top attacked domains",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "8": {
+   "title": "Blocks over time",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "10": {
+   "title": "Attack score bands",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "11": {
+   "title": "Blocks and logs by reason",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "12": {
+   "title": "Client-side reports",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "13": {
+   "title": "Firewall rules that matched",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "14": {
+   "title": "Challenge outcomes",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "15": {
+   "title": "Challenges solved",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "17": {
+   "title": "Shadow rules",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "18": {
+   "title": "Expiring rules",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "19": {
+   "title": "Challenge key age",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "20": {
+   "title": "Challenge key rotation",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "21": {
+   "title": "Client reputation bands",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "22": {
+   "title": "Reputation report age",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "23": {
+   "title": "Reputation reporting edges",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "25": {
+   "title": "Firing alerts",
+   "rows": {
+    "min": 10,
+    "max": 34
+   }
+  }
+ },
+ "cdnf-telemetry-integrity": {
+  "1": {
+   "title": "Rejected events (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Dropped at buffers (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Insert failures (1h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Ingest delay",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Rejected and forged events",
+   "rows": {
+    "min": 415,
+    "max": 1247
+   }
+  },
+  "6": {
+   "title": "Dropped events and insert failures",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "7": {
+   "title": "Events stored by PoP",
+   "rows": {
+    "min": 179,
+    "max": 541
+   }
+  }
+ },
+ "cdnf-tls-posture": {
+  "1": {
+   "title": "Handshake failures",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Expiring in 14 days",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "ACME fail",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Slowest issuance",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Handshake failures by reason",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "6": {
+   "title": "Handshake failures by protocol",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "7": {
+   "title": "Protocol mix",
+   "rows": {
+    "min": 1,
+    "max": 5
+   }
+  },
+  "8": {
+   "title": "Cipher mix",
+   "rows": {
+    "min": 1,
+    "max": 5
+   }
+  },
+  "9": {
+   "title": "Certificates by expiry",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "10": {
+   "title": "Recent ACME failures",
+   "rows": {
+    "min": 10,
+    "max": 32
+   }
+  }
+ },
+ "cdnf-waf": {
+  "1": {
+   "title": "WAF actions",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "2": {
+   "title": "Body-limit hits",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "3": {
+   "title": "Exclusions in use",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Processing time p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "WAF actions",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "6": {
+   "title": "WAF processing time",
+   "rows": {
+    "min": 359,
+    "max": 1081
+   }
+  },
+  "7": {
+   "title": "Top rules",
+   "rows": {
+    "min": 3,
+    "max": 11
+   }
+  },
+  "8": {
+   "title": "Top rules by domain",
+   "rows": {
+    "min": 7,
+    "max": 25
+   }
+  },
+  "9": {
+   "title": "Requests for the selected rule",
+   "rows": {
+    "min": 50,
+    "max": 152
+   }
+  }
+ },
+ "cdnf-backups": {
+  "1": {
+   "title": "Last backup age",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Last backup size",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Backups healthy",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Failed backups (7d)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Backup size",
+   "rows": {
+    "min": 15,
+    "max": 49
+   }
+  },
+  "6": {
+   "title": "Recent backups",
+   "rows": {
+    "min": 10,
+    "max": 32
+   }
+  }
+ },
+ "cdnf-control-plane": {
+  "1": {
+   "title": "Unhealthy",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Failed ops",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Bad jobs",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "API p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Panel p95",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "ACME fail",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "7": {
+   "title": "Component health",
+   "rows": {
+    "min": 15,
+    "max": 47
+   }
+  },
+  "8": {
+   "title": "Slowest routes",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "9": {
+   "title": "API and panel latency",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "10": {
+   "title": "Requests by status class",
+   "rows": {
+    "min": 1442,
+    "max": 4328
+   }
+  },
+  "11": {
+   "title": "Horizon queue depth",
+   "rows": {
+    "min": 3244,
+    "max": 9736
+   }
+  },
+  "12": {
+   "title": "Horizon oldest job age",
+   "rows": {
+    "min": 3244,
+    "max": 9736
+   }
+  },
+  "13": {
+   "title": "Scheduler",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "14": {
+   "title": "ACME orders",
+   "rows": {
+    "min": 361,
+    "max": 1085
+   }
+  },
+  "15": {
+   "title": "ACME issuance time",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "16": {
+   "title": "Alert deliveries",
+   "rows": {
+    "min": 540,
+    "max": 1624
+   }
+  }
+ },
+ "cdnf-daily-checks": {
+  "1": {
+   "title": "Failing",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Not reported",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Passing",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Daily checks",
+   "rows": {
+    "min": 7,
+    "max": 25
+   }
+  }
+ },
+ "cdnf-data-stores": {
+  "1": {
+   "title": "Control database size",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "2": {
+   "title": "Connections",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "3": {
+   "title": "Replication lag",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "4": {
+   "title": "Parts per partition",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "5": {
+   "title": "ClickHouse insert rate",
+   "rows": {
+    "min": 360,
+    "max": 2173
+   }
+  },
+  "6": {
+   "title": "ClickHouse merges and queries",
+   "rows": {
+    "min": 721,
+    "max": 4336
+   }
+  },
+  "7": {
+   "title": "ClickHouse disk used",
+   "rows": {
+    "min": 360,
+    "max": 2173
+   }
+  },
+  "8": {
+   "title": "ClickHouse parts",
+   "rows": {
+    "min": 360,
+    "max": 2173
+   }
+  },
+  "9": {
+   "title": "Loki ingest",
+   "rows": {
+    "min": 8,
+    "max": 130
+   }
+  },
+  "10": {
+   "title": "Loki retention run",
+   "rows": {
+    "min": 9,
+    "max": 133
+   }
+  }
+ },
+ "cdnf-fleet-rollouts": {
+  "1": {
+   "title": "Enabled edges",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Cells ready",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Placements settling",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Paused",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Fleet rollouts by state",
+   "rows": {
+    "min": 2,
+    "max": 10
+   }
+  },
+  "6": {
+   "title": "Placements by state",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "7": {
+   "title": "Edge tasks by status",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  },
+  "8": {
+   "title": "Pool endpoints published",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "9": {
+   "title": "Endpoint revision mismatches",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "10": {
+   "title": "Edges",
+   "rows": {
+    "min": 3,
+    "max": 11
+   }
+  }
+ },
+ "cdnf-hosts-containers": {
+  "1": {
+   "title": "Hosts up",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Hosts down",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "OOM kills (24h)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Clock offset",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "CPU",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "6": {
+   "title": "Memory",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "7": {
+   "title": "Disk",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "8": {
+   "title": "Network",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "9": {
+   "title": "Clock offset by host",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "10": {
+   "title": "Uptime",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  },
+  "11": {
+   "title": "OOM kills",
+   "rows": {
+    "min": 180,
+    "max": 544
+   }
+  }
+ },
+ "cdnf-telemetry-pipeline": {
+  "1": {
+   "title": "Events delivered",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Dropped (5m)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Sink errors (5m)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Slowest PoP delay",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Events sent by collector",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "6": {
+   "title": "Buffer size",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "7": {
+   "title": "Dropped events",
+   "rows": {
+    "min": 720,
+    "max": 2162
+   }
+  },
+  "8": {
+   "title": "Sink errors",
+   "rows": {
+    "min": 720,
+    "max": 2162
+   }
+  },
+  "9": {
+   "title": "Ingest delay by PoP",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  }
+ },
+ "cdnf-incident": {
+  "1": {
+   "title": "Firing alerts",
+   "rows": {
+    "min": 10,
+    "max": 34
+   }
+  },
+  "2": {
+   "title": "Alert state",
+   "rows": {
+    "min": 5977,
+    "max": 17933
+   }
+  },
+  "3": {
+   "title": "Requests and errors",
+   "rows": {
+    "min": 721,
+    "max": 2165
+   }
+  },
+  "4": {
+   "title": "Affected PoPs",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "5": {
+   "title": "Affected domains",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "6": {
+   "title": "Related error logs",
+   "rows": {
+    "min": 100,
+    "max": 302
+   }
+  }
+ },
+ "cdnf-logs-explorer": {
+  "2": {
+   "title": "Logs",
+   "rows": {
+    "min": 100,
+    "max": 610
+   }
+  },
+  "3": {
+   "title": "All errors and critical events",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "4": {
+   "title": "Control plane",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "5": {
+   "title": "Jobs and scheduler",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "6": {
+   "title": "Edge agent",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "7": {
+   "title": "Gateway and cells",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "8": {
+   "title": "Origin connectivity and TLS",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "9": {
+   "title": "DNS and zone synchronization",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "10": {
+   "title": "Certificate issuance and renewal",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "11": {
+   "title": "WAF runtime",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "12": {
+   "title": "Challenge failures",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "13": {
+   "title": "Shared rate-limit and reputation",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "14": {
+   "title": "Configuration deployment and revision mismatch",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "15": {
+   "title": "Telemetry delivery",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "16": {
+   "title": "Database and queue",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "17": {
+   "title": "Backup, rollback and recovery",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "18": {
+   "title": "Request and operation correlation",
+   "rows": {
+    "min": 0,
+    "max": 10
+   }
+  },
+  "19": {
+   "title": "Log volume by level",
+   "rows": {
+    "min": 106,
+    "max": 775
+   }
+  },
+  "20": {
+   "title": "Error lines by service",
+   "rows": {
+    "min": 49,
+    "max": 364
+   }
+  }
+ },
+ "cdnf-request-trace": {
+  "1": {
+   "title": "Edge log",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Edge time",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Origin time",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Status",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Cache",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Operational logs for the request",
+   "rows": {
+    "min": 7,
+    "max": 23
+   }
+  }
+ },
+ "cdnf-slos": {
+  "1": {
+   "title": "SLO status",
+   "rows": {
+    "min": 14,
+    "max": 44
+   }
+  },
+  "2": {
+   "title": "Error budget remaining",
+   "rows": {
+    "min": 3,
+    "max": 13
+   }
+  },
+  "3": {
+   "title": "Burn rate",
+   "rows": {
+    "min": 2523,
+    "max": 7573
+   }
+  },
+  "4": {
+   "title": "Firing alerts",
+   "rows": {
+    "min": 10,
+    "max": 34
+   }
+  }
+ },
+ "cdnf-domain-comparison": {
+  "1": {
+   "title": "Domains side by side",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "2": {
+   "title": "Requests by domain",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "3": {
+   "title": "5xx by domain",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "4": {
+   "title": "Cache hit by domain",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "5": {
+   "title": "Latency by domain",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  }
+ },
+ "cdnf-domain-overview": {
+  "1": {
+   "title": "Requests",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "2": {
+   "title": "Bandwidth",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "3": {
+   "title": "5xx ratio",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "4": {
+   "title": "Cache hit",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "5": {
+   "title": "Edge p95",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "6": {
+   "title": "Origin p95",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "8": {
+   "title": "Requests",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "9": {
+   "title": "Cache status",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "11": {
+   "title": "Origin latency",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "12": {
+   "title": "Security events",
+   "rows": {
+    "min": 180,
+    "max": 542
+   }
+  },
+  "14": {
+   "title": "TLS certificates",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "15": {
+   "title": "DNS queries",
+   "rows": {
+    "min": 12,
+    "max": 38
+   }
+  },
+  "16": {
+   "title": "Purge history",
+   "rows": {
+    "min": 0,
+    "max": 2
+   }
+  },
+  "17": {
+   "title": "Configuration changes",
+   "rows": {
+    "min": 10,
+    "max": 32
+   }
+  },
+  "18": {
+   "title": "Requests by status code",
+   "rows": {
+    "min": 2,
+    "max": 8
+   }
+  }
+ },
+ "cdnf-capacity": {
+  "1": {
+   "title": "Hottest cache",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "Hottest connections",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Hottest CPU",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "First to run out",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Forecast: first PoP to run out",
+   "rows": {
+    "min": 9,
+    "max": 31
+   }
+  },
+  "6": {
+   "title": "Cache headroom per PoP",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  },
+  "7": {
+   "title": "Connection headroom per PoP",
+   "rows": {
+    "min": 1802,
+    "max": 5410
+   }
+  },
+  "8": {
+   "title": "Memory headroom per host",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  },
+  "9": {
+   "title": "Peak bandwidth per PoP",
+   "rows": {
+    "min": 1081,
+    "max": 3247
+   }
+  },
+  "10": {
+   "title": "Forecast bandwidth",
+   "rows": {
+    "min": 360,
+    "max": 1084
+   }
+  }
+ },
+ "cdnf-growth": {
+  "1": {
+   "title": "Domains",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "2": {
+   "title": "New domains (30d)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "Traffic growth (30d)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "4": {
+   "title": "Bandwidth growth (30d)",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "5": {
+   "title": "Domains by month",
+   "rows": {
+    "min": 3,
+    "max": 11
+   }
+  },
+  "6": {
+   "title": "Traffic by month",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "7": {
+   "title": "Bandwidth by month",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "8": {
+   "title": "Top growing domains",
+   "rows": {
+    "min": 7,
+    "max": 25
+   }
+  }
+ },
+ "cdnf-usage-billing": {
+  "2": {
+   "title": "Bandwidth this month",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "3": {
+   "title": "p95 bandwidth",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "6": {
+   "title": "Usage by domain",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "7": {
+   "title": "Usage by region",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "8": {
+   "title": "Bandwidth by PoP",
+   "rows": {
+    "min": 36,
+    "max": 110
+   }
+  },
+  "9": {
+   "title": "Monthly bandwidth",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "12": {
+   "title": "Download by edge",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "13": {
+   "title": "Download by cell",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "14": {
+   "title": "Download by domain",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "15": {
+   "title": "Download by country",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "16": {
+   "title": "Upload by edge",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "17": {
+   "title": "Upload by cell",
+   "rows": {
+    "min": 0,
+    "max": 4
+   }
+  },
+  "18": {
+   "title": "Upload by domain",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "19": {
+   "title": "Upload by country",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "20": {
+   "title": "Bandwidth by edge",
+   "rows": {
+    "min": 1621,
+    "max": 4867
+   }
+  }
+ },
+ "cdnf-query-samples": {
+  "2": {
+   "title": "Top domains by egress",
+   "rows": {
+    "min": 4,
+    "max": 14
+   }
+  },
+  "3": {
+   "title": "Which PoP is slowest",
+   "rows": {
+    "min": 1,
+    "max": 7
+   }
+  },
+  "4": {
+   "title": "Who triggered a WAF rule",
+   "rows": {
+    "min": 5,
+    "max": 17
+   }
+  },
+  "5": {
+   "title": "Error rate by status",
+   "rows": {
+    "min": 361,
+    "max": 1085
+   }
+  },
+  "6": {
+   "title": "Slowest origins over time",
+   "rows": {
+    "min": 12,
+    "max": 40
+   }
+  },
+  "7": {
+   "title": "Recent errors",
+   "rows": {
+    "min": 100,
+    "max": 302
+   }
+  }
+ }
+}
