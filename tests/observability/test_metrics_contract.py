@@ -266,6 +266,8 @@ class SecurityClassContractTest(unittest.TestCase):
             "custom_rule_block", "custom_rule_rate_limited", "platform_rule_block",
             # A client the cell is temporarily containing is a plain block.
             "client_temporarily_blocked",
+            # A request body that is not complete within the maximum request duration is a plain block.
+            "request_duration_exceeded",
             # A solved challenge is an allowed request; it is logged with a client key and is not a security class.
             "challenge_solved",
         }
@@ -306,6 +308,22 @@ class RetentionContractTest(unittest.TestCase):
         text = (ROOT / "docs/reference/platform-settings.md").read_text()
         for tier in ("Raw events", "1-minute rollup", "Hourly rollup", "Daily rollup", "Prometheus", "Loki"):
             self.assertIn(tier, text)
+
+
+class TelemetryRejectionAlertTest(unittest.TestCase):
+    def test_only_a_failed_node_proof_counts_as_a_rejected_event(self) -> None:
+        """TelemetryEventsRejected reads decoded_* and safe_* components. A line cut short or with empty fields is a known shape
+        and must be dropped by a component the alert does not read; a line that fails the node proof must be dropped by one it does."""
+        alerts = (ROOT / "docker/prometheus/security-alerts.yml").read_text()
+        pattern = re.search(r'alert: TelemetryEventsRejected\n\s+expr: .*component_id=~"([^"]+)"', alerts)
+        self.assertIsNotNone(pattern)
+        watched = re.compile(f"^(?:{pattern.group(1)})$")
+        transforms = yaml.safe_load((ROOT / "docker/vector/vector.yaml").read_text())["transforms"]
+        self.assertIsNone(watched.match("framed_edge_syslog"))
+        self.assertIsNotNone(watched.match("decoded_edge_syslog"))
+        self.assertIn("parse_json", transforms["framed_edge_syslog"]["source"])
+        self.assertIn("telemetry_proof", transforms["decoded_edge_syslog"]["source"])
+        self.assertEqual(["framed_edge_syslog"], transforms["decoded_edge_syslog"]["inputs"])
 
 
 if __name__ == "__main__":
