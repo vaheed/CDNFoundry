@@ -32,6 +32,7 @@ anyone who must keep traffic and data on their own network.
 - **Security:** typed firewall rules, managed ModSecurity/OWASP CRS WAF, connection limits, and incident controls. Rate limits count in sliding windows by address, cookie, query value, ASN, country, or a two-part key, can count only failed responses, and can be shared across the cells that serve a domain. Browser challenges use keys issued by the control plane, so a token solved on one cell is accepted on every cell that serves the domain; keys rotate and can be revoked. Difficulty adapts to the client's recent behavior within a cap, and under attack mode lets each domain choose the paths and methods that skip the challenge. Challenge verification works on GET-only domains.
 - **Geolocation:** signed IPFire country and ASN data refreshed daily, with custom MMDB sources supported.
 - **Visibility:** domain analytics, redacted logs, revision acknowledgements, and operation status.
+- **Data placement:** usage history and the control database can each run in the fleet or on a PostgreSQL server you operate.
 
 Application controls have resource limits. Protect the uplink through your
 network provider when an attack exceeds its capacity. See the
@@ -120,13 +121,16 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release: 2.2
+## Current release: 2.3
 
-Release 2.2 added edge security (named IP lists, rate limits, browser challenges, JWT validation, shadow rules and shared
-reputation), attack investigation, a dedicated origin probe worker, narrow Fleet activation, and counter-backed usage that
-the panels show next to the analytics totals. The 2.2.x fixes cover origin tests and platform health, the cell log phase, the Docker socket proxy and
-Fleet's checks. Read the [2.2.2 release notes](docs/operations/releases/v2.2.2.md), and the
-[2.2.0 release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
+Release 2.3 lets usage history live on its own PostgreSQL server (a `usage` node role or a server you operate), and lets the
+control database run on a server you operate too, chosen with `configure-database`. Operations that never finish now close after
+3 days and failed ones are pruned after 14. It also fixes cell and telemetry defects: `Retry-After` on contained clients, country
+and address on early refusals, WebSocket upgrades, and the rejected-telemetry alert. It passed local qualification and has not
+yet run on a staging fleet, so stage it before production. Read the [2.3.0 release notes](docs/operations/releases/v2.3.0.md),
+[Dedicated usage database](docs/operations/usage-database.md) and [Remote PostgreSQL](docs/operations/remote-databases.md). Release 2.2
+added edge security, attack investigation, the origin probe worker and counter-backed usage; see its
+[release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
 
 ## Read the docs
 
