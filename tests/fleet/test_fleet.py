@@ -1603,7 +1603,9 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
                          "${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}",
                          # An administrator can point the control database at a remote server; these are the in-fleet defaults.
                          "${DB_DATABASE:-cdnf}", "${DB_USERNAME:-cdnf}", "${DB_SSLROOTCERT:-}", "${DB_CA_FILE:-./pki/edge-server-ca.crt}",
-                         "${GRAFANA_POSTGRES_SSLROOTCERT:-}")
+                         "${GRAFANA_POSTGRES_SSLROOTCERT:-}", "${GRAFANA_USAGE_POSTGRES_SSLROOTCERT:-}",
+                         "${GRAFANA_USAGE_PROVISION_HOST:-}", "${GRAFANA_USAGE_PROVISION_PORT:-5432}", "${GRAFANA_USAGE_PROVISION_DATABASE:-}",
+                         "${GRAFANA_USAGE_PROVISION_USER:-}", "${GRAFANA_USAGE_PROVISION_PASSWORD:-}", "${GRAFANA_USAGE_PROVISION_SSLMODE:-verify-full}")
     unexplained = compose_text
     for allowed in optional_defaults:
         unexplained = unexplained.replace(allowed, "")
@@ -1989,3 +1991,58 @@ def test_a_dedicated_monitoring_host_reads_a_remote_control_database_with_the_sa
     assert env["GRAFANA_POSTGRES_SSLROOTCERT"] == "/run/secrets/control-db-ca.crt"
     assert env["DB_CA_FILE"] == "./databases/control-ca.crt"
     assert (output / "monitor-1/databases/control-ca.crt").exists()
+
+
+def test_grafana_reads_usage_from_the_control_database_unless_usage_has_its_own_server(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.207"))
+    output = tmp_path / "colocated"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert (env["GRAFANA_USAGE_POSTGRES_HOST"], env["GRAFANA_USAGE_POSTGRES_DATABASE"], env["GRAFANA_USAGE_POSTGRES_SSLMODE"]) == ("control-db", "cdnf", "disable")
+    assert env.get("GRAFANA_USAGE_PROVISION_HOST", "") == ""
+
+
+def test_grafana_reads_usage_from_the_usage_node_and_its_role_is_admitted(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    _usage_fleet(store)
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load())
+    env = env_values(output / "control-1/.env.prod")
+    assert (env["GRAFANA_USAGE_POSTGRES_HOST"], env["GRAFANA_USAGE_POSTGRES_DATABASE"], env["GRAFANA_USAGE_POSTGRES_SSLMODE"]) == ("192.0.2.191", "cdnfoundry_usage", "verify-full")
+    assert env["GRAFANA_USAGE_POSTGRES_SSLROOTCERT"] == "/run/secrets/usage-db-ca.crt"
+    assert env["GRAFANA_USAGE_PROVISION_HOST"] == "192.0.2.191" and env["GRAFANA_USAGE_PROVISION_USER"] == "cdnfoundry_usage"
+    assert env["GRAFANA_USAGE_PROVISION_PASSWORD"] == store.read_secret("usage-db-password", node="usage-1")
+    hba = (output / "usage-1/usage/pg_hba.conf").read_text()
+    assert "hostssl cdnfoundry_usage cdnf_grafana 192.0.2.190/32 scram-sha-256" in hba
+
+
+def test_grafana_reads_usage_from_a_remote_usage_server_on_the_monitoring_host_too(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.208"))
+    add(store, node("monitor-1", "monitoring", "192.0.2.209"))
+    with store.locked():
+        store.configure_feature(store.load(), "monitoring", {"mode": "dedicated", "host": "monitor-1"})
+        store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "db.example.net"})
+        store.configure_feature(store.load(), "databases", {"target": "usage", "mode": "remote", "host": "usage.example.net", "database": "usage_prod", "username": "usage_app",
+                                                           "ca_file": str(_pem_authority(tmp_path))})
+    store.write_secret("usage-db-password", "remote-usage-password")
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load())
+    for name in ("control-1", "monitor-1"):
+        env = env_values(output / name / ".env.prod")
+        assert (env["GRAFANA_USAGE_POSTGRES_HOST"], env["GRAFANA_USAGE_POSTGRES_DATABASE"]) == ("usage.example.net", "usage_prod"), name
+        assert env["GRAFANA_USAGE_POSTGRES_SSLROOTCERT"] == "/run/secrets/usage-db-ca.crt"
+        assert env["GRAFANA_USAGE_PROVISION_USER"] == "usage_app" and env["GRAFANA_USAGE_PROVISION_PASSWORD"] == "remote-usage-password"
+        assert (output / name / "databases/usage-ca.crt").exists()
+
+
+def test_the_monitoring_host_has_the_fleet_ca_that_verifies_the_usage_node(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    _usage_fleet(store)
+    add(store, node("monitor-1", "monitoring", "192.0.2.192"))
+    with store.locked():
+        store.configure_feature(store.load(), "monitoring", {"mode": "dedicated", "host": "monitor-1"})
+        store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "db.example.net"})
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load())
+    env = env_values(output / "monitor-1/.env.prod")
+    assert env["GRAFANA_USAGE_POSTGRES_HOST"] == "192.0.2.191" and env["GRAFANA_USAGE_POSTGRES_SSLROOTCERT"] == "/run/secrets/usage-db-ca.crt"
+    assert (output / "monitor-1/pki/edge-server-ca.crt").exists(), "the default CA file path must exist in the monitoring bundle"
+    assert "hostssl cdnfoundry_usage cdnf_grafana 192.0.2.192/32 scram-sha-256" in (output / "usage-1/usage/pg_hba.conf").read_text()

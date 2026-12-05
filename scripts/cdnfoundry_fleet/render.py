@@ -305,6 +305,32 @@ class Renderer:
         """The one enabled usage-role node, if the fleet has one."""
         return next((n for n in state["nodes"].values() if n["role"] == "usage" and n.get("enabled", True)), None)
 
+    def _grafana_usage_environment(self, state: dict[str, Any], node: dict[str, Any], values: dict[str, str]) -> dict[str, str]:
+        """Where Grafana's usage panels read: the control database unless usage lives on its own server."""
+        if node["role"] not in {"control", "monitoring"}:
+            return {}
+        mode = databases.effective_usage_mode(state)
+        if mode == "colocated":
+            return {"GRAFANA_USAGE_POSTGRES_HOST": values["GRAFANA_POSTGRES_HOST"], "GRAFANA_USAGE_POSTGRES_PORT": values["GRAFANA_POSTGRES_PORT"],
+                    "GRAFANA_USAGE_POSTGRES_DATABASE": values["GRAFANA_POSTGRES_DATABASE"], "GRAFANA_USAGE_POSTGRES_SSLMODE": values["GRAFANA_POSTGRES_SSLMODE"],
+                    "GRAFANA_USAGE_POSTGRES_SSLROOTCERT": values.get("GRAFANA_POSTGRES_SSLROOTCERT", "")}
+        if mode == "node":
+            usage = self.usage_node(state)
+            assert usage is not None
+            host, port, database, user, sslmode, ca = usage["public_ipv4"], "5432", "cdnfoundry_usage", "cdnfoundry_usage", "verify-full", True
+        else:
+            entry = databases.settings(state, "usage")
+            host, port, database, user, sslmode, ca = str(entry["host"]), str(entry["port"]), entry["database"], entry["username"], entry["sslmode"], bool(entry.get("ca"))
+        root = "/run/secrets/usage-db-ca.crt" if ca else ""
+        result = {"GRAFANA_USAGE_POSTGRES_HOST": host, "GRAFANA_USAGE_POSTGRES_PORT": port, "GRAFANA_USAGE_POSTGRES_DATABASE": database,
+                  "GRAFANA_USAGE_POSTGRES_SSLMODE": sslmode, "GRAFANA_USAGE_POSTGRES_SSLROOTCERT": root,
+                  # The provisioning step creates Grafana's read-only role on that server with the usage credentials.
+                  "GRAFANA_USAGE_PROVISION_HOST": host, "GRAFANA_USAGE_PROVISION_PORT": port, "GRAFANA_USAGE_PROVISION_DATABASE": database,
+                  "GRAFANA_USAGE_PROVISION_USER": user, "GRAFANA_USAGE_PROVISION_PASSWORD": self._usage_password(state, node), "GRAFANA_USAGE_PROVISION_SSLMODE": sslmode}
+        if mode == "remote" and ca and node["role"] == "monitoring":
+            result["USAGE_DB_CA_FILE"] = f"./{databases.CA_DIRECTORY}/usage-ca.crt"
+        return result
+
     def _usage_hba(self, state: dict[str, Any]) -> str:
         """Only the control nodes may connect, only over TLS, only with a password; the node's own containers use the socket."""
         lines = [
@@ -319,6 +345,15 @@ class Renderer:
                 if value and value not in {"0.0.0.0", "::"}:
                     address = ipaddress.ip_address(value)
                     line = f"hostssl cdnfoundry_usage cdnfoundry_usage {address}/{32 if address.version == 4 else 128} scram-sha-256"
+                    if line not in lines:
+                        lines.append(line)
+        # Grafana reads the usage view with its own read-only role, from the hosts that run it: a control node, or the monitoring host.
+        for reader in sorted((n for n in state["nodes"].values() if n["role"] in {"control", "monitoring"} and n.get("enabled", True)), key=lambda n: n["name"]):
+            for field in ("public_ipv4", "public_ipv6", "bind_ipv4", "bind_ipv6"):
+                value = reader.get(field)
+                if value and value not in {"0.0.0.0", "::"}:
+                    address = ipaddress.ip_address(value)
+                    line = f"hostssl cdnfoundry_usage cdnf_grafana {address}/{32 if address.version == 4 else 128} scram-sha-256"
                     if line not in lines:
                         lines.append(line)
         return "\n".join(lines) + "\n"
@@ -500,6 +535,10 @@ class Renderer:
             "GRAFANA_POSTGRES_DATABASE": "cdnf",
             "GRAFANA_POSTGRES_USER": "cdnf_grafana",
             "GRAFANA_POSTGRES_SSLMODE": "disable",
+            "GRAFANA_USAGE_POSTGRES_HOST": "control-db",
+            "GRAFANA_USAGE_POSTGRES_PORT": "5432",
+            "GRAFANA_USAGE_POSTGRES_DATABASE": "cdnf",
+            "GRAFANA_USAGE_POSTGRES_SSLMODE": "disable",
             "GRAFANA_POSTGRES_PROVISION_HOST": "control-db",
             "GRAFANA_POSTGRES_PROVISION_PORT": "5432",
         }
@@ -564,6 +603,10 @@ class Renderer:
                 if key not in explicit_env:
                     values[key] = value
                     derived_env.add(key)
+        for key, value in self._grafana_usage_environment(state, node, values).items():
+            if key not in explicit_env:
+                values[key] = value
+                derived_env.add(key)
         values.update(ha.environment(state, node))
         missing = sorted(key for key in needed if key not in values)
         if missing:
