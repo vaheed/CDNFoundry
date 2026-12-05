@@ -38,6 +38,16 @@ The public page shows **Status unavailable** when the latest snapshot is older t
 
 When you deploy this page, keep the `scheduler`, `core`, and `web` services of the Fleet control node on the same release. No DNS or customer HTTP request passes through Laravel. These signals report the health of the control plane and of reconciliation, not of each request.
 
+### Horizon: the queue dashboard
+
+Laravel Horizon shows the queues, workers, throughput, waiting times, and failed jobs of the control plane at `/horizon`. It runs in the `horizon` service of the control node.
+
+- It is reachable only from the management networks (see [Management networks](../security/hardening.md)). Every other client gets a bare `403`, including from the node itself over loopback unless that address is on the list.
+- It is also limited to administrators: after the network check, the signed-in user must be `type = admin` and not disabled, otherwise the answer is `403`.
+- It only shows and retries jobs. Domain users have no access, and no runtime state is changed from it. Queue names and bounds are in [Limits](../reference/limits.md#queue-lanes).
+- The page loads under the same Content-Security-Policy as the panels: its scripts run with the request's nonce.
+- On the public status page, a heading of **Updated** with a time means the snapshot from `cdnf:health:publish` is fresh (under 150 seconds old). **Last reported** means it is stale, and the page shows **Status unavailable**.
+
 ### Check the path from outside
 
 `tests/e2e/staging_health.py` makes a read-only check of the public path. It needs `--control`, `--grafana`, and `--report`. These options add checks:

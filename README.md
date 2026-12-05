@@ -120,11 +120,12 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Release 2.2.0
+## Current release: 2.2
 
-This release adds edge security (named IP lists, rate limits, browser challenges, JWT validation, shadow rules and shared
+Release 2.2 added edge security (named IP lists, rate limits, browser challenges, JWT validation, shadow rules and shared
 reputation), attack investigation, a dedicated origin probe worker, narrow Fleet activation, and counter-backed usage that
-the panels show next to the analytics totals. It adds 22 PostgreSQL and 4 ClickHouse migrations. Review the
+the panels show next to the analytics totals. The 2.2.x fixes cover origin tests and platform health, the cell log phase, the Docker socket proxy and
+Fleet's checks. Read the [2.2.2 release notes](docs/operations/releases/v2.2.2.md), and the
 [2.2.0 release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
 
 ## Read the docs
