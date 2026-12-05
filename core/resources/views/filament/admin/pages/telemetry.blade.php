@@ -287,6 +287,9 @@
             </x-filament::section>
 
             <x-filament::section heading="Finalized usage" icon="phosphor-receipt">
+                @if ($state['usageUnavailable'])
+                    <x-ui.widget-state state="unavailable" title="Usage is unavailable" description="The usage database does not answer. Everything else on this page is current, and usage returns when the database does." data-testid="admin-usage-unavailable" />
+                @else
                 @include('filament.shared.usage-coverage', [
                     'coverage' => $state['usageCoverage'],
                     'coverageTestId' => 'admin-usage-coverage',
@@ -304,6 +307,7 @@
                                 <tr><td colspan="5" class="px-3 py-6 text-center text-gray-500">No finalized usage intervals are available yet.</td></tr>
                             @endforelse
                 </x-ui.data-table>
+                @endif
             </x-filament::section>
         </div>
     </div>

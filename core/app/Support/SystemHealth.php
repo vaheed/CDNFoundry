@@ -176,8 +176,13 @@ final class SystemHealth
         $pendingPurges = CachePurge::query()->whereIn('status', ['pending', 'running'])->count();
         $components['purges'] = $this->state($failedPurges > 0 ? 'degraded' : 'healthy', ['failed' => $failedPurges, 'pending' => $pendingPurges]);
 
-        $usageLag = UsageRollup::query()->where('status', 'finalized')->max('interval_end');
-        $components['usage'] = $this->state($usageLag === null || now()->diffInHours($usageLag) > 3 ? 'degraded' : 'healthy', ['last_finalized_interval' => $usageLag]);
+        if (UsageDatabase::reachable()) {
+            $usageLag = UsageRollup::query()->where('status', 'finalized')->max('interval_end');
+            $components['usage'] = $this->state($usageLag === null || now()->diffInHours($usageLag) > 3 ? 'degraded' : 'healthy', ['last_finalized_interval' => $usageLag]);
+        } else {
+            // Usage on a dedicated database is reporting, not serving: it is degraded and never takes the platform down.
+            $components['usage'] = $this->state('degraded', ['last_finalized_interval' => null, 'reason' => 'usage_database_unreachable']);
+        }
         // An origin test operation that failed before any edge task existed (no fresh compatible worker) says the same thing an
         // origin test failure always says: the customer's origin or its reachability, not the platform. It is counted in
         // failedOriginTests() instead, so it never reaches this platform-wide signal.

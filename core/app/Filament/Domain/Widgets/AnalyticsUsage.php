@@ -6,6 +6,7 @@ use App\Filament\Domain\Widgets\Concerns\UsesAnalyticsFilters;
 use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
 use App\Support\PlatformSettings;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Filament\Widgets\Widget;
 
@@ -39,18 +40,27 @@ class AnalyticsUsage extends Widget
         $start = $range['from']->ceilHour();
         $start = $start < $floor ? $floor : $start;
         $end = $range['to']->startOfHour();
-        $coverage = $domains === [] || $start >= $end ? null : UsageCoverage::dashboardSummary($start, $end, $now);
-        $rows = UsageRollup::query()->with('domain:id,name')
-            ->whereIn('domain_id', array_map(fn ($domain): int => (int) $domain->getKey(), $domains))
-            ->whereIn('status', ['finalized', 'corrected', 'reconciled'])
-            ->where('interval_start', '>=', $range['from'])->where('interval_start', '<', $range['to'])
-            ->latest('interval_start')->orderBy('domain_id')->limit($this->limit + 1)->get();
+        $ids = array_map(fn ($domain): int => (int) $domain->getKey(), $domains);
+        $stored = UsageDatabase::attempt(fn (): array => [
+            'coverage' => $domains === [] || $start >= $end ? null : UsageCoverage::dashboardSummary($start, $end, $now),
+            'counters' => $domains === [] || $start >= $end ? null : UsageRollup::counterSummary($start, $end, $ids),
+            'rows' => UsageRollup::query()->with('domain:id,name')->whereIn('domain_id', $ids)
+                ->whereIn('status', ['finalized', 'corrected', 'reconciled'])
+                ->where('interval_start', '>=', $range['from'])->where('interval_start', '<', $range['to'])
+                ->latest('interval_start')->orderBy('domain_id')->limit($this->limit + 1)->get(),
+        ]);
+        // The usage database can be a separate server. Its failure leaves the rest of the domain page as it is.
+        if ($stored === null) {
+            return ['unavailable' => true, 'multiple' => false, 'csvDomain' => null, 'coverage' => null, 'counters' => null, 'rows' => [], 'hasMore' => false];
+        }
+        $rows = $stored['rows'];
 
         return [
+            'unavailable' => false,
             'multiple' => count($domains) > 1,
             'csvDomain' => count($domains) === 1 ? $domains[0] : null,
-            'coverage' => $coverage,
-            'counters' => $domains === [] || $start >= $end ? null : UsageRollup::counterSummary($start, $end, array_map(fn ($domain): int => (int) $domain->getKey(), $domains)),
+            'coverage' => $stored['coverage'],
+            'counters' => $stored['counters'],
             'rows' => $rows->take($this->limit)->map(fn (UsageRollup $row): array => [
                 'domain' => $row->domain_name ?? $row->domain?->name,
                 'interval' => $row->interval_start->toIso8601String(),

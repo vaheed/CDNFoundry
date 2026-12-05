@@ -11,6 +11,7 @@ use App\Models\UsageRollup;
 use App\Ops\Data\OpsDashboardContext;
 use App\Support\AnalyticsStore;
 use App\Support\PlatformSettings;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -122,6 +123,12 @@ class Telemetry extends Page
         if (filled($this->statusFamily) && $statusFamily === null) {
             $filterErrors[] = 'The requested HTTP status family is invalid.';
         }
+        // Usage can be stored on a separate database. If it is down, only this section says so.
+        $usage = UsageDatabase::attempt(fn (): array => [
+            'recent' => $this->recentUsage($domain),
+            'coverage' => UsageCoverage::dashboardSummary($rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $rawTo),
+            'counters' => UsageRollup::counterSummary($rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $domain === null ? null : [(int) $domain->getKey()]),
+        ]);
         $state = [
             'available' => false,
             'failedSections' => [],
@@ -138,11 +145,10 @@ class Telemetry extends Page
             'compression' => ['items' => [], 'has_more' => false, 'expanded' => false],
             'logs' => ['errors' => [], 'security' => [], 'requests' => []],
             'buffer' => $this->bufferStatus(),
-            'usage' => $this->recentUsage($domain),
-            'usageCoverage' => UsageCoverage::dashboardSummary(
-                $rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $rawTo,
-            ),
-            'usageCounters' => UsageRollup::counterSummary($rawTo->subDay()->startOfHour(), $rawTo->startOfHour(), $domain === null ? null : [(int) $domain->getKey()]),
+            'usageUnavailable' => $usage === null,
+            'usage' => $usage['recent'] ?? [],
+            'usageCoverage' => $usage['coverage'] ?? null,
+            'usageCounters' => $usage['counters'] ?? null,
             'filters' => [
                 'range' => $context->range, 'domain' => $domain, 'edge' => $context->edgeId,
                 'view' => $investigationView, 'status_family' => $statusFamily, 'errors' => $filterErrors,

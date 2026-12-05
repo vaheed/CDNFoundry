@@ -1069,12 +1069,6 @@ parameters:
 			path: app/Filament/Domain/Widgets/AnalyticsUsage.php
 
 		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\UsageRollup\>\:\:map\(\) contains unresolvable type\.$#'
-			identifier: argument.unresolvableType
-			count: 1
-			path: app/Filament/Domain/Widgets/AnalyticsUsage.php
-
-		-
 			message: '#^Access to an undefined property App\\Filament\\Shared\\Pages\\ApiTokens\:\:\$domainChoices\.$#'
 			identifier: property.notFound
 			count: 1

@@ -5,6 +5,9 @@
                 <x-filament::button size="sm" color="gray" tag="a" icon="phosphor-download-simple" :href="route('app.analytics.usage.csv', $csvDomain)" data-testid="analytics-usage-csv">Usage CSV</x-filament::button>
             </x-slot:afterHeader>
         @endif
+        @if ($unavailable)
+            <x-ui.widget-state state="unavailable" title="Usage is unavailable" description="The usage database does not answer. The rest of this page is current, and usage returns when the database does." data-testid="analytics-usage-unavailable" />
+        @else
         @include('filament.shared.usage-coverage', ['coverageTestId' => 'analytics-usage-coverage', 'formatCoverageTime' => $this->displayTime(...), 'counters' => $counters])
         @if ($rows === [])
             <x-ui.widget-state state="no_data" description="No stored usage totals for these domains in this range." />
@@ -23,6 +26,7 @@
                 @endforeach
             </x-ui.data-table>
             @include('filament.domain.widgets.analytics.more', ['hasMore' => $hasMore, 'expanded' => $this->limit > 10, 'more' => 'showMore', 'fewer' => 'showFewer', 'testid' => 'analytics-usage-more'])
+        @endif
         @endif
     </x-filament::section>
 </x-filament-widgets::widget>

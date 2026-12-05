@@ -26,6 +26,7 @@ use App\Support\OriginMonitoring;
 use App\Support\PlatformSettings;
 use App\Support\RulesetPins;
 use App\Support\SystemHealth;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,20 +122,26 @@ class MetricsController extends Controller
         $lines[] = '# HELP cdnfoundry_origin_probe_oldest_pending_seconds Age of the oldest origin probe task no edge has answered; 0 when none is waiting.';
         $lines[] = '# TYPE cdnfoundry_origin_probe_oldest_pending_seconds gauge';
         $lines[] = 'cdnfoundry_origin_probe_oldest_pending_seconds '.($oldestProbe === null ? 0 : max(0, (int) CarbonImmutable::parse($oldestProbe)->diffInSeconds(now(), true)));
-        $lines[] = '# HELP cdnfoundry_usage_incomplete_hours Usage hours of the last 48 that were built without telemetry for the whole fleet and are not final.';
-        $lines[] = '# TYPE cdnfoundry_usage_incomplete_hours gauge';
-        $lines[] = 'cdnfoundry_usage_incomplete_hours '.DB::table('usage_coverage')->where('status', 'incomplete')->where('interval_start', '>=', now()->subHours(48))->count();
-        $lines[] = '# HELP cdnfoundry_usage_counter_open_gaps Sequence gaps the counter ledger still holds for producers in their current generation; a gap is an interval nobody counted, never zero.';
-        $lines[] = '# TYPE cdnfoundry_usage_counter_open_gaps gauge';
-        $lines[] = 'cdnfoundry_usage_counter_open_gaps '.UsageCounterProducer::query()->whereNull('closed_at')->get(['open_gaps'])->sum(fn (UsageCounterProducer $producer): int => count($producer->open_gaps ?? []));
-        $lines[] = '# HELP cdnfoundry_usage_counter_disagreeing_rows Hourly usage rows of the last 48 hours where the counter path and the analytics path differ by more than the tolerance.';
-        $lines[] = '# TYPE cdnfoundry_usage_counter_disagreeing_rows gauge';
-        $lines[] = 'cdnfoundry_usage_counter_disagreeing_rows '.UsageRollup::query()->where('granularity', 'hour')->where('interval_start', '>=', now()->subHours(48))->where('reconciliation->state', 'disagreed')->count();
-        $newestCoverage = DB::table('usage_coverage')->max('interval_end');
-        if ($newestCoverage !== null) {
-            $lines[] = '# HELP cdnfoundry_usage_coverage_age_seconds Time since the end of the newest hour whose usage was built; the finalizer is behind when it grows.';
-            $lines[] = '# TYPE cdnfoundry_usage_coverage_age_seconds gauge';
-            $lines[] = 'cdnfoundry_usage_coverage_age_seconds '.max(0, (int) CarbonImmutable::parse($newestCoverage)->diffInSeconds(now(), true));
+        $usageUp = UsageDatabase::reachable();
+        $lines[] = '# HELP cdnfoundry_usage_database_up 1 when the usage database answers; usage is stored on the control database unless a dedicated one is configured.';
+        $lines[] = '# TYPE cdnfoundry_usage_database_up gauge';
+        $lines[] = 'cdnfoundry_usage_database_up '.($usageUp ? 1 : 0);
+        if ($usageUp) {
+            $lines[] = '# HELP cdnfoundry_usage_incomplete_hours Usage hours of the last 48 that were built without telemetry for the whole fleet and are not final.';
+            $lines[] = '# TYPE cdnfoundry_usage_incomplete_hours gauge';
+            $lines[] = 'cdnfoundry_usage_incomplete_hours '.UsageDatabase::table('usage_coverage')->where('status', 'incomplete')->where('interval_start', '>=', now()->subHours(48))->count();
+            $lines[] = '# HELP cdnfoundry_usage_counter_open_gaps Sequence gaps the counter ledger still holds for producers in their current generation; a gap is an interval nobody counted, never zero.';
+            $lines[] = '# TYPE cdnfoundry_usage_counter_open_gaps gauge';
+            $lines[] = 'cdnfoundry_usage_counter_open_gaps '.UsageCounterProducer::query()->whereNull('closed_at')->get(['open_gaps'])->sum(fn (UsageCounterProducer $producer): int => count($producer->open_gaps ?? []));
+            $lines[] = '# HELP cdnfoundry_usage_counter_disagreeing_rows Hourly usage rows of the last 48 hours where the counter path and the analytics path differ by more than the tolerance.';
+            $lines[] = '# TYPE cdnfoundry_usage_counter_disagreeing_rows gauge';
+            $lines[] = 'cdnfoundry_usage_counter_disagreeing_rows '.UsageRollup::query()->where('granularity', 'hour')->where('interval_start', '>=', now()->subHours(48))->where('reconciliation->state', 'disagreed')->count();
+            $newestCoverage = UsageDatabase::table('usage_coverage')->max('interval_end');
+            if ($newestCoverage !== null) {
+                $lines[] = '# HELP cdnfoundry_usage_coverage_age_seconds Time since the end of the newest hour whose usage was built; the finalizer is behind when it grows.';
+                $lines[] = '# TYPE cdnfoundry_usage_coverage_age_seconds gauge';
+                $lines[] = 'cdnfoundry_usage_coverage_age_seconds '.max(0, (int) CarbonImmutable::parse($newestCoverage)->diffInSeconds(now(), true));
+            }
         }
         $lines[] = 'cdnfoundry_edges_stale '.Edge::query()->where('enabled', true)->where(fn ($query) => $query->whereNull('last_heartbeat_at')->orWhere('last_heartbeat_at', '<', now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'))))->count();
         $enabledEdges = Edge::query()->where('enabled', true)->get(['capacity']);

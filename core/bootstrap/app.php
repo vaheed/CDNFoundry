@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\AnalyticsUnavailableException;
+use App\Exceptions\UsageUnavailableException;
 use App\Http\Middleware\AttachRequestContext;
 use App\Http\Middleware\AuthenticateEdge;
 use App\Http\Middleware\ControlEpoch;
@@ -72,6 +73,14 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return response()->json(['message' => 'Analytics are temporarily unavailable.', 'code' => 'analytics_unavailable', 'details' => (object) []], 503);
+        });
+        $exceptions->dontReport(UsageUnavailableException::class);
+        $exceptions->render(function (UsageUnavailableException $exception, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            return response()->json(['message' => 'Usage data is temporarily unavailable.', 'code' => 'usage_unavailable', 'details' => (object) []], 503);
         });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->is('edge/*'),
