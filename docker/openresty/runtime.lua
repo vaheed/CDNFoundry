@@ -3001,6 +3001,20 @@ function M.access()
     if body_result then return body_result end
     local security = config.security or {}
     local limits = effective_limits(config, security)
+    -- The client, its country and its network are resolved before any refusal below, so a request refused early (a quarantine,
+    -- a method, a size) is recorded with where it came from instead of an unknown country.
+    local client = client_address(security)
+    -- Counters use the client's key (an IPv6 address is reduced to its prefix); rules, geography and logs keep the address.
+    local client_counting_key = client_limit_key(client)
+    ngx.ctx.security_client = client_counting_key
+    local country, continent = geography(client)
+    ngx.var.cdn_client_ip = client
+    -- One internal header carries the address to the origin hop; nothing from
+    -- the client is ever trusted in its place.
+    ngx.req.set_header("X-CDN-Client-Address", client)
+    ngx.var.cdn_country = country or "ZZ"
+    ngx.var.cdn_continent = continent or "ZZ"
+    ngx.var.cdn_asn = tostring(autonomous_system(client))
     local emergency = emergency_actions(dictionary)
     if emergency.return_maintenance_response then return security_reject(503, "edge_emergency_mode") end
     if security.state == "quarantined" then return security_reject(429, "domain_quarantined") end
@@ -3028,24 +3042,12 @@ function M.access()
     if emergency.disable_request_bodies and size > 0 then return security_reject(413, "edge_emergency_mode") end
     if size > (tonumber(limits.maximum_request_body_size) or 8388608) then return security_reject(413, "body_too_large") end
     if incident and size > (tonumber(incident.max_body_bytes) or 1048576) then return security_reject(413, "incident_body_size") end
-    local client = client_address(security)
-    -- Counters use the client's key (an IPv6 address is reduced to its prefix); rules, geography and logs keep the address.
-    local client_counting_key = client_limit_key(client)
-    ngx.ctx.security_client = client_counting_key
     -- A client that caused too many escalating events is contained here, before it costs the domain anything more.
     local ban_remaining = client_ban_remaining(tostring(ngx.ctx.security_domain))
     if ban_remaining then
         ngx.ctx.retry_after = ban_remaining
         return security_reject(429, "client_temporarily_blocked")
     end
-    local country, continent = geography(client)
-    ngx.var.cdn_client_ip = client
-    -- One internal header carries the address to the origin hop; nothing from
-    -- the client is ever trusted in its place.
-    ngx.req.set_header("X-CDN-Client-Address", client)
-    ngx.var.cdn_country = country or "ZZ"
-    ngx.var.cdn_continent = continent or "ZZ"
-    ngx.var.cdn_asn = tostring(autonomous_system(client))
     local trusted = false
     local rules = rules_for(security)
     local request = {
