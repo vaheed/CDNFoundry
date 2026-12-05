@@ -142,6 +142,7 @@ def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, mon
     assert calls[0][0] == "primary SSH target"
     assert calls[0][2] == 20
     assert "OriginMonitoring::manualAllowed()" in calls[0][1]
+    assert "-e HOME=/tmp" in calls[0][1]
 
     answer.stdout = "disabled\n"
     assert not engine._origin_probe_allowed(state)

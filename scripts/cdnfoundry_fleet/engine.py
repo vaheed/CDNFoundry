@@ -295,8 +295,9 @@ class FleetEngine:
         def read() -> tuple[bool, str]:
             nonlocal read_answer
             result = self.transport.run(
-                target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T core "
-                f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
+                target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T "
+                # The core container runs as a user without a home directory; tinker exits 1 unless it has a writable one.
+                f"-e HOME=/tmp -e XDG_CONFIG_HOME=/tmp core php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
             )
             read_answer = result.stdout.strip()
             detail = read_answer if result.ok else ((getattr(result, "stderr", "") or "").strip().splitlines() or ["the command failed"])[-1][:200]
