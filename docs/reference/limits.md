@@ -68,7 +68,7 @@ Health marks a queue degraded when its depth is above 1,000 or its oldest job is
 | Body timeout seconds | 30 | 15 | 10 |
 | Keepalive seconds | 30 | 15 | 5 |
 | Requests/connection | 1,000 | 250 | 50 |
-| Maximum request seconds | 60 | 30 | 15 |
+| Maximum request seconds (stored and shown, **not yet enforced by cells**: a client that sends a body one byte at a time, within the body timeout between bytes, keeps its request open past this value; measured on staging above 115 seconds under the 60-second standard value) | 60 | 30 | 15 |
 | Origin connections | 128 | 64 | 16 |
 | Origin connect seconds | 3 | 2 | 1 |
 | Origin read/send seconds | 30 | 15 | 10 |
