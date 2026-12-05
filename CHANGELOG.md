@@ -7,6 +7,38 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-05
+
+Qualified locally (unit, feature, real-runtime and browser tests on a development host). Not yet run on the staging fleet; see
+the [release notes](docs/operations/releases/v2.3.0.md).
+
+### Added
+
+- A dedicated usage database. Set `USAGE_DB_HOST`, or give a Fleet node the new `usage` role, and the usage tables
+  (`usage_rollups`, `usage_coverage`, `usage_counter_producers`, `usage_counter_unattributed`) live on their own PostgreSQL
+  server. Nothing changes unless it is set. Panels, the API, health and metrics show a bounded "unavailable" state while that
+  server is down. It has its own backup and restore, and `cdnf:usage:copy` moves existing history with equal counts verified.
+  Grafana's usage panels read it through a read-only role.
+- Remote PostgreSQL for the control or usage database: `configure-database` chooses embedded, remote, node or colocated
+  placement, the control plane connects over verified TLS, and `move-control-database` moves the control database to a remote
+  server through a verified backup.
+- Operations that never finish are closed after 3 days as failed (`operation_stale`), and failed operations are deleted 14 days
+  after they finished, acknowledged or not.
+- Grafana browser coverage of panel row counts and query cost budgets, and a feature matrix generated from the source tree.
+
+### Fixed
+
+- The administrator telemetry page answered 500 after the log row change; the rows compile again.
+- Log rows show what an error event says (its edge, kind of event and reason, and `No response` for status 0) instead of its
+  empty fields.
+- Grafana log panels return at most 200 lines; one returned 5 MB.
+- A WebSocket upgrade through a cell is switched to the origin's protocol (the `Upgrade` header is kept on an admitted request).
+- A client contained by the cell gets `Retry-After` with the seconds left on its block.
+- `request_duration_exceeded` is accepted in the security event reasons contract, so a heartbeat that carries it is accepted.
+- `TelemetryEventsRejected` counts only lines that failed the node proof. Lines cut short or with empty fields are dropped by
+  `framed_edge_syslog`, which the alert does not read.
+- A request refused for its method, size or a quarantine is recorded with its country, network and client address.
+
 ### Fixed
 
 - Requests refused by a cell's per-client request or connection limiter (`503`) are now recorded with their domain as blocked
