@@ -23,8 +23,8 @@ has a staging retest. Addresses and names are masked.
 | 10 | Pending and running operations kept without limit | medium | No stale rule | Stale after 3 days, failed rows pruned after 14 days | `SecurityEventRetentionTest` | Local, passed (SQLite only) |
 | 11 | Six commands and two API route groups have no test naming them | low | Coverage gap, see the [feature matrix](feature-matrix.md) | Open | Open | Open |
 | 12 | Security events for a domain are mostly repeated identical platform blocks | low | One client repeating a refused method fills the table with identical rows | Open, an owner choice between grouping repeats and showing more columns | Open | Open |
-| 13 | Country empty on every event of one client | low | Not traced: either a client address with no GeoIP match or a lookup gap | Open | Open | Open |
+| 13 | Country, network and client address empty on requests refused early | low | The client and its geography were resolved after the method, size and quarantine refusals, so those events carried country ZZ and no address (all 81 `invalid_method` rows of one staging domain) | Resolved before the first refusal in the cell's access phase | `edge_security.py` (fails on the old runtime, passes on the new) | Local, passed; staging open |
 | 14 | PostgreSQL stores 32 MB for 6 DNS record rows | low | Dead tuples under the autovacuum threshold hold TOAST and index space | Observation at a 128 MB database; no change | Not applicable | Not applicable |
 
-No confirmed critical finding is open. Findings 11 to 13 are open and low. Findings 3, 4 and 6 to 9 are fixed in the checkout
+No confirmed critical finding is open. Findings 11 and 12 are open and low. Findings 3, 4, 6 to 9 and 13 are fixed in the checkout
 and unconfirmed on staging.
