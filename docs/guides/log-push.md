@@ -33,7 +33,7 @@ and stops deliveries within a minute.
    `Authorization` header. **Signature** adds an `X-CDNFoundry-Signature` header (`sha256=` and the HMAC-SHA256 of the body)
    and shows you the signing secret once.
 5. For S3, give the endpoint, bucket, region, an optional folder, and an access key. Each batch becomes one object named
-   `folder/domain-id/log/year/month/day/time-id.ndjson.gz`.
+   `folder/example.com/log/year/month/day/time-id.ndjson.gz`, where the second part is the domain's hostname.
 6. Optionally truncate client addresses to `203.0.113.0` (IPv4 /24) or the first 48 bits (IPv6).
 7. Choose **Send test**. The test is an operation; it sends one line and does not move the cursor.
 

@@ -51,7 +51,7 @@ final class LogPushSender
         $target = OutboundDestination::webhookTarget($secrets['endpoint']);
         $now = gmdate('Ymd\THis\Z');
         $day = substr($now, 0, 8);
-        $key = ltrim(($secrets['prefix'] !== '' ? $secrets['prefix'].'/' : '').$destination->domain_id.'/'.$dataset.'/'.substr($day, 0, 4).'/'.substr($day, 4, 2).'/'.substr($day, 6, 2).'/'.$now.'-'.substr($firstEventId, 0, 8).'.ndjson.gz', '/');
+        $key = ltrim(($secrets['prefix'] !== '' ? $secrets['prefix'].'/' : '').self::domainFolder($destination).'/'.$dataset.'/'.substr($day, 0, 4).'/'.substr($day, 4, 2).'/'.substr($day, 6, 2).'/'.$now.'-'.substr($firstEventId, 0, 8).'.ndjson.gz', '/');
         $path = '/'.$secrets['bucket'].'/'.implode('/', array_map('rawurlencode', explode('/', $key)));
         $host = parse_url($secrets['endpoint'], PHP_URL_HOST).(parse_url($secrets['endpoint'], PHP_URL_PORT) ? ':'.parse_url($secrets['endpoint'], PHP_URL_PORT) : '');
         $payloadHash = hash('sha256', $gzipped);
@@ -70,6 +70,17 @@ final class LogPushSender
         }
 
         return strlen($gzipped);
+    }
+
+    /** One folder per domain, named by its hostname. Hostnames are validated lowercase ASCII labels, so the name is safe in an object key. */
+    private static function domainFolder(LogPushDestination $destination): string
+    {
+        $name = $destination->domain?->name;
+        if (! is_string($name) || preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/', $name) !== 1) {
+            throw new RuntimeException('The domain name is not usable as a storage folder.');
+        }
+
+        return $name;
     }
 
     private function client(): PendingRequest

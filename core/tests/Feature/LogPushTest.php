@@ -237,7 +237,7 @@ class LogPushTest extends TestCase
         Http::fake(['*' => Http::response('', 200)]);
         (new TestLogPushDestination($operationId))->handle(app(LogPushSender::class));
         $this->assertSame('succeeded', Operation::query()->findOrFail($operationId)->status);
-        Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_starts_with($request->url(), 'https://93.184.216.34:9000/cdn-logs/cdnf/'.$domain->id.'/test/')
+        Http::assertSent(fn ($request): bool => $request->method() === 'PUT' && str_starts_with($request->url(), 'https://93.184.216.34:9000/cdn-logs/cdnf/'.$domain->name.'/test/')
             && str_contains($request->header('Authorization')[0], 'AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE1/') && str_contains($request->header('Authorization')[0], 'Signature='));
     }
 

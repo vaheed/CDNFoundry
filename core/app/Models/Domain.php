@@ -259,6 +259,19 @@ class Domain extends Model
         return self::query()->whereIn('name', $ancestors)->exists();
     }
 
+    /**
+     * The name shown wherever a domain is mentioned in a log, an operation list, a message or a storage path. Removed domains keep their name.
+     * Never show or store the numeric key for people: it is internal.
+     */
+    public static function nameFor(int|string|null $id): ?string
+    {
+        if ($id === null || $id === '' || ! is_numeric($id)) {
+            return null;
+        }
+
+        return self::withTrashed()->whereKey((int) $id)->value('name');
+    }
+
     public function logPushDestinations(): HasMany
     {
         return $this->hasMany(LogPushDestination::class);
