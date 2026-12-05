@@ -68,10 +68,10 @@ class DispatchManagedTlsMaintenance extends Command
                 });
             TlsOrder::query()->where('status', 'failed')->whereNull('alerted_at')->latest()->limit($limit)->get()
                 ->each(function (TlsOrder $order) use ($admins): void {
-                    Notification::make()->danger()->title('Managed TLS issuance failed')
-                        ->body("Domain {$order->domain_id}: ".mb_substr($order->last_error ?? 'Unknown ACME error', 0, 500))
-                        ->sendToDatabase($admins);
                     $failedDomain = Domain::query()->find($order->domain_id);
+                    Notification::make()->danger()->title('Managed TLS issuance failed')
+                        ->body('Domain '.($failedDomain?->name ?? Domain::nameFor($order->domain_id) ?? 'removed').': '.mb_substr($order->last_error ?? 'Unknown ACME error', 0, 500))
+                        ->sendToDatabase($admins);
                     EventPublisher::publish('certificate.failed', $failedDomain, 'Certificate issuance failed'.($failedDomain ? " for {$failedDomain->name}" : ''), mb_substr($order->last_error ?? 'Unknown ACME error', 0, 300));
                     $order->update(['alerted_at' => now()]);
                 });

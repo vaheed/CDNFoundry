@@ -404,7 +404,7 @@ final class OpsDashboardService
     private function operationTarget(Operation $operation): string
     {
         return match (true) {
-            filled(data_get($operation->input, 'domain_id')) => 'Domain #'.data_get($operation->input, 'domain_id'),
+            filled(data_get($operation->input, 'domain_id')) => Domain::nameFor(data_get($operation->input, 'domain_id')) ?? 'Removed domain',
             filled(data_get($operation->input, 'edge_id')) => 'Edge '.data_get($operation->input, 'edge_id'),
             filled(data_get($operation->input, 'dns_cluster_id')) => 'DNS cluster #'.data_get($operation->input, 'dns_cluster_id'),
             default => 'Platform',

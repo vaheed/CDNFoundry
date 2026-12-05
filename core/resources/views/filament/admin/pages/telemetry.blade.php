@@ -219,7 +219,7 @@
                                 @forelse ($logState['items'] as $row)
                                     <div class="cdn-activity-row">
                                         <div class="min-w-0">
-                                            <div class="cdn-row-title">{{ $row['hostname'] ?? $row['edge_id'] ?? ('Domain #' . ($row['domain_id'] ?? 'unknown')) }}</div>
+                                            <div class="cdn-row-title">{{ $row['hostname'] ?? $row['edge_id'] ?? (\App\Models\Domain::nameFor($row['domain_id'] ?? null) ?? 'Unknown domain') }}</div>
                                             <div class="cdn-row-meta truncate" title="{{ ($row['method'] ?? $row['event_type'] ?? 'event') . ' ' . ($row['path'] ?? '') }}">{{ $row['method'] ?? $row['event_type'] ?? 'event' }} {{ $row['path'] ?? '' }}</div>
                                             <div class="cdn-row-meta">{{ $display->formatTimestamp($row['occurred_at'] ?? null) }}</div>
                                             @if (isset($row['security_reason']) || isset($row['origin_error']) || isset($row['tls_error']))<div class="cdn-row-meta">{{ $row['security_reason'] ?? $row['origin_error'] ?? $row['tls_error'] }}</div>@endif

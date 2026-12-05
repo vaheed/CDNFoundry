@@ -249,7 +249,7 @@ class Telemetry extends Page
             ->when($domain, fn ($query) => $query->whereBelongsTo($domain))
             ->latest('interval_start')->limit(5)->get()
             ->map(fn (UsageRollup $row): array => [
-                'domain' => $row->domain_name ?? $row->domain?->name ?? "Domain #{$row->domain_id}",
+                'domain' => $row->domain_name ?? $row->domain?->name ?? Domain::nameFor($row->domain_id) ?? 'Removed domain',
                 'interval' => $row->interval_start->toIso8601String(),
                 'requests' => $row->requests,
                 'bytes' => $row->bytes_in + $row->bytes_out,
