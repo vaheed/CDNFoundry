@@ -299,12 +299,14 @@ class FleetEngine:
                 f"php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
             )
             read_answer = result.stdout.strip()
-            return result.ok and read_answer in {"allowed", "disabled"}, read_answer
+            detail = read_answer if result.ok else ((getattr(result, "stderr", "") or "").strip().splitlines() or [f"exit {result.code}"])[-1][:200]
+            return result.ok and read_answer in {"allowed", "disabled"}, detail or "empty answer"
 
         # The control node's core container can be mid-restart during its own upgrade, including the time its own
         # image pull and migration take; a render for an unrelated node must not fail hard on that window, so this
         # waits as long as node_gate already waits for a node to come back, not a shorter hand-picked budget.
-        if not gate_with_retry(read)[0]:
+        self.say(f"{control}: reading the origin probe policy from the control plane (up to {18 * 10} seconds of retries)")
+        if not gate_with_retry(read, report=lambda text: self.say(f"{control}: origin probe policy, {text}"))[0]:
             raise ValidationError(f"{control}: could not read origin probe policy. Check the control plane before applying Fleet changes.")
         return read_answer == "allowed"
 
