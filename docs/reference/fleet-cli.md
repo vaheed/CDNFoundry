@@ -33,7 +33,7 @@ Add a host to the plan.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`; required) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`; required) |
 | `--region` `REGION` | Region label (required) |
 | `--location` `LOCATION` | Location label (required) |
 | `--hostname` `HOSTNAME` | Public host name of the node |
@@ -57,7 +57,7 @@ Import the credentials of an existing host.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`; required) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`; required) |
 | `--env-file` `ENV_FILE` | Existing .env file to adopt (required) |
 | `--region` `REGION` | Region label (required) |
 | `--location` `LOCATION` | Location label (required) |
@@ -515,7 +515,7 @@ Change a host in the plan.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`) |
 | `--region` `REGION` | Region label |
 | `--location` `LOCATION` | Location label |
 | `--hostname` `HOSTNAME` | Public host name of the node |

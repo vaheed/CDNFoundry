@@ -59,8 +59,9 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `USAGE_DB_PORT` | control | Default `5432` |
 | `USAGE_DB_DATABASE` | control | Default `cdnfoundry_usage` |
 | `USAGE_DB_USERNAME` | control | Default `cdnfoundry_usage` |
-| `USAGE_DB_PASSWORD` | control | Secret. With Fleet, the node secret `usage-db-password` |
+| `USAGE_DB_PASSWORD` | control | Secret. With the Fleet `usage` role, the usage node's secret `usage-db-password` |
 | `USAGE_DB_SSLMODE` | control | Default `prefer` in the application and `verify-full` in the production Compose file |
+| `USAGE_DB_SSLROOTCERT` | control | Path to the CA that signed the usage server's certificate. With the Fleet `usage` role it is the fleet CA, mounted at `/run/secrets/usage-db-ca.crt` |
 | `USAGE_DB_CONNECT_TIMEOUT` | control | Seconds to wait when connecting. Default `2` |
 | `REDIS_URL` | external Valkey | Full URL; empty uses host and port |
 | `REDIS_HOST` | control | Default `redis` |

@@ -39,19 +39,38 @@ Then set these values on the control node.
 | `USAGE_DB_PORT` | `5432` | Its port. |
 | `USAGE_DB_DATABASE` | `cdnfoundry_usage` | Its database. |
 | `USAGE_DB_USERNAME` | `cdnfoundry_usage` | Its role. |
-| `USAGE_DB_PASSWORD` | empty | Its password. With Fleet, store it as the node secret `usage-db-password`. |
+| `USAGE_DB_PASSWORD` | empty | Its password. With the Fleet `usage` role it is generated for you. |
 | `USAGE_DB_SSLMODE` | `verify-full` | The TLS mode. |
 
-With Fleet, put the non-secret values in the control node's `extra_env` and the password in the vault:
+### With the Fleet `usage` role
+
+Add one node with the role `usage`. Fleet installs PostgreSQL on it and wires the control nodes to it; you set no `USAGE_DB_*` value.
+
+```text
+python3 scripts/cdnfoundry_fleet add-node --node usage-1 --role usage --region eu --location fra --hostname usage-1.example.net --public-ipv4 203.0.113.30 --bind-ipv4 203.0.113.30
+```
+
+What the bundle of a usage node contains, and what the bundles of the control nodes get:
+
+| Part | Behavior |
+| --- | --- |
+| Service | Only `usage-db`, the same pinned PostgreSQL image as the control database, with a 2 GiB memory limit and its own volume. |
+| TLS | The server uses the node's fleet certificate, which is signed by the fleet CA, with TLS 1.2 or later. A plain connection is refused. |
+| Access | `pg_hba.conf` lists the addresses of the enabled control nodes with `hostssl` and `scram-sha-256`, and nothing else. |
+| Firewall | The node's `firewall.sh` admits port 5432 only from fleet addresses. |
+| Password | Fleet generates the node secret `usage-db-password`. The control bundles read the same value, so it exists in one place. Rotate it with `rotate-secret`, then render and activate the usage node and then the control nodes. |
+| Control bundles | `USAGE_DB_HOST` is the usage node's public IPv4 address, which is in its certificate, `USAGE_DB_SSLMODE` is `verify-full`, and the fleet CA is mounted into the control containers. A value you set in `extra_env` wins. |
+| Start order | The usage node starts before the control plane, because the control node's one-shot `migrate` also migrates the usage database. |
+
+A fleet can have one usage node. If you run your own PostgreSQL instead, set the `USAGE_DB_*` values in the control node's
+`extra_env` and store the password as the control node's `usage-db-password` secret:
 
 ```text
 python3 scripts/cdnfoundry_fleet set-secret --secret usage-db-password --node control-1 --from-file ./usage-db-password.txt
 ```
 
 Fleet writes the password to the bundle's `.env.prod` and leaves every `USAGE_DB_*` value out of a bundle that does not use a
-dedicated database. This release does not add a Fleet role that installs the usage PostgreSQL server for you: you provide the
-server, and Fleet only connects to it. Backups, restore drills and high availability of that server are yours until a Fleet
-`usage` role exists.
+dedicated database.
 
 The one-shot `migrate` service runs `php artisan migrate --force` for the control database and then
 `php artisan cdnf:usage:migrate`, which migrates the usage database with the migrations in `database/migrations/usage` and does
@@ -73,6 +92,27 @@ usage database after step 4, because a counter row updated on both sides keeps t
 any difference, and `cdnf:usage:reconcile` judges the affected hours again from the cell counters. The old tables on the
 control database are not dropped by the copy. Drop them yourself, after you have checked the result, with a reviewed migration.
 
+## Backup and restore
+
+The control backup run (`cdnf-backup-create`) writes a second snapshot for the usage database when `USAGE_DB_HOST` is set. It is
+tagged `cdnfoundry-usage`, is encrypted in the same repository, and follows the same retention. The two snapshots are
+independent:
+
+- A usage restore needs only the usage snapshot. On an empty or freshly migrated usage database run, in the one-off maintenance container with `BACKUP_RESTORE_ALLOWED=true`:
+
+  ```text
+  php artisan cdnf:backups:restore-usage
+  ```
+
+  It restores the newest usage snapshot, or the one you name, and then runs `cdnf:usage:migrate`. It refuses a database whose
+  `usage_rollups` already holds rows, and it never connects to the control database.
+- A control restore (`cdnf:backups:restore`) needs nothing from the usage server.
+- A failed usage dump does not stop the control backup, because the control backup is the one recovery depends on. It is written
+  to the log as an error, `the usage database was not backed up`. Check for a `cdnfoundry-usage` snapshot after every backup
+  until an alert covers it.
+
+Recovery needs the usage server's own password and the fleet CA, which Fleet keeps in its vault, beside the other keys.
+
 ## When the usage database is down
 
 Usage is reporting, not serving. A failure of the usage database never stops DNS, HTTP, TLS, the control plane or the rest of a
@@ -92,7 +132,12 @@ The first query after the database returns recovers it without a restart.
 
 ## Tests
 
+`tests/e2e/usage_database_role.py` renders a usage bundle with Fleet and runs it on the real PostgreSQL image: a plain connection, an
+unlisted client address, a wrong password and a client without the fleet CA are all refused, and the control image's
+`cdnf:usage:migrate` creates the tables over `verify-full`. `tests/e2e/usage_backup_restore.py` runs the backup and restore drill
+described above on two real PostgreSQL servers.
+
 `tests/Feature/DedicatedUsageDatabaseTest.php` runs the usage tables on a second database connection and checks routing, both
 panel states, the API code, health, metrics, the ledger prune and the copy. The Fleet bundle is covered in `tests/fleet`.
-These tests run on SQLite. They do not replace a restore drill or a copy against real PostgreSQL servers, which are listed as
-open on the [roadmap](../roadmap.md).
+The PHP tests run on SQLite. The role and the backup drill ran on one development host. A run on separate staging hosts, with the
+copy of real history and the measured downtime, is still open on the [roadmap](../roadmap.md).

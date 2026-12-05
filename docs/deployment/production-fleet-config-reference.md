@@ -90,7 +90,7 @@ A `features.monitoring` entry in the file overrides the preset.
 | Field | Required | Description |
 | --- | --- | --- |
 | `name` | yes | Lowercase letters, digits, and hyphens. Starts with a letter. 2 to 63 characters |
-| `role` | yes | `control`, `dns`, `edge`, `dns-edge`, or `monitoring` |
+| `role` | yes | `control`, `dns`, `edge`, `dns-edge`, `monitoring`, or `usage` (at most one; see [the dedicated usage database](../operations/usage-database.md)) |
 | `region` | yes in the CLI | Routing and operations label |
 | `location` | yes in the CLI | Site label |
 | `hostname` | no | Defaults to `NAME.OPERATOR_DOMAIN` |
