@@ -72,8 +72,8 @@ deployed to staging and not re-measured there**; the owner upgrades staging thro
 5. **Open: WebSocket through a cell.** In a local real-runtime harness the cell answers `101` and the origin sees the right
    upgrade headers, but the client connection is reset when it sends its first frame. The same happens on an image built
    without these changes, so it predates them. Not root-caused; no test is committed for it.
-6. **Open: `429` for `client_temporarily_blocked` has no `Retry-After`**, although the security guide says `429` responses
-   carry it.
+6. **`429` for `client_temporarily_blocked` had no `Retry-After`. Fixed in the checkout, not yet deployed to staging.** The cell now
+   sends the time left on the block. Test: `tests/e2e/client_containment.py`.
 7. **Open: `TelemetryEventsRejected` fired during the run;** the cause was not traced.
 
 ## Also run, with an administrator token generated for the test
