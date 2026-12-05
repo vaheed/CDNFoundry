@@ -59,6 +59,24 @@ class ResticBackupRepository
         return is_array($rows) && $rows !== [];
     }
 
+    /** Whether the dedicated usage database has a snapshot of its own. */
+    public function usageSnapshotExists(): bool
+    {
+        $rows = json_decode($this->run(['restic', 'snapshots', '--tag', 'cdnfoundry-usage', '--latest', '1', '--json']), true);
+
+        return is_array($rows) && $rows !== [];
+    }
+
+    /** Restore the usage database from its own snapshot, the newest unless one is named. It reads only the usage connection and never the control database. */
+    public function restoreUsage(string $snapshotId = 'latest'): string
+    {
+        if ($snapshotId !== 'latest') {
+            $this->assertSnapshot($snapshotId);
+        }
+
+        return $this->run(['/usr/local/bin/cdnf-backup-restore-usage', $snapshotId], 7200);
+    }
+
     /** Verify the repository structure, so corruption is found before a restore needs the data. */
     public function check(): void
     {

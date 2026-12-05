@@ -125,4 +125,13 @@ class DedicatedUsageDatabaseTest extends TestCase
     {
         $this->artisan('cdnf:usage:copy')->assertFailed();
     }
+
+    public function test_the_usage_restore_command_refuses_outside_a_maintenance_container_and_on_a_colocated_install(): void
+    {
+        $this->artisan('cdnf:backups:restore-usage')->assertFailed();
+        config(['services.backups.restore_allowed' => true]);
+        $this->artisan('cdnf:backups:restore-usage')->expectsOutputToContain('USAGE_DB_HOST is not set')->assertFailed();
+        $this->migratedStore();
+        $this->artisan('cdnf:backups:restore-usage not-a-snapshot')->expectsOutputToContain('Restic snapshot ID')->assertFailed();
+    }
 }

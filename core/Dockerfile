@@ -53,7 +53,8 @@ COPY docker/php/entrypoint.sh /usr/local/bin/cdnf-entrypoint
 COPY docker/backup/create.sh /usr/local/bin/cdnf-backup-create
 COPY docker/backup/restore.sh /usr/local/bin/cdnf-backup-restore
 COPY docker/backup/restore-rollups.sh /usr/local/bin/cdnf-backup-restore-rollups
-RUN chmod +x /usr/local/bin/cdnf-entrypoint /usr/local/bin/cdnf-backup-create /usr/local/bin/cdnf-backup-restore /usr/local/bin/cdnf-backup-restore-rollups
+COPY docker/backup/restore-usage.sh /usr/local/bin/cdnf-backup-restore-usage
+RUN chmod +x /usr/local/bin/cdnf-entrypoint /usr/local/bin/cdnf-backup-create /usr/local/bin/cdnf-backup-restore /usr/local/bin/cdnf-backup-restore-rollups /usr/local/bin/cdnf-backup-restore-usage
 
 ENTRYPOINT ["cdnf-entrypoint"]
 CMD ["php-fpm", "-F"]
