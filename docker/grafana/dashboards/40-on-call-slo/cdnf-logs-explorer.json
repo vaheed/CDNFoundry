@@ -225,6 +225,7 @@
             "uid": "loki"
           },
           "expr": "{service=~\"$service\", level=~\"$level\"}",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -275,6 +276,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"error|critical\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -325,6 +327,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|web|caddy|migrate|telemetry-gateway\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -375,6 +378,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"horizon|scheduler|notifier|log-pusher\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -425,6 +429,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -475,6 +480,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-gateway|edge-control|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -525,6 +531,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|edge-gateway|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)origin|upstream|tls|handshake|destination\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -575,6 +582,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"pdns-auth|pdns-primary|pdns-migrate|dnsdist|core|horizon\", level=~\"$level\"} |~ \"(?i)zone|dns|pdns|serial|catalog\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -625,6 +633,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler\", level=~\"$level\"} |~ \"(?i)certificate|acme|dns-01|renewal|order\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -675,6 +684,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway\", level=~\"$level\"} |~ \"(?i)waf|modsecurity|crs|ruleset\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -725,6 +735,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway|edge-agent\", level=~\"$level\"} |~ \"(?i)challenge\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -775,6 +786,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)rate.?limit|reputation|containment|report\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -825,6 +837,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon\", level=~\"$level\"} |~ \"(?i)revision|snapshot|artifact|mismatch|activation\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -875,6 +888,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"vector|log-collector|loki|clickhouse|clickhouse-migrate\", level=~\"$level\"} |~ \"(?i)buffer|dropped|sink|insert|delivery|discard\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -925,6 +939,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"control-db|pdns-db|cache|redis|horizon|core\", level=~\"$level\"} |~ \"(?i)database|postgres|queue|deadlock|connection|redis|migration\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -975,6 +990,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler|migrate\", level=~\"$level\"} |~ \"(?i)backup|restore|rollback|recovery\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
@@ -1025,6 +1041,7 @@
             "uid": "loki"
           },
           "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }

@@ -630,6 +630,7 @@
             "uid": "loki"
           },
           "expr": "{level=~\"error|critical\"}",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }

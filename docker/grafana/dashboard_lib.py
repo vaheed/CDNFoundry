@@ -134,6 +134,10 @@ def loki(expr: str, *, ref: str = "A", instant: bool = False, legend: str | None
     target = {"datasource": LOKI, "expr": expr, "queryType": "instant" if instant else "range", "refId": ref}
     if legend:
         target["legendFormat"] = legend
+    # A log query returns lines, so it is bounded: 200 lines, not Loki's default of 1,000 long lines per panel. A metric query
+    # (a function call over a selector) returns series and needs no bound.
+    if not instant and not re.match(r"\s*\w+(\s+by\s*\([^)]*\))?\s*\(", expr):
+        target["maxLines"] = 200
     return target
 
 

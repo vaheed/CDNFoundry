@@ -1069,6 +1069,7 @@
             "uid": "loki"
           },
           "expr": "{host=~\"$pop\", service=~\".+\"}",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }

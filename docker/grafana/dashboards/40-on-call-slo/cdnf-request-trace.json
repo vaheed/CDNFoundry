@@ -586,6 +586,7 @@
             "uid": "loki"
           },
           "expr": "{service=~\".+\"} |= \"${request_id}\" | json | request_id=\"${request_id}\"",
+          "maxLines": 200,
           "queryType": "range",
           "refId": "A"
         }
