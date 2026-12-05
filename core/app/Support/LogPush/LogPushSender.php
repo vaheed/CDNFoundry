@@ -2,6 +2,7 @@
 
 namespace App\Support\LogPush;
 
+use App\Models\Domain;
 use App\Models\LogPushDestination;
 use App\Support\Notifications\OutboundDestination;
 use Illuminate\Http\Client\PendingRequest;
@@ -75,7 +76,7 @@ final class LogPushSender
     /** One folder per domain, named by its hostname. Hostnames are validated lowercase ASCII labels, so the name is safe in an object key. */
     private static function domainFolder(LogPushDestination $destination): string
     {
-        $name = $destination->domain?->name;
+        $name = Domain::nameFor($destination->domain_id);
         if (! is_string($name) || preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/', $name) !== 1) {
             throw new RuntimeException('The domain name is not usable as a storage folder.');
         }
