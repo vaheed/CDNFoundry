@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import ha, management as mg
+from . import databases, ha, management as mg
 from .actions import ORIGIN_PROBE_ACTIVATION
 from .certs import PKI
 from .common import RenderError, atomic_write, quote_env, sync_tree, sync_directory, exchange_directories
@@ -99,7 +99,18 @@ class Renderer:
             if not activated and candidate.exists():
                 shutil.rmtree(candidate)
 
+    @staticmethod
+    def _with_database_settings(state: dict[str, Any]) -> dict[str, Any]:
+        """The fleet-wide database choice becomes environment on every control node, beneath the node's own extra_env, which still wins."""
+        derived = {**databases.remote_environment(state, "control"), **(databases.remote_environment(state, "usage") if databases.effective_usage_mode(state) == "remote" else {})}
+        if not derived:
+            return state
+        merged = {**state, "nodes": {name: ({**node, "extra_env": {**derived, **node.get("extra_env", {})}} if node["role"] == "control" else node)
+                                     for name, node in state["nodes"].items()}}
+        return merged
+
     def _render_generation(self, state: dict[str, Any], *, node_name: str | None = None) -> list[Path]:
+        state = self._with_database_settings(state)
         names = [node_name] if node_name else sorted(state["nodes"])
         rendered: list[Path] = []
         for name in names:
@@ -279,6 +290,13 @@ class Renderer:
         """The usage node holds the one password; the control nodes read the same value. Without a usage node a control node may carry its own."""
         if node["role"] == "usage":
             return self._optional_node_secret("usage-db-password", node)
+        if databases.effective_usage_mode(state) == "remote":
+            path = self.store.secret_path("usage-db-password")
+            if self.dry_run:
+                return "dry-run-usage-db-password-placeholder"
+            if not path.exists():
+                raise RenderError("The usage database is remote; store its password with `set-secret --secret usage-db-password --from-file <file>`")
+            return self.store.read_secret("usage-db-password")
         usage = self.usage_node(state)
         return self._optional_node_secret("usage-db-password", usage if usage is not None else node)
 
@@ -488,7 +506,7 @@ class Renderer:
         explicit_env = node.get("extra_env", {})
         derived_env: set[str] = set()
         usage = self.usage_node(state)
-        if node["role"] == "control" and usage is not None:
+        if node["role"] == "control" and usage is not None and databases.effective_usage_mode(state) == "node":
             # The control plane connects to the fleet's usage node over TLS, verified against the fleet CA, at the address in its certificate.
             for key, value in {"USAGE_DB_HOST": usage["public_ipv4"], "USAGE_DB_PORT": "5432", "USAGE_DB_SSLMODE": "verify-full"}.items():
                 if key not in explicit_env:
@@ -512,6 +530,7 @@ class Renderer:
                     "GRAFANA_POSTGRES_HOST": remote_host,
                     "GRAFANA_POSTGRES_PORT": remote_port,
                     "GRAFANA_POSTGRES_SSLMODE": remote_sslmode,
+                    "GRAFANA_POSTGRES_DATABASE": values.get("DB_DATABASE", "cdnf"),
                 }
                 for key, value in defaults.items():
                     if key not in explicit_env:
@@ -536,7 +555,11 @@ class Renderer:
                 "GRAFANA_POSTGRES_SSLMODE": explicit_env.get("GRAFANA_POSTGRES_SSLMODE")
                 or control_env.get("DB_SSLMODE", "verify-full"),
                 "DB_SSLMODE": control_env.get("DB_SSLMODE", "verify-full"),
+                "GRAFANA_POSTGRES_SSLROOTCERT": control_env.get("GRAFANA_POSTGRES_SSLROOTCERT", ""),
+                "GRAFANA_POSTGRES_DATABASE": control_env.get("DB_DATABASE", "cdnf"),
             }
+            if control_env.get("DB_CA_FILE"):
+                defaults["DB_CA_FILE"] = control_env["DB_CA_FILE"]
             for key, value in defaults.items():
                 if key not in explicit_env:
                     values[key] = value
@@ -679,7 +702,7 @@ class Renderer:
 
     def _copy_runtime_files(self, compose: dict[str, Any], destination: Path) -> None:
         for relative in sorted(bind_mount_sources(compose)):
-            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls', 'usage'}:
+            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls', 'usage', 'databases'}:
                 continue
             source = (self.repo_root / relative).resolve()
             try:
@@ -716,6 +739,8 @@ class Renderer:
         secrets_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         if node["role"] == "usage":
             atomic_write(destination / "usage" / "pg_hba.conf", self._usage_hba(state), 0o644)
+        if (node["role"] == "control" or monitoring_host) and not self.dry_run:
+            databases.copy_ca_files(state, self.store.state_dir, destination)
         if node["role"] == "control" or monitoring_host:
             # The bundle directory is mode 0700. Group-read permission is required by
             # the non-root PHP and Prometheus processes after start.sh restricts the

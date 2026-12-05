@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import ha
+from . import databases, ha
 from .common import (
     StateError,
     ValidationError,
@@ -60,7 +60,8 @@ GLOBAL_SECRET_NAMES = {
 }
 
 # Created only when a standby control node is added; a single-node fleet does not hold them.
-OPTIONAL_GLOBAL_SECRET_NAMES = {"control-replication-password"}
+# `usage-db-password` is the password of a remote usage database the operator supplies.
+OPTIONAL_GLOBAL_SECRET_NAMES = {"control-replication-password", "usage-db-password"}
 
 NODE_SECRET_NAMES = {
     "pdns-db-password",
@@ -287,6 +288,7 @@ class FleetState:
                 self._validate_node_secrets(node)
 
         ha.validate(state)
+        databases.validate(state)
         if sum(1 for node in state.get("nodes", {}).values() if node.get("role") == "usage") > 1:
             raise ValidationError("At most one usage-role node is supported")
         if monitoring.get("mode") == "dedicated":
@@ -441,6 +443,17 @@ class FleetState:
                 "repository": config.get("repository"),
                 "region": config.get("region") or "us-east-1",
             }
+        elif feature == "databases":
+            target = config.get("target")
+            entry = databases.normalize(str(target), config)
+            ca_file = config.get("ca_file")
+            if ca_file and not self.dry_run:
+                self._prepare_dirs()
+                databases.store_ca(self.state_dir, str(target), Path(str(ca_file)))
+            # A CA stored earlier stays in use until the operator asks for the system roots with clear_ca.
+            if entry["mode"] == "remote":
+                entry["ca"] = bool(ca_file) or (databases.ca_path(self.state_dir, str(target)).exists() and not config.get("clear_ca"))
+            candidate["features"].setdefault("databases", {})[str(target)] = entry
         elif feature == "origin_probe":
             mode = config["mode"]
             if mode not in ORIGIN_PROBE_MODES:

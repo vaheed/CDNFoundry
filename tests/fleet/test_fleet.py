@@ -1598,7 +1598,10 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
                          # The dedicated usage database is optional: unset, usage stays on the control database.
                          "${USAGE_DB_HOST:-}", "${USAGE_DB_PORT:-5432}", "${USAGE_DB_DATABASE:-cdnfoundry_usage}", "${USAGE_DB_USERNAME:-cdnfoundry_usage}",
                          "${USAGE_DB_PASSWORD:-}", "${USAGE_DB_SSLMODE:-verify-full}", "${USAGE_DB_SSLROOTCERT:-/run/secrets/usage-db-ca.crt}",
-                         "${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}")
+                         "${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}",
+                         # An administrator can point the control database at a remote server; these are the in-fleet defaults.
+                         "${DB_DATABASE:-cdnf}", "${DB_USERNAME:-cdnf}", "${DB_SSLROOTCERT:-}", "${DB_CA_FILE:-./pki/edge-server-ca.crt}",
+                         "${GRAFANA_POSTGRES_SSLROOTCERT:-}")
     unexplained = compose_text
     for allowed in optional_defaults:
         unexplained = unexplained.replace(allowed, "")
@@ -1880,3 +1883,107 @@ def test_only_one_usage_node_is_accepted_and_it_starts_before_the_control_plane(
         add(store, node("usage-2", "usage", "192.0.2.192"))
     order = [group["label"] for group in Renderer.start_order(store.load())]
     assert order.index("Dedicated usage database") < order.index("Control-plane database, Valkey, migrations, and control services")
+
+
+def _pem_authority(tmp_path: Path) -> Path:
+    import subprocess
+    key, cert = tmp_path / "ca.key", tmp_path / "ca.crt"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert),
+                    "-subj", "/CN=test database authority", "-days", "2"], check=True, capture_output=True)
+    return cert
+
+
+def test_a_remote_control_database_replaces_the_embedded_one_and_carries_its_ca(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.200"))
+    store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "db.example.net", "port": 6432,
+                                                       "database": "cdnf_prod", "username": "cdnf_app", "ca_file": str(_pem_authority(tmp_path))})
+    store.write_secret("control-db-password", "remote-control-password")
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert (env["DB_HOST"], env["DB_PORT"], env["DB_DATABASE"], env["DB_USERNAME"]) == ("db.example.net", "6432", "cdnf_prod", "cdnf_app")
+    assert env["DB_SSLMODE"] == "verify-full"
+    assert env["DB_SSLROOTCERT"] == "/run/secrets/control-db-ca.crt"
+    assert env["GRAFANA_POSTGRES_SSLROOTCERT"] == "/run/secrets/control-db-ca.crt"
+    assert env["GRAFANA_POSTGRES_HOST"] == "db.example.net" and env["GRAFANA_POSTGRES_SSLMODE"] == "verify-full"
+    assert env["CONTROL_DB_PASSWORD"] == "remote-control-password"
+    assert (output / "control-1/databases/control-ca.crt").read_text().startswith("-----BEGIN CERTIFICATE-----")
+    compose = yaml.safe_load((output / "control-1/compose.yml").read_text(encoding="utf-8"))
+    assert "control-db" not in compose["services"]
+
+
+def test_a_remote_usage_database_uses_its_own_password_and_leaves_control_embedded(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.201"))
+    store.configure_feature(store.load(), "databases", {"target": "usage", "mode": "remote", "host": "2001:db8::50"})
+    output = tmp_path / "bundles"
+    with pytest.raises(RenderError, match="usage-db-password"):
+        Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    store.write_secret("usage-db-password", "remote-usage-password")
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert env["USAGE_DB_HOST"] == "2001:db8::50"
+    assert env["USAGE_DB_DATABASE"] == "cdnfoundry_usage"
+    assert env["USAGE_DB_PASSWORD"] == "remote-usage-password"
+    assert env["USAGE_DB_SSLROOTCERT"] == "system"
+    assert "DB_HOST" not in env or env["DB_HOST"] == "control-db"
+    compose = yaml.safe_load((output / "control-1/compose.yml").read_text(encoding="utf-8"))
+    assert "control-db" in compose["services"]
+
+
+def test_both_databases_can_be_remote_and_a_node_setting_still_wins(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    control = node("control-1", "control", "192.0.2.202")
+    control["extra_env"] = {"DB_PORT": "7432"}
+    add(store, control)
+    state = store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "10.20.30.40"})
+    store.configure_feature(state, "databases", {"target": "usage", "mode": "remote", "host": "10.20.30.41", "sslmode": "verify-ca"})
+    store.write_secret("usage-db-password", "u")
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="control-1")
+    env = env_values(output / "control-1/.env.prod")
+    assert (env["DB_HOST"], env["DB_PORT"], env["USAGE_DB_HOST"], env["USAGE_DB_SSLMODE"]) == ("10.20.30.40", "7432", "10.20.30.41", "verify-ca")
+
+
+@pytest.mark.parametrize("config, message", [
+    ({"target": "control", "mode": "remote"}, "needs a host"),
+    ({"target": "control", "mode": "remote", "host": "127.0.0.1"}, "loopback"),
+    ({"target": "control", "mode": "remote", "host": "db.example.net", "sslmode": "disable"}, "unverified"),
+    ({"target": "control", "mode": "remote", "host": "db.example.net", "port": 70000}, "port"),
+    ({"target": "control", "mode": "remote", "host": "db.example.net", "database": "x;drop"}, "database"),
+    ({"target": "control", "mode": "embedded", "host": "db.example.net"}, "only apply to a remote"),
+    ({"target": "usage", "mode": "node"}, "usage-role node"),
+    ({"target": "control", "mode": "colocated"}, "Invalid control"),
+])
+def test_database_settings_reject_unsafe_or_inconsistent_input(store: FleetState, config: dict, message: str) -> None:
+    add(store, node("control-1", "control", "192.0.2.203"))
+    with pytest.raises(ValidationError, match=message):
+        store.configure_feature(store.load(), "databases", config)
+
+
+def test_a_remote_usage_database_cannot_coexist_with_a_usage_node(store: FleetState) -> None:
+    _usage_fleet(store)
+    with pytest.raises(ValidationError, match="usage-role node"):
+        store.configure_feature(store.load(), "databases", {"target": "usage", "mode": "remote", "host": "db.example.net"})
+
+
+def test_a_ca_file_with_a_private_key_is_refused(store: FleetState, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.204"))
+    bad = tmp_path / "bad.pem"
+    bad.write_text("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n")
+    with pytest.raises(ValidationError, match="private key"):
+        store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "db.example.net", "ca_file": str(bad)})
+
+
+def test_a_dedicated_monitoring_host_reads_a_remote_control_database_with_the_same_ca(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    add(store, node("control-1", "control", "192.0.2.205"))
+    add(store, node("monitor-1", "monitoring", "192.0.2.206"))
+    with store.locked():
+        store.configure_feature(store.load(), "monitoring", {"mode": "dedicated", "host": "monitor-1"})
+        store.configure_feature(store.load(), "databases", {"target": "control", "mode": "remote", "host": "db.example.net", "database": "cdnf_prod",
+                                                           "ca_file": str(_pem_authority(tmp_path))})
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load())
+    env = env_values(output / "monitor-1/.env.prod")
+    assert (env["GRAFANA_POSTGRES_HOST"], env["GRAFANA_POSTGRES_DATABASE"], env["GRAFANA_POSTGRES_SSLMODE"]) == ("db.example.net", "cdnf_prod", "verify-full")
+    assert env["GRAFANA_POSTGRES_SSLROOTCERT"] == "/run/secrets/control-db-ca.crt"
+    assert env["DB_CA_FILE"] == "./databases/control-ca.crt"
+    assert (output / "monitor-1/databases/control-ca.crt").exists()

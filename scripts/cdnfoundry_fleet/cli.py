@@ -11,11 +11,13 @@ from typing import Any
 from . import control_cli
 from .vault import Vault, VaultError
 from .common import FleetError, StateError, ValidationError, load_json, utc_now
+from .databases import TARGETS as DATABASE_TARGETS
 from .render import Renderer
 from .state import (
     BACKUP_MODES,
     ORIGIN_PROBE_MODES,
     GLOBAL_SECRET_NAMES,
+    OPTIONAL_GLOBAL_SECRET_NAMES,
     LOG_MODES,
     MONITORING_MODES,
     NODE_SECRET_NAMES,
@@ -43,7 +45,9 @@ SETUP_FEATURE_FIELDS = {
     "logs": {"mode", "host", "endpoint"},
     "backups": {"mode", "repository", "region"},
     "origin_probe": {"mode"},
+    "databases": {"control", "usage"},
 }
+SETUP_DATABASE_FIELDS = {"mode", "host", "port", "database", "username", "sslmode", "ca_file"}
 SETUP_NODE_FIELDS = {
     "name", "role", "region", "location", "hostname", "public_ipv4", "public_ipv6",
     "bind_ipv4", "bind_ipv6", "monitor_ipv4", "monitor_ipv6", "log_ipv4", "log_ipv6", "release", "extra_env",
@@ -71,6 +75,11 @@ def _validate_setup_config(config: dict[str, Any]) -> None:
         if not isinstance(feature, dict):
             raise ValidationError(f"setup feature '{name}' must be an object")
         _reject_unknown_fields(feature, SETUP_FEATURE_FIELDS[name], f"{name} feature")
+        if name == "databases":
+            for target, entry in feature.items():
+                if not isinstance(entry, dict):
+                    raise ValidationError(f"setup databases '{target}' must be an object")
+                _reject_unknown_fields(entry, SETUP_DATABASE_FIELDS, f"{target} database")
     nodes = config.get("nodes", [])
     if not isinstance(nodes, list):
         raise ValidationError("setup config field 'nodes' must be a list")
@@ -201,6 +210,20 @@ def parser() -> argparse.ArgumentParser:
     backups.add_argument("--mode", choices=sorted(BACKUP_MODES), required=True, help="How the feature is set up")
     backups.add_argument("--repository", help="Backup repository location")
     backups.add_argument("--region", default="us-east-1", help="Region label")
+
+    database = sub.add_parser(
+        "configure-database", parents=[command_common],
+        help="Choose where the control database or the usage database runs: in the fleet, or on a PostgreSQL server you operate",
+    )
+    database.add_argument("--target", choices=sorted(DATABASE_TARGETS), required=True, help="control or usage")
+    database.add_argument("--mode", required=True, help="control: embedded or remote. usage: auto, colocated, node or remote")
+    database.add_argument("--host", help="Remote server host name or address")
+    database.add_argument("--port", type=int, help="Remote server port (default 5432)")
+    database.add_argument("--database", help="Remote database name")
+    database.add_argument("--username", help="Remote database user")
+    database.add_argument("--sslmode", help="verify-full (default) or verify-ca")
+    database.add_argument("--ca-file", help="PEM file with the CA certificates that sign the server certificate; without it the system roots are used")
+    database.add_argument("--clear-ca", action="store_true", help="Stop using a stored CA file and use the system roots")
 
     probe = sub.add_parser("configure-origin-probe", parents=[command_common], help="Run the origin health-check worker on every edge host")
     probe.add_argument("--mode", choices=sorted(ORIGIN_PROBE_MODES), required=True, help="enabled starts one worker container beside each edge agent; disabled removes it")
@@ -512,6 +535,8 @@ def _apply_setup_features(store: FleetState, state: dict[str, Any], config: dict
             state = store.configure_feature(state, "logs", {"mode": "centralized", "host": host, "endpoint": None})
     if features.get("backups"):
         state = store.configure_feature(state, "backups", features["backups"])
+    for target, entry in (features.get("databases") or {}).items():
+        state = store.configure_feature(state, "databases", {**entry, "target": target})
     return state
 
 
@@ -852,7 +877,7 @@ def execute(args: argparse.Namespace) -> int:
                     raise ValidationError(f"Unknown node: {args.node}")
                 if args.secret not in NODE_SECRET_NAMES:
                     raise ValidationError(f"Unsupported node secret: {args.secret}")
-            elif args.secret not in GLOBAL_SECRET_NAMES:
+            elif args.secret not in GLOBAL_SECRET_NAMES | OPTIONAL_GLOBAL_SECRET_NAMES:
                 raise ValidationError(f"Unsupported global secret: {args.secret}")
             value = Path(args.from_file).read_text(encoding="utf-8").rstrip("\r\n")
             store.write_secret(args.secret, value, node=args.node)
@@ -893,6 +918,14 @@ def execute(args: argparse.Namespace) -> int:
                 {"mode": args.mode, "repository": args.repository, "region": args.region},
             )
             print(json.dumps({"status": "configured", "feature": "backups", "mode": args.mode}))
+        elif args.command == "configure-database":
+            store.configure_feature(state, "databases", {
+                "target": args.target, "mode": args.mode, "host": args.host, "port": args.port, "database": args.database,
+                "username": args.username, "sslmode": args.sslmode, "ca_file": args.ca_file, "clear_ca": args.clear_ca,
+            })
+            print(json.dumps({"status": "configured", "feature": "databases", "target": args.target, "mode": args.mode,
+                              "next": "set-secret the password if the database is remote, then render and upgrade the control node"
+                              if args.mode == "remote" else "render and upgrade the control node"}))
         elif args.command == "configure-origin-probe":
             store.configure_feature(state, "origin_probe", {"mode": args.mode})
             print(json.dumps({"status": "configured", "feature": "origin_probe", "mode": args.mode}))
