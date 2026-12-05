@@ -7,6 +7,16 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Requests refused by a cell's per-client request or connection limiter (`503`) are now recorded with their domain as blocked
+  requests (`client_rate_exceeded`, `client_connections_exceeded`) and counted as mitigations in usage. They were dropped
+  before, so a flooding client showed far fewer requests than it sent.
+- The profile's maximum request duration is enforced: a request body not complete within the limit is refused with `408`
+  (`request_duration_exceeded`). The limit was stored and shown but not applied.
+- Fleet restarts the log collector after an activation recreates containers, so it stops following removed ones and
+  `TelemetryDeliveryFailures` clears.
+
 ### Changed
 
 - Log push deliveries are plain NDJSON with no compression: S3 objects end in `.ndjson` instead of `.ndjson.gz` and open directly,

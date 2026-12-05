@@ -256,12 +256,10 @@ in these windows, which the counters do not close. A cell crash loses up to the
 bucket it had open. An agent that crashes between a pull and the durable write
 loses one pull. A host that never returns loses what it had not reported.
 Requests refused before the cell's request line (a gateway refusal, a connection
-dropped early), requests that the cell's per-client request and connection limiters
-answer with `503` before any domain rule runs, and DNS queries are not counted: the
-limiter refusals carry no domain, so the pipeline drops them as unattributable. A
-single client that floods one cell therefore shows far fewer requests in analytics and
-usage than it sent. Measured on staging: 2,756 requests sent in 6 seconds from one
-address, 779 served and recorded, 1,977 refused with `503` and not recorded. DNS usage is not counter-backed:
+dropped early) and DNS queries are not counted. Requests that the cell's per-client
+request and connection limiters answer with `503` are recorded as blocked requests with the
+reason `client_rate_exceeded` or `client_connections_exceeded` and counted as mitigations;
+earlier releases dropped them. DNS usage is not counter-backed:
 the `dns_queries` column is analytics-grade. The 1 percent tolerance is a
 candidate that has not been ratified, and the counters have not run for the 30
 days of reconciliation that billing-grade completeness would need. Usage stays an

@@ -34,7 +34,7 @@ one domain, alternating between both PoPs, from the control node, a different ad
 | Connection exhaustion | 400 idle TLS connections from one address: 256 accepted, 144 refused by the gateway; all idle connections closed within 12 seconds. |
 | Header, URI and body bounds | Passed: see [Limits](../reference/limits.md#what-a-client-sees-at-a-limit). |
 | Slow client, headers | Closed at 10 seconds. |
-| Slow client, body | One byte every 4 to 5 seconds kept the request open for over 115 seconds. **The maximum request duration is not enforced.** |
+| Slow client, body | One byte every 4 to 5 seconds kept the request open for over 115 seconds. The maximum request duration was not enforced in 2.2.2; fixed afterwards (finding 2). |
 | WAF load | 300 attack-pattern requests from one address: blocks, then `429` containment (`client_temporarily_blocked`), cleared by itself after five minutes. The canary was unaffected. |
 | Cache stampede | 50 concurrent requests on a cold object, on each of two PoPs and two paths: one `MISS`, the rest `HIT`. |
 | Range and large object | `206` for a range, 49 KB object served in 0.4 seconds. |
@@ -52,26 +52,45 @@ event table agreed exactly except one request in one bucket (0.7 percent). In th
 (10,659 requests plus 281 mitigations) equals the event table (10,939) to one request: the counter keeps refused requests
 apart as mitigations. The hourly row was still provisional when checked, so the finalized value was not compared.
 
-## Findings left open
+## Findings
 
-1. **Limiter refusals are invisible.** A client that floods one cell sent 2,756 requests in 6 seconds; 779 were recorded
-   and 1,977 `503` refusals from the per-client limiter appear in no analytics, usage or security view. They carry no domain,
-   so the pipeline drops them as unattributable. The limits and analytics pages now say so. A decision is needed on whether
-   to attribute them to the host.
-2. **The maximum request duration is not enforced** (see above). The limits page says so; the setting is stored and shown.
-3. **A stuck log collector alert.** After the upgrade recreated containers, the operational log collector kept asking for
-   metadata of removed containers, so `TelemetryDeliveryFailures` kept firing (about 2,700 errors in five minutes) for hours
-   until the collector is restarted. Fleet should restart the collector when it recreates the containers it reads.
+Findings 1 to 3 are fixed in the checkout and verified by real-runtime tests on the built cell image. They are **not
+deployed to staging and not re-measured there**; the owner upgrades staging through Fleet.
+
+1. **Limiter refusals were invisible. Fixed in code.** A client that flooded one cell sent 2,756 requests in 6 seconds; 779
+   were recorded and 1,977 `503` refusals from the per-client limiter appeared in no analytics, usage or security view,
+   because they carried no domain. Cells now resolve the domain before the limiter answers and record the refusal as a
+   `block` with the reason `client_rate_exceeded` or `client_connections_exceeded`; usage counts it as a mitigation.
+   Test: `tests/e2e/limiter_refusals_recorded.py`.
+2. **The maximum request duration was not enforced. Fixed in code.** A body that is not complete within the limit now gets
+   `408` (`request_duration_exceeded`). Test: `tests/e2e/request_duration_enforced.py`.
+3. **A stuck log collector alert. Fixed in Fleet.** After an upgrade recreated containers, the collector kept asking for
+   removed containers and `TelemetryDeliveryFailures` kept firing until it was restarted. Fleet now restarts the collector
+   after an activation recreates containers.
 4. **Origin behavior under concurrent misses.** Uncached requests to a slow origin return `504` after the origin timeout, as
    designed; the origin's own capacity was the limit.
+5. **Open: WebSocket through a cell.** In a local real-runtime harness the cell answers `101` and the origin sees the right
+   upgrade headers, but the client connection is reset when it sends its first frame. The same happens on an image built
+   without these changes, so it predates them. Not root-caused; no test is committed for it.
+6. **Open: `429` for `client_temporarily_blocked` has no `Retry-After`**, although the security guide says `429` responses
+   carry it.
+7. **Open: `TelemetryEventsRejected` fired during the run;** the cause was not traced.
+
+## Also run, with an administrator token generated for the test
+
+- **Purge under load:** URL and full purge returned `202` and completed on both PoPs. Both showed non-`HIT` within 2 to 4
+  seconds (about 7 seconds of skew once); 1,230 of 1,230 requests during the purges returned `200`.
+- **Origin faults:** an unreachable scheme or port gave `502` in about 0.08 seconds while cached objects kept serving `HIT`; a
+  bad certificate with verification on gave `502`. The origin was restored to its original value each time. Ports outside the
+  allowed list are rejected by validation.
+- **PostgreSQL restart under load:** 1,388 of 1,388 requests returned `200`.
 
 ## Not verified
 
-- **Purge under load:** minting an administrator token on staging was not permitted in this session, so no purge was sent.
-- **WebSocket:** the origin of the test domain did not complete an upgrade, so the edge result is the origin timeout.
+- **WebSocket:** see finding 5.
 - **HTTP/3:** the platform does not serve it (no UDP 443 listener; a forced-QUIC browser connection fails). This matches
   the product scope.
-- **Origin down, slow or with a bad certificate; PostgreSQL restart under load; control outage of one hour or more; 24 hours of
+- **A truly slow (black-holed) origin; control outage of one hour or more; 24 hours of
   baseline traffic; duplicate and reordered reports:** not run.
 - **Grafana panels with data, alert fire-and-recover pairs, panel and usage rollup totals:** Loki has both roles and all
   three hosts; the rest needs a Grafana login and was not run.

@@ -86,8 +86,8 @@ Measured on a staging fleet from one client address:
 
 | Condition | Result |
 | --- | --- |
-| Above 100 requests/second plus the 200-request burst from one address | `503` from the cell's request limiter, bounded to that address. Other clients are not affected. These refusals are not recorded in analytics, usage, or security events (see [Analytics](../guides/analytics.md)). |
-| More than 64 concurrent connections from one address to one cell | `503` for the extra connections. |
+| Above 100 requests/second plus the 200-request burst from one address | `503` from the cell's request limiter, bounded to that address. Other clients are not affected. Recorded as blocked requests with the reason `client_rate_exceeded`. |
+| More than 64 concurrent connections from one address to one cell | `503` for the extra connections, recorded with the reason `client_connections_exceeded`. |
 | More than 256 TLS connections from one address to the gateway | The connection is refused. Idle connections that send no request are closed after the header timeout (10 seconds in the standard profile). |
 | 20 escalating events (for example blocked attack requests) in a minute | `429` with `client_temporarily_blocked` for five minutes on that cell and domain, then it clears by itself. |
 | A request body above the domain's body limit | `413`. |
