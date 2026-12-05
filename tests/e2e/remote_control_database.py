@@ -112,8 +112,10 @@ def main() -> int:
         admin("CREATE ROLE cdnf LOGIN CREATEROLE PASSWORD 'remote-control-secret'")
         admin("CREATE DATABASE cdnf_prod OWNER cdnf")
         admin("CREATE DATABASE cdnf_moved OWNER cdnf")
+        admin("CREATE ROLE usage_app LOGIN CREATEROLE PASSWORD 'remote-usage-secret'")
+        admin("CREATE DATABASE usage_prod OWNER usage_app")
         hba = server / "usage" / "pg_hba.conf"
-        hba.write_text(hba.read_text() + f"hostssl all cdnf,cdnf_grafana {subnet} scram-sha-256\n")
+        hba.write_text(hba.read_text() + f"hostssl all cdnf,cdnf_grafana,usage_app {subnet} scram-sha-256\n")
         admin("select pg_reload_conf()")
         time.sleep(1)
         print("   the remote PostgreSQL server accepts TLS connections for the control role only")
@@ -220,13 +222,27 @@ def main() -> int:
         assert moved_counts["users"] == 5
         print(f"   the move kept every row: {len(source_counts)} tables compared, users {moved_counts['users']}")
 
+        # --- A dedicated usage database on the same kind of server: its migration, its rows, and the view Grafana reads. ---
+        usage_env = {"USAGE_DB_HOST": server_host, "USAGE_DB_PORT": "5432", "USAGE_DB_DATABASE": "usage_prod", "USAGE_DB_USERNAME": "usage_app",
+                     "USAGE_DB_PASSWORD": "remote-usage-secret", "USAGE_DB_SSLMODE": "verify-full", "USAGE_DB_SSLROOTCERT": "/run/secrets/control-db-ca.crt"}
+        usage_migrated = artisan("cdnf:usage:migrate", extra=tuple(f"{k}={v}" for k, v in usage_env.items()))
+        assert usage_migrated.returncode == 0, usage_migrated.stderr[-1200:] + usage_migrated.stdout[-400:]
+        assert admin("select to_regclass('public.grafana_usage_rollups') is not null", "usage_prod") == "t", "the usage store defines the Grafana view"
+        admin("INSERT INTO usage_rollups (domain_id, interval_start, interval_end, granularity, requests, bytes_in, bytes_out, status, created_at, updated_at) "
+              "SELECT 7, date_trunc('hour', now()) - (n || ' hours')::interval, date_trunc('hour', now()) - (n || ' hours')::interval + interval '1 hour', 'hour', 100, 1, 2, 'finalized', now(), now() "
+              "FROM generate_series(0, 23) n", "usage_prod")
+        print("   the usage store migrated on its own database and defines the Grafana view")
+
         # --- Grafana: the provisioning step and the real datasource. ---
         provision_env = ["-e", f"PGHOST={server_host}", "-e", "PGPORT=5432", "-e", "PGDATABASE=cdnf_prod", "-e", "PGUSER=cdnf", "-e", "PGPASSWORD=remote-control-secret",
                          "-e", "PGSSLMODE=verify-full", "-e", "GRAFANA_POSTGRES_PASSWORD=grafana-reader-secret"]
 
         def provision(root_cert: str) -> subprocess.CompletedProcess:
             return run("docker", "run", "--rm", "--network", network, "--add-host", f"{server_host}:{address}", "-v", f"{ROOT / 'docker/grafana/postgres'}:/provision:ro",
-                       "-v", f"{ca}:/run/secrets/control-db-ca.crt:ro", *provision_env, "-e", f"GRAFANA_POSTGRES_SSLROOTCERT={root_cert}", postgres, "sh", "/provision/provision.sh", check=False)
+                       "-v", f"{ca}:/run/secrets/control-db-ca.crt:ro", *provision_env, "-e", f"GRAFANA_POSTGRES_SSLROOTCERT={root_cert}",
+                       "-e", f"GRAFANA_USAGE_PROVISION_HOST={server_host}", "-e", "GRAFANA_USAGE_PROVISION_DATABASE=usage_prod", "-e", "GRAFANA_USAGE_PROVISION_USER=usage_app",
+                       "-e", "GRAFANA_USAGE_PROVISION_PASSWORD=remote-usage-secret", "-e", "GRAFANA_USAGE_PROVISION_SSLMODE=verify-full",
+                       "-e", f"GRAFANA_USAGE_POSTGRES_SSLROOTCERT={root_cert}", postgres, "sh", "/provision/provision.sh", check=False)
 
         refused = provision("")
         assert refused.returncode != 0 and "certificate verify failed" in refused.stderr, refused.stderr
@@ -234,11 +250,13 @@ def main() -> int:
         assert accepted.returncode == 0, accepted.stderr
         assert admin("select rolconfig @> ARRAY['default_transaction_read_only=on'] from pg_roles where rolname='cdnf_grafana'") == "t"
         assert admin("select has_database_privilege('cdnf_grafana','cdnf_prod','CONNECT')") == "t"
+        assert admin("select has_table_privilege('cdnf_grafana','grafana_usage_rollups','SELECT') and not has_table_privilege('cdnf_grafana','usage_rollups','SELECT')", "usage_prod") == "t", \
+            "Grafana reads the usage view and not the table behind it"
         print("   Grafana's provisioning step connected with the CA, was refused without it, and created the read-only role on the renamed database")
 
         datasources = yaml.safe_load((ROOT / "docker/grafana/provisioning/datasources/datasources.yml").read_text(encoding="utf-8"))
-        datasources["datasources"] = [d for d in datasources["datasources"] if d.get("uid") == "control-db"]
-        assert datasources["datasources"], "the control database datasource exists"
+        datasources["datasources"] = [d for d in datasources["datasources"] if d.get("uid") in {"control-db", "usage-db"}]
+        assert len(datasources["datasources"]) == 2, "the control and usage datasources exist"
         (work / "provisioning" / "datasources").mkdir(parents=True)
         (work / "provisioning" / "datasources" / "datasources.yml").write_text(yaml.safe_dump(datasources))
 
@@ -250,32 +268,42 @@ def main() -> int:
                 "-e", "GF_SECURITY_ADMIN_PASSWORD=lab-admin", "-e", "GF_ANALYTICS_REPORTING_ENABLED=false", "-e", "GF_PLUGINS_PREINSTALL_DISABLED=true",
                 "-e", f"GRAFANA_POSTGRES_HOST={server_host}", "-e", "GRAFANA_POSTGRES_PORT=5432", "-e", "GRAFANA_POSTGRES_DATABASE=cdnf_prod",
                 "-e", "GRAFANA_POSTGRES_USER=cdnf_grafana", "-e", "GRAFANA_POSTGRES_PASSWORD=grafana-reader-secret", "-e", "GRAFANA_POSTGRES_SSLMODE=verify-full",
-                "-e", f"GRAFANA_POSTGRES_SSLROOTCERT={root_cert}", grafana)
+                "-e", f"GRAFANA_POSTGRES_SSLROOTCERT={root_cert}",
+                "-e", f"GRAFANA_USAGE_POSTGRES_HOST={server_host}", "-e", "GRAFANA_USAGE_POSTGRES_PORT=5432", "-e", "GRAFANA_USAGE_POSTGRES_DATABASE=usage_prod",
+                "-e", "GRAFANA_USAGE_POSTGRES_SSLMODE=verify-full", "-e", f"GRAFANA_USAGE_POSTGRES_SSLROOTCERT={root_cert}", grafana)
             try:
                 port = run("docker", "port", name, "3000/tcp").stdout.split(":")[-1].strip()
-                request = urllib.request.Request(f"http://127.0.0.1:{port}/api/datasources/uid/control-db/health")
-                request.add_header("Authorization", "Basic " + base64.b64encode(b"admin:lab-admin").decode())
-                last = ""
-                for _ in range(60):
-                    try:
-                        last = urllib.request.urlopen(request, timeout=10).read().decode()
-                        break
-                    except urllib.error.HTTPError as error:
-                        last = error.read().decode()
-                        if error.code != 503:
-                            break
-                    except OSError:
-                        pass
-                    time.sleep(2)
-                return last
+                auth = "Basic " + base64.b64encode(b"admin:lab-admin").decode()
+
+                def fetch(path: str, body: dict | None = None) -> str:
+                    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode() if body else None,
+                                                     headers={"Authorization": auth, "Content-Type": "application/json"})
+                    last = ""
+                    for _ in range(60):
+                        try:
+                            return urllib.request.urlopen(request, timeout=20).read().decode()
+                        except urllib.error.HTTPError as error:
+                            last = error.read().decode()
+                            if error.code not in (502, 503):
+                                return last
+                        except OSError:
+                            pass
+                        time.sleep(2)
+                    return last
+
+                query = {"queries": [{"refId": "A", "datasource": {"type": "postgres", "uid": "usage-db"}, "rawSql": "SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups",
+                                      "format": "table", "rawQuery": True, "editorMode": "code"}], "from": "now-1h", "to": "now"}
+                return {"control": fetch("/api/datasources/uid/control-db/health"), "usage": fetch("/api/datasources/uid/usage-db/health"), "query": fetch("/api/ds/query", query)}
             finally:
                 run("docker", "rm", "-f", name, check=False)
 
         good = datasource_health(env["GRAFANA_POSTGRES_SSLROOTCERT"], True)
-        assert "Database Connection OK" in good, good
+        assert "Database Connection OK" in good["control"] and "Database Connection OK" in good["usage"], good
+        assert "2400" in good["query"].replace(" ", ""), f"the usage panel's own query must read the 24 rollup rows through Grafana: {good['query'][:400]}"
         bad = datasource_health("", False)
-        assert "Database Connection OK" not in bad and ("certificate" in bad.lower() or "tls" in bad.lower() or "x509" in bad.lower()), bad
-        print("   the real Grafana datasource reached the remote database with the CA, and failed without it")
+        for key in ("control", "usage"):
+            assert "Database Connection OK" not in bad[key] and any(word in bad[key].lower() for word in ("certificate", "tls", "x509")), bad[key]
+        print("   Grafana reached the control database and the dedicated usage database with the CA, read the usage rows through the view, and failed without it")
         print("passed")
     finally:
         run(*compose, "down", "-v", cwd=server, check=False)
