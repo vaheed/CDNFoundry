@@ -3397,6 +3397,7 @@ function M.origin_access()
     ngx.var.origin_sni = origin.sni or origin.host_header
     ngx.var.origin_connection = ""
     ngx.var.origin_upgrade = ""
+    local websocket_upgrade = false
     ngx.var.origin_connect_timeout = tostring(math.min((tonumber(limits.origin_connect_timeout) or 3) * 1000, math.max(100, math.min(10000, tonumber(origin.connect_timeout_ms) or 1000))))
     ngx.var.origin_response_timeout = tostring(math.min((tonumber(limits.origin_read_timeout) or 30) * 1000, math.max(500, math.min(60000, tonumber(origin.response_timeout_ms) or 5000))))
     local retry_limit = emergency.disable_origin_retries and 0 or (tonumber(limits.origin_retry_limit) or 0)
@@ -3406,9 +3407,13 @@ function M.origin_access()
     if origin.websocket == true and (ngx.var.http_upgrade or ""):lower() == "websocket" then
         ngx.var.origin_connection = "upgrade"
         ngx.var.origin_upgrade = "websocket"
+        websocket_upgrade = true
     end
     ngx.req.clear_header("Forwarded"); ngx.req.clear_header("X-Forwarded-For"); ngx.req.clear_header("X-Forwarded-Host"); ngx.req.clear_header("X-Forwarded-Proto")
-    ngx.req.clear_header("Proxy-Connection"); ngx.req.clear_header("Keep-Alive"); ngx.req.clear_header("TE"); ngx.req.clear_header("Trailer"); ngx.req.clear_header("Upgrade")
+    ngx.req.clear_header("Proxy-Connection"); ngx.req.clear_header("Keep-Alive"); ngx.req.clear_header("TE"); ngx.req.clear_header("Trailer")
+    -- nginx switches protocols only while the request still carries its Upgrade header. The outgoing value is set from
+    -- $origin_upgrade, so keeping the incoming one for an admitted WebSocket never reaches the origin as received.
+    if not websocket_upgrade then ngx.req.clear_header("Upgrade") end
     if origin.scheme == "https" and origin.verify_tls == true then return ngx.exec("@proxy_verified") end
     if origin.scheme == "https" then return ngx.exec("@proxy_unverified_https") end
     return ngx.exec("@proxy_http")
