@@ -59,6 +59,7 @@
     "schema_unknown_field",
     "jwt_invalid",
     "client_temporarily_blocked",
+    "request_duration_exceeded",
     "challenge_solved"
   ],
   "non_escalating": [
