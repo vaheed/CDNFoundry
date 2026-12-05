@@ -46,7 +46,7 @@ activation, origin probe at scale, the outage matrix, end of life of the legacy 
 
 | ID | Work | Where | Acceptance |
 | --- | --- | --- | --- |
-| A9 | Grafana: a deterministic expected-value fixture per panel, production query-cost budgets from the default range, and browser coverage of the dashboards | Local | Each panel's value is checked against a fixture; a dashboard over its budget fails the run. |
+| A9 | Grafana: a deterministic expected-value fixture per panel, production query-cost budgets from the default range, and browser coverage of the dashboards | Local | Each panel's value is checked against a fixture; a dashboard over its budget fails the run. **Partly done 5 December**: `tests/browser/grafana/panel-values.spec.ts` enforces query-cost budgets (per query, per dashboard, response bytes, rows) over each dashboard's default range and a per-panel row-count fixture (`panel-fixtures.json`, 35 dashboards, 35 of 35 pass on a development stack). It found one cost defect, fixed: log panels had no line limit (a PoP logs panel returned 5.25 MB). Open: expected values. A recorded value band failed on an immediate re-run because the seeded rates follow a daily wave, so values are checked only where the seed constants fix them (one panel so far); the other panels are not value-checked. |
 | A12 | Release record: the full browser suite on the release, the integrated run on a local production-like stack, and the root `README.md` update before any pull request into `main` | Local | Suite, snapshots and accessibility pass; the README matches the merged behavior. |
 
 Open owner decision: whether a stale-operation rule (close operations that never finish after a stated age, then prune
