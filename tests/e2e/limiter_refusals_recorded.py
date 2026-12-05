@@ -120,8 +120,13 @@ def main() -> None:
             refused = statuses.count(503)
             assert refused >= 50, f"the nginx limiter never refused enough requests: {sorted(set(statuses))} refused={refused} of {len(statuses)}"
             fetch(ip, "unserved.limiter.test", "203.0.113.11", "/limiter-unknown")
-            time.sleep(2)
-
+            # The access log reaches the sink through a buffered syslog socket; wait for every flood line, not a fixed time.
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                lines = sink_lines()
+                if sum(1 for line in lines if line.get("path") == "/limiter-flood") >= len(statuses):
+                    break
+                time.sleep(0.5)
             lines = sink_lines()
             flood = [line for line in lines if line.get("path") == "/limiter-flood"]
             limited = [line for line in flood if line["status"] == 503]
