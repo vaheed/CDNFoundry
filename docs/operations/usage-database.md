@@ -150,4 +150,4 @@ described above on two real PostgreSQL servers.
 `tests/Feature/DedicatedUsageDatabaseTest.php` runs the usage tables on a second database connection and checks routing, both
 panel states, the API code, health, metrics, the ledger prune and the copy. The Fleet bundle is covered in `tests/fleet`.
 The PHP tests run on SQLite. The role and the backup drill ran on one development host. A run on separate staging hosts, with the
-copy of real history and the measured downtime, is still open on the [roadmap](../roadmap.md).
+copy of real history and the measured downtime, is still open; see the [findings backlog](validation/findings.md).

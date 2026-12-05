@@ -12,7 +12,7 @@ pass: every command was a read. Domain numbers are database ids.
 | Gate | Status |
 | --- | --- |
 | Implementation | Not applicable: no platform behavior changed by this pass. |
-| Documentation | This page and the roadmap rows it touches. |
+| Documentation | This page. |
 | Automated and runtime qualification | Reads only. The local drill `tests/e2e/docker_socket_proxy.py` was re-run and passed (8 of 8 allowed, 35 of 35 refused). |
 | Browser suite | Not applicable here. |
 
