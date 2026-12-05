@@ -7,6 +7,15 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Changed
+
+- A domain is shown and stored by its hostname wherever people or outside systems see it, never by its numeric key. S3 log push
+  objects are written under `folder/<hostname>/dataset/...` instead of `folder/<number>/...` (existing objects stay where they are;
+  new batches go to the hostname folder). The operation list gains a **Domain** column, the operations panel of the operations
+  dashboard and the telemetry log rows name the domain, the managed-TLS failure notice names the domain, and the usage CSV
+  exports carry a `domain` column (the hostname) in place of `domain_id` and are named `usage-<hostname>.csv`. The JSON
+  API keeps `domain_id` for programs.
+
 ## [2.2.2] - 2026-12-04
 
 ### Security

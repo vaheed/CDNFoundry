@@ -186,7 +186,7 @@ class AnalyticsApiTest extends TestCase
             ->assertOk()->assertJsonPath('meta.contract_version', 1)->assertJsonPath('data.0.dns_queries', 11);
         $csv = $this->actingAs($user)->get("/api/domains/{$domain->id}/usage/export{$query}&format=csv")->assertOk();
         $content = $csv->streamedContent();
-        $this->assertStringContainsString('contract_version,domain_id,interval_start', $content);
+        $this->assertStringContainsString('contract_version,domain,interval_start', $content);
         $this->assertStringContainsString(',7,70,700,5,11,finalized', $content);
     }
 

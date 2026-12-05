@@ -320,7 +320,7 @@ def qualify_usage(domain_id: int, user: str, admin: str, interval_from: dt.datet
     assert usage["meta"]["contract_version"] == 1 and len(usage["data"]) == 1, usage
     assert int(usage["data"][0]["requests"]) >= 1 and int(usage["data"][0]["dns_queries"]) >= 1, usage
     _, csv = api("GET", f"/api/domains/{domain_id}/usage/export?{query}&format=csv", token=user, raw=True)
-    assert "contract_version,domain_id,interval_start" in csv and ",finalized" in csv, csv
+    assert "contract_version,domain,interval_start" in csv and ",finalized" in csv, csv
     _, admin_usage = api("GET", f"/api/admin/usage?{query}", token=admin)
     assert admin_usage["data"]["data"], admin_usage
     key = str(uuid.uuid4())

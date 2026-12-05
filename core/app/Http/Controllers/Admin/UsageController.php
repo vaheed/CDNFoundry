@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\UsageController as DomainUsageController;
 use App\Jobs\BuildUsageRollups;
 use App\Models\AuditLog;
+use App\Models\Domain;
 use App\Models\Operation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -32,8 +33,8 @@ class UsageController extends Controller
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'wb');
-            fputcsv($output, ['contract_version', 'domain_id', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status']);
-            $query->lazyById(500)->each(fn ($row) => fputcsv($output, [1, $row->domain_id, $row->interval_start->toIso8601String(), $row->interval_end->toIso8601String(), $row->granularity, $row->requests, $row->bytes_in, $row->bytes_out, $row->cache_hits, $row->dns_queries, $row->status]));
+            fputcsv($output, ['contract_version', 'domain', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status']);
+            $query->lazyById(500)->each(fn ($row) => fputcsv($output, [1, $row->domain_name ?? Domain::nameFor($row->domain_id), $row->interval_start->toIso8601String(), $row->interval_end->toIso8601String(), $row->granularity, $row->requests, $row->bytes_in, $row->bytes_out, $row->cache_hits, $row->dns_queries, $row->status]));
             fclose($output);
         }, 'usage-all-domains.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
