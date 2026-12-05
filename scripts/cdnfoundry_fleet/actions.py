@@ -97,6 +97,14 @@ RESTART_CHECKS: dict[str, str] = {
 }
 
 
+# The log collector follows containers by ID. A container that Compose recreated, or a one-shot that ran and was removed, leaves an ID the
+# collector keeps asking Docker about, so it reports delivery errors (and the telemetry delivery alert fires) until it restarts. It is
+# restarted after such a change when it runs on the host; its disk buffer keeps what it had not shipped.
+LOG_COLLECTOR_REFRESH = (
+    f"if {COMPOSE} ps --status running --services | grep -qx log-collector; then {COMPOSE} restart log-collector; fi"
+)
+
+
 def live_commands(items: list[tuple[str, str]]) -> list[str]:
     """The commands for a narrow activation, in the order: firewall, reloads, restarts, recreations (see the Fleet impact map)."""
     commands: list[str] = []
@@ -120,6 +128,8 @@ def live_commands(items: list[tuple[str, str]]) -> list[str]:
     recreated = [service for service, action in items if action == "recreate"]
     if recreated:
         commands.append(f"{COMPOSE} up -d --no-deps {' '.join(recreated)}")
+    if recreated or any(action == "restart" and service in ONE_SHOT_SERVICES for service, action in items):
+        commands.append(LOG_COLLECTOR_REFRESH)
     if ("origin-probe", "reconcile") in items:
         commands.append(ORIGIN_PROBE_ACTIVATION)
     return commands

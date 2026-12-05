@@ -119,7 +119,7 @@ def test_a_reload_with_no_defined_command_is_refused_and_not_guessed() -> None:
 
 @pytest.mark.parametrize("service", ["migrate", "pdns-migrate", "clickhouse-migrate", "grafana-control-db-provision"])
 def test_one_shot_activation_waits_for_the_tool_and_propagates_its_exit_status(service: str) -> None:
-    assert a.live_commands([(service, "restart")]) == [f"{a.COMPOSE} run --rm --no-deps {service}"]
+    assert a.live_commands([(service, "restart")]) == [f"{a.COMPOSE} run --rm --no-deps {service}", a.LOG_COLLECTOR_REFRESH]
 
 
 def test_grafana_bootstrap_is_a_continuous_reconciler_and_is_restarted() -> None:
@@ -601,3 +601,27 @@ services:
         assert inspect(serving_name) == before
     finally:
         docker(*base, "down", "-t", "1", "--remove-orphans", cwd=project)
+
+
+def test_the_log_collector_is_restarted_after_a_recreation_or_a_one_shot_and_only_when_it_runs_on_the_host() -> None:
+    recreated = a.live_commands([("core", "recreate")])
+    assert recreated[-1] == a.LOG_COLLECTOR_REFRESH and recreated.index(f"{a.COMPOSE} up -d --no-deps core") < len(recreated) - 1
+    assert "grep -qx log-collector" in a.LOG_COLLECTOR_REFRESH and "restart log-collector" in a.LOG_COLLECTOR_REFRESH
+    assert a.LOG_COLLECTOR_REFRESH not in a.live_commands([("vector", "restart")]), "a plain restart keeps the container ID the collector follows"
+    assert a.LOG_COLLECTOR_REFRESH not in a.live_commands([("prometheus", "reload")])
+
+
+def test_a_whole_bundle_activation_restarts_the_log_collector_after_the_containers_changed(tmp_path) -> None:
+    from pathlib import Path
+    from scripts.cdnfoundry_fleet.render import Renderer
+    from scripts.cdnfoundry_fleet.state import FleetState
+    from tests.fleet.test_bundle_compose import ROOT, images
+
+    store = FleetState(tmp_path / "state")
+    state = store.init({"operator_domain": "ops.example.test", "platform_domain": "cdn.example.test", "release": "v2.0.0", "acme_email": "acme@example.test"})
+    state = store.add_node(state, {"name": "control-1", "role": "control", "public_ipv4": "93.184.216.10", "extra_env": images()})
+    store.configure_feature(state, "monitoring", {"mode": "colocated"})
+    Renderer(ROOT, store, Path(tmp_path) / "bundles").render(store.load())
+    script = (Path(tmp_path) / "bundles" / "control-1" / "start.sh").read_text()
+    assert script.index("ps --status running --services") > script.index("up -d")
+    assert "restart log-collector" in script and "grep -qx log-collector" in script

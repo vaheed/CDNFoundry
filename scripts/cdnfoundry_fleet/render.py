@@ -1269,6 +1269,11 @@ done
 {enrollment_validation}{migration}
 {activation}
 {origin_probe_activation}
+# The log collector follows containers by ID. A container Compose recreated, or a one-shot that ran and was removed, leaves an ID it keeps
+# asking Docker about, so it reports delivery errors until it restarts. Restart it after activation when it runs on this node.
+if docker compose --env-file .env.prod ps --status running --services 2>/dev/null | grep -qx log-collector; then
+    docker compose --env-file .env.prod restart log-collector
+fi
 docker compose --env-file .env.prod ps
 """
 
