@@ -132,7 +132,7 @@ def topology_svg(state: dict[str, Any], results: dict[str, bool], live: dict[str
     """Hosts by role, each a link to its page, with a dot for its live state (or the last check when nothing has been probed)."""
     nodes = state["nodes"]
     live, detail = live or {}, detail or {}
-    columns = [("Control", ["control"]), ("DNS", ["dns", "dns-edge"]), ("Edge", ["edge"]), ("Telemetry", ["monitoring"])]
+    columns = [("Control", ["control"]), ("DNS", ["dns", "dns-edge"]), ("Edge", ["edge"]), ("Usage", ["usage"]), ("Telemetry", ["monitoring"])]
     parts: list[str] = []
     height = 80
     placed: dict[str, tuple[int, int]] = {}
@@ -153,8 +153,9 @@ def topology_svg(state: dict[str, Any], results: dict[str, bool], live: dict[str
     for name, (x, y) in placed.items():
         if control and nodes[name]["role"] in {"edge", "dns", "dns-edge"}:
             parts.insert(0, f'<line x1="{control[0] + 170}" y1="{control[1] + 18}" x2="{x}" y2="{y + 18}"/>')
+    width = 10 + len(columns) * 190
     label = "Fleet topology: " + (", ".join(f"{n} ({v['role']})" for n, v in sorted(nodes.items())) or "no nodes")
-    return f'<svg role="group" aria-label="{esc(label)}" viewBox="0 0 770 {height}" width="770" height="{height}">{"".join(parts)}</svg>'
+    return f'<svg role="group" aria-label="{esc(label)}" viewBox="0 0 {width} {height}" width="{width}" height="{height}">{"".join(parts)}</svg>'
 
 
 class Job(Tracker):
@@ -779,7 +780,7 @@ class FleetWeb:
             listing = (table(["Name", "Role", "Host", "IPv4", "Release", "State", "Cores", "Memory", "Disk", ""], rows, numeric={6}, label="Nodes") if rows else '<p class="empty">No nodes yet.</p>')
             fields = (
                 '<label>Name<input name="name" required pattern="[a-z0-9-]+" autocomplete="off" placeholder="edge-fra-1"></label>'
-                '<label>Role<select name="role"><option>control</option><option>dns</option><option>edge</option><option>dns-edge</option><option>monitoring</option></select></label>'
+                '<label>Role<select name="role"><option>control</option><option>dns</option><option>edge</option><option>dns-edge</option><option>monitoring</option><option>usage</option></select></label>'
                 '<label>Public IPv4<input name="public_ipv4" required autocomplete="off" placeholder="203.0.113.21"></label>'
                 '<label>SSH port<input name="ssh_port" type="number" min="1" max="65535" value="22" required placeholder="22"></label>'
                 '<label>SSH user<input name="ssh_user" value="root" required autocomplete="off" placeholder="root"></label>'

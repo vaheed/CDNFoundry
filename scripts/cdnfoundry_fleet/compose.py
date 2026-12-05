@@ -21,6 +21,7 @@ ROLE_PROFILES = {
     "edge": {"edge"},
     "dns-edge": {"dns", "edge"},
     "monitoring": {"telemetry"},
+    "usage": {"usage"},
 }
 
 

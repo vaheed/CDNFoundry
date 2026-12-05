@@ -1594,7 +1594,11 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
     assert "${" in compose_text
     # Only these optional settings may fall back to a documented default; everything else must come from the env file.
     optional_defaults = ("${CORS_ALLOWED_ORIGINS:-}", "${CONTENT_SECURITY_POLICY:-enforce}",
-                         "${EDGE_CELL_CPUS:-0.5}", "${EDGE_CELL_MEMORY:-512m}")
+                         "${EDGE_CELL_CPUS:-0.5}", "${EDGE_CELL_MEMORY:-512m}",
+                         # The dedicated usage database is optional: unset, usage stays on the control database.
+                         "${USAGE_DB_HOST:-}", "${USAGE_DB_PORT:-5432}", "${USAGE_DB_DATABASE:-cdnfoundry_usage}", "${USAGE_DB_USERNAME:-cdnfoundry_usage}",
+                         "${USAGE_DB_PASSWORD:-}", "${USAGE_DB_SSLMODE:-verify-full}", "${USAGE_DB_SSLROOTCERT:-/run/secrets/usage-db-ca.crt}",
+                         "${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}")
     unexplained = compose_text
     for allowed in optional_defaults:
         unexplained = unexplained.replace(allowed, "")
@@ -1828,3 +1832,51 @@ def test_ipv6_is_published_for_control_dns_and_edge_services(store: FleetState, 
     assert any(port.endswith(':8443/tcp') for port in published('control-v6', 'edge-control'))
     assert any(':5300:' in port for port in published('control-v6', 'pdns-primary'))
     assert any(':53:' in port for port in published('dns-v6', 'dnsdist'))
+
+
+def _usage_fleet(store: FleetState) -> None:
+    add(store, node("control-1", "control", "192.0.2.190"))
+    add(store, node("usage-1", "usage", "192.0.2.191"))
+
+
+def test_a_usage_node_bundle_runs_only_the_usage_database_with_tls_and_a_closed_access_list(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    _usage_fleet(store)
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load(), node_name="usage-1")
+    compose = yaml.safe_load((output / "usage-1/compose.yml").read_text(encoding="utf-8"))
+    assert "usage-db" in compose["services"]
+    assert not {"core", "control-db", "redis", "caddy", "pdns-db"} & set(compose["services"])
+    database = compose["services"]["usage-db"]
+    assert "ssl=on" in database["command"][-1] and "hba_file=/etc/postgresql/pg_hba.conf" in database["command"][-1]
+    assert database["ports"] == ["0.0.0.0:5432:5432/tcp"]  # the test node binds the wildcard; the firewall below limits it to the fleet
+    hba = (output / "usage-1/usage/pg_hba.conf").read_text(encoding="utf-8")
+    assert "hostssl cdnfoundry_usage cdnfoundry_usage 192.0.2.190/32 scram-sha-256" in hba
+    assert "0.0.0.0/0" not in hba
+    env = env_values(output / "usage-1/.env.prod")
+    assert env["USAGE_DB_PASSWORD"] == store.read_secret("usage-db-password", node="usage-1")
+    assert "--profile usage" in (output / "usage-1/start.sh").read_text(encoding="utf-8")
+    firewall = (output / "usage-1/firewall.sh").read_text(encoding="utf-8")
+    assert "5432/tcp" in firewall
+    assert (output / "usage-1/pki/node.key").exists()
+
+
+def test_the_control_bundle_follows_the_usage_node_and_shares_its_password(store: FleetState, source_repo: Path, tmp_path: Path) -> None:
+    _usage_fleet(store)
+    output = tmp_path / "bundles"
+    Renderer(REPO_PATCH, store, output).render(store.load())
+    env = env_values(output / "control-1/.env.prod")
+    assert env["USAGE_DB_HOST"] == "192.0.2.191"
+    assert env["USAGE_DB_SSLMODE"] == "verify-full"
+    assert env["USAGE_DB_PASSWORD"] == store.read_secret("usage-db-password", node="usage-1")
+    assert (output / "control-1/pki/edge-server-ca.crt").exists()
+    # The control bundle never carries the usage server's own service or key.
+    compose = yaml.safe_load((output / "control-1/compose.yml").read_text(encoding="utf-8"))
+    assert "usage-db" not in compose["services"]
+
+
+def test_only_one_usage_node_is_accepted_and_it_starts_before_the_control_plane(store: FleetState) -> None:
+    _usage_fleet(store)
+    with pytest.raises(ValidationError):
+        add(store, node("usage-2", "usage", "192.0.2.192"))
+    order = [group["label"] for group in Renderer.start_order(store.load())]
+    assert order.index("Dedicated usage database") < order.index("Control-plane database, Valkey, migrations, and control services")

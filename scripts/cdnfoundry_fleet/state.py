@@ -31,7 +31,7 @@ from .common import (
 )
 
 SCHEMA_VERSION = 1
-ROLES = {"control", "edge", "dns", "dns-edge", "monitoring"}
+ROLES = {"control", "edge", "dns", "dns-edge", "monitoring", "usage"}
 MONITORING_MODES = {"disabled", "colocated", "dedicated"}
 LOG_MODES = {"disabled", "centralized"}
 BACKUP_MODES = {"disabled", "control", "all-stateful"}
@@ -287,6 +287,8 @@ class FleetState:
                 self._validate_node_secrets(node)
 
         ha.validate(state)
+        if sum(1 for node in state.get("nodes", {}).values() if node.get("role") == "usage") > 1:
+            raise ValidationError("At most one usage-role node is supported")
         if monitoring.get("mode") == "dedicated":
             host = monitoring.get("host")
             if host not in names or state["nodes"][host]["role"] != "monitoring":
@@ -311,6 +313,8 @@ class FleetState:
             required |= {"pdns-db-password", "pdns-api-key"}
         if node["role"] in {"edge", "dns-edge"}:
             required |= {"edge-status-token"}
+        if node["role"] == "usage":
+            required |= {"usage-db-password"}
         for secret in required:
             path = self.secret_path(secret, node=node["name"])
             if not path.exists():
@@ -576,6 +580,8 @@ class FleetState:
         if node["role"] == "control":
             self.ensure_secret("pdns-db-password", node=node["name"])
             self.ensure_secret("pdns-api-key", node=node["name"])
+        if node["role"] == "usage":
+            self.ensure_secret("usage-db-password", node=node["name"])
         # Vector runs on every role and its compose file interpolates the token, even on a host that scrapes no edge.
         self.ensure_secret("edge-status-token", node=node["name"])
 

@@ -127,6 +127,7 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('USAGE_DB_SSLMODE', 'prefer'),
+            'sslrootcert' => env('USAGE_DB_SSLROOTCERT'),
             'options' => extension_loaded('pdo_pgsql') ? [
                 PDO::ATTR_TIMEOUT => (int) env('USAGE_DB_CONNECT_TIMEOUT', 2),
             ] : [],

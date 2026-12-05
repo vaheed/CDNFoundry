@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import ipaddress
 import json
 import os
 import shutil
@@ -247,6 +248,8 @@ class Renderer:
                 # image's non-root service user without exposing credentials to all users.
                 services[service].setdefault("group_add", []).append("82")
         ha.apply_compose(state, node, services)
+        if node["role"] == "usage":
+            self._apply_usage_database(state, node, services)
         if node["role"] == "control" and self._uses_remote_control_db(node):
             # External PostgreSQL is selected with DB_URL or a DB_HOST other than the
             # Compose service name. Remove the embedded database and every dependency
@@ -271,6 +274,54 @@ class Renderer:
                     depends.pop("control-db", None)
                 elif isinstance(depends, list):
                     service["depends_on"] = [name for name in depends if name != "control-db"]
+
+    def _usage_password(self, state: dict[str, Any], node: dict[str, Any]) -> str:
+        """The usage node holds the one password; the control nodes read the same value. Without a usage node a control node may carry its own."""
+        if node["role"] == "usage":
+            return self._optional_node_secret("usage-db-password", node)
+        usage = self.usage_node(state)
+        return self._optional_node_secret("usage-db-password", usage if usage is not None else node)
+
+    @staticmethod
+    def usage_node(state: dict[str, Any]) -> dict[str, Any] | None:
+        """The one enabled usage-role node, if the fleet has one."""
+        return next((n for n in state["nodes"].values() if n["role"] == "usage" and n.get("enabled", True)), None)
+
+    def _usage_hba(self, state: dict[str, Any]) -> str:
+        """Only the control nodes may connect, only over TLS, only with a password; the node's own containers use the socket."""
+        lines = [
+            "# Rendered by cdnfoundry-fleet. The usage database accepts the control nodes over TLS with a password, and nothing else.",
+            "local all all trust",
+            "host all all 127.0.0.1/32 trust",
+            "host all all ::1/128 trust",
+        ]
+        for control in sorted((n for n in state["nodes"].values() if n["role"] == "control" and n.get("enabled", True)), key=lambda n: n["name"]):
+            for field in ("public_ipv4", "public_ipv6", "bind_ipv4", "bind_ipv6"):
+                value = control.get(field)
+                if value and value not in {"0.0.0.0", "::"}:
+                    address = ipaddress.ip_address(value)
+                    line = f"hostssl cdnfoundry_usage cdnfoundry_usage {address}/{32 if address.version == 4 else 128} scram-sha-256"
+                    if line not in lines:
+                        lines.append(line)
+        return "\n".join(lines) + "\n"
+
+    def _apply_usage_database(self, state: dict[str, Any], node: dict[str, Any], services: dict[str, Any]) -> None:
+        """TLS from the node's fleet certificate, the generated access rules, and one listener on the node's bind address."""
+        service = services.get("usage-db")
+        if service is None:
+            raise RenderError(f"Usage node {node['name']} does not contain the usage-db service")
+        bind = node.get("bind_ipv4") or "0.0.0.0"
+        tls = "/var/lib/postgresql/tls"
+        service["command"] = [
+            "sh", "-ec",
+            f"install -d -o postgres -g postgres -m 700 {tls} && "
+            f"install -o postgres -g postgres -m 600 /run/usage-tls/node.key {tls}/server.key && "
+            f"install -o postgres -g postgres -m 644 /run/usage-tls/node.crt {tls}/server.crt && "
+            f"exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file={tls}/server.crt -c ssl_key_file={tls}/server.key "
+            "-c ssl_min_protocol_version=TLSv1.2 -c password_encryption=scram-sha-256 -c hba_file=/etc/postgresql/pg_hba.conf -c listen_addresses=*",
+        ]
+        service["ports"] = [f"{bind}:5432:5432/tcp"]
+        service.setdefault("volumes", []).extend(["./pki:/run/usage-tls:ro", "./usage/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro"])
 
     def _environment(
         self,
@@ -340,7 +391,7 @@ class Renderer:
             "CDNF_TELEMETRY_REGION": node["region"],
             "EDGE_BOOTSTRAP_TOKEN": self._optional_node_secret("edge-bootstrap-token", node),
             "PDNS_DB_PASSWORD": self._optional_node_secret("pdns-db-password", node),
-            "USAGE_DB_PASSWORD": self._optional_node_secret("usage-db-password", node),
+            "USAGE_DB_PASSWORD": self._usage_password(state, node),
             "PDNS_API_KEY": self._optional_node_secret("pdns-api-key", node),
             "RESTIC_REPOSITORY": state["features"]["backups"].get("repository") or "",
             "RESTIC_PASSWORD_FILE": "./secrets/restic-password",
@@ -436,6 +487,13 @@ class Renderer:
         }
         explicit_env = node.get("extra_env", {})
         derived_env: set[str] = set()
+        usage = self.usage_node(state)
+        if node["role"] == "control" and usage is not None:
+            # The control plane connects to the fleet's usage node over TLS, verified against the fleet CA, at the address in its certificate.
+            for key, value in {"USAGE_DB_HOST": usage["public_ipv4"], "USAGE_DB_PORT": "5432", "USAGE_DB_SSLMODE": "verify-full"}.items():
+                if key not in explicit_env:
+                    values[key] = value
+                    derived_env.add(key)
         values.update(explicit_env)
         if node["role"] in {"edge", "dns-edge"} and values.get("EDGE_BOOTSTRAP_TOKEN") and not values.get("EDGE_ID"):
             raise RenderError(
@@ -497,6 +555,8 @@ class Renderer:
             always |= {"EDGE_DNS_API_URL", "EDGE_DNS_API_KEY"}
         if node["role"] == "control":
             always |= {"PDNS_DB_PASSWORD", "PDNS_API_KEY", "USAGE_DB_PASSWORD"} | ha.always_variables(state, node)
+        if node["role"] == "usage":
+            always |= {"USAGE_DB_PASSWORD"}
         if state["features"]["logs"]["mode"] == "centralized":
             always |= {
                 "LOG_ROLE", "LOG_HOST", "LOG_COLLECTOR_ID", "LOKI_ENDPOINT",
@@ -619,7 +679,7 @@ class Renderer:
 
     def _copy_runtime_files(self, compose: dict[str, Any], destination: Path) -> None:
         for relative in sorted(bind_mount_sources(compose)):
-            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls'}:
+            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls', 'usage'}:
                 continue
             source = (self.repo_root / relative).resolve()
             try:
@@ -654,6 +714,8 @@ class Renderer:
     ) -> None:
         secrets_dir = destination / "secrets"
         secrets_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if node["role"] == "usage":
+            atomic_write(destination / "usage" / "pg_hba.conf", self._usage_hba(state), 0o644)
         if node["role"] == "control" or monitoring_host:
             # The bundle directory is mode 0700. Group-read permission is required by
             # the non-root PHP and Prometheus processes after start.sh restricts the
@@ -1018,6 +1080,8 @@ After successful validation and the retention period, securely remove obsolete t
             rows.append("| TCP 80/443 | Public operator UI/API |")
             rows.append("| TCP 8443 | Edge nodes only |")
             rows.append("| TCP/UDP 5300 | DNS node addresses only (TSIG-signed zone transfers from the hidden primary) |")
+        if role == "usage":
+            rows.append("| TCP 5432 | Control nodes only: TLS and a password; the firewall admits fleet addresses |")
         rows.append("| TCP 9100 | Monitoring host/private monitoring network only |")
         return "\n".join(rows)
 
@@ -1147,6 +1211,8 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             profiles.append("control")
         if node["role"] in {"dns", "dns-edge"}:
             profiles.append("dns")
+        if node["role"] == "usage":
+            profiles.append("usage")
         if self._is_monitoring_host(state, node) or ha.is_watcher(state, node):
             profiles.append("telemetry")
         if state["features"]["logs"]["mode"] == "centralized":
@@ -1302,6 +1368,7 @@ docker compose --env-file .env.prod ps
         enabled = [node for node in state["nodes"].values() if node["enabled"]]
         groups = [
             {"label": "Dedicated monitoring data services", "nodes": [n["name"] for n in enabled if n["role"] == "monitoring"]},
+            {"label": "Dedicated usage database", "nodes": [n["name"] for n in enabled if n["role"] == "usage"]},
             {"label": "Control-plane database, Valkey, migrations, and control services", "nodes": [n["name"] for n in enabled if n["role"] == "control"]},
             {"label": "Local PostgreSQL, PowerDNS migrations, and authoritative DNS", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
             {"label": "Edge runtime and gateways", "nodes": [n["name"] for n in enabled if n["role"] in {"edge", "dns-edge"}]},

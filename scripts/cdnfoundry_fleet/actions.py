@@ -24,7 +24,8 @@ from .checks import dns_port_conflicts
 from .validators import validate_node_config
 
 # Telemetry and monitoring go last: serving never depends on them.
-ROLE_ORDER = ["dns", "dns-edge", "edge", "control", "monitoring"]
+# The usage database starts before the control plane, whose migration step connects to it.
+ROLE_ORDER = ["dns", "dns-edge", "edge", "usage", "control", "monitoring"]
 REMOTE_ROOT = "/opt/cdnfoundry"
 # First starts pull images and run migrations, so activation and pre-pull get long, explicit bounds.
 LONG_STEP_SECONDS = 1800
