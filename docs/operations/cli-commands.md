@@ -54,7 +54,7 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:api:openapi --c
 
 | Command and syntax | Purpose and effects | Scheduled |
 | --- | --- | --- |
-| `cdnf:operations:prune {--batch=5000}` | Permanently deletes one bounded batch of finished operations older than `operation_retention_days`. Pending, running, and unacknowledged failed operations are kept. | Daily at 03:30 |
+| `cdnf:operations:prune {--batch=5000}` | First closes a bounded batch of operations still pending or running after 3 days as failed with the code `operation_stale`. Then permanently deletes one bounded batch of finished operations older than `operation_retention_days`, and failed operations 14 days after they finished, acknowledged or not. | Daily at 03:30 |
 | `cdnf:history:prune {--batch=5000}` | Permanently deletes one bounded batch each of finished edge tasks, finished cache purges, finished certificate orders (never the newest of a domain), and domain-name holds 30 days past their reclaim date. | Daily at 03:35 |
 | `cdnf:usage:compact {--periods=40}` | Sums hourly usage older than `usage_hourly_retention_days` into daily rows, and daily usage older than `usage_daily_retention_days` into monthly rows. Totals are unchanged and each period is one transaction. | Daily at 03:45 |
 | `cdnf:security-events:prune {--batch=5000}` | Permanently deletes one bounded batch of security events older than `security_event_retention_days`. | Daily at 03:20 |
@@ -210,7 +210,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:reports:build operations` | Mondays at 06:00 | Build last week's operations report |
 | `cdnf:audit:prune` | Daily at 03:10 | Delete one expired audit batch |
 | `cdnf:security-events:prune` | Daily at 03:20 | Delete one expired security event batch |
-| `cdnf:operations:prune` | Daily at 03:30 | Delete one batch of expired finished operations |
+| `cdnf:operations:prune` | Daily at 03:30 | Close stale operations and delete one batch of expired ones |
 | `cdnf:backups:create` | Daily at 01:30 when configured | Queue the control-plane backup |
 | `cdnf:backups:maintain prune` | Daily at 04:10 when configured | Apply backup retention |
 | `cdnf:backups:maintain check` | Sundays at 05:00 when configured | Verify the backup repository |
