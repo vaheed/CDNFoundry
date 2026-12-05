@@ -695,7 +695,7 @@ Refreshes every 30s.
 | Usage by region | Bandwidth and requests per region for the selected range. Follows the region filter; does not follow pop, edge, pool, domain, hostname. |
 | Bandwidth by PoP | Bits per second sent, per PoP, at 5-minute resolution. Follows the pop filter; does not follow region, edge, pool, domain, hostname. |
 | Monthly bandwidth | Bytes sent per month, over the last year. Always the last 1y, whatever range the dashboard shows. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
-| Billing rollups | Hourly usage rollups kept in the control database, which the monthly report uses. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
+| Billing rollups | Hourly usage rollups kept in the usage database (the control database unless the fleet has a dedicated one), which the monthly report uses. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Download by edge | Bytes sent to clients, headers included, per edge host. SQL: SELECT edge_id, sum(bytes_sent) FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) GROUP BY edge_id Follows the domain filter; does not follow region, pop, edge, pool, hostname. |
 | Download by cell | Bytes sent to clients per serving cell. SQL: SELECT cell, sum(bytes_sent) FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) GROUP BY cell Follows the domain filter; does not follow region, pop, edge, pool, hostname. |
 | Download by domain | Bytes sent to clients per domain. Follows the domain filter; does not follow region, pop, edge, pool, hostname. |

@@ -112,7 +112,7 @@ The move command's orchestration is covered by `tests/fleet/test_control_actions
 
 ## Limits
 
-- The Grafana usage view still reads the control database, so with a dedicated usage database it has no rows.
+- Grafana's usage panels read the usage server through the same read-only role. A remote usage role needs `CREATEROLE`, like the control role.
 - There is no failover for a remote server inside Fleet. Use your provider's high availability.
 - The run on separate staging hosts, and a guided move on a live fleet over SSH, are not done; the move is qualified by the
   mechanism run above and by tests of its orchestration.

@@ -94,6 +94,14 @@ usage database after step 4, because a counter row updated on both sides keeps t
 any difference, and `cdnf:usage:reconcile` judges the affected hours again from the cell counters. The old tables on the
 control database are not dropped by the copy. Drop them yourself, after you have checked the result, with a reviewed migration.
 
+## Grafana
+
+The usage panels of the *Usage and billing* dashboard read the `usage-db` datasource. With usage in the control database it points at
+the control database. With a dedicated usage database, Fleet points it at that server and the provisioning step creates the same
+read-only role there (`cdnf_grafana`), with access to one view, `grafana_usage_rollups`, and to nothing else. The usage store
+migration defines that view, so a usage database that was migrated before this view existed gets it from the next
+`cdnf:usage:migrate`. The usage node's access list admits the role from the control nodes and the monitoring host.
+
 ## Backup and restore
 
 The control backup run (`cdnf-backup-create`) writes a second snapshot for the usage database when `USAGE_DB_HOST` is set. It is
