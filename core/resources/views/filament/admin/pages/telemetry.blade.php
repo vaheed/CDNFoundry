@@ -217,12 +217,13 @@
                             <div class="cdn-row-title mb-2">{{ $stream === 'requests' ? 'Edge requests' : str($stream)->headline() }}</div>
                             <div class="cdn-activity-list">
                                 @forelse ($logState['items'] as $row)
-                                    @php($status = \App\Support\EdgeLogRow::status($row))
+                                    @php $status = \App\Support\EdgeLogRow::status($row); @endphp
                                     <div class="cdn-activity-row">
                                         <div class="min-w-0">
                                             <div class="cdn-row-title truncate" title="{{ \App\Support\EdgeLogRow::title($row) }}">{{ \App\Support\EdgeLogRow::title($row) }}</div>
                                             <div class="cdn-row-meta truncate" title="{{ \App\Support\EdgeLogRow::summary($row) }}">{{ \App\Support\EdgeLogRow::summary($row) }}</div>
-                                            @if ($reason = \App\Support\EdgeLogRow::reason($row))<div class="cdn-row-meta truncate" title="{{ $reason }}">{{ $reason }}</div>@endif
+                                            @php $reason = \App\Support\EdgeLogRow::reason($row); @endphp
+                                            @if ($reason)<div class="cdn-row-meta truncate" title="{{ $reason }}">{{ $reason }}</div>@endif
                                             <div class="cdn-row-meta">{{ $display->formatTimestamp($row['occurred_at'] ?? null) }}</div>
                                         </div>
                                         @if ($status)<span class="cdn-status-pill" data-tone="{{ $status['tone'] === 'success' ? 'success' : $status['tone'] }}">{{ $status['label'] }}</span>@endif
