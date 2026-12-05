@@ -25,6 +25,8 @@ has a staging retest. Addresses and names are masked.
 | 12 | Security events for a domain are mostly repeated identical platform blocks | low | One client repeating a refused method fills the table with identical rows | Open, an owner choice between grouping repeats and showing more columns | Open | Open |
 | 13 | Country, network and client address empty on requests refused early | low | The client and its geography were resolved after the method, size and quarantine refusals, so those events carried country ZZ and no address (all 81 `invalid_method` rows of one staging domain) | Resolved before the first refusal in the cell's access phase | `edge_security.py` (fails on the old runtime, passes on the new) | Local, passed; staging open |
 | 14 | PostgreSQL stores 32 MB for 6 DNS record rows | low | Dead tuples under the autovacuum threshold hold TOAST and index space | Observation at a 128 MB database; no change | Not applicable | Not applicable |
+| 15 | The custom rules drill raised a TypeError | low | The solver gained a difficulty argument and the drill was not updated | The drill reads the difficulty from the seed | `custom_rules.py` | Local, passed |
+| 16 | The limiter refusal drill failed one run in four | low | A fixed two second wait for a buffered log | Waits for every flood line, up to 20 seconds | `limiter_refusals_recorded.py` | Local, passed 5 of 5 after the change; one in four before, so the cause is likely but not proven |
 
 No confirmed critical finding is open. Findings 11 and 12 are open and low. Findings 3, 4, 6 to 9 and 13 are fixed in the checkout
 and unconfirmed on staging.

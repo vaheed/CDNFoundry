@@ -65,7 +65,7 @@ database, C2, C4 and Phase 11). Status after a read-only pass on the live fleet,
 | A10, A11 | Partial | Storage sizes and a 27-hour reconciliation were read (counters 0.5 percent below events, one partial hour). 30 days of reconciliation, WAL per day and the dense 100,000-domain case were not run. |
 | C3 | Local pass, staging finding open | The checkout's allowlist passes its drill (8 of 8 allowed, 35 of 35 refused). Staging runs the stock proxy, which returns container inspection. Retest after the release candidate is deployed. |
 | C1 | Done for what the source holds | [Feature matrix](operations/validation/feature-matrix.md), generated from the source tree by `scripts/ci/generate_feature_matrix.py`. It shows the tests that name each item, not that they pass. |
-| C5 | Backlog written, not closed | [Findings backlog](operations/validation/findings.md): 14 findings, none critical; findings 11 and 12 are open and low; fixes have no staging retest yet. |
+| C5 | Backlog written, not closed | [Findings backlog](operations/validation/findings.md): 16 findings, none critical; findings 11 and 12 are open and low; fixes have no staging retest yet. |
 | C6, C7, C8, C9, A12 and the README update | Not done | C6 needs the staging results, C9 needs the exact release commit, and the README is its own commit before a pull request into `main`. |
 | A2 to A8, C2, rest of C4, Phase 11 | Not run | Destructive and fault scenarios need a fleet deployed from the release candidate (the contract's rule) with a backup, a canary and a stop condition. |
 | External security review | Externally blocked | An independent reviewer. [Scope and evidence pack](operations/external-security-review-scope.md). |
