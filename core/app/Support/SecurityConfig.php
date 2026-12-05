@@ -26,7 +26,7 @@ final class SecurityConfig
         'client_body_timeout' => ['Body timeout (seconds)', 'Longest pause allowed between two parts of a request body.'],
         'keepalive_timeout' => ['Keep-alive timeout (seconds)', 'How long an idle connection stays open for the next request.'],
         'maximum_requests_per_connection' => ['Requests per connection', 'Requests served on one connection before it is closed.'],
-        'maximum_request_duration' => ['Request duration (seconds)', 'Longest time one request may take from start to end.'],
+        'maximum_request_duration' => ['Request duration (seconds)', 'Longest time a client may take to send a request, including its body. A request that is not complete by then is refused with 408.'],
         'origin_max_connections' => ['Origin connections', 'Open connections from one cell to your origin at the same time.'],
         'origin_connect_timeout' => ['Origin connect timeout (seconds)', 'How long to wait for the origin to accept a connection.'],
         'origin_read_timeout' => ['Origin read timeout (seconds)', 'Longest wait for the origin to send the next part of a response.'],
