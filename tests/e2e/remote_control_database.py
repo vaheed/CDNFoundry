@@ -113,7 +113,7 @@ def main() -> int:
         admin("CREATE DATABASE cdnf_prod OWNER cdnf")
         admin("CREATE DATABASE cdnf_moved OWNER cdnf")
         hba = server / "usage" / "pg_hba.conf"
-        hba.write_text(hba.read_text() + f"hostssl all cdnf {subnet} scram-sha-256\n")
+        hba.write_text(hba.read_text() + f"hostssl all cdnf,cdnf_grafana {subnet} scram-sha-256\n")
         admin("select pg_reload_conf()")
         time.sleep(1)
         print("   the remote PostgreSQL server accepts TLS connections for the control role only")
