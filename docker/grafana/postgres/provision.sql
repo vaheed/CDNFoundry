@@ -9,8 +9,9 @@ ALTER ROLE cdnf_grafana SET statement_timeout = '30s';
 ALTER ROLE cdnf_grafana SET lock_timeout = '2s';
 ALTER ROLE cdnf_grafana SET idle_in_transaction_session_timeout = '30s';
 
-REVOKE ALL ON DATABASE cdnf FROM cdnf_grafana;
-GRANT CONNECT ON DATABASE cdnf TO cdnf_grafana;
+-- The database is the one this session is connected to, so a remote control database may have any name.
+SELECT format('REVOKE ALL ON DATABASE %I FROM cdnf_grafana', current_database()) \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO cdnf_grafana', current_database()) \gexec
 GRANT USAGE ON SCHEMA public TO cdnf_grafana;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM cdnf_grafana;
 GRANT SELECT (id, name, display_name, deleted_at, created_at) ON TABLE domains TO cdnf_grafana;

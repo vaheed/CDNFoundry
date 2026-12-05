@@ -20,10 +20,12 @@ x-core-env: &core-env
   DB_URL: ${DB_URL}
   DB_HOST: ${DB_HOST}
   DB_PORT: ${DB_PORT}
-  DB_DATABASE: cdnf
-  DB_USERNAME: cdnf
+  DB_DATABASE: ${DB_DATABASE:-cdnf}
+  DB_USERNAME: ${DB_USERNAME:-cdnf}
   DB_PASSWORD: ${CONTROL_DB_PASSWORD:?CONTROL_DB_PASSWORD is required}
   DB_SSLMODE: ${DB_SSLMODE}
+  # Set when the control database is a remote server whose certificate is signed by a private CA.
+  DB_SSLROOTCERT: ${DB_SSLROOTCERT:-}
   # Optional dedicated usage database. Unset, usage stays on the control database.
   USAGE_DB_HOST: ${USAGE_DB_HOST:-}
   USAGE_DB_PORT: ${USAGE_DB_PORT:-5432}
@@ -163,6 +165,7 @@ x-core: &core
     - mmdb:/mmdb:ro
     - ./generated/allowlists:/run/allowlists:ro
     - ${EDGE_IDENTITY_CA_CERTIFICATE:?EDGE_IDENTITY_CA_CERTIFICATE is required}:/run/secrets/edge-identity-ca.crt:ro
+    - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
     # The fleet CA that signed the usage database's server certificate, used when USAGE_DB_HOST names a dedicated usage database.
     - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
     - ${EDGE_IDENTITY_CA_PRIVATE_KEY:?EDGE_IDENTITY_CA_PRIVATE_KEY is required}:/run/secrets/edge-identity-ca.key:ro
@@ -825,13 +828,15 @@ services:
     environment:
       PGHOST: ${GRAFANA_POSTGRES_PROVISION_HOST}
       PGPORT: ${GRAFANA_POSTGRES_PROVISION_PORT}
-      PGDATABASE: cdnf
-      PGUSER: cdnf
+      PGDATABASE: ${DB_DATABASE:-cdnf}
+      PGUSER: ${DB_USERNAME:-cdnf}
       PGPASSWORD: ${CONTROL_DB_PASSWORD:?CONTROL_DB_PASSWORD is required}
       PGSSLMODE: ${DB_SSLMODE}
+      GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
     volumes:
       - ./docker/grafana/postgres:/provision:ro
+      - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
     command: [sh, /provision/provision.sh]
     networks: [control, egress]
     restart: "no"
@@ -873,8 +878,10 @@ services:
       GRAFANA_POSTGRES_USER: ${GRAFANA_POSTGRES_USER}
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
       GRAFANA_POSTGRES_SSLMODE: ${GRAFANA_POSTGRES_SSLMODE}
+      GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
     volumes:
       - grafana-data:/var/lib/grafana
+      - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
       - grafana-plugins:/var/lib/grafana/plugins:ro
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro

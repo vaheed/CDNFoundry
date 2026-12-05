@@ -81,6 +81,9 @@ datasources:
       database: ${GRAFANA_POSTGRES_DATABASE}
       postgresVersion: 1800
       sslmode: ${GRAFANA_POSTGRES_SSLMODE}
+      # Empty means the system roots; a remote control database with a private CA mounts it and Fleet sets the path.
+      tlsConfigurationMethod: file-path
+      sslRootCertFile: ${GRAFANA_POSTGRES_SSLROOTCERT}
       maxOpenConns: 5
       maxIdleConns: 2
       connMaxLifetime: 300
