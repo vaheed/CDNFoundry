@@ -127,7 +127,11 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release: 2.3.1
+## Current release: 2.3.2
+
+Release 2.3.2 is a test-only patch on top of 2.3.1: it repairs two isolated-PostgreSQL qualification scripts whose resolver stub
+the 2.3.1 nameserver allocation change outgrew. No product behaviour changes, so deploying it over 2.3.1 is optional. Read the
+[2.3.2 release notes](docs/operations/releases/v2.3.2.md).
 
 Release 2.3.1 is a patch release from a platform audit run against a staging fleet. It fixes two administrator endpoints that
 answered 500 (the routing view and the DNS deployment lists), a nameserver pair that could not be allocated for a name the
