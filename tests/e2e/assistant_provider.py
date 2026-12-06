@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Verify the SDK against a disposable HTTPS chat-completions server."""
+
+import http.server
+import ipaddress
+import json
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import tempfile
+import threading
+
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = 'inference.assistant.test'
+PRIVATE_NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
+PROBE = r"""
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$endpoint = App\Ai\AssistantProviderEndpoint::forProvider('private');
+$setting = new App\Models\AssistantSetting;
+$setting->credential = 'fixture-key';
+$provider = new App\Ai\AssistantProvider($setting, $endpoint, $app->make(Illuminate\Contracts\Events\Dispatcher::class));
+try {
+    $result = $provider->textGateway()->generateTextStep(
+        $provider, 'fixture-model', 'Connection test', [new Laravel\Ai\Messages\Message('user', 'Reply with ready')],
+        [], null, new Laravel\Ai\Gateway\TextGenerationOptions(maxTokens: 32), 5, new Laravel\Ai\Gateway\StepContext,
+    );
+    exit($result->text === 'ready' ? 0 : 2);
+} catch (Throwable $exception) {
+    fwrite(STDERR, get_class($exception).PHP_EOL);
+    exit(3);
+}
+"""
+
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    seen = []
+
+    def log_message(self, *_args):
+        pass
+
+    def do_POST(self):
+        self.seen.append(self.path)
+        if self.path == '/redirect/chat/completions':
+            self.send_response(307)
+            self.send_header('Location', '/v1/chat/completions')
+            self.end_headers()
+            return
+
+        payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if (self.path not in ('/v1/chat/completions', '/oversize/chat/completions')
+                or self.headers.get('Authorization') != 'Bearer fixture-key'
+                or payload.get('model') != 'fixture-model' or payload.get('max_tokens') != 32):
+            self.send_error(400)
+            return
+
+        response = json.dumps({
+            'id': 'fixture-response',
+            'model': 'fixture-model',
+            'choices': [{'message': {'role': 'assistant', 'content': 'ready'}, 'finish_reason': 'stop'}],
+            'usage': {'prompt_tokens': 20, 'completion_tokens': 1},
+        }).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(524288 if self.path.startswith('/oversize/') else len(response)))
+        self.end_headers()
+        self.wfile.write(response)
+
+
+def main():
+    interfaces = json.loads(subprocess.check_output(['ip', '-j', '-4', 'address', 'show', 'scope', 'global'], timeout=5))
+    addresses = (item['local'] for interface in interfaces for item in interface['addr_info'])
+    address = next((ip for ip in addresses if any(ipaddress.ip_address(ip) in subnet for subnet in PRIVATE_NETWORKS)), None)
+    if address is None:
+        raise RuntimeError('The fixture requires a local RFC1918 IPv4 address')
+    with tempfile.TemporaryDirectory(prefix='cdnf-assistant-tls-') as directory:
+        cert = Path(directory) / 'fixture.pem'
+        key = Path(directory) / 'fixture.key'
+        subprocess.run([
+            'openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+            '-subj', f'/CN={HOST}', '-addext', f'subjectAltName=DNS:{HOST}',
+            '-keyout', str(key), '-out', str(cert),
+        ], check=True, capture_output=True, timeout=15)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        with http.server.ThreadingHTTPServer((address, 0), Fixture) as server:
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            runner = threading.Thread(target=server.serve_forever, daemon=True)
+            runner.start()
+            try:
+                cases = (
+                    ('trusted TLS', HOST, '/v1', True, 0),
+                    ('redirect', HOST, '/redirect', True, 3),
+                    ('oversized response', HOST, '/oversize', True, 3),
+                    ('wrong hostname', 'wrong.assistant.test', '/v1', True, 3),
+                    ('untrusted certificate', HOST, '/v1', False, 3),
+                )
+                for name, hostname, path, trust_fixture, expected in cases:
+                    options = ['-d', f'curl.cainfo={cert}'] if trust_fixture else []
+                    result = subprocess.run(
+                        ['php', *options, '-r', PROBE], cwd=ROOT / 'core', text=True, capture_output=True, timeout=12,
+                        env={**os.environ,
+                             'ASSISTANT_PRIVATE_URL': f'https://{hostname}:{server.server_port}{path}',
+                             'ASSISTANT_PRIVATE_ADDRESS': address,
+                             'APP_ENV': 'testing', 'DB_CONNECTION': 'sqlite', 'DB_DATABASE': ':memory:'},
+                    )
+                    if result.returncode != expected:
+                        raise RuntimeError(f'{name} exited {result.returncode}: {result.stderr[:220]}')
+                if Fixture.seen != ['/v1/chat/completions', '/redirect/chat/completions', '/oversize/chat/completions']:
+                    raise RuntimeError('Unexpected requests reached the inference fixture')
+            finally:
+                server.shutdown()
+                runner.join()
+    print(f'assistant_provider=passed cases={len(cases)}')
+
+
+if __name__ == '__main__':
+    main()
