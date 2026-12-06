@@ -42,16 +42,25 @@ final class ManageAssistantSettings
             'daily_tokens' => ['required', 'integer', 'between:1024,10000000'],
         ])->validate();
 
-        $fingerprint = $this->endpoint($data['provider'])->fingerprint();
-
-        DB::transaction(function () use ($actor, $data, $fingerprint): void {
+        DB::transaction(function () use ($actor, $data): void {
             $setting = AssistantSetting::query()->lockForUpdate()->findOrFail(AssistantSetting::ID);
-            $keptCredential = $setting->endpoint_fingerprint === $fingerprint ? $setting->credential : null;
-            $credential = $data['credential'] ?? $keptCredential;
+            $replacementCredential = $data['credential'] ?? null;
             unset($data['credential']);
             $setting->fill($data);
+            try {
+                $fingerprint = $this->endpoint($setting->provider)->fingerprint();
+            } catch (ValidationException $exception) {
+                if ($setting->enabled || $setting->isDirty(['provider', 'model', 'timeout_seconds']) || $replacementCredential !== null) {
+                    throw $exception;
+                }
+
+                // Access can be revoked even when the operator removed the private endpoint.
+                $fingerprint = $setting->endpoint_fingerprint;
+            }
+            $sameEndpoint = $setting->endpoint_fingerprint === $fingerprint;
+            $credentialChanged = $replacementCredential !== null && (! $sameEndpoint || $replacementCredential !== $setting->credential);
             $configurationChanged = $setting->isDirty(['provider', 'model', 'timeout_seconds'])
-                || $setting->endpoint_fingerprint !== $fingerprint || $credential !== $keptCredential;
+                || ! $sameEndpoint || $credentialChanged;
 
             if ($setting->enabled && ($configurationChanged || ($setting->isDirty('enabled') && ! $this->hasPassingTest($setting)))) {
                 throw ValidationException::withMessages(['enabled' => __('Save the provider settings and run a successful connection test before enabling the assistant.')]);
@@ -60,7 +69,9 @@ final class ManageAssistantSettings
                 throw ValidationException::withMessages(['external_sharing' => __('Allow external data sharing before enabling OpenAI.')]);
             }
             if ($configurationChanged) {
-                $setting->credential = $credential;
+                if ($replacementCredential !== null || ! $sameEndpoint) {
+                    $setting->credential = $replacementCredential;
+                }
                 $setting->endpoint_fingerprint = $fingerprint;
                 $setting->revision++;
                 $setting->last_test_operation_id = null;

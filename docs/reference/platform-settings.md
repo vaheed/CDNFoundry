@@ -56,6 +56,8 @@ Private inference requires both
 control plane. Use a dedicated inference service and a certificate trusted by
 the control worker. The worker verifies the certificate for the configured
 hostname, pins the connection to the nominated address, and declines redirects.
+If the private endpoint configuration is removed, administrators can still
+turn off the assistant from the settings page.
 
 | Limit | Default | Allowed |
 | --- | --- | --- |

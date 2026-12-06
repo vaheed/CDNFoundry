@@ -51,6 +51,27 @@ class AssistantSettingsTest extends TestCase
         Queue::assertPushed(TestAssistantConnection::class, 1);
     }
 
+    public function test_administrators_can_disable_access_after_the_private_endpoint_is_removed(): void
+    {
+        config(['assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4']);
+        $actor = User::factory()->admin()->create();
+        $settings = app(ManageAssistantSettings::class);
+        $input = $this->settings(['provider' => 'private', 'admin_enabled' => true]);
+        $settings->save($actor, $input);
+        $record = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+        $record->forceFill(['enabled' => true])->save();
+        $this->assertTrue($record->permits($actor));
+
+        config(['assistant.private_url' => null, 'assistant.private_address' => null]);
+        $settings->save($actor, array_replace($input, ['admin_enabled' => false, 'credential' => null]));
+
+        $disabled = $record->fresh();
+        $this->assertFalse($disabled->enabled);
+        $this->assertFalse($disabled->admin_enabled);
+        $this->assertSame($record->revision, $disabled->revision);
+        $this->assertSame('fake-inference-key', $disabled->credential);
+    }
+
     public function test_private_connection_probe_uses_a_bounded_sdk_request_and_persists_only_status(): void
     {
         config(['assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4']);
