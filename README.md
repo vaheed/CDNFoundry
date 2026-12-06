@@ -127,26 +127,6 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release: 2.3.2
-
-Release 2.3.2 is a test-only patch on top of 2.3.1: it repairs two isolated-PostgreSQL qualification scripts whose resolver stub
-the 2.3.1 nameserver allocation change outgrew. No product behaviour changes, so deploying it over 2.3.1 is optional. Read the
-[2.3.2 release notes](docs/operations/releases/v2.3.2.md).
-
-Release 2.3.1 is a patch release from a platform audit run against a staging fleet. It fixes two administrator endpoints that
-answered 500 (the routing view and the DNS deployment lists), a nameserver pair that could not be allocated for a name the
-parent has not delegated, a production cache build that could never succeed (so every control-plane request ran uncached at
-roughly three times the CPU cost), and an origin `Alt-Svc: h3` header the edge passed on although the cells serve TCP only.
-Each fix was reproduced before it was made and carries a regression test. It passed local qualification and the fixes are not
-yet deployed to a staging fleet, so stage this release before production. Read the
-[2.3.1 release notes](docs/operations/releases/v2.3.1.md).
-
-Release 2.3.0 let usage history live on its own PostgreSQL server (a `usage` node role or a server you operate), and let the
-control database run on a server you operate too, chosen with `configure-database`. Operations that never finish close after
-3 days and failed ones are pruned after 14. Read the [2.3.0 release notes](docs/operations/releases/v2.3.0.md),
-[Dedicated usage database](docs/operations/usage-database.md) and [Remote PostgreSQL](docs/operations/remote-databases.md). Release 2.2
-added edge security, attack investigation, the origin probe worker and counter-backed usage; see its
-[release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
 
 ## Read the docs
 
