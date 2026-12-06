@@ -3,9 +3,9 @@
 
 Domains on two cells: one with the default prefix, one with a custom prefix and the serving PoP country code, one with the headers switched
 off, one with a snapshot that predates the field, and one that refuses requests with a rule. The origin forges headers under every
-prefix. Checks: the reference is unique per request, never copied from an origin or a cache entry, and equals the logged
+prefix and advertises HTTP/3, which the cells do not serve. Checks: the reference is unique per request, never copied from an origin or a cache entry, and equals the logged
 request_id; a cache hit shows its own reference and HIT; the forged values never reach the visitor; a refusal carries the
-mitigation marker and no cache decision; a domain with the headers off sends none; an old snapshot keeps its previous behavior.
+mitigation marker and no cache decision; a domain with the headers off sends none; an old snapshot keeps its previous behavior; the origin's Alt-Svc never reaches a visitor.
 """
 
 import http.client
@@ -32,6 +32,7 @@ ORIGIN_CONF = f"""server {{
         add_header edge-ray {FORGED};
         add_header edge-cache-status {FORGED};
         add_header Cache-Control "public, max-age=60";
+        add_header Alt-Svc 'h3=":443"; ma=2592000';
         return 200 "ok";
     }}
 }}
@@ -97,6 +98,7 @@ def main() -> None:
                 "-v", f"{runtime}:/var/lib/cdnfoundry/runtime/active.json:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/openresty/runtime.lua'}:/etc/cdnfoundry/runtime.lua:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/nginx/proxy-cache.conf'}:/etc/nginx/proxy-cache.conf:ro",
+                "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/nginx/origin-proxy.conf'}:/etc/nginx/origin-proxy.conf:ro",
                 "-v", f"{pathlib.Path(__file__).resolve().parents[2] / 'docker/nginx/edge-runtime.conf'}:/etc/nginx/conf.d/default.conf:ro",
                 "-v", f"{temporary / 'tls.crt'}:/run/edge/tls.crt:ro", "-v", f"{temporary / 'tls.key'}:/run/edge/tls.key:ro",
                 "--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE]
@@ -121,6 +123,18 @@ def main() -> None:
                 time.sleep(1)
             else:
                 raise AssertionError(run("docker", "logs", CELL, check=False).stderr)
+            # The second cell is waited for too: a request to a cell that has not finished starting fails with a
+            # connection error that says nothing about the behaviour under test.
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                try:
+                    if get(other_ip, "custom.headers.test", "/ready")[0] in (200, 404):
+                        break
+                except OSError:
+                    pass
+                time.sleep(1)
+            else:
+                raise AssertionError(run("docker", "logs", SECOND_CELL, check=False).stderr)
 
             ray = re.compile(r"[0-9a-f]{32}")
             status, first = get(ip, "default.headers.test", "/page", {"cdnf-ray": "client-forged"})
@@ -130,6 +144,9 @@ def main() -> None:
             assert second["cdnf-cache-status"] == "HIT" and first["cdnf-cache-status"] in ("MISS", "BYPASS"), (first, second)
             assert "cdnf-pop" not in first and "cdnf-mitigated" not in first, "no PoP label is set, and nothing was refused"
             assert FORGED not in [value for name, value in first.items() if name.startswith("cdnf-")], first
+            # The cells have no QUIC listener, so the origin's HTTP/3 advertisement must not reach the visitor on a
+            # miss or out of the cache; a visitor that believes it pays for a failed QUIC attempt on every request.
+            assert "alt-svc" not in first and "alt-svc" not in second, (first, second)
 
             assert not [name for name in first if name.startswith("x-cdnf-") or name == "server" or name.startswith("cdnf-diag-")], f"diagnostics off sends none: {first}"
             _, diag = get(ip, "diag.headers.test", "/page")
