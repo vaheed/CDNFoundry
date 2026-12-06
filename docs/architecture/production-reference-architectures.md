@@ -47,14 +47,14 @@ flowchart LR
     subgraph Management["Control region"]
       Operators["Operators"] --> CONTROL["Control plane"] --> State[("PostgreSQL + Valkey")]
       EC["edge-control"] --> CONTROL
-      CONTROL -->|"revisions"| DNSAPI["DNS APIs"]
+      CONTROL -->|"revisions"| PRIMARY["Hidden PowerDNS primary"]
     end
     subgraph POP1["POP 1"]
-      DNSAPI --> EDGE1DNS["DNSdist + PowerDNS"]
+      EDGE1DNS["DNSdist + PowerDNS secondary"] -->|"TSIG-signed AXFR"| PRIMARY
       EDGE1GW["Agent + gateway + cells"] -->|"outbound mTLS"| EC
     end
     subgraph POP2["POP 2"]
-      DNSAPI --> EDGE2DNS["DNSdist + PowerDNS"]
+      EDGE2DNS["DNSdist + PowerDNS secondary"] -->|"TSIG-signed AXFR"| PRIMARY
       EDGE2GW["Agent + gateway + cells"] -->|"outbound mTLS"| EC
     end
     Resolver["Resolvers"] --> EDGE1DNS
@@ -97,7 +97,9 @@ flowchart TB
       ControlData[("PostgreSQL + Valkey")]
       Telemetry["Vector ingress + Grafana"]
       TelemetryData[("ClickHouse + metrics/log storage")]
+      Primary["Hidden PowerDNS primary"]
       Control --> ControlData
+      Control -->|"revisions"| Primary
       Telemetry --> TelemetryData
     end
     subgraph POP1["Failure domain A"]
@@ -108,8 +110,8 @@ flowchart TB
       DNS2["DNS host 2"]
       Edge2["Edge host 2"]
     end
-    Control -->|"source-restricted DNS API"| DNS1
-    Control -->|"source-restricted DNS API"| DNS2
+    DNS1 -->|"TSIG-signed AXFR from port 5300"| Primary
+    DNS2 -->|"TSIG-signed AXFR from port 5300"| Primary
     Edge1 -->|"edge agent: outbound mTLS"| EdgeControl
     Edge2 -->|"edge agent: outbound mTLS"| EdgeControl
     EdgeControl --> Control

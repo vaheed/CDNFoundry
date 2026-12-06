@@ -100,7 +100,10 @@ sequenceDiagram
     end
     box Reconciliation
       participant W as Runtime worker
-      participant P as PowerDNS targets
+      participant P as Hidden PowerDNS primary
+    end
+    box DNS nodes
+      participant N as PowerDNS secondary + DNSdist
     end
     U->>C: Authorized record mutation
     C->>C: Validate + commit revision + audit
@@ -110,10 +113,18 @@ sequenceDiagram
     W->>P: Activate candidate zone
     P-->>W: Verify acknowledgement
     W-->>C: Record deployment result
+    N->>P: TSIG-signed transfer of the raised serial
 ```
 
-CDNFoundry must see every required target acknowledge the revision. If
-rendering or activation fails, the previous valid zone stays active.
+The worker writes the zone to one hidden PowerDNS primary beside the control
+plane, over a private API. That primary answers no public query. Each DNS node
+runs a PowerDNS secondary that notices the raised serial and pulls the zone
+itself over a TSIG-signed transfer, and DNSdist answers the public query in
+front of it. The control plane never connects to a DNS node to publish a zone.
+
+CDNFoundry must see the primary acknowledge the revision. If rendering or
+activation fails, the previous valid zone stays active, on the primary and on
+every node that already holds it.
 
 ### 5. Proxying activates TLS and edge state
 
