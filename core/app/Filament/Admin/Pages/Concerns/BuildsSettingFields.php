@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages\Concerns;
 
+use App\Support\PlatformSettings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -19,7 +20,7 @@ trait BuildsSettingFields
         $control = match ($field['type']) {
             'timezone' => Select::make($name)
                 ->options(array_combine(\DateTimeZone::listIdentifiers(), \DateTimeZone::listIdentifiers()))
-                ->searchable()->native(false)->required()->rules($field['rules']),
+                ->searchable()->native(false)->required()->rules(PlatformSettings::fieldRules($field)),
             'boolean' => Toggle::make($name),
             'cidr_list' => TagsInput::make($name)->placeholder('203.0.113.0/24'),
             'ip_list' => TagsInput::make($name)->placeholder('198.51.100.7'),
