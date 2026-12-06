@@ -58,8 +58,23 @@ class NameserverResolver
         return $this->parentDelegation(DomainName::normalize($domain));
     }
 
+    /**
+     * The same delegation, but an empty list when the parent authorities answer for the name themselves and
+     * publish no delegation for it: a name whose registrar or parent zone has not delegated it yet. Only pair
+     * allocation uses this, because there is then nothing a new pair has to differ from. Verification keeps
+     * using delegation() and resolve(), and an empty observed set never equals an assigned pair.
+     *
+     * @return list<string>
+     */
+    public function delegationOrNone(string $domain): array
+    {
+        $this->deadline = microtime(true) + 45;
+
+        return $this->parentDelegation(DomainName::normalize($domain), allowNone: true);
+    }
+
     /** @return list<string> */
-    private function parentDelegation(string $domain): array
+    private function parentDelegation(string $domain, bool $allowNone = false): array
     {
         $labels = explode('.', $domain);
         $parents = [];
@@ -87,14 +102,14 @@ class NameserverResolver
                 }
                 try {
                     $output = $this->execute(['dig', '@'.$address, $domain.'.', 'NS', '+norecurse', '+time=2', '+tries=1', '+noall', '+comments', '+answer', '+authority']);
-                    $answer = self::parentRecords($output, $domain);
+                    $answer = $allowNone && self::authoritativeWithoutDelegation($output, $domain) ? [] : self::parentRecords($output, $domain);
                     break;
                 } catch (RuntimeException) {
                     // Address-family fallback is bounded; an inconsistent valid
                     // answer below is never ignored in favor of another server.
                 }
             }
-            if ($answer === null || $answer === []) {
+            if ($answer === null || ($answer === [] && ! $allowNone)) {
                 throw new RuntimeException('A parent authority did not return the exact delegation. Retry after propagation.');
             }
             if ($observed !== null && $observed !== $answer) {
@@ -128,6 +143,17 @@ class NameserverResolver
         }
 
         return self::records($output, $name, $type, false);
+    }
+
+    /**
+     * Whether a parent authority answered for the name itself, with the authoritative flag and no NS records:
+     * the name sits inside the parent zone and is not delegated. A referral carries no authoritative flag.
+     */
+    public static function authoritativeWithoutDelegation(string $output, string $domain): bool
+    {
+        return (bool) preg_match('/flags:[^;]*\baa\b/', $output)
+            && ! preg_match('/flags:[^;]*\b(?:tc|rd)\b/', $output)
+            && self::records($output, $domain, 'NS', true) === [];
     }
 
     /** @return list<string> */

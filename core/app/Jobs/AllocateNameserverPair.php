@@ -61,7 +61,8 @@ class AllocateNameserverPair implements ShouldBeUnique, ShouldQueue
             return;
         }
         $operation->update(['status' => 'running', 'started_at' => $operation->started_at ?? now(), 'attempts' => ($operation->attempts ?? 0) + 1]);
-        $current = $resolver->delegation($domain->name);
+        // A name the parent has not delegated yet has no current delegation to differ from.
+        $current = $resolver->delegationOrNone($domain->name);
 
         DB::transaction(function () use ($domain, $current, $operation, $actor, $verification): bool {
             $locked = Domain::query()->lockForUpdate()->find($domain->id);
