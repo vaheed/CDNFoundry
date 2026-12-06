@@ -152,6 +152,49 @@ class AssistantSettingsTest extends TestCase
         AssistantProviderEndpoint::forProvider('private');
     }
 
+    public function test_cloud_endpoint_is_operator_configured_and_does_not_inherit_the_previous_key(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $settings = app(ManageAssistantSettings::class);
+        $input = $this->settings();
+        $settings->save($actor, $input);
+        $previous = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+        $previous->forceFill(['enabled' => true, 'admin_enabled' => true, 'external_sharing' => true])->save();
+        $this->assertTrue($previous->permits($actor));
+        $this->assertTrue(AssistantProviderEndpoint::forProvider('openai')->usesOpenAiCompletionLimit());
+
+        config(['assistant.cloud_url' => 'https://inference.example.test:8443/v1']);
+        $endpoint = AssistantProviderEndpoint::forProvider('openai');
+        $this->assertSame('https://inference.example.test:8443/v1', $endpoint->url);
+        $this->assertFalse($endpoint->usesOpenAiCompletionLimit());
+        $this->assertFalse($previous->permits($actor));
+        $settings->save($actor, array_replace($input, ['credential' => null]));
+
+        $current = $previous->fresh();
+        $this->assertSame($previous->revision + 1, $current->revision);
+        $this->assertSame($endpoint->fingerprint(), $current->endpoint_fingerprint);
+        $this->assertNull($current->credential);
+    }
+
+    public function test_cloud_configuration_requires_an_https_hostname_and_a_bounded_port(): void
+    {
+        foreach ([
+            '0',
+            'http://inference.example.test/v1',
+            'https://inference.example.test:65536/v1',
+            'https://user@inference.example.test/v1',
+            'https://inference.example.test/v1?redirect=elsewhere',
+        ] as $invalid) {
+            config(['assistant.cloud_url' => $invalid]);
+            try {
+                AssistantProviderEndpoint::forProvider('openai');
+                $this->fail('Invalid cloud endpoint accepted.');
+            } catch (\RuntimeException $exception) {
+                $this->assertStringContainsString('inference', $exception->getMessage());
+            }
+        }
+    }
+
     private function settings(array $overrides = []): array
     {
         return array_replace([

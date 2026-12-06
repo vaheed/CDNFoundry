@@ -73,7 +73,7 @@ class TestAssistantConnection implements ShouldQueue
             }
 
             $provider = new AssistantProvider($setting, $endpoint, $events);
-            $options = $setting->provider === 'openai'
+            $options = $endpoint->usesOpenAiCompletionLimit()
                 ? new TextGenerationOptions(providerOptions: ['max_completion_tokens' => 128])
                 : new TextGenerationOptions(maxTokens: 128);
             $response = $provider->textGateway()->generateTextStep(

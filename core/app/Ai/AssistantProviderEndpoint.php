@@ -15,21 +15,22 @@ final readonly class AssistantProviderEndpoint
 
     public static function forProvider(string $provider): self
     {
-        if ($provider === 'openai') {
-            return new self(self::OPENAI, 'api.openai.com', 443, null);
-        }
-
-        $url = config('assistant.private_url');
-        $address = config('assistant.private_address');
-        if ($provider !== 'private' || ! is_string($url) || strlen($url) > 255 || ! is_string($address)
+        $cloudUrl = config('assistant.cloud_url');
+        [$url, $address] = match ($provider) {
+            'openai' => [$cloudUrl === null || $cloudUrl === '' ? self::OPENAI : $cloudUrl, null],
+            'private' => [config('assistant.private_url'), config('assistant.private_address')],
+            default => throw new RuntimeException('Invalid inference provider.'),
+        };
+        if (! is_string($url) || strlen($url) > 255
             || ! preg_match('#\Ahttps://(?<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::(?<port>[1-9][0-9]{0,4}))?(?:/[a-zA-Z0-9_-]+)+/?\z#D', $url, $parts)
-            || ! collect(self::PRIVATE_NETWORKS)->contains(fn (string $network): bool => NetworkAddress::inCidr($address, $network))) {
-            throw new RuntimeException('Invalid private inference endpoint configuration.');
+            || ($provider === 'private' && (! is_string($address)
+                || ! collect(self::PRIVATE_NETWORKS)->contains(fn (string $network): bool => NetworkAddress::inCidr($address, $network))))) {
+            throw new RuntimeException('Invalid inference endpoint configuration.');
         }
 
         $port = (int) (($parts['port'] ?? '') ?: 443);
         if ($port > 65535) {
-            throw new RuntimeException('Invalid private inference port.');
+            throw new RuntimeException('Invalid inference port.');
         }
 
         return new self(rtrim($url, '/'), $parts['host'], $port, $address);
@@ -46,6 +47,11 @@ final readonly class AssistantProviderEndpoint
     public function fingerprint(): string
     {
         return hash('sha256', $this->url.'|'.$this->privateAddress);
+    }
+
+    public function usesOpenAiCompletionLimit(): bool
+    {
+        return $this->url === self::OPENAI;
     }
 
     private function publicAddress(): string

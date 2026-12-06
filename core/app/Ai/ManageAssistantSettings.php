@@ -54,7 +54,7 @@ final class ManageAssistantSettings
                     throw $exception;
                 }
 
-                // Access can be revoked even when the operator removed the private endpoint.
+                // Access can be revoked even when the configured endpoint is unavailable.
                 $fingerprint = $setting->endpoint_fingerprint;
             }
             $sameEndpoint = $setting->endpoint_fingerprint === $fingerprint;
@@ -66,7 +66,7 @@ final class ManageAssistantSettings
                 throw ValidationException::withMessages(['enabled' => __('Save the provider settings and run a successful connection test before enabling the assistant.')]);
             }
             if ($setting->enabled && $setting->provider === 'openai' && ! $setting->external_sharing) {
-                throw ValidationException::withMessages(['external_sharing' => __('Allow external data sharing before enabling OpenAI.')]);
+                throw ValidationException::withMessages(['external_sharing' => __('Allow external data sharing before enabling the cloud provider.')]);
             }
             if ($configurationChanged) {
                 if ($replacementCredential !== null || ! $sameEndpoint) {
@@ -143,7 +143,7 @@ final class ManageAssistantSettings
         try {
             return AssistantProviderEndpoint::forProvider($provider);
         } catch (RuntimeException) {
-            throw ValidationException::withMessages(['provider' => __('The private inference endpoint is unavailable or invalid.')]);
+            throw ValidationException::withMessages(['provider' => __('The inference endpoint is unavailable or invalid.')]);
         }
     }
 
