@@ -38,7 +38,9 @@ functionality and avoid duplicate implementations.
 [administrator settings reference](reference/platform-settings.md#assistant-provider) is current.
 Automated checks, disposable PostgreSQL migrations, and local worker and HTTPS transport checks have passed.
 The settings browser suite passed in light and dark themes at desktop and phone widths, with visual and
-accessibility checks. Live OpenAI and private model capability checks remain open.
+accessibility checks. The private provider passed a live probe using Qwen2.5 0.5B Instruct on llama.cpp
+over HTTPS with an actual Laravel queue worker. Authenticated qualification of a cloud model over
+trusted HTTPS remains open.
 
 ## Stage 2: Platform-specific assistant
 
