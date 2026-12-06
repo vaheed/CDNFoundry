@@ -24,7 +24,7 @@ functionality and avoid duplicate implementations.
 
 - [x] Integrate the official Laravel AI SDK (`laravel/ai`), checking compatibility with the installed Laravel and PHP versions.
 - [x] Add one globally configured provider and model, exclusively managed by authorized administrators.
-- [ ] Support cloud providers and self-hosted OpenAI-compatible endpoints, subject to capability tests.
+- [x] Support cloud providers and self-hosted OpenAI-compatible endpoints, subject to capability tests.
 - [x] Provide encrypted credential storage, endpoint and model configuration, connection testing, timeouts, concurrency, request and
   token budgets and per-user quotas.
 - [x] Provide a global enable/disable switch and separate access switches for administrators and domain users. Disable the feature by
@@ -34,13 +34,18 @@ functionality and avoid duplicate implementations.
   redirects or SSRF. Allow explicitly configured private inference endpoints without granting arbitrary network access.
 - [x] Run AI workloads through dedicated, bounded workers using the existing queue infrastructure.
 
-**Completion gate.** Provider configuration and synthetic connection tests are implemented. The
-[administrator settings reference](reference/platform-settings.md#assistant-provider) is current.
-Automated checks, disposable PostgreSQL migrations, and local worker and HTTPS transport checks have passed.
-The settings browser suite passed in light and dark themes at desktop and phone widths, with visual and
-accessibility checks. The private provider passed a live probe using Qwen2.5 0.5B Instruct on llama.cpp
-over HTTPS with an actual Laravel queue worker. Authenticated qualification of a cloud model over
-trusted HTTPS remains open.
+**Completion gate passed.**
+
+- **Implementation.** Central provider configuration, encrypted credentials, access switches, bounded
+  scheduling, quotas, and synthetic connection checks are implemented.
+- **Documentation.** The [administrator settings reference](reference/platform-settings.md#assistant-provider) is current.
+- **Automated and runtime qualification.** Automated checks, disposable PostgreSQL migrations, and
+  local worker and HTTPS transport checks passed. The Laravel queue worker completed live probes
+  against a private Qwen2.5 0.5B Instruct model served by llama.cpp and the configured cloud
+  OpenAI-compatible `gemma4-26b` model. Both used verified HTTPS. The authenticated cloud probe
+  took 9.7 seconds.
+- **Browser qualification.** The settings suite passed in light and dark themes at desktop and phone
+  widths, including visual snapshots and accessibility checks.
 
 ## Stage 2: Platform-specific assistant
 
