@@ -76,6 +76,9 @@ RUN mv /app/vendor /opt/cdnf-vendor
 
 FROM php-base AS production
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
+COPY --from=assistant-docs /guides /opt/cdnfoundry/docs/guides
+COPY --from=assistant-docs /reference /opt/cdnfoundry/docs/reference
+ENV ASSISTANT_DOCUMENTATION_PATH=/opt/cdnfoundry/docs ASSISTANT_DOCUMENTATION_VERSION=${RELEASE_VERSION}
 LABEL org.opencontainers.image.source="https://github.com/vaheed/CDNFoundry" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" org.opencontainers.image.version="${RELEASE_VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" org.opencontainers.image.description="CDNFoundry Laravel control plane" \
