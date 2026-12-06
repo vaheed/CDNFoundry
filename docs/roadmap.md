@@ -49,7 +49,7 @@ trusted HTTPS remains open.
   contextual actions, light and dark themes and multilingual support.
 - [ ] Derive authenticated identity, assigned domains, selected resource and applicable permissions on the server; never trust
   model-supplied identity or tenant context.
-- [ ] Use the current platform documentation as a version-aware knowledge base. Start with simple full-text retrieval.
+- [x] Use the current platform documentation as a version-aware knowledge base. Start with simple full-text retrieval.
 - [ ] Reuse existing application services, policies, validators and telemetry query paths.
 
 ### Required tool coverage
@@ -69,7 +69,10 @@ trusted HTTPS remains open.
 Maintain a capability inventory mapped to real platform features. Every feature must have appropriate documentation or authorized
 tools; explicitly document unsupported or intentionally restricted operations.
 
-**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+**Completion gate.** The SDK documentation search tool returns versioned excerpts and rechecks the
+caller's role before searching the appropriate page list. The production control image bundles the
+guides and reference pages for offline retrieval. Panel integration, remaining tool coverage,
+automated and runtime qualification of the assistant, and browser qualification are pending.
 Keep panel conversations unavailable to users until the applicable scope and data protection controls in Stage 3 pass.
 
 ## Stage 3: Scope enforcement and prompt-injection defense
