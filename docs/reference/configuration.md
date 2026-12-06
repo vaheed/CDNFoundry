@@ -126,7 +126,7 @@ object storage; other Restic backends need their own credential/mount wiring.
 
 | Variable | Required | Meaning and default |
 | --- | --- | --- |
-| `WAF_RULESET_VERSION` | optional control-plane label | Immutable WAF runtime identifier recorded in signed snapshots and telemetry; default `owasp-crs/4.26.0-modsecurity/3.0.14`. Change it only with the matching pinned edge image rollout. |
+| `WAF_RULESET_VERSION` | optional control-plane label | Immutable WAF runtime identifier recorded in signed snapshots and telemetry; default `owasp-crs/4.30.0-modsecurity/3.0.17`. Change it only with the matching pinned edge image rollout. |
 
 ## Authoritative DNS
 
