@@ -24,9 +24,14 @@ def main() -> None:
                         '--mount', f'type=bind,source={ROOT},target=/src,readonly',
                         '--workdir', '/src/edge-agent', '-e', 'CDNF_QUALIFY_IPV6=1', IMAGE,
                         'go', 'test', '-v', '-run', 'TestOrigin', '-count=1', './...'], check=True, timeout=300)
+        subprocess.run(['docker', 'run', '--rm', '--name', instance+'-no-egress', '--network', 'none',
+                        '--memory', '768m', '--cpus', '2', '--pids-limit', '256',
+                        '--mount', f'type=bind,source={ROOT},target=/src,readonly',
+                        '--workdir', '/src/edge-agent', '-e', 'CDNF_QUALIFY_NO_EGRESS=1', IMAGE,
+                        'go', 'test', '-v', '-run', '^TestOriginProbeWorkerCapabilitiesInItsNamespace$', '-count=1', './...'], check=True, timeout=300)
     finally:
         # The name is unique to this invocation. Never remove shared resources.
-        subprocess.run(['docker', 'rm', '-f', instance], capture_output=True)
+        subprocess.run(['docker', 'rm', '-f', instance, instance+'-no-egress'], capture_output=True)
         subprocess.run(['docker', 'network', 'rm', instance], check=True, capture_output=True)
 
 

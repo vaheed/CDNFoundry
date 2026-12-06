@@ -2,9 +2,29 @@
 
 // A stand-in for ClickHouse for the browser suite only. It answers the mitigated-requests query with fixed, awkward rows
 // (long values, IPv6, an unknown rule) and honors the country, score, and request id filters. Every other query is
-// refused with 503, so the screens that expect an unavailable telemetry store still see one.
+// refused with a query error so browsers can show partial analytics without poisoning the shared outage cache.
 
 $sql = (string) file_get_contents('php://input');
+if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
+    echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
+
+    return;
+}
+if (($_GET['param_domain_id'] ?? '') === '3' && (str_contains($sql, 'solved_challenges') || str_contains($sql, 'GROUP BY minute'))) {
+    return;
+}
+// Per-rule match counts and the impact estimate: fixed numbers for the firewall rules screen.
+if (str_contains($sql, 'cdnf.rule_matches_hourly')) {
+    echo json_encode(['rule_ref' => 'r1', 'mode' => 'enforce', 'requests' => '1284'])."\n".json_encode(['rule_ref' => 'r4', 'mode' => 'shadow', 'requests' => '37'])."\n";
+
+    return;
+}
+// The impact estimate is one ungrouped row; the security path and user agent breakdowns also count with countIf but group.
+if (str_contains($sql, 'countIf(') && str_contains($sql, 'cdnf.edge_events') && ! str_contains($sql, 'GROUP BY')) {
+    echo json_encode(['examined' => '48210', 'matched' => '312'])."\n";
+
+    return;
+}
 // Security analytics: the same fixed numbers for every domain and range.
 $security = [
     'GROUP BY attack_band' => [['attack_band' => 0, 'requests' => 52000, 'mitigated' => 120], ['attack_band' => 1, 'requests' => 640, 'mitigated' => 640], ['attack_band' => 3, 'requests' => 85, 'mitigated' => 85], ['attack_band' => 5, 'requests' => 410000, 'mitigated' => 0]],
@@ -23,8 +43,37 @@ foreach ($security as $marker => $rows) {
         return;
     }
 }
+// The possible false positives sheet: one client blocked by a rule and then solving a challenge.
+if (str_contains($sql, 'solved_challenges')) {
+    echo json_encode(['client_key' => '0a1b2c3d4e5f', 'blocked_requests' => 7, 'solved_challenges' => 1, 'first_blocked' => gmdate('Y-m-d H:i:s.000', time() - 3000), 'last_solved' => gmdate('Y-m-d H:i:s.000', time() - 2900), 'top_rule' => 'r1'])."\n";
+
+    return;
+}
+// The attack episodes sheet: two blocked minutes make one episode, with its top client keys, paths, and rules.
+if (str_contains($sql, 'GROUP BY minute')) {
+    foreach ([[40, 60], [39, 90]] as [$minutesAgo, $blocked]) {
+        echo json_encode(['minute' => gmdate('Y-m-d H:i:00', time() - $minutesAgo * 60), 'blocked' => $blocked])."\n";
+    }
+
+    return;
+}
+// The episode blocked 150 requests. Most carry no rule (a rate limit sets none), and the client and path columns each leave a
+// remainder below the listed row, so the sheet has to account for all 150 in every column.
+foreach ([
+    'client_key AS value' => [['0a1b2c3d4e5f', 120]],
+    'path AS value' => [['/wp-login.php', 140]],
+    'security_rule AS value' => [['', 100], ['r1', 50]],
+] as $marker => $values) {
+    if (str_contains($sql, $marker)) {
+        foreach ($values as [$value, $blocked]) {
+            echo json_encode(['value' => $value, 'blocked' => $blocked])."\n";
+        }
+
+        return;
+    }
+}
 if (! str_contains($sql, 'FROM cdnf.edge_events') || ! str_contains($sql, "security_rule != ''")) {
-    http_response_code(503);
+    http_response_code(500);
     echo 'unavailable';
 
     return;

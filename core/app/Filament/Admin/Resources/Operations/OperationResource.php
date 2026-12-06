@@ -12,6 +12,7 @@ use App\Jobs\ReconcileEdgeDomain;
 use App\Jobs\TestDnsCluster;
 use App\Jobs\VerifyDomainNameservers;
 use App\Models\AuditLog;
+use App\Models\Domain;
 use App\Models\Operation;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -77,6 +78,8 @@ class OperationResource extends Resource
                     ->copyMessage('Full operation ID copied')
                     ->searchable()->limit(12)->tooltip(fn (Operation $record): string => $record->id),
                 TextColumn::make('type')->formatStateUsing(fn (string $state): string => self::TYPES[$state] ?? $state)->searchable()->sortable(),
+                TextColumn::make('domain')->label('Domain')->placeholder('Platform')
+                    ->state(fn (Operation $record): ?string => filled($record->input['domain_id'] ?? null) ? (Domain::nameFor($record->input['domain_id']) ?? 'Removed domain') : null),
                 TextColumn::make('status')->badge()->sortable()->formatStateUsing(fn ($state): string => ucfirst(str_replace('_', ' ', $state instanceof \BackedEnum ? $state->value : (string) $state)))->color(fn (string $state): string => match ($state) {
                     'succeeded' => 'success',
                     'failed' => 'danger',

@@ -6,6 +6,21 @@ local cache_target = require "cache_key"
 local waf_body = require "waf_body"
 local domain_budget = require "domain_budget"
 local client_keys = require "client_key"
+local ip_list = require "ip_list"
+
+-- The commits of the rule engine and the rule set this image was built from, written at build time. A cell reports them in its
+-- status so the control plane can compare them with the pinned versions. Anything that is not a full commit id is dropped.
+local ruleset_versions = (function()
+    local file = io.open("/etc/cdnfoundry/ruleset-versions.json", "rb")
+    local decoded = file and cjson.decode(file:read(4096) or "")
+    if file then file:close() end
+    local versions = {}
+    for _, component in ipairs({"crs", "modsecurity"}) do
+        local value = type(decoded) == "table" and decoded[component]
+        versions[component] = type(value) == "string" and value:match("^%x+$") and #value == 40 and value or cjson.null
+    end
+    return versions
+end)()
 local ffi = require "ffi"
 ffi.cdef[[
 int kill(int pid, int sig);
@@ -14,6 +29,14 @@ int inet_pton(int af, const char *src, void *dst);
 local resty_sha256 = require "resty.sha256"
 local resty_string = require "resty.string"
 local M = {}
+
+-- A JSON null decodes to the truthy cjson.null userdata. Optional origin blocks (backup, failover) are stored as null when
+-- unset, so a plain truthiness test treats them as present and the next field access raises. This is a module field, not a
+-- local, because the file is at LuaJIT's limit of 200 locals in the main chunk.
+function M.present(value)
+    if value == nil or value == cjson.null then return nil end
+    return value
+end
 local telemetry_proof
 local state = { hosts = {}, certificates = {}, sequence = 0, generation_id = "bootstrap" }
 local path = os.getenv("EDGE_RUNTIME_FILE") or "/var/lib/cdnfoundry/runtime/active.json"
@@ -51,12 +74,34 @@ local function telemetry_proof_value()
     return telemetry_proof
 end
 
+-- The domain of the requested host, known before any access-phase code runs. The per-client request and connection limiters answer in an
+-- earlier phase than access(), so the access log of a request they refuse still names its domain. A host this cell does not serve is 0.
+function M.early_domain_id()
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local config = state.hosts[host]
+    return tostring(config and config.domain_id or 0)
+end
+
+-- The proof that goes with the early domain: only a host this cell serves gets one, so traffic for names nobody configured stays out of
+-- the telemetry exactly as before.
+function M.early_telemetry_proof()
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    if not state.hosts[host] then return "" end
+    return telemetry_proof_value()
+end
+
 -- Diagnostic headers (X-CDNF-* and Server) are shown only when the platform
 -- setting is on. Snapshots that predate the setting keep showing them.
 local function diagnostic_headers_enabled()
     local host = (ngx.var.host or ""):lower():gsub("%.$", "")
     local config = state.hosts[host]
-    return not (config and config.settings and config.settings.diagnostic_headers == false)
+    -- A host that is not served has no domain to opt in, so it never shows a diagnostic header.
+    if not config then return false end
+    local settings = config.settings
+    -- A snapshot with public headers carries the decision (platform master switch, domain choice, platform default) in one field.
+    local public = settings and settings.public_headers
+    if type(public) == "table" then return public.enabled == true and public.diagnostics == true end
+    return not (settings and settings.diagnostic_headers == false)
 end
 
 -- The control plane sends the state it sets from edge reports as a small overlay per domain, apart from the signed
@@ -87,17 +132,19 @@ end
 -- count toward containing a client or escalating a domain. The list is the "non_escalating" list of
 -- core/resources/contracts/security-event-reasons.json, which the control plane reads; tests/contract keeps the two equal.
 local ESCALATION_EXEMPT = {
+    challenge_solved = true,
     domain_quarantined = true, edge_emergency_mode = true, client_temporarily_blocked = true,
     invalid_method = true, unknown_host = true, unknown_sni = true,
     sni_host_mismatch = true, incident_method = true, incident_body_size = true,
-    challenge_required = true, challenge_invalid = true, custom_rule_block = true,
+    challenge_required = true, challenge_invalid = true, challenge_token_limited = true, custom_rule_block = true,
     custom_rule_challenge = true, custom_rule_log = true, custom_rule_rate_limited = true,
+    custom_rule_would_block = true, custom_rule_would_challenge = true, platform_rule_would_block = true, platform_rule_would_challenge = true,
     waf_rule_logged = true, waf_inspection_failed = true, rate_limit_state_full = true,
     platform_rule_block = true, platform_rule_challenge = true, platform_rule_log = true,
     platform_rule_rate_limited = true, sensitive_data_card = true, sensitive_data_iban = true,
     sensitive_data_private_key = true, sensitive_data_api_key = true, schema_unknown_path = true,
     schema_wrong_method = true, schema_missing_parameter = true, schema_invalid_parameter = true,
-    schema_body_too_large = true,
+    schema_body_too_large = true, schema_invalid_body = true, schema_unknown_field = true, jwt_invalid = true,
 }
 
 -- One client that causes this many escalating events in a minute is blocked on this cell for CLIENT_BAN_SECONDS, whatever the
@@ -118,12 +165,70 @@ local function event_client()
     return client_limit_key(ngx.var.remote_addr or "")
 end
 
+-- Offending clients for shared reputation. The cell keeps, for a few minutes, how many escalating events each client caused on each
+-- domain and how many requests it saw from that client since the first one, in a small dictionary of its own. It reports the heaviest
+-- of them in its status; the control plane keeps the reports of domains that opted in and drops the rest. Nothing on the request path
+-- reads this: a full dictionary or a missing one only means the client is not reported.
+local REP = {WINDOW = 300, MAXIMUM_KEYS = 1000, REPORTED = 50}
+
+-- Notes on the request's log line which client and which snapshot a mitigated or shadow-matched request met. The client key is a
+-- keyed hash (twelve hex characters) so a log never carries the counting key itself, and it differs on every node by design.
+function REP.trace()
+    if ngx.ctx.trace_noted then return end
+    local text = ngx.ctx.security_client and client_keys.text(ngx.ctx.security_client)
+    if not text then return end
+    ngx.ctx.trace_noted = true
+    local digest = resty_sha256:new()
+    digest:update("cdnf-client-key-v1|" .. (os.getenv("EDGE_STATUS_TOKEN") or "") .. "|" .. tostring(ngx.ctx.security_domain) .. "|" .. text)
+    ngx.var.cdn_client_key = resty_string.to_hex(digest:final()):sub(1, 12)
+    ngx.var.cdn_snapshot_sequence = tostring(math.floor(tonumber(state.sequence) or 0))
+end
+
+function REP.event(domain, client)
+    local dictionary = ngx.shared.client_reputation
+    if not dictionary or not client_keys.text(client) then return end
+    local key = tostring(domain) .. "|" .. client_keys.text(client)
+    if dictionary:get("e|" .. key) == nil then
+        local used = dictionary:incr("n|" .. math.floor(ngx.time() / REP.WINDOW), 1, 0, REP.WINDOW * 2)
+        if not used or used > REP.MAXIMUM_KEYS then return end
+    end
+    dictionary:incr("e|" .. key, 1, 0, REP.WINDOW)
+end
+
+-- Counts one finished request from a client that already has events, so the share of events among its requests is known.
+function REP.request()
+    local dictionary = ngx.shared.client_reputation
+    local domain, client = ngx.ctx.security_domain, ngx.ctx.security_client
+    if not dictionary or not domain or not client then return end
+    local text = client_keys.text(client)
+    if not text then return end
+    local key = tostring(domain) .. "|" .. text
+    if dictionary:get("e|" .. key) then dictionary:incr("q|" .. key, 1, 0, REP.WINDOW) end
+end
+
+function REP.report()
+    local dictionary = ngx.shared.client_reputation
+    local entries = {}
+    if not dictionary then return entries end
+    for _, name in ipairs(dictionary:get_keys(2048)) do
+        local domain, client = name:match("^e|(%d+)|(.+)$")
+        local events = domain and dictionary:get(name)
+        if events then
+            entries[#entries + 1] = {domain_id = tonumber(domain), client = client, events = events, requests = dictionary:get("q|" .. domain .. "|" .. client) or 0}
+        end
+    end
+    table.sort(entries, function(a, b) return a.events > b.events end)
+    for index = #entries, REP.REPORTED + 1, -1 do entries[index] = nil end
+    return #entries == 0 and cjson.empty_array or entries
+end
+
 -- Notes who caused an escalating event: distinct-client evidence for the control plane, and a per-client count that contains a
 -- single noisy client. A client the dictionary has no room for is simply not tracked.
 local function note_client_event(domain, reason)
     if ESCALATION_EXEMPT[reason] then return end
     local client = event_client()
     if not client or client == "" then return end
+    REP.event(domain, client)
     local clients = ngx.shared.client_events
     if not clients then return end
     local digest = ngx.md5(client)
@@ -149,14 +254,21 @@ local function note_client_event(domain, reason)
 end
 
 -- Whether the request's client is serving a ban on this cell.
-local function client_banned(domain)
+-- Seconds left on a client's temporary block for this domain, or nil when the client is not blocked. The block is a key with
+-- an expiry, so the remaining time is what the 429 tells the client to wait.
+local function client_ban_remaining(domain)
     local clients = ngx.shared.client_events
-    return clients ~= nil and clients:get("cb:" .. domain .. ":" .. ngx.md5(event_client())) == true
+    if clients == nil then return nil end
+    local key = "cb:" .. domain .. ":" .. ngx.md5(event_client())
+    if clients:get(key) ~= true then return nil end
+    local remaining = clients:ttl(key)
+    return (remaining and remaining > 0) and remaining or 1
 end
 
 -- Counts a security event for the reason and, when the request belongs to a domain, queues it for the next heartbeat.
 local function record_security_event(reason)
     ngx.shared.runtime_limits:incr("security:reason:" .. reason, 1, 0)
+    REP.trace()
     if ngx.ctx.security_domain then
         local events = ngx.shared.security_limits
         local key = "event:" .. tostring(ngx.ctx.security_domain) .. ":" .. reason
@@ -179,6 +291,52 @@ local function record_security_event(reason)
     end
 end
 
+-- The answer for a response the edge itself refuses or cannot complete: one small neutral page for a browser, a short JSON body for any
+-- other client, no body for HEAD, never cached. It names no product, project, vendor or runtime and carries no version, address,
+-- rule or topology. The reference is the request identifier, the same value the visitor receives in the public header.
+M.EDGE_PAGES = {
+    [400] = {"Bad request", "The request could not be understood."}, [403] = {"Access denied", "This request was not allowed."},
+    [404] = {"Not found", "There is nothing at this address."}, [405] = {"Method not allowed", "This address does not accept that request method."},
+    [408] = {"Request timeout", "The request took too long to arrive. Try again."}, [413] = {"Request too large", "The request is larger than this site accepts."},
+    [414] = {"Address too long", "The address in the request is too long."}, [421] = {"Unknown site", "This address is not served here."},
+    [429] = {"Too many requests", "Too many requests were sent. Wait a moment and try again."}, [431] = {"Request headers too large", "The request headers are larger than this site accepts."},
+    [500] = {"Something went wrong", "The request could not be completed. Try again shortly."}, [502] = {"Site unavailable", "The site could not be reached. Try again shortly."},
+    [503] = {"Temporarily unavailable", "This site cannot answer right now. Try again shortly."}, [504] = {"Site did not answer", "The site took too long to answer. Try again shortly."},
+}
+
+function M.error_response(status, retry_after)
+    local entry = M.EDGE_PAGES[status] or {"Request not completed", "The request could not be completed."}
+    local reference = ngx.var.request_id
+    ngx.status = status
+    ngx.header["Cache-Control"] = "no-store"
+    if retry_after then ngx.header["Retry-After"] = tostring(math.max(1, math.ceil(retry_after))) end
+    local accept = ngx.var.http_accept or ""
+    local html = accept:find("text/html", 1, true) ~= nil
+    if html then
+        ngx.header["Content-Type"] = "text/html; charset=utf-8"
+        ngx.header["Content-Security-Policy"] = "default-src 'none'; style-src 'nonce-" .. tostring(reference) .. "'"
+    else
+        ngx.header["Content-Type"] = "application/json"
+    end
+    if ngx.req.get_method() ~= "HEAD" then
+        if html then
+            ngx.print(table.concat({
+                '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+                '<title>', entry[1], '</title><meta name="robots" content="noindex">',
+                '<style nonce="', tostring(reference), '">body{margin:0;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;background:#fff;color:#1a1a1a}',
+                'main{max-width:30rem;padding:1.5rem}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.5rem 0}.ref{color:#595959;font-size:.875rem}',
+                '@media (prefers-color-scheme:dark){body{background:#141414;color:#ececec}.ref{color:#a8a8a8}}</style></head><body><main>',
+                '<h1>', entry[1], '</h1><p>', entry[2], '</p>',
+                reference and ('<p class="ref">Reference: ' .. tostring(reference) .. '</p>') or '',
+                '</main></body></html>',
+            }))
+        else
+            ngx.print(cjson.encode({error = "request_not_completed", status = status, message = entry[2], reference = reference}))
+        end
+    end
+    return ngx.exit(ngx.HTTP_OK)
+end
+
 local function security_reject(status, reason)
     ngx.shared.runtime_limits:incr("capacity:rejected_requests", 1, 0)
     record_security_event(reason)
@@ -186,6 +344,26 @@ local function security_reject(status, reason)
     ngx.var.cdn_security_reason = reason
     ngx.var.cdn_security_action = "block"
     local body = ngx.ctx.reject_body
+    local retry_after = status == 429 and tonumber(ngx.ctx.retry_after) or nil
+    if retry_after then
+        ngx.header["Retry-After"] = tostring(math.max(1, math.ceil(retry_after)))
+        -- A client that does not ask for HTML (an API client, a script) gets the reason in a form it can read.
+        local accept = ngx.var.http_accept or ""
+        if not body and not accept:find("text/html", 1, true) then
+            ngx.status = 429
+            ngx.header["Content-Type"] = "application/json"
+            ngx.header["Cache-Control"] = "no-store"
+            ngx.print('{"error":"rate_limited","message":"Too many requests.","retry_after":' .. tostring(math.max(1, math.ceil(retry_after))) .. '}')
+            return ngx.exit(ngx.HTTP_OK)
+        end
+    end
+    if ngx.ctx.reject_json and not body then
+        ngx.status = status
+        ngx.header["Content-Type"] = "application/json"
+        ngx.header["Cache-Control"] = "no-store"
+        ngx.print(ngx.ctx.reject_json)
+        return ngx.exit(ngx.HTTP_OK)
+    end
     if body then
         -- A rejection that explains itself, such as the incident challenge page: the status is the rejection's own.
         ngx.status = status
@@ -195,7 +373,7 @@ local function security_reject(status, reason)
         ngx.print(body)
         return ngx.exit(ngx.HTTP_OK)
     end
-    return ngx.exit(status)
+    return M.error_response(status)
 end
 
 
@@ -218,7 +396,10 @@ local function incident_for(config)
     return nil
 end
 
-local CHALLENGE_PATH = "/.cdnf/challenge"
+local CHALLENGE_PATH = "/.chk/verify"
+-- The path and cookie before the challenge lost its product name stay accepted, so a challenge page already in a visitor's browser
+-- still verifies and a token issued before the change still passes. Only the neutral names are issued.
+M.LEGACY_PATH = "/.cdnf/challenge"
 -- The proof-of-work difficulty in leading zero bits: 16 by default, settable per cell with EDGE_CHALLENGE_BITS from 12 (a few
 -- thousand hashes) to 24 (millions, noticeable on a phone). A value outside that range is refused and the default applies.
 local CHALLENGE_BITS = 16
@@ -231,9 +412,42 @@ do
         ngx.log(ngx.ERR, "EDGE_CHALLENGE_BITS must be a whole number from 12 to 24; using 16")
     end
 end
+-- Difficulty rises for a client or domain that shows signs of abuse, never above this cap (EDGE_CHALLENGE_MAX_BITS, from the base
+-- to 24). The default, 17 bits or the base if that is higher, is what the slowest device of the browser suite solves with a 95th
+-- percentile of 3 seconds or less: one worker at about 200,000 hashes a second, where 17 bits takes 2.0 seconds. The cap keeps it so.
+local CHALLENGE_MAX_BITS = math.min(24, math.max(CHALLENGE_BITS, 17))
+do
+    local configured = os.getenv("EDGE_CHALLENGE_MAX_BITS")
+    local bits = tonumber(configured)
+    if bits and bits == math.floor(bits) and bits >= CHALLENGE_BITS and bits <= 24 then
+        CHALLENGE_MAX_BITS = bits
+    elseif configured and configured ~= "" then
+        ngx.log(ngx.ERR, "EDGE_CHALLENGE_MAX_BITS must be a whole number from the base difficulty to 24; using ", CHALLENGE_MAX_BITS)
+    end
+end
 -- A token follows its client across the client's own address changes: it is bound to the client key (an IPv6 address counts under its
--- prefix), not to the exact address. Binding to the User-Agent as well is a stricter option, EDGE_CHALLENGE_BIND_USER_AGENT=true.
-local CHALLENGE_BIND_USER_AGENT = os.getenv("EDGE_CHALLENGE_BIND_USER_AGENT") == "true"
+-- prefix), not to the exact address, and by default to the browser family in the User-Agent, so a token copied to a script or to another
+-- browser stops working while a browser update does not. EDGE_CHALLENGE_BIND_USER_AGENT is "family" (default), "exact" (the whole
+-- header, also "true") or "off". The family is a claim the client makes, so this narrows token sharing and is not proof of anything.
+local CHALLENGE_BIND_USER_AGENT = "family"
+do
+    local configured = os.getenv("EDGE_CHALLENGE_BIND_USER_AGENT")
+    if configured == "exact" or configured == "true" then CHALLENGE_BIND_USER_AGENT = "exact"
+    elseif configured == "off" or configured == "false" then CHALLENGE_BIND_USER_AGENT = "off"
+    elseif configured and configured ~= "" and configured ~= "family" then
+        ngx.log(ngx.ERR, "EDGE_CHALLENGE_BIND_USER_AGENT must be family, exact or off; using family")
+    end
+end
+-- The requests one token may make in a minute on one cell. A token handed to many machines runs out quickly; a person does not.
+local CHALLENGE_TOKEN_REQUESTS_PER_MINUTE = 600
+do
+    local configured = tonumber(os.getenv("EDGE_CHALLENGE_TOKEN_REQUESTS_PER_MINUTE"))
+    if configured and configured == math.floor(configured) and configured >= 30 and configured <= 100000 then
+        CHALLENGE_TOKEN_REQUESTS_PER_MINUTE = configured
+    elseif os.getenv("EDGE_CHALLENGE_TOKEN_REQUESTS_PER_MINUTE") then
+        ngx.log(ngx.ERR, "EDGE_CHALLENGE_TOKEN_REQUESTS_PER_MINUTE must be a whole number from 30 to 100000; using 600")
+    end
+end
 local CHALLENGE_SEED_SECONDS = 300
 local CHALLENGE_ISSUES_PER_MINUTE = 30
 local CHALLENGE_TOKEN_SECONDS = 3600
@@ -245,12 +459,54 @@ local function sha256_raw(data)
     return digest:final()
 end
 
--- HMAC-SHA256 with a per-cell key derived from the cell's own secret, so a token or seed from one cell means nothing on another.
-local function hmac_sha256_hex(message)
+-- The platform's challenge keys reach a cell over the private control channel (never in a snapshot) and live in shared memory. A
+-- token or seed names the key that signed it, so any cell holding the key checks it. A cell without keys, or a token signed before
+-- they arrived, falls back to the cell's own derived key, which is valid only on that cell.
+local CHAL = {LOCAL = "local", keys_cache = {}}
+
+local function local_challenge_key()
     if not challenge_key then
         challenge_key = sha256_raw("cdnf-challenge-v1|" .. (os.getenv("EDGE_STATUS_TOKEN") or "") .. "|" .. (os.getenv("EDGE_CELL_NAME") or ""))
     end
-    local key = challenge_key .. string.rep("\0", 64 - #challenge_key)
+    return challenge_key
+end
+
+-- The keys this cell holds, decoded once per stored value. Each key's own end time is checked by this cell's clock.
+function CHAL.keys()
+    local raw = ngx.shared.runtime_limits:get("challenge:keys")
+    if not raw then return nil end
+    local cached = CHAL.keys_cache[raw]
+    if cached == nil then
+        local decoded = cjson.decode(raw)
+        cached = type(decoded) == "table" and type(decoded.keys) == "table" and decoded or false
+        CHAL.keys_cache = {[raw] = cached}
+    end
+    return cached or nil
+end
+
+-- The key a new token or seed is signed with: the active platform key, else the cell's own.
+function CHAL.signing()
+    local held = CHAL.keys()
+    for _, key in ipairs(held and held.keys or {}) do
+        if key.signing == true and (key.not_after == nil or key.not_after > ngx.time()) then return key.id, key.secret end
+    end
+    return CHAL.LOCAL, nil
+end
+
+-- The raw key that checks a token or seed naming `kid`, or nil when this cell does not hold it, it has ended, or it was revoked.
+function CHAL.verifying(kid)
+    if kid == CHAL.LOCAL then return local_challenge_key() end
+    local held = CHAL.keys()
+    for _, key in ipairs(held and held.keys or {}) do
+        if key.id == kid and (key.not_after == nil or key.not_after > ngx.time()) then return key.secret end
+    end
+    return nil
+end
+
+-- HMAC-SHA256. The key is a platform key (64 hex characters) or the cell's own derived key.
+local function hmac_sha256_hex(message, secret_hex)
+    local raw = secret_hex and (secret_hex:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end)) or local_challenge_key()
+    local key = raw .. string.rep("\0", 64 - #raw)
     local ipad, opad = {}, {}
     for i = 1, 64 do
         local byte = key:byte(i)
@@ -267,20 +523,41 @@ local function constant_time_equal(a, b)
     return difference == 0
 end
 
--- A token and a seed are bound to one domain and one client key, and to the user agent only when the cell is set to bind it.
+-- The browser family a User-Agent claims. Anything that is not a recognised browser is "other", which includes scripts.
+function CHAL.user_agent_family(agent)
+    agent = (agent or ""):lower()
+    if agent:find("edg/", 1, true) or agent:find("edga/", 1, true) or agent:find("edgios/", 1, true) then return "edge" end
+    if agent:find("opr/", 1, true) or agent:find("opera", 1, true) then return "opera" end
+    if agent:find("firefox/", 1, true) or agent:find("fxios/", 1, true) then return "firefox" end
+    if agent:find("chrome/", 1, true) or agent:find("crios/", 1, true) or agent:find("chromium/", 1, true) then return "chrome" end
+    if agent:find("safari/", 1, true) and agent:find("version/", 1, true) then return "safari" end
+    return "other"
+end
+
+-- A token and a seed are bound to one domain and one client key, and to the user agent family or the whole header per the cell's setting.
 local function client_binding(client)
     local key = tostring(client_limit_key(client))
-    local material = CHALLENGE_BIND_USER_AGENT and (key .. "|" .. (ngx.var.http_user_agent or "")) or key
+    local material = key
+    if CHALLENGE_BIND_USER_AGENT == "exact" then
+        material = key .. "|" .. (ngx.var.http_user_agent or "")
+    elseif CHALLENGE_BIND_USER_AGENT == "family" then
+        material = key .. "|" .. CHAL.user_agent_family(ngx.var.http_user_agent)
+    end
     return resty_string.to_hex(sha256_raw(material)):sub(1, 16)
 end
 
+-- A token is `key id . domain . expiry . binding . mac`. The key id picks the platform key (or this cell's own) that signed it, and the
+-- mac covers the key id, so a token cannot be moved to another key.
 local function valid_challenge_token(config, client)
-    local token = ngx.var.cookie_cdnf_chal
+    local token = ngx.var.cookie__chk or ngx.var.cookie_cdnf_chal
     if type(token) ~= "string" or #token > 200 then return false end
-    local domain, expires, binding, mac = token:match("^(%d+)%.(%d+)%.(%x+)%.(%x+)$")
-    if not domain or tonumber(domain) ~= tonumber(config.domain_id or 0) or tonumber(expires) <= ngx.time() then return false end
+    local kid, domain, expires, binding, mac = token:match("^(%w+)%.(%d+)%.(%d+)%.(%x+)%.(%x+)$")
+    if not kid or tonumber(domain) ~= tonumber(config.domain_id or 0) or tonumber(expires) <= ngx.time() then return false end
     if binding ~= client_binding(client) then return false end
-    return constant_time_equal(mac, hmac_sha256_hex("token|" .. domain .. "|" .. expires .. "|" .. binding))
+    local secret = CHAL.verifying(kid)
+    if not secret then return false end
+    local valid = constant_time_equal(mac, hmac_sha256_hex("token|" .. kid .. "|" .. domain .. "|" .. expires .. "|" .. binding, kid ~= CHAL.LOCAL and secret or nil))
+    return valid, mac
 end
 
 local function leading_zero_bits(raw)
@@ -295,7 +572,25 @@ local function leading_zero_bits(raw)
     return bits
 end
 
-local function challenge_page(seed, nonce)
+-- The difficulty a seed asks for: the base, two bits more for a client with three or more recent security events on this domain (its
+-- penalty-box evidence), one more while the domain is restricted, and never above the cap. A bit doubles the expected work.
+function CHAL.difficulty(config)
+    local extra = 0
+    local domain = tostring(config.domain_id or config.domain)
+    local clients = ngx.shared.client_events
+    local client = event_client()
+    if clients and client and client ~= "" then
+        local digest, minute = ngx.md5(client), math.floor(ngx.time() / 60)
+        local recent = (clients:get("cs:" .. domain .. ":" .. digest .. ":" .. minute) or 0) + (clients:get("cs:" .. domain .. ":" .. digest .. ":" .. (minute - 1)) or 0)
+        if recent >= 3 then extra = extra + 2 end
+    end
+    local raw = ngx.shared.runtime_limits:get("overlay:" .. domain)
+    local overlay = raw and cjson.decode(raw)
+    if type(overlay) == "table" and overlay.state == "restricted" then extra = extra + 1 end
+    return math.min(CHALLENGE_MAX_BITS, CHALLENGE_BITS + extra)
+end
+
+local function challenge_page(seed, nonce, bits)
     return table.concat({
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
         '<title>Checking your browser</title><meta name="robots" content="noindex">',
@@ -303,61 +598,113 @@ local function challenge_page(seed, nonce)
         'main{max-width:30rem;padding:1.5rem}h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.5rem 0}',
         '@media (prefers-color-scheme:dark){body{background:#141414;color:#ececec}}</style></head><body><main>',
         '<h1>Checking your browser</h1>',
-        '<p id="status" role="status" aria-live="polite">This takes a few seconds. The page continues on its own.</p>',
+        '<p id="status" role="status" aria-live="polite"></p>',
         '<noscript><p>This site is handling a flood of requests and needs JavaScript to confirm that a person is visiting. ',
         'Turn JavaScript on and reload, or contact the site owner.</p></noscript>',
-        '<script nonce="', nonce, '">(async()=>{const seed="', seed, '",bits=', tostring(CHALLENGE_BITS), ',status=document.getElementById("status");',
-        'try{const enc=new TextEncoder();const lead=h=>{let n=0;for(const b of h){if(b===0){n+=8;continue}n+=Math.clz32(b)-24;break}return n};',
-        'let c=0;for(;;c++){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(seed+":"+c)));if(lead(h)>=bits)break}',
-        'const r=await fetch("', CHALLENGE_PATH, '",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},credentials:"same-origin",body:"seed="+encodeURIComponent(seed)+"&counter="+c});',
-        'if(r.ok){location.reload()}else{status.textContent="Verification failed. Reload the page to try again."}}',
-        'catch(e){status.textContent="This browser cannot complete the check. Try a current browser over HTTPS."}})();</script></main></body></html>',
+        '<script id="solver" nonce="', nonce, '">', CHAL.solver_source(), '</script>',
+        '<script nonce="', nonce, '">(function(){var seed="', seed, '",bits=', tostring(bits), ',status=document.getElementById("status"),done=false,workers=[];',
+        'function fail(text){status.textContent=text}status.textContent="This takes a few seconds. The page continues on its own.";',
+        'function finish(counter){if(done)return;done=true;workers.forEach(function(w){w.terminate()});',
+        'fetch("', CHALLENGE_PATH, '",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},credentials:"same-origin",body:"seed="+encodeURIComponent(seed)+"&counter="+counter})',
+        '.then(function(r){if(r.ok){location.reload()}else{fail("Verification failed. Reload the page to try again.")}},function(){fail("The check could not reach the site. Reload the page to try again.")})}',
+        -- The work is split over a few workers so the page stays responsive and a phone with several cores uses them; if a worker cannot
+        -- start, the page's own thread does the same search in short slices.
+        'function inline(){var next=0,slice=function(){var c=window.chkSolver.search(seed,bits,next,1,5000);next+=5000;if(c>=0){finish(c)}else{setTimeout(slice,0)}};slice()}',
+        'try{var count=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1)),source=document.getElementById("solver").textContent,',
+        'url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));',
+        'for(var i=0;i<count;i++){var worker=new Worker(url);worker.onmessage=function(e){finish(e.data)};',
+        'worker.onerror=function(){if(!done&&workers.length){workers.forEach(function(w){w.terminate()});workers=[];inline()}};',
+        'workers.push(worker);worker.postMessage({seed:seed,bits:bits,start:i,step:count})}}',
+        'catch(e){workers=[];inline()}})();</script></main></body></html>',
     })
+end
+
+-- The solver the challenge page runs, read once from the image. A cell without the file cannot serve a challenge page, so the failure
+-- is logged where an operator will see it.
+function CHAL.solver_source()
+    if CHAL.solver == nil then
+        local file = io.open("/etc/cdnfoundry/challenge_solver.js", "rb")
+        CHAL.solver = file and file:read("*a") or false
+        if file then file:close() else ngx.log(ngx.ERR, "challenge_solver.js is missing; the challenge page cannot solve") end
+    end
+    return CHAL.solver or ""
+end
+
+-- The body a client that does not ask for HTML gets from a challenge refusal: the reason in a form a program can read.
+function CHAL.refusal(reason, message)
+    return cjson.encode({error = reason, message = message})
 end
 
 -- Returns nil when the request may continue; otherwise it has answered and the caller returns the result.
 local function enforce_challenge(config, incident, client, trusted)
     local method = ngx.req.get_method()
     local uri = ngx.var.uri or "/"
-    if uri == CHALLENGE_PATH then
+    if uri == CHALLENGE_PATH or uri == M.LEGACY_PATH then
         if method ~= "POST" then return security_reject(405, "invalid_method") end
         ngx.req.read_body()
         local raw = ngx.req.get_body_data() or ""
         if #raw > 512 then return security_reject(413, "body_too_large") end
         local seed, counter = raw:match("^seed=([%w%%%.%-_]+)&counter=(%d+)$")
         seed = seed and ngx.unescape_uri(seed)
-        local domain, issued, bits, mac = (seed or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%x+)$")
-        local valid = domain and tonumber(domain) == tonumber(config.domain_id or 0) and tonumber(issued) + CHALLENGE_SEED_SECONDS >= ngx.time()
-            and tonumber(issued) <= ngx.time() + 5 and tonumber(bits) == CHALLENGE_BITS and #counter <= 12
-            and constant_time_equal(mac, hmac_sha256_hex("seed|" .. domain .. "|" .. issued .. "|" .. bits .. "|" .. client_binding(client)))
-            and leading_zero_bits(sha256_raw(seed .. ":" .. counter)) >= CHALLENGE_BITS
-        if not valid then return security_reject(403, "challenge_invalid") end
+        local kid, domain, issued, bits, nonce, mac = (seed or ""):match("^(%w+)%.(%d+)%.(%d+)%.(%d+)%.(%x+)%.(%x+)$")
+        local secret = kid and CHAL.verifying(kid)
+        local valid = secret and tonumber(domain) == tonumber(config.domain_id or 0) and tonumber(issued) + CHALLENGE_SEED_SECONDS >= ngx.time()
+            and tonumber(issued) <= ngx.time() + 5 and tonumber(bits) >= CHALLENGE_BITS and tonumber(bits) <= CHALLENGE_MAX_BITS and #counter <= 12
+            and constant_time_equal(mac, hmac_sha256_hex("seed|" .. kid .. "|" .. domain .. "|" .. issued .. "|" .. bits .. "|" .. nonce .. "|" .. client_binding(client), kid ~= CHAL.LOCAL and secret or nil))
+            and leading_zero_bits(sha256_raw(seed .. ":" .. counter)) >= tonumber(bits)
+        if not valid then ngx.ctx.reject_json = CHAL.refusal("challenge_invalid", "The challenge answer was not accepted. Load the site in a browser to try again."); return security_reject(403, "challenge_invalid") end
         -- A seed works once: replaying a solved seed, or a seed from another client, is refused.
         local added = ngx.shared.runtime_limits:add("challenge:used:" .. ngx.md5(seed), true, CHALLENGE_SEED_SECONDS)
         if not added then return security_reject(403, "challenge_invalid") end
         local expires = math.min(tonumber(incident.expires_at), ngx.time() + CHALLENGE_TOKEN_SECONDS)
         local binding = client_binding(client)
-        local token = tostring(config.domain_id or 0) .. "." .. tostring(expires) .. "." .. binding .. "." .. hmac_sha256_hex("token|" .. tostring(config.domain_id or 0) .. "|" .. tostring(expires) .. "|" .. binding)
-        ngx.header["Set-Cookie"] = "cdnf_chal=" .. token .. "; Path=/; Max-Age=" .. tostring(expires - ngx.time()) .. "; HttpOnly; SameSite=Lax" .. (ngx.var.https == "on" and "; Secure" or "")
+        local signing_id, signing_secret = CHAL.signing()
+        local token = signing_id .. "." .. tostring(config.domain_id or 0) .. "." .. tostring(expires) .. "." .. binding .. "." .. hmac_sha256_hex("token|" .. signing_id .. "|" .. tostring(config.domain_id or 0) .. "|" .. tostring(expires) .. "|" .. binding, signing_secret)
+        ngx.header["Set-Cookie"] = "_chk=" .. token .. "; Path=/; Max-Age=" .. tostring(expires - ngx.time()) .. "; HttpOnly; SameSite=Lax" .. (ngx.var.https == "on" and "; Secure" or "")
         ngx.header["Cache-Control"] = "no-store"
+        -- A solved challenge is rare (one per visitor per token lifetime), so its log line may carry the client key. It lets the
+        -- control plane see a client that was blocked and then proved to be a person; the request itself stays allowed.
+        ngx.var.cdn_security_reason = "challenge_solved"
+        REP.trace()
         ngx.status = 204
         return ngx.exit(ngx.HTTP_NO_CONTENT)
     end
-    if trusted or valid_challenge_token(config, client) then return nil end
+    if trusted then return nil end
+    local token_valid, token_mac = valid_challenge_token(config, client)
+    if token_valid then
+        -- Each token has its own request budget on this cell, so one token passed to many machines stops working.
+        local exceeded, retry_after = CHAL.token_over_budget(config, token_mac)
+        if exceeded then
+            ngx.ctx.retry_after = retry_after
+            return security_reject(429, "challenge_token_limited")
+        end
+        return nil
+    end
     for _, prefix in ipairs(incident.challenge_bypass_prefixes or {}) do
         if type(prefix) == "string" and prefix ~= "" and uri:sub(1, #prefix) == prefix then return nil end
     end
+    -- Methods the domain chose to let through without a challenge, such as OPTIONS for a browser's preflight request.
+    for _, allowed_method in ipairs(incident.challenge_bypass_methods or {}) do
+        if allowed_method == method then return nil end
+    end
     -- Only a person's page load gets the challenge; every other request without a token is refused, so a script never reaches the origin.
     local accepts_html = (method == "GET" or method == "HEAD") and (ngx.var.http_accept or ""):find("text/html", 1, true)
-    if not accepts_html then return security_reject(403, "challenge_required") end
+    if not accepts_html then
+        ngx.ctx.reject_json = CHAL.refusal("challenge_required", "This site is asking visitors to complete a browser check. Open it in a browser first.")
+        return security_reject(403, "challenge_required")
+    end
     local issues = ngx.shared.runtime_limits:incr("challenge:issue:" .. ngx.md5(client_limit_key(client)) .. ":" .. math.floor(ngx.time() / 60), 1, 0, 120)
     if not issues or issues > CHALLENGE_ISSUES_PER_MINUTE then return security_reject(429, "client_rate_exceeded") end
     local issued = tostring(ngx.time())
     local binding = client_binding(client)
-    local seed = tostring(config.domain_id or 0) .. "." .. issued .. "." .. tostring(CHALLENGE_BITS) .. "." .. hmac_sha256_hex("seed|" .. tostring(config.domain_id or 0) .. "|" .. issued .. "|" .. tostring(CHALLENGE_BITS) .. "|" .. binding)
+    local signing_id, signing_secret = CHAL.signing()
+    local bits = CHAL.difficulty(config)
+    -- Two page loads in the same second would otherwise get the same seed, and the second would be refused as a replay of the first.
+    local nonce = resty_string.to_hex(sha256_raw(tostring(ngx.var.request_id) .. tostring(ngx.now()) .. tostring(math.random())):sub(1, 6))
+    local seed = signing_id .. "." .. tostring(config.domain_id or 0) .. "." .. issued .. "." .. tostring(bits) .. "." .. nonce .. "." .. hmac_sha256_hex("seed|" .. signing_id .. "|" .. tostring(config.domain_id or 0) .. "|" .. issued .. "|" .. tostring(bits) .. "|" .. nonce .. "|" .. binding, signing_secret)
     local nonce = ngx.var.request_id or ngx.md5(seed)
-    ngx.ctx.reject_body = challenge_page(seed, nonce)
-    ngx.ctx.reject_csp = "default-src 'none'; script-src 'nonce-" .. nonce .. "'; style-src 'nonce-" .. nonce .. "'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    ngx.ctx.reject_body = challenge_page(seed, nonce, bits)
+    ngx.ctx.reject_csp = "default-src 'none'; script-src 'nonce-" .. nonce .. "'; style-src 'nonce-" .. nonce .. "'; connect-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'"
     return security_reject(403, "challenge_required")
 end
 
@@ -530,8 +877,173 @@ local function load_leaked_passwords()
     set:set("count", count)
 end
 
+-- Counter-backed usage (accounting path B). Each request adds to a fixed key per domain and measure in a shared dictionary; a timer closes
+-- UTC-aligned five-minute buckets into a small ring the agent reads. A key is never built per bucket. Memory is bounded by the domains
+-- this cell counts times seven measures: a domain that no longer fits, and a request without a domain, adds to one unattributed key set
+-- and never evicts another domain's count. The request path makes no network call and a failure here never changes a response.
+-- Definitions match the analytics path: requests are allowed requests, bytes in are the request length, bytes out are the bytes sent
+-- (headers included), cache-served requests are cache hits, and a mitigation is a request the cell refused.
+do
+    local USAGE = {BUCKET = 300, -- the production width; EDGE_USAGE_BUCKET_SECONDS (10 to 300) exists only so the cell test does not wait five minutes
+         KEEP = 6, MAXIMUM_DOMAINS = 50000, NAMES = {"r", "bi", "bo", "ch", "cb", "or", "m"}, KEYS = {}, SEEN = {}, SEEN_COUNT = 0}
+    for index, name in ipairs(USAGE.NAMES) do USAGE.KEYS[index] = "u:0:" .. name end
+    -- EDGE_USAGE_COUNTERS_DISABLED=true stops counting and rotating on this cell; the listing then reports no generation, so the agent sends nothing.
+    USAGE.DISABLED = (os.getenv("EDGE_USAGE_COUNTERS_DISABLED") or "") == "true"
+    do
+        local override = tonumber(os.getenv("EDGE_USAGE_BUCKET_SECONDS") or "")
+        if override and override >= 10 and override <= 300 and override % 1 == 0 then USAGE.BUCKET = override end
+    end
+    local usage_key_cache, usage_key_count = {}, 0
+
+    local function usage_keys(domain)
+        local keys = usage_key_cache[domain]
+        if keys then return keys end
+        keys = {}
+        local prefix = "u:" .. domain .. ":"
+        for index, name in ipairs(USAGE.NAMES) do keys[index] = prefix .. name end
+        if usage_key_count < USAGE.MAXIMUM_DOMAINS then usage_key_cache[domain] = keys; usage_key_count = usage_key_count + 1 end
+        return keys
+    end
+
+    local function usage_add(dictionary, keys, index, amount)
+        if amount > 0 and not dictionary:incr(keys[index], amount, 0) then dictionary:incr(USAGE.KEYS[index], amount, 0) end
+    end
+
+    -- A domain joins the list the rotation walks the first time any worker counts it. Past the bound it is counted as unattributed.
+    -- Entries are numbered, never appended to one string, so two workers registering at once cannot lose a domain.
+    local function usage_domain(dictionary, domain)
+        if USAGE.SEEN[domain] then return true end
+        local buckets = ngx.shared.usage_buckets
+        if buckets:add("seen:" .. domain, true) then
+            local index = buckets:incr("domain_count", 1, 0)
+            if not index or index > USAGE.MAXIMUM_DOMAINS or not buckets:set("d:" .. index, domain) then
+                buckets:delete("seen:" .. domain)
+                if index then buckets:incr("domain_count", -1) end
+                return false
+            end
+        end
+        USAGE.SEEN[domain] = true
+        return true
+    end
+
+    function M.usage_count()
+        if USAGE.DISABLED then return end
+        local dictionary = ngx.shared.usage_counters
+        if not dictionary or not ngx.shared.usage_buckets then return end
+        -- An allowed request is served after an internal redirect, which resets ngx.ctx; the variable the access log reads survives it.
+        local domain = ngx.ctx.security_domain
+        if domain == nil then
+            local logged = ngx.var.cdn_domain_id
+            if logged and logged ~= "" and logged ~= "0" and logged ~= "null" then domain = logged end
+        end
+        -- A request the nginx limiters refused never reached access(), so its action is still "allow"; the limiter reason marks it a mitigation.
+        local allowed = ngx.var.cdn_security_action == "allow" and (ngx.var.cdn_limiter_reason or "") == ""
+        local keys
+        if domain ~= nil and usage_domain(dictionary, tostring(domain)) then keys = usage_keys(tostring(domain)) else keys = USAGE.KEYS end
+        if not allowed then return usage_add(dictionary, keys, 7, 1) end
+        usage_add(dictionary, keys, 1, 1)
+        usage_add(dictionary, keys, 2, tonumber(ngx.var.request_length) or 0)
+        local sent = tonumber(ngx.var.bytes_sent) or 0
+        usage_add(dictionary, keys, 3, sent)
+        if ngx.var.upstream_cache_status == "HIT" then
+            usage_add(dictionary, keys, 4, 1)
+            usage_add(dictionary, keys, 5, sent)
+        end
+        local upstream = ngx.var.upstream_addr
+        if upstream and upstream ~= "" then usage_add(dictionary, keys, 6, 1) end
+    end
+
+    -- Takes and clears the counts of one bucket. Subtracting what was read keeps every request that arrives meanwhile for the next bucket.
+    local function usage_take(dictionary, domain)
+        local keys = domain == "0" and USAGE.KEYS or usage_keys(domain)
+        local values, any = {}, false
+        for index, key in ipairs(keys) do
+            local value = dictionary:get(key)
+            if value and value > 0 then
+                dictionary:incr(key, -value)
+                values[USAGE.NAMES[index]] = value
+                any = true
+            end
+        end
+        return any and values or nil
+    end
+
+    function USAGE.rotate(premature)
+        if premature then return end
+        local dictionary, buckets = ngx.shared.usage_counters, ngx.shared.usage_buckets
+        if not dictionary or not buckets then return end
+        local boundary = buckets:get("next_boundary")
+        if not boundary or ngx.time() < boundary then return end
+        -- One worker closes the bucket; the claim expires so a worker that died holding it cannot stop the next attempt.
+        if not buckets:add("closing:" .. boundary, true, 30) then return end
+        local base = buckets:get("base")
+        local first = true
+        while boundary <= ngx.time() do
+            local sequence = buckets:incr("sequence", 1, 0)
+            local report = {sequence = sequence, bucket_start = boundary - USAGE.BUCKET, domains = {}}
+            if sequence == 1 and buckets:get("partial_first") then report.partial = true end
+            if first then
+                for index = 1, buckets:get("domain_count") or 0 do
+                    -- An entry a worker has numbered but not stored yet is read by the next bucket; its counts stay in the dictionary.
+                    local domain = buckets:get("d:" .. index)
+                    local values = domain and usage_take(dictionary, domain)
+                    if values then report.domains[domain] = values end
+                    if index % 2000 == 0 then ngx.sleep(0) end
+                end
+                local unattributed = usage_take(dictionary, "0")
+                if unattributed then report.unattributed = unattributed end
+                first = false
+            end
+            if next(report.domains) == nil then report.domains = cjson.empty_array end
+            buckets:set("b:" .. sequence, cjson.encode(report))
+            buckets:delete("b:" .. (sequence - USAGE.KEEP))
+            buckets:set("highest", sequence)
+            boundary = boundary + USAGE.BUCKET
+            buckets:set("next_boundary", boundary)
+        end
+        buckets:delete("closing:" .. (boundary - USAGE.BUCKET))
+    end
+
+    function M.usage_start()
+        if USAGE.DISABLED then return end
+        local dictionary, buckets = ngx.shared.usage_counters, ngx.shared.usage_buckets
+        if not dictionary or not buckets then return end
+        -- The first worker of a cell process starts a generation. A reload keeps the dictionaries and so the generation; a restart does not.
+        if buckets:add("generation", ngx.md5(tostring(ngx.now()) .. ":" .. tostring(ngx.worker.pid()) .. ":" .. tostring(math.random(1, 2147483647)))) then
+            local now = ngx.time()
+            local base = now - now % USAGE.BUCKET
+            buckets:set("base", base)
+            buckets:set("next_boundary", base + USAGE.BUCKET)
+            buckets:set("sequence", 0)
+            buckets:set("highest", 0)
+            if now ~= base then buckets:set("partial_first", true) end
+        end
+        local ok, err = ngx.timer.every(1, USAGE.rotate)
+        if not ok then ngx.log(ngx.ERR, "usage rotation timer failed: ", err) end
+    end
+    -- The closed buckets after a sequence, for the local agent. The cell keeps the newest few; the agent journals them durably and tells the
+    -- control plane about any sequence it never saw as lost, so a gap here is never read as zero.
+    function M.usage_buckets()
+        local expected = os.getenv("EDGE_STATUS_TOKEN") or ""
+        local supplied = ngx.req.get_headers()["x-edge-status-token"] or ""
+        if expected == "" or supplied ~= expected then return ngx.exit(404) end
+        local buckets = ngx.shared.usage_buckets
+        local after = math.max(0, math.floor(tonumber(ngx.var.arg_after) or 0))
+        local highest = (buckets and buckets:get("highest")) or 0
+        local result = {}
+        for sequence = math.max(after + 1, highest - USAGE.KEEP + 1), highest do
+            local raw = buckets:get("b:" .. sequence)
+            if raw then result[#result + 1] = cjson.decode(raw) end
+        end
+        ngx.header["Content-Type"] = "application/json"
+        ngx.say(cjson.encode({data = {cell = os.getenv("EDGE_CELL_NAME") or cjson.null, generation = buckets and buckets:get("generation") or cjson.null, base = buckets and buckets:get("base") or cjson.null,
+            highest = highest, buckets = #result == 0 and cjson.empty_array or result}}))
+    end
+end
+
 function M.start()
     refresh(false)
+    M.usage_start()
     load_leaked_passwords()
     geoip.refresh()
     local geo_timer_ok, geo_timer_error = ngx.timer.every(30, geoip.refresh)
@@ -772,6 +1284,61 @@ end
 -- scoring listener, which answers with a redirect whose address carries the points. The listener receives the whole decoded body
 -- with its own Content-Length, whatever framing the client used. Returns the scores, or nil and the reason no score exists: the
 -- body was too large, unreadable or encoded, or the listener failed. A request without a score has not been inspected.
+local MAX_MATCHED_RULES = 8
+
+-- The rule that best names why a request was blocked: the first match outside the protocol-enforcement categories (920, 921),
+-- which only describe how the request was framed, or the first match when only those matched.
+local function primary_rule(rule_ids)
+    for _, id in ipairs(rule_ids) do
+        local category = math.floor(id / 1000)
+        if category ~= 920 and category ~= 921 then return id end
+    end
+    return rule_ids[1]
+end
+
+local MAX_SCOPED_EXCLUSIONS = 20
+local MAX_OFF_ENTRIES = 160
+
+-- Whether a request is inside the scope of an exclusion: its method is listed (or none is) and its normalized path is the
+-- prefix or below it (or no prefix is given). nginx's $uri is already percent-decoded with dot segments resolved, and a prefix
+-- is stored without percent escapes, dot segments or empty segments, so a client cannot spell its way out of or into a scope.
+local function exclusion_applies(entry, method, uri)
+    if type(entry.methods) == "table" and #entry.methods > 0 then
+        local found = false
+        for _, name in ipairs(entry.methods) do
+            if name == method then found = true; break end
+        end
+        if not found then return false end
+    end
+    local prefix = entry.path_prefix
+    if type(prefix) == "string" and prefix ~= "" then
+        if prefix:sub(-1) == "/" then
+            if uri:sub(1, #prefix) ~= prefix then return false end
+        elseif uri ~= prefix and uri:sub(1, #prefix + 1) ~= prefix .. "/" then
+            return false
+        end
+    end
+    return true
+end
+
+-- Appends the rules and categories the domain excluded for this method and path to the list of ids the scoring pass removes.
+-- Only digits are copied, so nothing in a snapshot can add anything else to the header, and the list is bounded.
+local function add_scoped_exclusions(off, waf_settings, method, uri)
+    local entries = waf_settings.scoped_exclusions
+    if type(entries) ~= "table" then return end
+    for index, entry in ipairs(entries) do
+        if index > MAX_SCOPED_EXCLUSIONS then break end
+        if type(entry) == "table" and exclusion_applies(entry, method, uri) then
+            for _, list in ipairs({entry.categories or {}, entry.rules or {}}) do
+                for _, id in ipairs(list) do
+                    local text = tostring(id)
+                    if text:match("^%d+$") and #off < MAX_OFF_ENTRIES then off[#off + 1] = text end
+                end
+            end
+        end
+    end
+end
+
 local function score_request(body_limit, off_list)
     local outcome, body = waf_body.get(body_limit)
     if not waf_body.is_known(outcome) then return nil, outcome end
@@ -804,8 +1371,19 @@ local function score_request(body_limit, off_list)
     if not status_line or not status_line:find(" 302 ", 1, true) or not location then return nil, "scoring_failed" end
     local total, sqli, xss, rce = location:match("total=(%d*)&sqli=(%d*)&xss=(%d*)&rce=(%d*)")
     if not total then return nil, "scoring_failed" end
+    -- The rules that added points, as "|941100|942100". Only the id of a CRS rule is read, at most eight of them, in the order
+    -- they matched; nothing the request contained comes back, so the ids carry no matched data.
+    local rule_ids, seen = {}, {}
+    for token in (location:match("&rules=([^&]*)") or ""):gmatch("%d+") do
+        local id = tonumber(token)
+        if id and id >= 900000 and id <= 999999 and not seen[id] then
+            seen[id] = true
+            rule_ids[#rule_ids + 1] = id
+            if #rule_ids == MAX_MATCHED_RULES then break end
+        end
+    end
     return {
-        total = tonumber(total) or 0, attack_score = points_to_score(total), attack_score_sqli = points_to_score(sqli),
+        rule_ids = rule_ids, total = tonumber(total) or 0, attack_score = points_to_score(total), attack_score_sqli = points_to_score(sqli),
         attack_score_xss = points_to_score(xss), attack_score_rce = points_to_score(rce),
     }
 end
@@ -1055,9 +1633,177 @@ end
 local SCHEMA_REASONS = {
     unknown_path = "schema_unknown_path", wrong_method = "schema_wrong_method", missing_parameter = "schema_missing_parameter",
     invalid_parameter = "schema_invalid_parameter", body_too_large = "schema_body_too_large",
+    invalid_body = "schema_invalid_body", unknown_field = "schema_unknown_field",
 }
 local SCHEMA_OPERATIONS_MAX = 200
 local SCHEMA_PARAMETERS_MAX = 20
+
+-- Request bodies. A body schema is a bounded tree compiled by the control plane (type, enum, required, properties, items, whether
+-- unknown properties are refused). The cell decodes a JSON body that fits the limit and walks it against the tree with a budget of
+-- visited values, so the cost is bounded whatever the body holds. A body the cell holds in a temporary file is not checked.
+-- The main chunk of this file cannot hold more than 200 locals, so this lives in a field of an existing table.
+REP.schema = {VISIT_BUDGET = 1000, MAXIMUM_DEPTH = 8}
+
+function REP.schema.cookie(header, name)
+    if type(header) == "table" then header = header[1] end
+    if type(header) ~= "string" then return nil end
+    for pair in header:gmatch("[^;]+") do
+        local key, value = pair:match("^%s*([^=%s]+)=(.*)$")
+        if key == name then return value end
+    end
+    return nil
+end
+
+local function schema_kind_fits(kind, value)
+    local actual = type(value)
+    if kind == "string" then return actual == "string" end
+    if kind == "boolean" then return actual == "boolean" end
+    if kind == "number" then return actual == "number" end
+    if kind == "integer" then return actual == "number" and value == math.floor(value) end
+    if kind == "object" then return actual == "table" and (next(value) == nil or value[1] == nil) end
+    if kind == "array" then return actual == "table" and (next(value) == nil or value[1] ~= nil) end
+    return true
+end
+
+-- Returns "invalid_body", "unknown_field" or nil. The walk stops at the first invalid value.
+function REP.schema.walk(node, value, depth, state)
+    state.visited = state.visited + 1
+    -- Past the budget the rest of the body is simply not checked: a large valid body must never be reported as a violation.
+    if state.visited > REP.schema.VISIT_BUDGET or depth > REP.schema.MAXIMUM_DEPTH then return nil end
+    -- A null inside the body is accepted: the compiled tree does not carry nullable, and a false violation costs more than a missed one.
+    if value == cjson.null then return depth == 1 and "invalid_body" or nil end
+    if node.type and not schema_kind_fits(node.type, value) then return "invalid_body" end
+    if type(node.enum) == "table" and #node.enum > 0 then
+        local listed = false
+        for _, allowed in ipairs(node.enum) do
+            if allowed == value then listed = true; break end
+        end
+        if not listed then return "invalid_body" end
+    end
+    if node.type == "string" and node.max_length and #value > node.max_length then return "invalid_body" end
+    if node.type == "array" and type(node.items) == "table" and next(node.items) ~= nil then
+        for _, item in ipairs(value) do
+            local found = REP.schema.walk(node.items, item, depth + 1, state)
+            if found == "invalid_body" then return found end
+            if state.visited > REP.schema.VISIT_BUDGET then break end
+        end
+    elseif node.type == "object" then
+        local properties = type(node.properties) == "table" and node.properties or {}
+        if type(node.required) == "table" then
+            for _, name in ipairs(node.required) do
+                if value[name] == nil then return "invalid_body" end
+            end
+        end
+        for name, child in pairs(value) do
+            local declared = properties[name]
+            if declared == nil then
+                if node.closed == true then state.unknown = true end
+            elseif type(declared) == "table" and next(declared) ~= nil then
+                local found = REP.schema.walk(declared, child, depth + 1, state)
+                if found == "invalid_body" then return found end
+            end
+        end
+    end
+    return nil
+end
+
+function REP.schema.body(body, size, json)
+    if size == 0 then
+        if body.required == true then return "invalid_body" end
+        return nil
+    end
+    if not json or type(body.schema) ~= "table" then return nil end
+    ngx.req.read_body()
+    local raw = ngx.req.get_body_data()
+    if not raw then return nil end
+    local ok, decoded = pcall(cjson.decode, raw)
+    if not ok or decoded == nil then return "invalid_body" end
+    local state = {visited = 0, unknown = false}
+    local found = REP.schema.walk(body.schema, decoded, 1, state)
+    if found then return found end
+    if state.unknown then return "unknown_field" end
+    return nil
+end
+
+-- JWT validation for the paths a domain covers. The keys are the customer's public keys in the signed snapshot; the cell never
+-- fetches one. A token passes when its algorithm is one the key allows, the signature verifies, and exp, nbf, iss and aud fit. The
+-- result is the jwt_valid rule field and a hashed subject for rate limits; the token and its claims are never logged or stored.
+REP.jwt = {MAXIMUM_TOKEN = 4096, ALGORITHMS = {RS256 = true, ES256 = true}, cache = setmetatable({}, {__mode = "k"})}
+
+function REP.jwt.decode(segment)
+    if type(segment) ~= "string" or segment == "" or #segment > 4096 or segment:find("[^%w_%-]") then return nil end
+    local text = segment:gsub("%-", "+"):gsub("_", "/")
+    text = text .. string.rep("=", (4 - #text % 4) % 4)
+    return ngx.decode_base64(text)
+end
+
+function REP.jwt.covers(config, path)
+    for _, prefix in ipairs(config.paths or {}) do
+        if path == prefix or path:sub(1, #prefix) == prefix and (prefix:sub(-1) == "/" or path:sub(#prefix + 1, #prefix + 1) == "/") then return true end
+    end
+    return false
+end
+
+-- The parsed public keys of one configuration, kept for as long as the configuration table lives.
+function REP.jwt.keys(config)
+    local cached = REP.jwt.cache[config]
+    if cached then return cached end
+    local parsed = {}
+    local pkey = require "resty.openssl.pkey"
+    for index, entry in ipairs(config.keys or {}) do
+        if index > 8 then break end
+        local loaded = pkey.new(entry.pem)
+        if loaded then parsed[#parsed + 1] = {key = loaded, alg = entry.alg, kid = entry.kid, expires_at = tonumber(entry.expires_at)} end
+    end
+    REP.jwt.cache[config] = parsed
+    return parsed
+end
+
+function REP.jwt.verify(key, alg, input, signature)
+    if alg == "ES256" then
+        if #signature ~= 64 then return false end
+        return key:verify(signature, input, "sha256", nil, {ecdsa_use_raw = true}) == true
+    end
+    return key:verify(signature, input, "sha256") == true
+end
+
+-- Returns whether the request carries a valid token, and the md5 of its subject claim when it has one.
+function REP.jwt.check(config, authorization)
+    if type(authorization) ~= "string" then return false end
+    local token = authorization:match("^[Bb][Ee][Aa][Rr][Ee][Rr] +([%w_%-%.]+)$")
+    if not token or #token > REP.jwt.MAXIMUM_TOKEN then return false end
+    local head, body, signature = token:match("^([^%.]+)%.([^%.]+)%.([^%.]+)$")
+    if not head then return false end
+    local header = cjson.decode(REP.jwt.decode(head) or "")
+    local claims = cjson.decode(REP.jwt.decode(body) or "")
+    local raw_signature = REP.jwt.decode(signature)
+    if type(header) ~= "table" or type(claims) ~= "table" or not raw_signature or header.crit ~= nil then return false end
+    local alg = header.alg
+    if type(alg) ~= "string" or not REP.jwt.ALGORITHMS[alg] then return false end
+    local now = ngx.time()
+    local verified = false
+    for _, candidate in ipairs(REP.jwt.keys(config)) do
+        local live = candidate.expires_at == nil or now < candidate.expires_at
+        local named = header.kid == nil or candidate.kid == header.kid
+        if live and named and candidate.alg == alg and REP.jwt.verify(candidate.key, alg, head .. "." .. body, raw_signature) then verified = true; break end
+    end
+    if not verified then return false end
+    local leeway = tonumber(config.leeway_seconds) or 30
+    if type(claims.exp) ~= "number" or claims.exp + leeway <= now then return false end
+    if claims.nbf ~= nil and (type(claims.nbf) ~= "number" or claims.nbf - leeway > now) then return false end
+    if type(config.issuer) == "string" and claims.iss ~= config.issuer then return false end
+    if type(config.audience) == "string" then
+        local audience = claims.aud
+        local listed = audience == config.audience
+        if type(audience) == "table" then
+            for _, value in ipairs(audience) do
+                if value == config.audience then listed = true; break end
+            end
+        end
+        if not listed then return false end
+    end
+    return true, type(claims.sub) == "string" and ngx.md5(claims.sub) or nil
+end
 
 local function schema_value_fits(kind, value)
     if kind == "integer" then return value:find("^-?%d+$") ~= nil and #value <= 18 end
@@ -1112,13 +1858,15 @@ local function schema_violation(schema, method, uri, size, content_type)
     end
     local arguments = ngx.req.get_uri_args(100)
     local headers = ngx.req.get_headers(100)
+    local cookies = headers["cookie"]
     local invalid = false
     for index, parameter in ipairs(fitting_method.operation.parameters or {}) do
         if index > SCHEMA_PARAMETERS_MAX then break end
         local actual
         if parameter["in"] == "path" then actual = fitting_method.variables[parameter.name]
         elseif parameter["in"] == "query" then actual = arguments[parameter.name]
-        elseif parameter["in"] == "header" then actual = headers[parameter.name] end
+        elseif parameter["in"] == "header" then actual = headers[parameter.name]
+        elseif parameter["in"] == "cookie" then actual = REP.schema.cookie(cookies, parameter.name) end
         if type(actual) == "table" then actual = actual[1] end
         if actual == nil or actual == true then
             if parameter.required then return "missing_parameter" end
@@ -1128,7 +1876,13 @@ local function schema_violation(schema, method, uri, size, content_type)
     end
     if invalid then return "invalid_parameter" end
     local limit = tonumber(schema.maximum_body_bytes) or 65536
-    if size > limit and type(content_type) == "string" and content_type:lower():find("json", 1, true) then return "body_too_large" end
+    local json = type(content_type) == "string" and content_type:lower():find("json", 1, true) ~= nil
+    if size > limit and json then return "body_too_large" end
+    local body = fitting_method.operation.body
+    if type(body) == "table" then
+        local found = REP.schema.body(body, size, json)
+        if found then return found end
+    end
     return "none"
 end
 
@@ -1327,7 +2081,21 @@ local function condition_matches(condition, request)
         if request.asn == 0 then return operator == "not_equals" end
         return number_matches(operator, request.asn, expected)
     end
+    if field == "jwt_valid" then return request.jwt_valid ~= nil and request.jwt_valid == (expected == true) end
     if field == "client_ip" then return address_matches(operator, request.client, expected) end
+    if field == "client_ip_list" then
+        -- The named list is the domain's compiled list from the signed snapshot; a name with no list matches nothing.
+        local lists = request.ip_lists
+        local packed = request.client_packed
+        if packed == nil then
+            packed = packed_address(request.client) or false
+            if packed and #packed == 16 and packed:sub(1, 12) == "\0\0\0\0\0\0\0\0\0\0\255\255" then packed = packed:sub(13) end
+            request.client_packed = packed
+        end
+        local listed = packed ~= false and type(lists) == "table" and ip_list.contains(lists[tostring(expected)], packed) or false
+        if operator == "not_equals" then return not listed end
+        return listed
+    end
     if field == "user_agent" then return text_matches(operator, request.user_agent, expected, true) end
     if field == "referer" then return text_matches(operator, request.referer, expected, true) end
     if field == "referer_host" then return text_matches(operator, request.referer_host, expected, true) end
@@ -1363,21 +2131,62 @@ local function condition_matches(condition, request)
     return false
 end
 
--- Rate-limit rules count the requests that match a rule by a key, per cell, in fixed windows. A key over its threshold is
--- mitigated for the rule's duration without counting further, and is released when the duration ends.
-local RATE_PERIODS = {[10] = true, [60] = true, [600] = true}
+-- Rate-limit rules count the requests that match a rule by a key, per cell. A key over its threshold is mitigated for the rule's
+-- duration without counting further, and is released when the duration ends.
+--
+-- A window is fixed (the count restarts at each period boundary) or sliding (the count of the previous period, weighted by how much of
+-- it still lies inside the last period, is added to the current one). A rule can count requests or only the responses with chosen
+-- statuses, which are counted when the response is finished. In `shared` scope each cell holds the threshold divided by the number of
+-- cells serving the domain. Counting is always local to the cell: no request waits for another cell.
+local RATE = {}
+local RATE_PERIODS = {[10] = true, [60] = true, [600] = true, [3600] = true, [86400] = true}
+RATE.CLASSES = 5
+RATE.NAME_PATTERN = "^[%w!#$%%&'*+.^_`|~-]+$"
 
-local function rate_key_value(limit, request)
-    if limit.key == "client_ip" then return request.client_key end
-    if limit.key == "client_ip_path" then return tostring(request.client_key) .. "|" .. tostring(request.path) end
-    if limit.key == "header" then return header_value(request, tostring(limit.header_name or ""):lower()) end
+function RATE.cookie_value(header, name)
+    if type(header) ~= "string" or name == "" then return nil end
+    local count = 0
+    for pair in header:sub(1, 8192):gmatch("[^;]+") do
+        count = count + 1
+        if count > 100 then break end
+        local key, value = pair:match("^%s*([^=%s]+)=(.*)$")
+        if key == name then return value end
+    end
     return nil
 end
 
--- Counters take three quarters of a domain's share of rate_rules and mitigation markers the rest, so a flood of new client keys
+-- The value of one key part for this request, or nil when the request has none.
+function RATE.rate_key_part(kind, name, request)
+    if kind == "client_ip" then return request.client_key end
+    if kind == "client_ip_path" then return tostring(request.client_key) .. "|" .. tostring(request.path) end
+    if kind == "jwt_subject" then return request.jwt_subject and ("jwt:" .. request.jwt_subject) or nil end
+    if kind == "asn" then return "asn:" .. tostring(request.asn or 0) end
+    if kind == "country" then return "cc:" .. tostring(request.country or "unknown") end
+    if type(name) ~= "string" or #name > 64 or not name:find(RATE.NAME_PATTERN) then return nil end
+    if kind == "header" then return header_value(request, name:lower()) end
+    if kind == "cookie" then return RATE.cookie_value(request.cookie_header, name) end
+    if kind == "query_arg" then
+        local value = ngx.var["arg_" .. name]
+        if type(value) == "string" then return value end
+        return nil
+    end
+    return nil
+end
+
+local function rate_key_value(limit, request)
+    local first = RATE.rate_key_part(limit.key, limit.key_name or limit.header_name, request)
+    if first == nil or first == "" then return nil end
+    if limit.second_key == nil then return first end
+    local second = RATE.rate_key_part(limit.second_key, limit.second_name, request)
+    if second == nil or second == "" then return nil end
+    return tostring(first) .. "\0" .. tostring(second)
+end
+
+-- Counters take 70% of a domain's share of rate_rules and mitigation markers 20%, so a flood of new client keys
 -- can never crowd out the marker that keeps an already mitigated client blocked. An entry lives for two windows, and counters
--- come in three window lengths and markers in four length classes.
-local RATE_COUNTER_FRACTION, RATE_MARKER_FRACTION = 0.75, 0.25
+-- come in five window lengths and markers in four length classes.
+-- The last tenth is reserved for the overflow counters below: one entry per rule and window, so it never grows with key cardinality.
+local RATE_COUNTER_FRACTION, RATE_MARKER_FRACTION = 0.70, 0.20
 local MARKER_WIDTHS = {60, 600, 3600, 86400}
 
 local function marker_width(duration)
@@ -1387,31 +2196,88 @@ local function marker_width(duration)
     return MARKER_WIDTHS[#MARKER_WIDTHS]
 end
 
-local function rate_limit_exceeded(config, rule, limit)
-    local dictionary = ngx.shared.rate_rules
-    local value = dictionary and rate_key_value(limit, ngx.ctx.rate_request)
-    if not value or value == "" then return false end
-    local threshold, period, duration = tonumber(limit.threshold), tonumber(limit.period_seconds), tonumber(limit.duration_seconds)
-    if not threshold or threshold < 1 or not RATE_PERIODS[period] or not duration or duration < 10 or duration > 86400 then return false end
+-- The shared counter for every client key of a rule that has no counter of its own. It is one entry per rule and window, held in
+-- the share's reserved tenth, and it expires with the window. A key it cannot allocate is not counted, which is only possible
+-- when the whole dictionary is out of memory.
+local function rate_overflow_exceeded(dictionary, domain, rule, threshold, period)
+    local count = dictionary:incr("o:" .. domain .. ":" .. tostring(rule.id) .. ":" .. math.floor(ngx.time() / period), 1, 0, period * 2)
+    if not count then
+        record_security_event("rate_limit_state_full")
+        return false
+    end
+    return count > threshold
+end
+
+-- The threshold this cell enforces: the rule's own, or in shared scope its share of it among the cells serving the domain.
+function RATE.effective_threshold(config, limit)
+    local threshold = tonumber(limit.threshold)
+    if not threshold then return nil end
+    if limit.scope == "shared" then
+        local security = config.security or {}
+        local cells = math.max(1, math.floor(tonumber(security.cells_serving) or 1))
+        threshold = math.max(1, math.ceil(threshold / cells))
+    end
+    return threshold
+end
+
+-- Long-window rules of the shared scope also leave the heaviest keys of each window in a small dictionary of their own. The agent
+-- reports them, the control plane adds them up across cells and sends back a mitigation for a key over the rule's threshold. A
+-- key below 5% of the threshold is not recorded, so the dictionary holds heavy keys only, and it evicts its least recent entry when
+-- it is full: nothing here can use more memory than the dictionary, and a request never waits for it.
+function RATE.note_long(id, period, window, count, threshold)
+    if count < math.max(2, math.ceil(threshold * 0.05)) then return end
+    local long = ngx.shared.rate_long
+    if long then long:set(id .. ":" .. period .. ":" .. window, count, period * 2) end
+end
+
+-- The heaviest keys of the current windows, at most 50, for the status report.
+function RATE.long_report()
+    local long = ngx.shared.rate_long
+    local entries = {}
+    if not long then return entries end
+    local now = ngx.time()
+    for _, key in ipairs(long:get_keys(1024)) do
+        local domain, rule, hash, period, window = key:match("^(%d+):(%d+):(%x+):(%d+):(%d+)$")
+        if domain and #hash == 32 and math.floor(now / tonumber(period)) == tonumber(window) then
+            local count = long:get(key)
+            if count then entries[#entries + 1] = {domain_id = tonumber(domain), rule_id = tonumber(rule), hash = hash, window = tonumber(window), count = count} end
+        end
+    end
+    table.sort(entries, function(a, b) return a.count > b.count end)
+    for index = #entries, 51, -1 do entries[index] = nil end
+    return entries
+end
+
+-- Counts one request (or one counted response) for a key and returns whether the key is now over its threshold, with the seconds
+-- the mitigation lasts. `id` names the key; the share and the counters are the domain's.
+function RATE.rate_count(dictionary, config, rule, limit, id, threshold, period, duration)
     local domain = tostring(config.domain_id or config.domain)
-    local id = domain .. ":" .. tostring(rule.id) .. ":" .. ngx.md5(tostring(value))
-    if dictionary:get("m:" .. id) then return true end
-    local counter = "c:" .. id .. ":" .. math.floor(ngx.time() / period)
+    local now = ngx.time()
+    local window = math.floor(now / period)
+    local counter = "c:" .. id .. ":" .. window
     local share = domain_budget.share(dictionary, hosts_on_cell())
-    -- A client key the domain has not counted yet takes one entry of the domain's own share. Beyond the share it is not counted,
-    -- and the first refusal in a window is reported, so one domain's key flood costs only that domain its counters.
+    -- A client key the domain has not counted yet takes one entry of the domain's own share. Beyond the share, or when the
+    -- dictionary cannot allocate, the key is counted in the rule's single overflow counter instead, so a flood of new keys
+    -- cannot step outside the rule: all untracked keys together are held to the rule's threshold for the window.
+    local overflow = false
     if not dictionary:get(counter) then
-        local limit_per_window = math.max(1, math.floor(share * RATE_COUNTER_FRACTION / (2 * 3)))
+        local limit_per_window = math.max(1, math.floor(share * RATE_COUNTER_FRACTION / (2 * RATE.CLASSES)))
         local admitted, used = domain_budget.admit(dictionary, domain, "c" .. period, period, limit_per_window)
         if not admitted then
             if used == limit_per_window + 1 then record_security_event("rate_limit_state_full") end
-            return false
+            overflow = true
         end
     end
+    if overflow then return rate_overflow_exceeded(dictionary, domain, rule, threshold, period), duration end
     local count = dictionary:incr(counter, 1, 0, period * 2)
-    -- A full dictionary never blocks anyone: no count means no decision.
-    if not count then return false end
-    if count > threshold then
+    if not count then return rate_overflow_exceeded(dictionary, domain, rule, threshold, period), duration end
+    if period >= 3600 and limit.scope == "shared" and not rule.platform then RATE.note_long(id, period, window, count, threshold) end
+    local estimate = count
+    if limit.window == "sliding" then
+        local previous = dictionary:get("c:" .. id .. ":" .. (window - 1)) or 0
+        estimate = count + previous * (1 - (now % period) / period)
+    end
+    if estimate > threshold then
         -- The mitigation keeps its own share. When that is used up, the counter stays over its threshold, so the client is still
         -- blocked until the window ends; it is not released early and it evicts nothing.
         local width = marker_width(duration)
@@ -1421,9 +2287,71 @@ local function rate_limit_exceeded(config, rule, limit)
             dictionary:set("m:" .. id, true, duration)
             dictionary:delete(counter)
         end
-        return true
+        return true, duration
     end
     return false
+end
+
+-- The statuses a rule counts, as a set, or nil when it counts every matching request.
+function RATE.counted_statuses(limit)
+    local list = limit.count_statuses
+    if type(list) ~= "table" or #list == 0 then return nil end
+    local set = {}
+    for index, status in ipairs(list) do
+        if index > 10 then break end
+        set[tonumber(status)] = true
+    end
+    return set
+end
+
+-- Whether the key of this request is over the rule's threshold, and for how many more seconds it stays mitigated. A rule that counts
+-- outcomes only looks at the mitigation here and registers the request to be counted when its response is finished.
+local function rate_limit_exceeded(config, rule, limit)
+    local dictionary = ngx.shared.rate_rules
+    local value = dictionary and rate_key_value(limit, ngx.ctx.rate_request)
+    if not value or value == "" then return false end
+    local period, duration = tonumber(limit.period_seconds), tonumber(limit.duration_seconds)
+    local threshold = RATE.effective_threshold(config, limit)
+    if not threshold or threshold < 1 or not RATE_PERIODS[period] or not duration or duration < 10 or duration > 86400 then return false end
+    local domain = tostring(config.domain_id or config.domain)
+    local id = domain .. ":" .. tostring(rule.id) .. ":" .. ngx.md5(tostring(value))
+    if dictionary:get("m:" .. id) then
+        local left = dictionary.ttl and dictionary:ttl("m:" .. id)
+        return true, left and left > 0 and math.ceil(left) or duration
+    end
+    local statuses = RATE.counted_statuses(limit)
+    if statuses then
+        -- A key whose mitigation marker did not fit its share stays over its threshold in its counter; an outcome rule has no
+        -- request-path count to notice that, so it reads the counter here and blocks until the window ends.
+        local now = ngx.time()
+        local window = math.floor(now / period)
+        local count = dictionary:get("c:" .. id .. ":" .. window)
+        if count then
+            local estimate = count
+            if limit.window == "sliding" then
+                estimate = count + (dictionary:get("c:" .. id .. ":" .. (window - 1)) or 0) * (1 - (now % period) / period)
+            end
+            if estimate > threshold then return true, math.max(1, math.min(duration, period - now % period)) end
+        end
+        -- ngx.exec replaces ngx.ctx, so the pending counts travel in a request variable: the rule and the key, nothing else.
+        local pending = ngx.var.cdn_rate_outcomes or ""
+        if #pending < 1500 then ngx.var.cdn_rate_outcomes = pending .. tostring(rule.id) .. "|" .. id .. " " end
+        return false
+    end
+    return RATE.rate_count(dictionary, config, rule, limit, id, threshold, period, duration)
+end
+
+-- Counts one request of a valid challenge token against that token's budget for the minute. The token is named by its mac, so the
+-- counter is the domain's own bounded entry; past the budget the token is refused until the minute ends.
+function CHAL.token_over_budget(config, mac)
+    local dictionary = ngx.shared.rate_rules
+    if not dictionary or type(mac) ~= "string" then return false end
+    local id = tostring(config.domain_id or config.domain) .. ":challenge-token:" .. mac:sub(1, 32)
+    if dictionary:get("m:" .. id) then
+        local left = dictionary.ttl and dictionary:ttl("m:" .. id)
+        return true, left and left > 0 and math.ceil(left) or 60
+    end
+    return RATE.rate_count(dictionary, config, {id = "challenge-token"}, {window = "fixed"}, id, CHALLENGE_TOKEN_REQUESTS_PER_MINUTE, 60, 60)
 end
 
 -- The rules a cell runs for a domain: the platform rulesets first, then the domain's own rules. The joined list is built once
@@ -1449,12 +2377,64 @@ local function rules_for(security)
     return cached
 end
 
+-- Run when a response is finished: the outcome rules that matched this request count it if its status is one they count. The rule
+-- and its settings are read again from the active snapshot by the request's host, so a rule that changed meanwhile counts as changed.
+function RATE.count_outcomes()
+    local pending = ngx.var.cdn_rate_outcomes
+    if not pending or pending == "" then return end
+    local dictionary = ngx.shared.rate_rules
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local config = state.hosts[host]
+    if not dictionary or not config or not config.security then return end
+    local status = tonumber(ngx.status) or 0
+    local rules = rules_for(config.security)
+    for entry in pending:gmatch("%S+") do
+        local rule_id, id = entry:match("^([^|]+)|(.+)$")
+        for index, rule in ipairs(rules) do
+            if index > 1000 then break end
+            if tostring(rule.id) == rule_id and type(rule.rate_limit) == "table" then
+                local limit = rule.rate_limit
+                local statuses = RATE.counted_statuses(limit)
+                local period, duration = tonumber(limit.period_seconds), tonumber(limit.duration_seconds)
+                local threshold = RATE.effective_threshold(config, limit)
+                if statuses and statuses[status] and threshold and RATE_PERIODS[period] and duration then
+                    RATE.rate_count(dictionary, config, rule, limit, id, threshold, period, duration)
+                end
+                break
+            end
+        end
+    end
+end
+
 local function security_has_challenge_rule(rules)
     for index, rule in ipairs(rules) do
         if index > 1000 then break end
         if rule.action == "challenge" then return true end
     end
     return false
+end
+
+-- A rule acts until its expiry, by this cell's own clock, so a temporary rule ends on time even when the control plane is down.
+-- The expiry is a Unix time in the signed snapshot; a rule without one never expires.
+local function rule_in_force(rule, now)
+    local expires = rule.expires_at
+    return type(expires) ~= "number" or now < expires
+end
+
+-- What a shadow rule records: the request is counted under would_block or would_challenge for its domain, and its response is not
+-- changed.
+local function shadow_match(rule)
+    -- The request's log line names the shadow rules that matched (at most eight), so match counts cover shadow rules too.
+    local noted = ngx.var.cdn_shadow_rule or ""
+    local reference = rule_ref(rule)
+    if #noted < 64 and not (("," .. noted .. ","):find("," .. reference .. ",", 1, true)) then
+        ngx.var.cdn_shadow_rule = noted == "" and reference or (noted .. "," .. reference)
+    end
+    if rule.platform then
+        record_security_event(rule.action == "block" and "platform_rule_would_block" or "platform_rule_would_challenge")
+    else
+        record_security_event(rule.action == "block" and "custom_rule_would_block" or "custom_rule_would_challenge")
+    end
 end
 
 -- A rule matches only when every one of its conditions matches. A malformed rule never matches.
@@ -1976,6 +2956,27 @@ local function tls_host_matches_sni(host)
     return certificate ~= nil and certificate_covers(host, certificate.names)
 end
 
+-- Receives the request body inside the profile's maximum request duration. nginx's body timeout only bounds the wait between two reads, so a
+-- client that sends one byte every few seconds can keep a request open for as long as it likes. The read runs beside a timer in the same phase
+-- and the first to finish decides: a body that has not fully arrived in time is refused with 408. A request without a body, or one the body
+-- limit refuses anyway, costs nothing here. The duration covers the client sending its request; a long response is bounded by the origin and
+-- send timeouts, so a large download is never cut by it.
+function M.receive_body_within_limit(limits)
+    local duration = tonumber(limits.maximum_request_duration)
+    if not duration or duration <= 0 then return true end
+    local length = tonumber(ngx.var.http_content_length)
+    if (length == nil or length <= 0) and not ngx.var.http_transfer_encoding then return true end
+    if length and length > (tonumber(limits.maximum_request_body_size) or 8388608) then return true end
+    local remaining = duration - (ngx.now() - ngx.req.start_time())
+    if remaining <= 0 then return false end
+    local reader = ngx.thread.spawn(function() ngx.req.read_body(); return true end)
+    local clock = ngx.thread.spawn(function() ngx.sleep(remaining); return false end)
+    local _, finished = ngx.thread.wait(reader, clock)
+    ngx.thread.kill(reader)
+    ngx.thread.kill(clock)
+    return finished == true
+end
+
 function M.access()
     ngx.req.clear_header("X-CDN-Client-Address")
     ngx.req.clear_header("X-CDN-Cache-Bypass")
@@ -1994,11 +2995,26 @@ function M.access()
     ngx.ctx.security_domain = config.domain_id or config.domain
     ngx.ctx.security_hostname = host
     if config.settings and config.settings.enabled == false then return reject(503) end
+    if not M.receive_body_within_limit(effective_limits(config, config.security or {})) then return security_reject(408, "request_duration_exceeded") end
     M.prepare_waf()
     local body_result = request_body_safety(config)
     if body_result then return body_result end
     local security = config.security or {}
     local limits = effective_limits(config, security)
+    -- The client, its country and its network are resolved before any refusal below, so a request refused early (a quarantine,
+    -- a method, a size) is recorded with where it came from instead of an unknown country.
+    local client = client_address(security)
+    -- Counters use the client's key (an IPv6 address is reduced to its prefix); rules, geography and logs keep the address.
+    local client_counting_key = client_limit_key(client)
+    ngx.ctx.security_client = client_counting_key
+    local country, continent = geography(client)
+    ngx.var.cdn_client_ip = client
+    -- One internal header carries the address to the origin hop; nothing from
+    -- the client is ever trusted in its place.
+    ngx.req.set_header("X-CDN-Client-Address", client)
+    ngx.var.cdn_country = country or "ZZ"
+    ngx.var.cdn_continent = continent or "ZZ"
+    ngx.var.cdn_asn = tostring(autonomous_system(client))
     local emergency = emergency_actions(dictionary)
     if emergency.return_maintenance_response then return security_reject(503, "edge_emergency_mode") end
     if security.state == "quarantined" then return security_reject(429, "domain_quarantined") end
@@ -2007,7 +3023,7 @@ function M.access()
     local incident = incident_for(config)
     -- Method allowlists protect origin traffic. The internal proof endpoint needs POST even on a GET-only site;
     -- it still passes body limits, client containment, firewall rules and proof validation, and never reaches the origin.
-    local challenge_submission = method == "POST" and (ngx.var.uri or "/") == CHALLENGE_PATH
+    local challenge_submission = method == "POST" and ((ngx.var.uri or "/") == CHALLENGE_PATH or (ngx.var.uri or "/") == M.LEGACY_PATH)
         and ((incident and incident.challenge == true) or security_has_challenge_rule(rules_for(security)))
     if incident and not challenge_submission then
         local incident_allows = false
@@ -2026,20 +3042,12 @@ function M.access()
     if emergency.disable_request_bodies and size > 0 then return security_reject(413, "edge_emergency_mode") end
     if size > (tonumber(limits.maximum_request_body_size) or 8388608) then return security_reject(413, "body_too_large") end
     if incident and size > (tonumber(incident.max_body_bytes) or 1048576) then return security_reject(413, "incident_body_size") end
-    local client = client_address(security)
-    -- Counters use the client's key (an IPv6 address is reduced to its prefix); rules, geography and logs keep the address.
-    local client_counting_key = client_limit_key(client)
-    ngx.ctx.security_client = client_counting_key
     -- A client that caused too many escalating events is contained here, before it costs the domain anything more.
-    if client_banned(tostring(ngx.ctx.security_domain)) then return security_reject(429, "client_temporarily_blocked") end
-    local country, continent = geography(client)
-    ngx.var.cdn_client_ip = client
-    -- One internal header carries the address to the origin hop; nothing from
-    -- the client is ever trusted in its place.
-    ngx.req.set_header("X-CDN-Client-Address", client)
-    ngx.var.cdn_country = country or "ZZ"
-    ngx.var.cdn_continent = continent or "ZZ"
-    ngx.var.cdn_asn = tostring(autonomous_system(client))
+    local ban_remaining = client_ban_remaining(tostring(ngx.ctx.security_domain))
+    if ban_remaining then
+        ngx.ctx.retry_after = ban_remaining
+        return security_reject(429, "client_temporarily_blocked")
+    end
     local trusted = false
     local rules = rules_for(security)
     local request = {
@@ -2049,6 +3057,7 @@ function M.access()
         referer_host = referer_host(ngx.var.http_referer), file_extension = (ngx.var.uri or "/"):match("%.([%w]+)$"),
         body_size = size, tls_version = ngx.var.https == "on" and (ngx.var.ssl_protocol or "none") or "none",
         cookie_header = ngx.var.http_cookie, headers = ngx.req.get_headers(100),
+        ip_lists = state.ip_lists and state.ip_lists[tostring(config.domain_id)],
     }
     local client_security = security.client_security
     if type(client_security) == "table" and client_security.enabled == true then
@@ -2063,6 +3072,11 @@ function M.access()
     end
     request.schema_violation = schema_violation(security.api_schema, method, request.path, size, request.content_type)
     if SCHEMA_REASONS[request.schema_violation or ""] then record_security_event(SCHEMA_REASONS[request.schema_violation]) end
+    local jwt_config = security.jwt_validation
+    if type(jwt_config) == "table" and REP.jwt.covers(jwt_config, request.path) then
+        request.jwt_valid, request.jwt_subject = REP.jwt.check(jwt_config, ngx.var.http_authorization)
+        if not request.jwt_valid then record_security_event("jwt_invalid") end
+    end
     local sensitive = security.sensitive_data
     if type(sensitive) == "table" and type(sensitive.kinds) == "table" and #sensitive.kinds > 0 then
         ngx.var.cdn_sensitive_kinds = table.concat(sensitive.kinds, ",")
@@ -2081,6 +3095,7 @@ function M.access()
         local off = {}
         for _, prefix in ipairs(waf_settings.off_categories or {}) do off[#off + 1] = tostring(prefix) end
         for _, id in ipairs(waf_settings.off_rules or {}) do off[#off + 1] = tostring(id) end
+        add_scoped_exclusions(off, waf_settings, method, ngx.var.uri or "/")
         local detected
         local log_only = waf_settings.log_only_rules or {}
         if #log_only > 0 and scoring then detected = score_request(limit, off) end
@@ -2093,6 +3108,7 @@ function M.access()
             ngx.var.cdn_attack_score_sqli = tostring(scores.attack_score_sqli)
             ngx.var.cdn_attack_score_xss = tostring(scores.attack_score_xss)
             ngx.var.cdn_attack_score_rce = tostring(scores.attack_score_rce)
+            if #scores.rule_ids > 0 then ngx.var.cdn_waf_rule_ids = table.concat(scores.rule_ids, ",") end
             -- The score covers the whole request, headers and body, so it decided; inspecting the same request again on its way
             -- to the origin would apply the unadjusted rules. Inline inspection is switched off only here, after a score exists.
             if scoring then
@@ -2113,15 +3129,19 @@ function M.access()
             -- A monitoring WAF already recorded an unusable body when it admitted it.
         end
     end
+    local now = ngx.time()
     for index, rule in ipairs(rules) do
         if index > 1000 then break end
-        if type(rule.rate_limit) ~= "table" and rule_matches(rule, request) then
-            if rule.action == "block" then ngx.var.cdn_security_rule = rule_ref(rule); return security_reject(403, rule.platform and "platform_rule_block" or "custom_rule_block") end
+        if type(rule.rate_limit) ~= "table" and rule_in_force(rule, now) and rule_matches(rule, request) then
+            if rule.mode == "shadow" then
+                -- A shadow rule records what it would have done and changes nothing: the request goes on as if it had not matched.
+                if rule.action == "block" or rule.action == "challenge" then shadow_match(rule) end
+            elseif rule.action == "block" then ngx.var.cdn_security_rule = rule_ref(rule); return security_reject(403, rule.platform and "platform_rule_block" or "custom_rule_block")
             -- A client the domain's own rules allow is trusted: later rules and the challenge do not apply.
-            if rule.action == "allow" then trusted = true; break end
-            if rule.action == "log" then ngx.var.cdn_security_rule = rule_ref(rule); record_security_event(rule.platform and "platform_rule_log" or "custom_rule_log") end
-            if rule.action == "skip_managed" then skip_managed = true end
-            if rule.action == "challenge" and not rule_challenge then rule_challenge = rule end
+            elseif rule.action == "allow" then trusted = true; break
+            elseif rule.action == "log" then ngx.var.cdn_security_rule = rule_ref(rule); record_security_event(rule.platform and "platform_rule_log" or "custom_rule_log")
+            elseif rule.action == "skip_managed" then skip_managed = true
+            elseif rule.action == "challenge" and not rule_challenge then rule_challenge = rule end
         end
     end
     -- Rate-limit rules come after the domain's own rules and before the managed rules. A client an allow rule trusts is not counted.
@@ -2129,10 +3149,19 @@ function M.access()
         ngx.ctx.rate_request = request
         for index, rule in ipairs(rules) do
             if index > 1000 then break end
-            if type(rule.rate_limit) == "table" and rule_matches(rule, request) and rate_limit_exceeded(config, rule, rule.rate_limit) then
-                if rule.action == "block" then ngx.var.cdn_security_rule = rule_ref(rule); return security_reject(429, rule.platform and "platform_rule_rate_limited" or "custom_rule_rate_limited") end
-                if rule.action == "challenge" and not rule_challenge then rule_challenge = rule end
-                if rule.action == "log" then ngx.var.cdn_security_rule = rule_ref(rule); record_security_event(rule.platform and "platform_rule_rate_limited" or "custom_rule_rate_limited") end
+            local limited, retry_after
+            if type(rule.rate_limit) == "table" and rule_in_force(rule, now) and rule_matches(rule, request) then
+                limited, retry_after = rate_limit_exceeded(config, rule, rule.rate_limit)
+            end
+            if limited then
+                if rule.mode == "shadow" then
+                    if rule.action == "block" or rule.action == "challenge" then shadow_match(rule) end
+                elseif rule.action == "block" then
+                    ngx.var.cdn_security_rule = rule_ref(rule)
+                    ngx.ctx.retry_after = retry_after
+                    return security_reject(429, rule.platform and "platform_rule_rate_limited" or "custom_rule_rate_limited")
+                elseif rule.action == "challenge" and not rule_challenge then rule_challenge = rule
+                elseif rule.action == "log" then ngx.var.cdn_security_rule = rule_ref(rule); record_security_event(rule.platform and "platform_rule_rate_limited" or "custom_rule_rate_limited") end
             end
         end
     end
@@ -2145,13 +3174,13 @@ function M.access()
         if incident_block and type(incident_block.waf) == "table" and incident_block.waf.mode == "block" then threshold = math.min(threshold, 3) end
         if request.scores.total >= threshold then
             ngx.var.cdn_waf_action = "block"
-            ngx.var.cdn_waf_rule_id = "949110"
+            ngx.var.cdn_waf_rule_id = tostring(primary_rule(request.scores.rule_ids) or 949110)
             ngx.var.cdn_waf_score = tostring(math.min(100, request.scores.total))
             ngx.var.cdn_security_rule = "waf"
             return security_reject(403, "waf_block")
         end
     end
-    if rule_challenge or ((ngx.var.uri or "/") == CHALLENGE_PATH and security_has_challenge_rule(rules)) then
+    if rule_challenge or (((ngx.var.uri or "/") == CHALLENGE_PATH or (ngx.var.uri or "/") == M.LEGACY_PATH) and security_has_challenge_rule(rules)) then
         -- A matching challenge rule asks for the same proof of work as the incident profile, valid for a short while.
         local rule_incident = {expires_at = ngx.time() + CHALLENGE_TOKEN_SECONDS, challenge_bypass_prefixes = {}}
         local challenged = enforce_challenge(config, rule_challenge and rule_incident or (incident or rule_incident), client, trusted)
@@ -2324,7 +3353,7 @@ function M.origin_access()
         return security_reject(503, cache_mode == "normal" and "edge_emergency_mode" or "cache_mode_origin_disabled")
     end
     local primary = config.origin
-    local failover = primary.backup and primary.failover or nil
+    local failover = M.present(primary.backup) and M.present(primary.failover) or nil
     local state_key = "origin:failover:" .. host
     local active_role = failover and (dictionary:get(state_key .. ":active") or "primary") or "primary"
     local now = ngx.now()
@@ -2380,6 +3409,7 @@ function M.origin_access()
     ngx.var.origin_sni = origin.sni or origin.host_header
     ngx.var.origin_connection = ""
     ngx.var.origin_upgrade = ""
+    local websocket_upgrade = false
     ngx.var.origin_connect_timeout = tostring(math.min((tonumber(limits.origin_connect_timeout) or 3) * 1000, math.max(100, math.min(10000, tonumber(origin.connect_timeout_ms) or 1000))))
     ngx.var.origin_response_timeout = tostring(math.min((tonumber(limits.origin_read_timeout) or 30) * 1000, math.max(500, math.min(60000, tonumber(origin.response_timeout_ms) or 5000))))
     local retry_limit = emergency.disable_origin_retries and 0 or (tonumber(limits.origin_retry_limit) or 0)
@@ -2389,9 +3419,13 @@ function M.origin_access()
     if origin.websocket == true and (ngx.var.http_upgrade or ""):lower() == "websocket" then
         ngx.var.origin_connection = "upgrade"
         ngx.var.origin_upgrade = "websocket"
+        websocket_upgrade = true
     end
     ngx.req.clear_header("Forwarded"); ngx.req.clear_header("X-Forwarded-For"); ngx.req.clear_header("X-Forwarded-Host"); ngx.req.clear_header("X-Forwarded-Proto")
-    ngx.req.clear_header("Proxy-Connection"); ngx.req.clear_header("Keep-Alive"); ngx.req.clear_header("TE"); ngx.req.clear_header("Trailer"); ngx.req.clear_header("Upgrade")
+    ngx.req.clear_header("Proxy-Connection"); ngx.req.clear_header("Keep-Alive"); ngx.req.clear_header("TE"); ngx.req.clear_header("Trailer")
+    -- nginx switches protocols only while the request still carries its Upgrade header. The outgoing value is set from
+    -- $origin_upgrade, so keeping the incoming one for an admitted WebSocket never reaches the origin as received.
+    if not websocket_upgrade then ngx.req.clear_header("Upgrade") end
     if origin.scheme == "https" and origin.verify_tls == true then return ngx.exec("@proxy_verified") end
     if origin.scheme == "https" then return ngx.exec("@proxy_unverified_https") end
     return ngx.exec("@proxy_http")
@@ -2461,11 +3495,48 @@ function M.prepare_cache_response()
     headers["X-Accel-Expires"] = tostring(edge_ttl)
 end
 
-function M.cache_status()
+-- What the cache did with this request: HIT, MISS, EXPIRED, STALE, REVALIDATED, UPDATING or BYPASS.
+function M.cache_decision()
     local no_store = ngx.var.upstream_http_x_cdnf_no_store == "1"
     local admission_bypass = ngx.var.cdn_cache_no_store == "1" and ngx.var.upstream_cache_status ~= "HIT"
-    ngx.header["X-CDNF-Cache"] = (ngx.var.cdn_cache_bypass == "1" or no_store or admission_bypass)
+    return (ngx.var.cdn_cache_bypass == "1" or no_store or admission_bypass)
         and "BYPASS" or (ngx.var.upstream_cache_status or "MISS")
+end
+
+-- The public response headers: the request reference, the cache decision, the PoP and the mitigation marker, under the prefix
+-- the snapshot carries. It runs last, so nothing a client, an origin or a response rule set under the prefix survives, and it
+-- is built from this request only, never from a cached response. A snapshot without the field sends none.
+function M.public_headers()
+    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local config = state.hosts[host]
+    local public = config and config.settings and config.settings.public_headers
+    if type(public) ~= "table" then return end
+    local prefix = public.prefix
+    if type(prefix) ~= "string" or #prefix > 24 or not prefix:find("^[a-z][a-z0-9%-]*%-$") then return end
+    for name in pairs(ngx.resp.get_headers(200)) do
+        if type(name) == "string" and name:lower():sub(1, #prefix) == prefix then ngx.header[name] = nil end
+    end
+    -- The origin role, its transitions, errors and the security reason are for authenticated interfaces: the edge log reads them
+    -- from the upstream, and none of them reaches a visitor whatever the diagnostic setting is.
+    for _, name in ipairs({"X-CDNF-Cache", "X-CDNF-Origin", "X-CDNF-Origin-Transition", "X-CDNF-Error", "X-CDNF-Security-Reason"}) do
+        ngx.header[name] = nil
+    end
+    if public.enabled ~= true then return end
+    if public.diagnostics == true and ngx.var.upstream_status and ngx.var.upstream_status ~= "" then
+        ngx.header[prefix .. "diag-origin-status"] = (ngx.var.upstream_status:match("(%d+)%s*$")) or nil
+    end
+    ngx.header[prefix .. "ray"] = ngx.var.request_id
+    if ngx.var.cdn_security_action == "block" then
+        ngx.header[prefix .. "mitigated"] = "1"
+    else
+        ngx.header[prefix .. "cache-status"] = M.cache_decision()
+    end
+    local pop = public.pop
+    if type(pop) == "string" and #pop <= 32 and pop:find("^[%w][%w%._%-]*$") then ngx.header[prefix .. "pop"] = pop end
+end
+
+function M.cache_status()
+    ngx.header["X-CDNF-Cache"] = M.cache_decision()
     if not diagnostic_headers_enabled() then
         -- The access log reads the upstream copies of these headers, so telemetry is unchanged.
         for _, name in ipairs({"X-CDNF-Cache", "X-CDNF-Origin", "X-CDNF-Origin-Transition", "X-CDNF-Error", "X-CDNF-Security-Reason", "Server"}) do
@@ -2604,7 +3675,10 @@ function M.client_limit_key(address)
 end
 
 function M.finish()
+    M.usage_count()
     record_waf_outcome()
+    RATE.count_outcomes()
+    REP.request()
     local client_key = ngx.var.cdn_security_client_connection_key
     if client_key and client_key ~= "" then
         local current = ngx.shared.traffic_limits:incr(client_key, -1, 0)
@@ -2637,7 +3711,7 @@ function M.origin_done()
     if not domain then return end
     local status = tonumber((ngx.var.upstream_status or ""):match("(%d+)%s*$")) or tonumber(ngx.status) or 0
     local failed = ngx.ctx.origin_failed == true or status >= 500 or status == 0
-    local failover = (config and config.origin and config.origin.backup and config.origin.failover) or ngx.ctx.origin_failover
+    local failover = (config and config.origin and M.present(config.origin.backup) and M.present(config.origin.failover)) or M.present(ngx.ctx.origin_failover)
     if failover and host ~= "" then
         local prefix = "origin:failover:" .. host
         local failures_key = prefix .. ":" .. role .. ":failures"
@@ -2684,12 +3758,35 @@ end
 function M.origin_failure()
     if ngx.var.cdn_security_reason ~= "" then
         if diagnostic_headers_enabled() then ngx.header["X-CDNF-Security-Reason"] = ngx.var.cdn_security_reason end
-        return ngx.exit(503)
+        -- A refusal of the edge's own (a closed circuit, no origin capacity) answers with the neutral page, never nginx's built-in one.
+        return M.error_response(503, 5)
+    end
+    -- The class of the failure travels to the outer location by the request identifier it sent: a timeout is a 504, anything else a 502.
+    -- The entry lives ten seconds; if it is missing or the dictionary is full the outer answer is the generic 502.
+    local id = ngx.var.http_x_cdn_request_id
+    if id and #id <= 64 and id:find("^[%w]+$") then
+        local status = tostring(ngx.var.upstream_status or ""):match("(%d+)%s*$")
+        ngx.shared.runtime_limits:set("origfail:" .. id, status == "504" and "timeout" or "unreachable", 10)
     end
     -- The internal 444 lets the outer cache apply stale-if-error. It must
     -- not turn a pre-connect DNS failure into a successful origin receipt.
     ngx.ctx.origin_failed = true
     return ngx.exit(444)
+end
+
+-- The answer for a status nginx itself would have written with its built-in page: the neutral page, with the status class of an origin
+-- failure that the inner location recorded for this request.
+function M.edge_error()
+    local status = tonumber(ngx.status) or 500
+    if status == 502 or status == 504 then
+        local key = "origfail:" .. tostring(ngx.var.request_id)
+        local class = ngx.shared.runtime_limits:get(key)
+        if class then ngx.shared.runtime_limits:delete(key) end
+        status = class == "timeout" and 504 or 502
+    end
+    if status == 494 then status = 431 end
+    if status < 400 or status > 599 then status = 500 end
+    return M.error_response(status)
 end
 
 -- Distinct clients that caused escalating events of one domain in the current or the previous five-minute window.
@@ -2701,7 +3798,9 @@ local function distinct_clients(domain)
 end
 
 -- At most this many entries go to the agent in one report, and each domain with recent events gets one before any gets a second.
-local SECURITY_REPORT_ENTRIES = 100
+-- The agent sends a heartbeat at most 100 of them, the domains reported longest ago first, so a cell with up to this many noisy
+-- domains is covered over a few heartbeats instead of showing the same first hundred every time.
+local SECURITY_REPORT_ENTRIES = 1000
 local SECURITY_REPORT_REASONS_PER_DOMAIN = 5
 local SECURITY_REPORT_ACTIVE_SECONDS = 600
 
@@ -2758,6 +3857,18 @@ local function security_report()
     return report, dropped
 end
 
+-- Capacity and free space of the dictionaries that hold counters, markers and events.
+local function shared_memory_report()
+    local report = {}
+    for _, name in ipairs({"rate_rules", "security_limits", "client_events", "client_reputation", "domain_limits", "traffic_limits", "runtime_limits"}) do
+        local dictionary = ngx.shared[name]
+        if dictionary and dictionary.capacity and dictionary.free_space then
+            report[name] = {capacity_bytes = dictionary:capacity(), free_bytes = dictionary:free_space()}
+        end
+    end
+    return report
+end
+
 function M.passive_failures()
     local expected = os.getenv("EDGE_STATUS_TOKEN") or ""
     local supplied = ngx.req.get_headers()["x-edge-status-token"] or ""
@@ -2780,7 +3891,7 @@ function M.passive_failures()
     local origins = {}
     for hostname, config in pairs(state.hosts) do
         assigned = assigned + 1
-        if config.origin and config.origin.backup and #origins < 100 then
+        if config.origin and M.present(config.origin.backup) and #origins < 100 then
             local prefix = "origin:failover:" .. hostname
             origins[#origins + 1] = {
                 hostname = hostname,
@@ -2803,25 +3914,44 @@ function M.passive_failures()
         if raw_limit ~= "max" then memory_limit = tonumber(raw_limit) end
         memory_limit_file:close()
     end
-    local cpu_usage_usec = 0
+    local cpu_usage_usec
     local cpu_file = io.open("/sys/fs/cgroup/cpu.stat", "r")
     if cpu_file then
         for line in cpu_file:lines() do
             local usage = line:match("^usage_usec%s+(%d+)$")
-            if usage then cpu_usage_usec = tonumber(usage) or 0; break end
+            if usage then cpu_usage_usec = tonumber(usage); break end
         end
         cpu_file:close()
     end
     local cache_free = ngx.shared.runtime_limits:free_space()
     local now = ngx.time()
+    local sample_time = ngx.now()
     local previous_cpu_usage = ngx.shared.runtime_limits:get("capacity:cpu_usage_usec")
     local previous_cpu_time = ngx.shared.runtime_limits:get("capacity:cpu_sample_time")
     local cpu_usage = 0
-    if previous_cpu_usage and previous_cpu_time and now > previous_cpu_time and cpu_usage_usec >= previous_cpu_usage then
-        cpu_usage = ((cpu_usage_usec - previous_cpu_usage) / ((now - previous_cpu_time) * 1000000)) * 100
+    local cpu_measured = cpu_usage_usec and previous_cpu_usage and previous_cpu_time
+        and sample_time > previous_cpu_time and cpu_usage_usec >= previous_cpu_usage
+    if cpu_measured then
+        cpu_usage = ((cpu_usage_usec - previous_cpu_usage) / ((sample_time - previous_cpu_time) * 1000000)) * 100
     end
-    ngx.shared.runtime_limits:set("capacity:cpu_usage_usec", cpu_usage_usec)
-    ngx.shared.runtime_limits:set("capacity:cpu_sample_time", now)
+    if cpu_usage_usec then
+        ngx.shared.runtime_limits:set("capacity:cpu_usage_usec", cpu_usage_usec)
+        ngx.shared.runtime_limits:set("capacity:cpu_sample_time", sample_time)
+    end
+    local cpu_quota, cpu_period
+    local cpu_limit_file = io.open("/sys/fs/cgroup/cpu.max", "r")
+    if cpu_limit_file then
+        local limits = cpu_limit_file:read("*l") or ""
+        cpu_limit_file:close()
+        cpu_quota, cpu_period = limits:match("^(%d+)%s+(%d+)$")
+        cpu_quota, cpu_period = tonumber(cpu_quota), tonumber(cpu_period)
+    end
+    -- The agent's status request is one connection. Use the same 80% pressure level as platform health.
+    local active_connections = math.max(0, (tonumber(ngx.var.connections_active) or 0) - 1)
+    local connection_limit = 4096
+    local probe_headroom = cpu_measured == true and cpu_quota ~= nil and cpu_quota > 0
+        and cpu_period ~= nil and cpu_period > 0 and cpu_usage < 80 * cpu_quota / cpu_period
+        and active_connections < 0.8 * connection_limit
     local requests_per_second = (ngx.shared.runtime_limits:get("capacity:requests:" .. now) or 0)
         + (ngx.shared.runtime_limits:get("capacity:requests:" .. (now - 1)) or 0)
     ngx.header["Content-Type"] = "application/json"
@@ -2830,11 +3960,18 @@ function M.passive_failures()
         data = #failures == 0 and cjson.empty_array or failures,
         origins = #origins == 0 and cjson.empty_array or origins,
         security = #security_events == 0 and cjson.empty_array or security_events,
+        probe_headroom = probe_headroom,
         cell = {
             name = os.getenv("EDGE_CELL_NAME") or "unknown",
             status = drained and "drained" or "ready",
             purges_restored = ngx.shared.cache_purges:get("purge:restored") == true,
             overlays_restored = ngx.shared.runtime_limits:get("overlay:restored") == true,
+            challenge_keys_version = (CHAL.keys() or {}).version,
+            rate_mitigations_version = ngx.shared.runtime_limits:get("ratemit:version"),
+            long_rate = RATE.long_report(),
+            client_offenders = REP.report(),
+			-- What each counter dictionary holds, so exhaustion under a flood can be seen and recorded.
+			shared_memory = shared_memory_report(),
 			capacity = {
 				assigned_domain_count = assigned,
 				-- Domains with recent security events that did not fit in this report, so a cut-short report is visible.
@@ -2842,8 +3979,9 @@ function M.passive_failures()
 				active_revision = state.sequence,
 				active_generation = state.generation_id,
                 openresty_version = ngx.config.nginx_version,
-                -- The agent's own status request is one of Nginx's open connections; the count is the clients'.
-                active_connections = math.max(0, (tonumber(ngx.var.connections_active) or 0) - 1),
+                ruleset_versions = ruleset_versions,
+                dataset_versions = state.dataset_versions,
+                active_connections = active_connections,
                 requests_per_second = requests_per_second,
                 origin_connections = ngx.shared.runtime_limits:get("capacity:origin_connections") or 0,
                 cpu_usage = cpu_usage,
@@ -2852,7 +3990,7 @@ function M.passive_failures()
                 cache_usage = 10 * 1024 * 1024 - cache_free,
                 cache_limit = 10 * 1024 * 1024,
                 cache_free_bytes = cache_free,
-                connection_limit = 4096,
+                connection_limit = connection_limit,
                 temporary_storage_usage = cjson.null,
                 telemetry_buffer_usage = cjson.null,
                 rejected_requests = ngx.shared.runtime_limits:get("capacity:rejected_requests") or 0,
@@ -2873,8 +4011,30 @@ function M.control()
     local command = cjson.decode(raw)
     if type(command) ~= "table" or type(command.task_id) ~= "string" or #command.task_id > 64
         or (command.action ~= "drain" and command.action ~= "undrain" and command.action ~= "restart" and command.action ~= "cache_purge" and command.action ~= "cache_purges_restored" and command.action ~= "emergency_mode"
-            and command.action ~= "security_overlay" and command.action ~= "security_overlays_restored") then
+            and command.action ~= "security_overlay" and command.action ~= "security_overlays_restored" and command.action ~= "challenge_keys" and command.action ~= "rate_mitigations") then
         return ngx.exit(400)
+    end
+    if command.action == "challenge_keys" then
+        if type(command.version) ~= "number" or command.version < 1 or command.version % 1 ~= 0 or type(command.keys) ~= "table"
+            or #command.keys < 1 or #command.keys > 4 then return ngx.exit(400) end
+        local signing, seen = 0, {}
+        for _, key in ipairs(command.keys) do
+            if type(key) ~= "table" or type(key.id) ~= "string" or not key.id:match("^%x+$") or #key.id ~= 16 or seen[key.id]
+                or type(key.secret) ~= "string" or not key.secret:match("^%x+$") or #key.secret ~= 64 or type(key.signing) ~= "boolean"
+                or (key.not_after ~= nil and key.not_after ~= cjson.null and (type(key.not_after) ~= "number" or key.not_after <= 0)) then return ngx.exit(400) end
+            seen[key.id] = true
+            if key.signing then signing = signing + 1 end
+        end
+        if signing ~= 1 then return ngx.exit(400) end
+    end
+    if command.action == "rate_mitigations" then
+        if type(command.version) ~= "number" or command.version < 0 or command.version % 1 ~= 0 or type(command.items) ~= "table" or #command.items > 500 then return ngx.exit(400) end
+        for _, item in ipairs(command.items) do
+            if type(item) ~= "table" or type(item.domain_id) ~= "number" or item.domain_id < 1 or item.domain_id % 1 ~= 0
+                or type(item.rule_id) ~= "number" or item.rule_id < 1 or item.rule_id % 1 ~= 0
+                or type(item.hash) ~= "string" or #item.hash ~= 32 or not item.hash:match("^%x+$")
+                or type(item.seconds) ~= "number" or item.seconds < 1 or item.seconds > 86400 then return ngx.exit(400) end
+        end
     end
     if command.action == "emergency_mode" then
         if type(command.active) ~= "boolean" or type(command.actions) ~= "table" or #command.actions > 12
@@ -2904,6 +4064,10 @@ function M.control()
                 or type(incident.max_body_bytes) ~= "number" or incident.max_body_bytes < 0 or type(incident.challenge) ~= "boolean" then return ngx.exit(400) end
             local known = { GET = true, HEAD = true, OPTIONS = true, POST = true, PUT = true, PATCH = true, DELETE = true }
             for _, name in ipairs(incident.methods) do if not known[name] then return ngx.exit(400) end end
+            if incident.challenge_bypass_methods ~= nil then
+                if type(incident.challenge_bypass_methods) ~= "table" or #incident.challenge_bypass_methods > 7 then return ngx.exit(400) end
+                for _, name in ipairs(incident.challenge_bypass_methods) do if not known[name] then return ngx.exit(400) end end
+            end
             if incident.challenge_bypass_prefixes ~= nil then
                 if type(incident.challenge_bypass_prefixes) ~= "table" or #incident.challenge_bypass_prefixes > 8 then return ngx.exit(400) end
                 for _, prefix in ipairs(incident.challenge_bypass_prefixes) do
@@ -2944,6 +4108,28 @@ function M.control()
             ngx.shared.cache_purges:set("purge:restored", true)
         elseif command.action == "security_overlays_restored" then
             dictionary:set("overlay:restored", true)
+        elseif command.action == "rate_mitigations" then
+            -- Each item becomes the same marker a cell sets when a key goes over its own threshold, so the rule's action applies to
+            -- that key until the marker ends by this cell's own clock. A lower version is an obsolete message.
+            local held = tonumber(dictionary:get("ratemit:version")) or 0
+            if command.version >= held then
+                local rates = ngx.shared.rate_rules
+                for _, item in ipairs(command.items) do
+                    rates:set("m:" .. item.domain_id .. ":" .. item.rule_id .. ":" .. item.hash:lower(), true, item.seconds)
+                end
+                dictionary:set("ratemit:version", command.version)
+            end
+        elseif command.action == "challenge_keys" then
+            -- An older version is an obsolete message. The keys live only in shared memory and are never logged.
+            local current = cjson.decode(dictionary:get("challenge:keys") or "null")
+            if type(current) ~= "table" or command.version >= (tonumber(current.version) or 0) then
+                local keys = {}
+                for _, key in ipairs(command.keys) do
+                    keys[#keys + 1] = {id = key.id, secret = key.secret, signing = key.signing, not_after = (type(key.not_after) == "number") and key.not_after or nil}
+                end
+                local ok, err = dictionary:safe_set("challenge:keys", cjson.encode({version = command.version, keys = keys}))
+                if not ok then ngx.log(ngx.ERR, "challenge keys not stored: ", err); return ngx.exit(507) end
+            end
         elseif command.action == "security_overlay" then
             -- A lower sequence is an obsolete message; a normal state removes the overlay.
             local key = "overlay:" .. tostring(command.domain_id)

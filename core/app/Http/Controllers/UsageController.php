@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\UsageUnavailableException;
 use App\Models\Domain;
+use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +20,10 @@ class UsageController extends Controller
     {
         Gate::authorize('view', $domain);
         [$from, $to] = $this->range($request);
+        UsageDatabase::require();
         $page = $this->query($domain, $from, $to)->cursorPaginate(100);
 
-        return response()->json(['data' => $page, 'meta' => ['from' => $from->toIso8601String(), 'to' => $to->toIso8601String(), 'units' => ['bandwidth' => 'bytes']]]);
+        return response()->json(['data' => $page, 'meta' => ['from' => $from->toIso8601String(), 'to' => $to->toIso8601String(), 'units' => ['bandwidth' => 'bytes'], 'coverage' => UsageDatabase::attempt(fn () => UsageCoverage::summary($from, $to)) ?? throw new UsageUnavailableException('The usage database is unavailable.')]]);
     }
 
     public function export(Request $request, Domain $domain): JsonResponse|StreamedResponse
@@ -27,6 +31,7 @@ class UsageController extends Controller
         Gate::authorize('view', $domain);
         [$from, $to] = $this->range($request);
         $format = $request->validate(['format' => ['sometimes', 'in:json,csv']])['format'] ?? 'json';
+        UsageDatabase::require();
         $query = $this->query($domain, $from, $to);
         if ($format === 'json') {
             return response()->json(['data' => $query->limit(10000)->get(), 'meta' => ['contract_version' => 1, 'from' => $from->toIso8601String(), 'to' => $to->toIso8601String(), 'units' => ['bandwidth' => 'bytes']]]);
@@ -34,10 +39,10 @@ class UsageController extends Controller
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'wb');
-            fputcsv($output, ['contract_version', 'domain_id', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status']);
-            $query->lazyById(500)->each(fn (UsageRollup $row) => fputcsv($output, [1, $row->domain_id, $row->interval_start->toIso8601String(), $row->interval_end->toIso8601String(), $row->granularity, $row->requests, $row->bytes_in, $row->bytes_out, $row->cache_hits, $row->dns_queries, $row->status]));
+            fputcsv($output, ['contract_version', 'domain', 'interval_start', 'interval_end', 'granularity', 'requests', 'bytes_in', 'bytes_out', 'cache_hits', 'dns_queries', 'status']);
+            $query->lazyById(500)->each(fn (UsageRollup $row) => fputcsv($output, [1, $row->domain_name ?? Domain::nameFor($row->domain_id), $row->interval_start->toIso8601String(), $row->interval_end->toIso8601String(), $row->granularity, $row->requests, $row->bytes_in, $row->bytes_out, $row->cache_hits, $row->dns_queries, $row->status]));
             fclose($output);
-        }, "usage-domain-{$domain->id}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, "usage-{$domain->name}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function csv(Request $request, Domain $domain): StreamedResponse

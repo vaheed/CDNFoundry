@@ -35,27 +35,88 @@ sources:
     type: internal_metrics
 
 transforms:
-  decoded_edge_syslog:
+  # A line that is not a complete JSON object (an older runtime logging an internal hop with empty numeric fields, or a
+  # datagram cut short) is dropped here as a known shape. This component is deliberately not named decoded_* or safe_*, so the
+  # TelemetryEventsRejected alert, which reads those names, counts only lines that failed the node proof.
+  framed_edge_syslog:
     type: remap
     inputs: [edge_syslog]
     drop_on_error: true
     source: |
-      # A line that is not a complete JSON object (an older runtime logging an internal hop with
-      # empty numeric fields, or a datagram cut short) is dropped as a known shape, not counted as
-      # a conversion failure. Only an unexpected failure raises the unintentional drop alert.
       envelope = parse_regex(to_string(.message) ?? "", r'(?P<payload>\{.*\})$') ?? null
       if envelope == null { abort }
       decoded = parse_json(string!(envelope.payload)) ?? null
       if decoded == null { abort }
       . = decoded
+  decoded_edge_syslog:
+    type: remap
+    inputs: [framed_edge_syslog]
+    drop_on_error: true
+    source: |
       # Only this node's cells hold the node secret; drop lines other containers forge.
       expected_proof = sha2!("cdnf-telemetry-v1|" + get_env_var!("EDGE_STATUS_TOKEN"), variant: "SHA-256")
       presented_proof = string(.telemetry_proof) ?? ""
       if presented_proof != expected_proof { abort }
       del(.telemetry_proof)
+  classified_edge_events:
+    type: route
+    inputs: [edge_events, decoded_edge_syslog]
+    route:
+      origin_probe: '.event_type == "origin_probe"'
+      traffic: '.event_type != "origin_probe"'
+  safe_origin_probe_events:
+    type: remap
+    inputs: [classified_edge_events.origin_probe]
+    drop_on_error: true
+    source: |
+      observed = parse_timestamp(to_string(.observed_at) ?? "", format: "%+") ?? null
+      deadline = parse_timestamp(to_string(.probe_expires_at) ?? "", format: "%+") ?? null
+      if observed == null || deadline == null { abort }
+      observed_seconds = to_unix_timestamp!(observed)
+      now_seconds = to_unix_timestamp(now())
+      if observed_seconds < now_seconds - 604800 || observed_seconds > now_seconds + 60 { abort }
+      # A signed lease fixes the partition, even if a delivery is retried across midnight.
+      deadline_seconds = to_unix_timestamp!(deadline)
+      if deadline_seconds < observed_seconds - 900 || deadline_seconds > observed_seconds + 900 { abort }
+      domain = to_int(.domain_id) ?? 0
+      record = to_int(.record_id) ?? 0
+      family = to_int(.address_family) ?? 0
+      if domain <= 0 || record <= 0 || !includes([4, 6], family) { abort }
+      probe = to_string(.probe_id) ?? ""
+      edge = get_env_var("CDNF_TELEMETRY_EDGE_ID") ?? ""
+      if edge == "" { edge = to_string(.edge_id) ?? "" }
+      uuid = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      if !match(probe, uuid) || !match(edge, uuid) { abort }
+      role = to_string(.origin_role) ?? ""
+      signal = to_string(.signal) ?? ""
+      status = to_string(.status) ?? ""
+      reason = string(.failure_reason) ?? ""
+      if !includes(["primary", "backup"], role) || !includes(["active", "manual"], signal) || !includes(["healthy", "unhealthy"], status) { abort }
+      if (status == "healthy" && reason != "") || (status == "unhealthy" && reason == "") { abort }
+      if !includes(["", "blocked_destination", "dns_resolution_failed", "http_status_unhealthy", "connect_timeout", "tls_handshake_failed", "connect_failed"], reason) { abort }
+      group = to_string(.probe_group) ?? ""
+      checksum = to_string(.origin_checksum) ?? ""
+      if length(group) < 1 || length(group) > 128 || match(group, r'[\x00-\x1f\x7f]') || !match(checksum, r'^[0-9a-f]{64}$') { abort }
+      latency_value = null
+      if .latency_ms != null {
+        latency = to_int(.latency_ms) ?? -1
+        if latency >= 0 && latency <= 60000 { latency_value = latency }
+      }
+      http_status = to_int(.http_status) ?? 0
+      http_value = null
+      if http_status >= 100 && http_status <= 599 { http_value = http_status }
+      . = {
+        "observed_at": format_timestamp!(observed, format: "%Y-%m-%d %H:%M:%S%.3f"),
+        "observation_version": to_unix_timestamp!(observed, unit: "nanoseconds"),
+        "probe_expires_at": format_timestamp!(deadline, format: "%Y-%m-%d %H:%M:%S"),
+        "domain_id": domain, "record_id": record, "probe_id": probe, "edge_id": edge,
+        "origin_role": role, "signal": signal, "probe_group": group, "origin_checksum": checksum,
+        "address_family": family, "status": status, "failure_reason": reason,
+        "latency_ms": latency_value, "http_status": http_value
+      }
   safe_edge_events:
     type: remap
-    inputs: [edge_events, decoded_edge_syslog]
+    inputs: [classified_edge_events.traffic]
     drop_on_error: true
     source: |
       event_time = parse_timestamp(to_string(.occurred_at) ?? "", format: "%+") ?? now()
@@ -135,7 +196,20 @@ transforms:
       .waf_processing_us = to_int(.waf_processing_us) ?? 0
       .waf_body_limit = slice!(to_string(.waf_body_limit) ?? "none", 0, 16)
       .waf_exclusion_id = to_int(.waf_exclusion_id) ?? 0
+      # The CRS rules that matched, at most eight six-digit ids joined by commas; anything else is dropped.
+      .waf_rule_ids = slice!(to_string(.waf_rule_ids) ?? "", 0, 63)
+      if !match(.waf_rule_ids, r'^[0-9]{6}(,[0-9]{6}){0,7}$') { .waf_rule_ids = "" }
       .security_rule = slice!(to_string(.security_rule) ?? "", 0, 24)
+      # The shadow rules that matched, as references like the one above joined by commas (r3,5), at most eight; anything else is dropped.
+      .shadow_rule = slice!(to_string(.shadow_rule) ?? "", 0, 128)
+      if !match(.shadow_rule, r'^r?[0-9]{1,20}(,r?[0-9]{1,20}){0,7}$') { .shadow_rule = "" }
+      # The keyed hash of the client key a mitigated request met (twelve hex characters), and the snapshot sequence it was judged under.
+      .client_key = slice!(to_string(.client_key) ?? "", 0, 12)
+      if !match(.client_key, r'^[0-9a-f]{12}$') { .client_key = "" }
+      .snapshot_sequence = to_int(.snapshot_sequence) ?? 0
+      if .snapshot_sequence < 0 {
+        .snapshot_sequence = 0
+      }
       # The request rules that acted, as "type:id" joined by commas (rewrite:3,cache:7), at most eight; anything else is dropped.
       .request_rule = slice!(to_string(.request_rule) ?? "", 0, 256)
       if !match(.request_rule, r'^(redirect|rewrite|header|cache):[0-9]{1,20}(,(redirect|rewrite|header|cache):[0-9]{1,20}){0,7}$') { .request_rule = "" }
@@ -368,6 +442,17 @@ transforms:
       - { type: counter, field: kind, name: cdnf_dns_queries_total, tags: { pop: "{{pop}}", region: "{{region}}", rcode: "{{rcode}}", outcome: "{{outcome}}" } }
 
 sinks:
+  clickhouse_origin_probes:
+    type: clickhouse
+    inputs: [safe_origin_probe_events]
+    endpoint: "${CLICKHOUSE_ENDPOINT}"
+    database: cdnf
+    table: origin_probe_observations
+    auth: { strategy: basic, user: "${CLICKHOUSE_USER}", password: "${CLICKHOUSE_PASSWORD}" }
+    compression: gzip
+    batch: { max_events: 500, timeout_secs: 1 }
+    buffer: { type: disk, max_size: 268435488, when_full: drop_newest }
+    request: { retry_initial_backoff_secs: 1, retry_max_duration_secs: 300, timeout_secs: 10 }
   clickhouse_edge:
     type: clickhouse
     inputs: [billing_edge_events]
@@ -412,16 +497,31 @@ sinks:
     buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
 
 tests:
+  - name: origin_probes_do_not_enter_traffic_counters
+    inputs:
+      - insert_at: classified_edge_events
+        type: log
+        log_fields:
+          event_type: origin_probe
+          observed_at: not-a-timestamp
+    no_outputs_from: [safe_edge_events, billing_edge_events, security_edge_events, edge_metric_events]
+  - name: origin_probes_reject_invalid_timestamps
+    inputs:
+      - insert_at: safe_origin_probe_events
+        type: log
+        log_fields:
+          observed_at: not-a-timestamp
+    no_outputs_from: [safe_origin_probe_events]
   - name: drop_a_line_with_empty_numeric_fields_without_a_conversion_failure
     inputs:
-      - insert_at: decoded_edge_syslog
+      - insert_at: framed_edge_syslog
         type: log
         log_fields:
           message: '<190>cdnfoundry_edge: {"domain_id":,"status":200,"asn":,"waf_rule_id":,"telemetry_proof":""}'
-    no_outputs_from: [decoded_edge_syslog]
+    no_outputs_from: [framed_edge_syslog, decoded_edge_syslog]
   - name: drop_syslog_events_without_the_node_proof
     inputs:
-      - insert_at: decoded_edge_syslog
+      - insert_at: framed_edge_syslog
         type: log
         log_fields:
           message: '<190>cdnfoundry_edge: {"domain_id":7,"telemetry_proof":"forged"}'
@@ -466,6 +566,52 @@ tests:
             source: |-
               assert!(.request_rule == "rewrite:3,header:12,cache:7" || .request_rule == "")
               if .path == "/forged" { assert_eq!(.request_rule, "") } else { assert_eq!(.request_rule, "rewrite:3,header:12,cache:7") }
+  - name: keep_matched_waf_rule_ids_and_drop_anything_else
+    inputs:
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /matched
+          waf_rule_ids: 941100,942100
+          security_action: block
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /forged
+          waf_rule_ids: "941100,<script>"
+          security_action: block
+    outputs:
+      - extract_from: safe_edge_events
+        conditions:
+          - type: vrl
+            source: |-
+              if .path == "/forged" { assert_eq!(.waf_rule_ids, "") } else { assert_eq!(.waf_rule_ids, "941100,942100") }
+  - name: keep_the_client_key_hash_and_snapshot_sequence_and_drop_anything_else
+    inputs:
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /kept
+          client_key: 0123456789ab
+          snapshot_sequence: 42
+          security_action: block
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /forged
+          client_key: "203.0.113.9"
+          snapshot_sequence: -5
+          security_action: block
+    outputs:
+      - extract_from: safe_edge_events
+        conditions:
+          - type: vrl
+            source: |-
+              if .path == "/forged" { assert_eq!(.client_key, ""); assert_eq!(.snapshot_sequence, 0) } else { assert_eq!(.client_key, "0123456789ab"); assert_eq!(.snapshot_sequence, 42) }
   - name: keep_customer_dns_events_and_drop_the_synthetic_probe
     inputs:
       - insert_at: safe_dns_events

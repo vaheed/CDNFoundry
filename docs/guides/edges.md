@@ -75,6 +75,40 @@ Edges have no host addresses. Fleet knows where a host is. The control plane onl
 
 **Expected result:** the response shows an edge UUID and a bootstrap token once. Store them only until the agent enrolls. If you lose the token, rotate the identity (`POST /api/admin/edges/{edge}/rotate-identity`) to get a new one.
 
+## Origin checks and probe groups
+
+Active origin monitoring (a [platform setting](../reference/platform-settings.md#active-origin-monitoring), off by
+default) does not check an origin from every edge. The control plane picks a few **reachability groups** from the
+edges that serve the domain and one **representative** edge in each, so the number of checks of one origin stays the
+same whether the fleet has 3 edges or 400.
+
+- A group is the edge's **Probe group** label when it has one, otherwise its continent. Set the label only when
+  edges in the same continent leave through different networks (for example `eu-west-transit`), so each network is
+  sampled. It is lowercase letters, digits, `.`, `_` and `-`, at most 40 characters, and optional.
+- The groups are ranked for each destination by a stable hash, and the first **Representative edges per origin** of
+  them (3 by default, at most 5) are checked. The representative of a group is chosen the same way among the edges
+  that are enabled, registered and heartbeat-fresh. It changes only when that edge becomes unavailable or at the
+  daily rotation.
+- A group with no usable edge is reported as **not monitored**. It is never counted as healthy.
+- A manual test is one probe from one edge.
+
+One failed check never marks an origin down. A failure is first confirmed by one other edge, from the same group when
+it has another usable edge and from another group otherwise, inside the same probe budget. The result is then one of:
+
+| Result | What it means | State shown |
+| --- | --- | --- |
+| Reachable | Every probed group reached the origin | Healthy |
+| Worker failure | The first edge failed and the confirming edge succeeded, so the edge failed and the origin did not | Healthy (the failing edge is counted, not blamed on the origin) |
+| Regional failure | Some groups reach the origin and some do not | Degraded, with the groups that failed |
+| Unconfirmed failure | A probe failed and no other edge could confirm it | Degraded |
+| Confirmed origin failure | Every probed group failed, and the confirmation failed too | Unhealthy |
+
+A group with no usable edge is listed as **not monitored** and is never counted as healthy.
+
+A healthy result means the origin was reachable from that group at that time. It says nothing about the other edges
+of the group; the passive failure reports from traffic remain the evidence for an edge-specific problem. Egress
+address families (IPv4 and IPv6) are not modelled yet.
+
 ## Pool service endpoints
 
 Cells do not own public addresses. Assign one or more bounded cells to a pool,
@@ -115,6 +149,10 @@ Start the role explicitly with
 `--profile edge` to the generated `start.sh` Compose command. The script does
 not inspect enrollment state or edit `.env.prod`. Always keep the agent state
 volume.
+
+## Usage counters
+
+Each cell counts requests per domain and closes five-minute UTC buckets. About once a minute the agent reads them from every cell's private `/usage` listing, which needs the same status token as the rest of the cell's private endpoints, and writes them to a journal in its state directory. It sends unacknowledged reports to `POST /edge/v1/usage/reports` over the same mutual-TLS identity as the heartbeat, at most 24 reports per request, and removes a report only after the control plane answers it. A bucket the agent never read is sent as an explicit lost marker. The journal holds at most 2,000 reports and 10 MB: past that the oldest counts become lost markers, so a long control-plane outage loses counts visibly and never reports them as zero. How the control plane uses the reports is described in [Two measurements of one hour](./analytics.md#two-measurements-of-one-hour).
 
 ## Identity renewal
 

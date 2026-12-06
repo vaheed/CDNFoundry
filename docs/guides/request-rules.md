@@ -24,9 +24,9 @@ if the hostname does not serve through the CDN yet.
 | Set or remove request or response headers | **Rules → Headers** | Every matching header rule applies in order |
 | Bypass cache or override lifetimes for some requests | **Rules → Cache** | The first matching cache rule supplies the policy |
 | Set the domain's default cache behavior or purge content | **Overview → Cache** | Domain defaults and purge actions remain separate from rules |
-| Block, allow, log, challenge, or skip managed inspection | **Firewall rules** | [Firewall rules](security.md#firewall-rules) decide access |
+| Block, allow, log, challenge, or skip managed inspection | **Firewall** | [Firewall rules](security.md#firewall-rules) decide access |
 | Detect application attacks | The domain's **Web application firewall (WAF)** setting | [Managed WAF](managed-waf.md) uses ModSecurity and OWASP CRS |
-| Limit request frequency | **Firewall rules**, with a rate limit | A matching rule applies a bounded per-cell limit |
+| Limit request frequency | **Firewall**, with a rate limit | A matching rule applies a bounded per-cell limit |
 
 Request rules run after security checks, including challenges and rate limits.
 A redirect cannot bypass them. The domain's HTTPS redirect and maintenance

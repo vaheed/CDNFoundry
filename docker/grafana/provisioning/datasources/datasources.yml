@@ -81,6 +81,30 @@ datasources:
       database: ${GRAFANA_POSTGRES_DATABASE}
       postgresVersion: 1800
       sslmode: ${GRAFANA_POSTGRES_SSLMODE}
+      # Empty means the system roots; a remote control database with a private CA mounts it and Fleet sets the path.
+      tlsConfigurationMethod: file-path
+      sslRootCertFile: ${GRAFANA_POSTGRES_SSLROOTCERT}
+      maxOpenConns: 5
+      maxIdleConns: 2
+      connMaxLifetime: 300
+    secureJsonData:
+      password: ${GRAFANA_POSTGRES_PASSWORD}
+
+  # Usage and reporting history. The same server as the control database unless the fleet has a dedicated usage store.
+  - name: CDNFoundry usage database
+    uid: usage-db
+    type: postgres
+    access: proxy
+    url: ${GRAFANA_USAGE_POSTGRES_HOST}:${GRAFANA_USAGE_POSTGRES_PORT}
+    user: ${GRAFANA_POSTGRES_USER}
+    database: ${GRAFANA_USAGE_POSTGRES_DATABASE}
+    editable: false
+    jsonData:
+      database: ${GRAFANA_USAGE_POSTGRES_DATABASE}
+      postgresVersion: 1800
+      sslmode: ${GRAFANA_USAGE_POSTGRES_SSLMODE}
+      tlsConfigurationMethod: file-path
+      sslRootCertFile: ${GRAFANA_USAGE_POSTGRES_SSLROOTCERT}
       maxOpenConns: 5
       maxIdleConns: 2
       connMaxLifetime: 300

@@ -132,7 +132,7 @@ def topology_svg(state: dict[str, Any], results: dict[str, bool], live: dict[str
     """Hosts by role, each a link to its page, with a dot for its live state (or the last check when nothing has been probed)."""
     nodes = state["nodes"]
     live, detail = live or {}, detail or {}
-    columns = [("Control", ["control"]), ("DNS", ["dns", "dns-edge"]), ("Edge", ["edge"]), ("Telemetry", ["monitoring"])]
+    columns = [("Control", ["control"]), ("DNS", ["dns", "dns-edge"]), ("Edge", ["edge"]), ("Usage", ["usage"]), ("Telemetry", ["monitoring"])]
     parts: list[str] = []
     height = 80
     placed: dict[str, tuple[int, int]] = {}
@@ -153,8 +153,9 @@ def topology_svg(state: dict[str, Any], results: dict[str, bool], live: dict[str
     for name, (x, y) in placed.items():
         if control and nodes[name]["role"] in {"edge", "dns", "dns-edge"}:
             parts.insert(0, f'<line x1="{control[0] + 170}" y1="{control[1] + 18}" x2="{x}" y2="{y + 18}"/>')
+    width = 10 + len(columns) * 190
     label = "Fleet topology: " + (", ".join(f"{n} ({v['role']})" for n, v in sorted(nodes.items())) or "no nodes")
-    return f'<svg role="group" aria-label="{esc(label)}" viewBox="0 0 770 {height}" width="770" height="{height}">{"".join(parts)}</svg>'
+    return f'<svg role="group" aria-label="{esc(label)}" viewBox="0 0 {width} {height}" width="{width}" height="{height}">{"".join(parts)}</svg>'
 
 
 class Job(Tracker):
@@ -541,7 +542,11 @@ class FleetWeb:
                 f'<label>Region<input name="region" value="{esc(backups.get("region") or "us-east-1")}" autocomplete="off" placeholder="us-east-1"></label>'
                 '<label>Access key ID<input name="access_key" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to keep the saved key"><span class="hint">The S3 access key for the repository. It is stored in the Fleet vault and never shown again.</span></label>'
                 '<label>Secret access key<input name="secret_key" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to keep the saved key"><span class="hint">The S3 secret paired with the access key ID. Leave empty to retain the saved secret.</span></label>'))
-        return ('<p class="hint">Saving changes the plan only. Use Deploy changes below to send it to the hosts.</p>' + monitoring + central + backup)
+        probe = self.action_form(
+            "/config/feature/origin_probe", "Save origin checks", fields=(
+                f'<label>Origin health-check worker<select name="mode" data-testid="origin-probe-mode">{options(("disabled", "enabled"), features.get("origin_probe", {}).get("mode", "disabled"), {"disabled": "Off", "enabled": "On every edge host"})}</select>'
+                '<span class="hint">Starts one small container beside each edge agent to run the origin checks. Turn on Active origin monitoring in Platform settings too; with it off the container stays idle.</span></label>'))
+        return ('<p class="hint">Saving changes the plan only. Use Deploy changes below to send it to the hosts.</p>' + monitoring + central + backup + probe)
 
     def _tls_section(self, state: dict[str, Any]) -> str:
         own = self.read(lambda e: e.management_certificates())
@@ -775,7 +780,7 @@ class FleetWeb:
             listing = (table(["Name", "Role", "Host", "IPv4", "Release", "State", "Cores", "Memory", "Disk", ""], rows, numeric={6}, label="Nodes") if rows else '<p class="empty">No nodes yet.</p>')
             fields = (
                 '<label>Name<input name="name" required pattern="[a-z0-9-]+" autocomplete="off" placeholder="edge-fra-1"></label>'
-                '<label>Role<select name="role"><option>control</option><option>dns</option><option>edge</option><option>dns-edge</option><option>monitoring</option></select></label>'
+                '<label>Role<select name="role"><option>control</option><option>dns</option><option>edge</option><option>dns-edge</option><option>monitoring</option><option>usage</option></select></label>'
                 '<label>Public IPv4<input name="public_ipv4" required autocomplete="off" placeholder="203.0.113.21"></label>'
                 '<label>SSH port<input name="ssh_port" type="number" min="1" max="65535" value="22" required placeholder="22"></label>'
                 '<label>SSH user<input name="ssh_user" value="root" required autocomplete="off" placeholder="root"></label>'
@@ -839,7 +844,8 @@ class FleetWeb:
         if path == "/config":
             body = ("<h2>Features</h2>" + self._features_section(state) + "<h2>Management networks</h2>" + self._management_networks_section() + "<h2>Deploy changes</h2>"
                     "<p>Compares the bundles Fleet would render now with what each node runs, validates them on the node, and swaps them in one node at a time.</p>"
-                    + self.action_form("/config/apply", "Show changes and deploy", primary=True))
+                    + self.action_form("/config/plan", "Show the plan", primary=False)
+                    + self.action_form("/config/apply", "Deploy the changes", primary=True))
             return 200, self.layout(path, "Config", body, flash)
         if path == "/rollback":
             if not previous:
@@ -1080,12 +1086,12 @@ class FleetWeb:
             return job("Rolling upgrade", lambda e: e.upgrade(document), "upgrade")
         if path.startswith("/config/feature/"):
             feature = path.rsplit("/", 1)[1]
-            if feature not in {"monitoring", "logs", "backups"}:
+            if feature not in {"monitoring", "logs", "backups", "origin_probe"}:
                 raise ValidationError("Unknown setting")
             config = {k: form.get(k, "").strip() or None for k in ("mode", "host", "endpoint", "repository", "region")}
             if not config["mode"]:
                 raise ValidationError("Choose a mode")
-            config = {k: v for k, v in config.items() if k in {"monitoring": ("mode", "host"), "logs": ("mode", "host", "endpoint"), "backups": ("mode", "repository", "region")}[feature]}
+            config = {k: v for k, v in config.items() if k in {"monitoring": ("mode", "host"), "logs": ("mode", "host", "endpoint"), "backups": ("mode", "repository", "region"), "origin_probe": ("mode",)}[feature]}
             credentials = {name: form.get(field, "").strip() for name, field in (("backup-access-key", "access_key"), ("backup-secret-key", "secret_key")) if feature == "backups" and form.get(field, "").strip()}
 
             def save_feature(e: FleetEngine) -> None:
@@ -1094,6 +1100,17 @@ class FleetWeb:
                     e.store.write_secret(name, value)
 
             return self._sync(f"configure-{feature}", save_feature, "/config", f"{feature.capitalize()} settings saved. Deploy the changes to send them to the hosts.")
+        if path == "/config/plan":
+            plan, rows = self.read(lambda e: e.config_preview())
+            narrow = {"none": "update the files only", "firewall": "firewall step only", "live": "files updated in place, then only the named services reloaded, restarted or recreated"}
+            steps = "<ol>" + "".join(f"<li>{esc(s.label())}</li>" for s in plan.steps) + "</ol>" if plan.steps else '<p class="empty">Every host already runs what Fleet would render. Nothing is touched.</p>'
+            impact_table = table(["Host", "Service", "Change", "Action", "Availability", "Validation", "Rollback"],
+                                 [[esc(r.host), esc(r.service), esc(r.change), esc(r.action), esc(r.availability), esc(r.validation), esc(r.rollback)] for r in rows],
+                                 label="Service-level impact") if rows else ""
+            body = ("<h2>Plan</h2>" + steps + ("<h2>Service-level impact</h2><p class=\"hint\">The minimum safe action per service. A host whose change is only the firewall, only documentation and scripts, or only files that named services read "
+                    "is activated narrowly (" + esc(", ".join(narrow.values())) + "); every other host is still activated as a whole.</p>" + impact_table if rows else "")
+                    + (self.action_form("/config/apply", "Deploy the changes", primary=True) if plan.steps else ""))
+            raise _Render(self.layout("/config", "Config plan", body))
         if path == "/config/apply":
             return job("Deploy changed configs", lambda e: e.apply_config(), "config")
         if path == "/recover":

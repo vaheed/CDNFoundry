@@ -2,7 +2,8 @@
 # Runs the Playwright suite against a disposable sqlite stack with generated credentials.
 # Never targets production and never touches the persistent development database or volumes.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+browser_repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$browser_repo_root"
 
 export CDNF_BROWSER_ADMIN_PASSWORD="$(head -c 18 /dev/urandom | base64 | tr -d '/+=')"
 export CDNF_BROWSER_USER_PASSWORD="$(head -c 18 /dev/urandom | base64 | tr -d '/+=')"
@@ -12,15 +13,19 @@ case "$CDNF_BROWSER_BASE_URL" in
   *) echo "refusing to run the browser suite against $CDNF_BROWSER_BASE_URL" >&2; exit 2 ;;
 esac
 
-compose=(docker compose -f compose.dev.yml -f compose.browser.yml)
-cleanup() { "${compose[@]}" rm -sf browser-app >/dev/null 2>&1 || true; }
+compose=(docker compose -f "$browser_repo_root/compose.dev.yml" -f "$browser_repo_root/compose.browser.yml")
+cleanup() {
+  local browser_result=$?
+  if ! (cd "$browser_repo_root" && "${compose[@]}" rm -sf browser-app >/dev/null); then
+    echo 'Failed to remove the disposable browser-app container.' >&2
+    if [[ "$browser_result" -eq 0 ]]; then browser_result=1; fi
+  fi
+  exit "$browser_result"
+}
 trap cleanup EXIT
 
 make dev-assets
-"${compose[@]}" run --rm --no-deps vendor-init >/dev/null
 "${compose[@]}" up -d --no-deps --build browser-app
-# A ClickHouse stand-in for the mitigated-requests screen, inside the disposable container only.
-"${compose[@]}" exec -d browser-app php -S 127.0.0.1:8123 /tests/browser/clickhouse-stub.php
 for _ in $(seq 1 60); do
   curl -fsS -o /dev/null "$CDNF_BROWSER_BASE_URL/admin/login" && break
   sleep 2

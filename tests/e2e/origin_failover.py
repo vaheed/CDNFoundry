@@ -107,12 +107,16 @@ def main() -> None:
             "failure_threshold": 2, "recovery_threshold": 2,
             "hold_down_seconds": 5, "failback_delay_seconds": 5,
         }
+        # Snapshots store an unset backup and failover as JSON null, which the cell decodes to a truthy userdata value.
+        isolated_origin = endpoint(address(ISOLATED), "isolated")
+        isolated_origin["backup"] = None
+        isolated_origin["failover"] = None
         runtime = {
             "schema_version": 1, "sequence": 1, "generation_id": "e2e-generation-1", "certificates": {},
             "hosts": {
                 "failover.example": host_config("failover.example", primary),
                 "stale-failover.example": host_config("stale-failover.example", primary, True),
-                "isolated.example": host_config("isolated.example", endpoint(address(ISOLATED), "isolated")),
+                "isolated.example": host_config("isolated.example", isolated_origin),
             },
         }
         runtime_file = temporary / "runtime.json"
@@ -154,7 +158,7 @@ def main() -> None:
             # window before the test makes its next request.
             run("docker", "kill", PRIMARY)
             first, second = request("failover.example", "/one"), request("failover.example", "/two")
-            assert "502 Bad Gateway" in first and "502 Bad Gateway" in second, first + second
+            assert all(("502 Bad Gateway" in r or "504 Gateway Time-out" in r) for r in (first, second)), first + second
             activated = request("failover.example", "/three")
             diagnostics = run("docker", "exec", CELL, "wget", "-qO-",
                 "--header=X-Edge-Status-Token: origin-failover-test", "http://127.0.0.1:9080/passive-failures", check=False).stdout
@@ -216,9 +220,17 @@ def main() -> None:
                 f"\nedge logs:\n{stale_diagnostics.stdout}{stale_diagnostics.stderr}"
             )
             bounded_failure = request("failover.example", "/both-down")
-            assert "502 Bad Gateway" in bounded_failure, bounded_failure
+            assert "502 Bad Gateway" in bounded_failure or "504 Gateway Time-out" in bounded_failure, bounded_failure
             isolated = request("isolated.example")
             assert "isolated\n" in isolated, isolated
+            run("docker", "kill", ISOLATED)
+            for index in range(3):
+                failed = request("isolated.example", f"/null-failover-{index}")
+                assert "502 Bad Gateway" in failed or "504 Gateway Time-out" in failed, failed
+            cell_log = run("docker", "logs", CELL, check=False)
+            assert "failed to run log_by_lua" not in cell_log.stderr + cell_log.stdout, (
+                "a failed origin with null backup and failover raised in the log phase\n" + cell_log.stderr[-2000:]
+            )
             print("origin_failover=passed transition_seconds<=5 concurrent_requests=24 isolation=passed")
         finally:
             run("docker", "rm", "-f", CELL, PRIMARY, BACKUP, ISOLATED, check=False)

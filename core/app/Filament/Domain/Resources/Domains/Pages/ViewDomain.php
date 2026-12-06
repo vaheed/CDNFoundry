@@ -8,19 +8,18 @@ use App\Actions\EndIncidentProfile;
 use App\Actions\StartIncidentProfile;
 use App\Enums\DomainLifecycleState;
 use App\Filament\Domain\Resources\Domains\DomainResource;
-use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
-use App\Filament\Domain\Resources\Domains\RelationManagers\HistoryRelationManager;
-use App\Filament\Domain\Resources\Domains\RelationManagers\UsersRelationManager;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainIncidentBanner;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainKpiStrip;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention;
 use App\Http\Controllers\AiProtectionController;
 use App\Http\Controllers\ApiSchemaController;
+use App\Http\Controllers\ClientReputationSharingController;
 use App\Http\Controllers\ClientSecurityController;
 use App\Http\Controllers\CredentialCheckController;
 use App\Http\Controllers\DetectionSettingsController;
 use App\Http\Controllers\DnsDeploymentController;
 use App\Http\Controllers\DomainController;
+use App\Http\Controllers\JwtValidationController;
 use App\Http\Controllers\SecurityAlertController;
 use App\Http\Controllers\SensitiveDataController;
 use App\Http\Controllers\WafController;
@@ -45,6 +44,7 @@ use App\Support\DnsZoneImporter;
 use App\Support\DomainNameserverVerification;
 use App\Support\FilamentHelp;
 use App\Support\IncidentProfile;
+use App\Support\JwtValidationData;
 use App\Support\ManagedWafTuning;
 use App\Support\PlatformSettings;
 use App\Support\ProxyRevisionRollback;
@@ -154,7 +154,11 @@ class ViewDomain extends ViewRecord
             return $managers;
         }
 
-        return array_filter($managers, fn (string $manager): bool => in_array($manager, [DnsRecordsRelationManager::class, HistoryRelationManager::class, UsersRelationManager::class], true));
+        return array_filter(
+            $managers,
+            fn (string $key): bool => in_array($key, ['dns', 'history', 'users'], true),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool
@@ -417,12 +421,14 @@ class ViewDomain extends ViewRecord
                 Toggle::make('redirect_https')->label(FilamentHelp::label('Redirect HTTP to HTTPS', 'Plain HTTP requests get a 301 to the same address over HTTPS.'))->default(false)->required(),
                 Select::make('http_versions')->label(FilamentHelp::label('Allowed HTTP versions', 'Versions visitors may use to reach the edge. Keep both unless an old client needs only one.'))->multiple()->options(['1.1' => 'HTTP/1.1', '2' => 'HTTP/2'])->required()->maxItems(2)->placeholder('Choose versions'),
                 TextInput::make('retry_count')->label(FilamentHelp::label('Origin retry count', 'How many times a failed request to the origin is tried again. Only safe methods are retried.'))->numeric()->default(0)->minValue(0)->maxValue(2)->required()->placeholder('0'),
+                Select::make('diagnostics')->label(FilamentHelp::label('Diagnostic headers', 'Send the origin HTTP status in diag-origin-status. Inherit follows the platform default. The public-header master switch overrides this choice.'))
+                    ->options(['inherit' => 'Inherit the platform default', 'enabled' => 'On', 'disabled' => 'Off'])->native(false)->selectablePlaceholder(false)->required()->default('inherit'),
             ])->fillForm(function (): array {
-                return is_array($this->record->proxy_settings) ? $this->record->proxy_settings : ReconcileEdgeDomain::defaults();
+                return [...(is_array($this->record->proxy_settings) ? $this->record->proxy_settings : ReconcileEdgeDomain::defaults()), 'diagnostics' => $this->record->proxy_settings['diagnostics'] ?? 'inherit'];
             })->action(function (array $data): void {
                 $settings = [
                     'enabled' => (bool) $data['enabled'], 'redirect_https' => (bool) $data['redirect_https'],
-                    'http_versions' => array_values($data['http_versions']), 'retry_count' => (int) $data['retry_count'],
+                    'http_versions' => array_values($data['http_versions']), 'retry_count' => (int) $data['retry_count'], 'diagnostics' => $data['diagnostics'],
                     'maintenance' => $this->record->proxy_settings['maintenance'] ?? null,
                 ];
                 DB::transaction(function () use ($settings): void {
@@ -503,10 +509,22 @@ class ViewDomain extends ViewRecord
                             ->multiple()->searchable()->maxItems(ManagedWafTuning::MAXIMUM_RULES)->options(self::wafRuleOptions())->placeholder('Search by number or name, for example 942100'),
                         Select::make('log_only_rules')->label(FilamentHelp::label('Log only', 'A log-only rule still runs but never counts toward blocking. The security events show when one matched.'))
                             ->multiple()->searchable()->maxItems(ManagedWafTuning::MAXIMUM_RULES)->options(self::wafRuleOptions())->placeholder('Search by number or name, for example 941100'),
+                        Repeater::make('scoped_exclusions')->label(FilamentHelp::label('Turn off only for a path or method', 'Stops the rules or categories you choose, but only for requests whose path starts with the prefix and whose method is listed. Everywhere else they keep running. Up to '.ManagedWafTuning::MAXIMUM_SCOPED_EXCLUSIONS.' entries.'))
+                            ->maxItems(ManagedWafTuning::MAXIMUM_SCOPED_EXCLUSIONS)->addActionLabel('Add an exclusion')->defaultItems(0)->collapsible()->itemLabel(fn (array $state): ?string => ($state['path_prefix'] ?? '') !== '' ? $state['path_prefix'] : null)
+                            ->schema([
+                                Select::make('categories')->label(FilamentHelp::label('Categories', 'Every rule of a chosen category stops running inside the scope.'))
+                                    ->multiple()->options(ManagedWafTuning::categoryLabels())->placeholder('For example Cross-site scripting'),
+                                Select::make('rules')->label(FilamentHelp::label('Single rules', 'These rules stop running inside the scope. Name at least one category or rule.'))
+                                    ->multiple()->searchable()->maxItems(ManagedWafTuning::MAXIMUM_SCOPED_TARGETS)->options(self::wafRuleOptions())->placeholder('Search by number or name, for example 941100'),
+                                TextInput::make('path_prefix')->label(FilamentHelp::label('Path starts with', 'The exclusion applies to this path and everything below it, compared after the address is decoded and tidied. Start with a slash and leave out the query string. A prefix that ends in a slash needs that slash. Leave it empty to scope by method only.'))
+                                    ->maxLength(200)->placeholder('/api/webhooks'),
+                                Select::make('methods')->label(FilamentHelp::label('Methods', 'The exclusion applies only to these methods. Leave it empty to scope by path only. A scope needs a path, a method, or both.'))
+                                    ->multiple()->options(array_combine(ManagedWafTuning::SCOPE_METHODS, ManagedWafTuning::SCOPE_METHODS))->placeholder('For example POST'),
+                            ]),
                     ]),
                 ])->fillForm(fn (): array => ['profile' => $this->record->waf_profile, ...ManagedWafTuning::normalize($this->record->waf_tuning)])
                 ->action(function (array $data): void {
-                    $response = app(WafController::class)->update(request()->merge(['profile' => $data['profile'], 'tuning' => Arr::only($data, ['paranoia_level', 'inbound_threshold', 'disabled_categories', 'disabled_rules', 'log_only_rules'])]), $this->record);
+                    $response = app(WafController::class)->update(request()->merge(['profile' => $data['profile'], 'tuning' => Arr::only($data, ['paranoia_level', 'inbound_threshold', 'disabled_categories', 'disabled_rules', 'log_only_rules', 'scoped_exclusions'])]), $this->record);
                     if ($response->getStatusCode() === 409) {
                         Notification::make()->danger()->title('WAF protection is unavailable')->body('No enabled pool offers the managed WAF yet. Ask an administrator to enable a WAF-capable shared pool; nothing was changed.')->send();
 
@@ -522,7 +540,7 @@ class ViewDomain extends ViewRecord
                 }),
             Action::make('securityAlert')->label('Security alert')->icon('phosphor-bell-ringing')->extraAttributes(['data-testid' => 'security-alert-action'])
                 ->modalHeading('Alert on mitigated requests')
-                ->modalDescription('Send one notification when your rules and the managed firewall block this many requests in a period. It is sent at most once an hour.')
+                ->modalDescription('Send one notification when your rules and the managed firewall block this many requests in a period. It is sent once for each attack, and again only after five quiet minutes.')
                 ->extraModalFooterActions(fn (): array => $this->turnOffAction('security_alert', SecurityAlertController::class, 'Security alert removed', 'Remove alert'))
                 ->schema([
                     TextInput::make('threshold')->label(FilamentHelp::label('Blocked requests', 'The number of blocked or challenged requests, counted over every location, that triggers the alert. Requests that a rule only logs do not count.'))
@@ -605,6 +623,33 @@ class ViewDomain extends ViewRecord
                     $this->record->refresh();
                     Notification::make()->success()->title('API schema saved')->body('Violations appear in Security events. Add a rule on API schema violation to block them.')->send();
                 }),
+            Action::make('jwtValidation')->label('JWT validation')->icon('phosphor-identification-badge')->extraAttributes(['data-testid' => 'jwt-validation-action'])
+                ->modalHeading('Check bearer tokens on your API paths')
+                ->modalDescription('Upload the public keys your tokens are signed with. The cell checks the signature, expiry, issuer and audience of the token in the Authorization header on the paths you list, and sets Valid JWT for rules. Keys are never fetched at request time, and the token is never stored or logged. Nothing is blocked until you add a rule.')
+                ->extraModalFooterActions(fn (): array => $this->turnOffAction('jwt_validation', JwtValidationController::class, 'JWT validation turned off', 'Turn off'))
+                ->schema([
+                    TagsInput::make('paths')->label(FilamentHelp::label('Paths', 'Requests whose path starts with one of these are checked. Up to '.JwtValidationData::MAXIMUM_PATHS.', each starting with /.'))->required()->placeholder('/api')->helperText('Type a path and press Enter.'),
+                    TextInput::make('issuer')->label(FilamentHelp::label('Issuer', 'The iss claim a token must carry. Leave empty to accept any issuer.'))->maxLength(253)->placeholder('https://login.example.com'),
+                    TextInput::make('audience')->label(FilamentHelp::label('Audience', 'The aud claim a token must carry, alone or in a list. Leave empty to accept any audience.'))->maxLength(253)->placeholder('orders-api'),
+                    TextInput::make('leeway_seconds')->label(FilamentHelp::label('Clock allowance (seconds)', 'How far exp and nbf may differ from the cell clock before a token is refused.'))->numeric()->minValue(0)->maxValue(JwtValidationData::MAXIMUM_LEEWAY)->required()->placeholder('30'),
+                    Repeater::make('keys')->label(FilamentHelp::label('Public keys', 'Add the new key before retiring the old one. Set Valid until on the old key and the cell stops using it at that time. Up to '.JwtValidationData::MAXIMUM_KEYS.'.'))
+                        ->minItems(1)->maxItems(JwtValidationData::MAXIMUM_KEYS)->addActionLabel('Add key')->itemLabel(fn (array $state): ?string => ($state['kid'] ?? '') !== '' ? $state['kid'] : null)->schema([
+                            TextInput::make('kid')->label(FilamentHelp::label('Key ID', 'The kid in the token header. Leave empty to try this key for tokens with no kid.'))->maxLength(64)->placeholder('2026-11'),
+                            Select::make('alg')->label(FilamentHelp::label('Algorithm', 'The signature algorithm the key verifies. RS256 for RSA keys, ES256 for P-256 elliptic-curve keys.'))->options(['RS256' => 'RS256', 'ES256' => 'ES256'])->default('RS256')->required(),
+                            Textarea::make('pem')->label(FilamentHelp::label('Public key', 'A PEM public key that starts with BEGIN PUBLIC KEY. A private key is refused.'))->required()->rows(5)->placeholder("-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"),
+                            TextInput::make('expires_at')->label(FilamentHelp::label('Valid until', 'Optional end time such as 2026-12-31 23:59. The cell stops using the key then, by its own clock.'))->placeholder('2026-12-31 23:59'),
+                        ]),
+                ])->fillForm(fn (): array => $this->domain()->jwt_validation ?? ['paths' => ['/api'], 'leeway_seconds' => JwtValidationData::DEFAULT_LEEWAY, 'keys' => [['kid' => '', 'alg' => 'RS256', 'pem' => '', 'expires_at' => '']]])
+                ->action(function (Action $action, array $data): void {
+                    try {
+                        app(JwtValidationController::class)->update(request()->merge($data), $this->domain());
+                    } catch (ValidationException $exception) {
+                        Notification::make()->danger()->title('The settings were not saved')->body(collect($exception->errors())->flatten()->first())->persistent()->send();
+                        $action->halt();
+                    }
+                    $this->record->refresh();
+                    Notification::make()->success()->title('JWT validation saved')->body('Add a rule on Valid JWT to log, challenge, or block requests with no valid token.')->send();
+                }),
             Action::make('clientSecurity')->label('Client-side security')->icon('phosphor-browsers')->extraAttributes(['data-testid' => 'client-security-action'])
                 ->modalHeading('Watch the scripts your pages load')
                 ->modalDescription('The cell adds a report-only Content-Security-Policy to your HTML pages. Browsers then report each script and connection to the cell, which keeps the page, the type, and the origin of what was loaded. Nothing is blocked and no page content is stored. Anyone can send a report, so treat the list as a hint, not proof.')
@@ -620,15 +665,32 @@ class ViewDomain extends ViewRecord
                     $this->record->refresh();
                     Notification::make()->success()->title('Client-side security saved')->body('Scripts appear in the Scripts and connections tab once browsers report them.')->send();
                 }),
+            Action::make('reputationSharing')->label('Platform reputation')->icon('phosphor-shield-check')->extraAttributes(['data-testid' => 'reputation-sharing-action'])
+                ->modalHeading('Share client signals with platform reputation')
+                ->modalDescription('When on, the platform adds up which client addresses repeatedly trigger blocks on this domain and on other domains that also opted in. In this stage it only records bands for the platform administrators. It changes nothing for your visitors, and no other domain or customer is ever named.')
+                ->schema([
+                    Toggle::make('enabled')->label(FilamentHelp::label('Take part', 'Client addresses that trigger blocks here are reported to the platform for seven days at most. Turn off to stop and delete what was reported.')),
+                ])->fillForm(fn (): array => ['enabled' => $this->domain()->reputation_sharing])
+                ->action(function (array $data): void {
+                    app(ClientReputationSharingController::class)->update(request()->merge(['enabled' => (bool) ($data['enabled'] ?? false)]), $this->domain());
+                    $this->refreshDomain();
+                    Notification::make()->success()->title($this->domain()->reputation_sharing ? 'Platform reputation is on' : 'Platform reputation is off')->send();
+                }),
             Action::make('startIncident')->icon('phosphor-shield-warning')->label('Under attack mode')->color('danger')->extraAttributes(['data-testid' => 'incident-start-action'])
                 ->modalHeading('Turn on under attack mode?')
                 ->modalDescription('For the time you choose, the domain gets tighter request limits, the web application firewall in blocking mode, restricted methods and body size, and a browser challenge. It protects your origin and the cells from request floods; it cannot absorb traffic that saturates a host or link.')
                 ->modalSubmitActionLabel('Turn on')
                 ->schema([Select::make('duration_minutes')->label(FilamentHelp::label('Duration', 'How long the protections stay on. They turn off by themselves at the end; you can end them sooner.'))
-                    ->options([15 => '15 minutes', 30 => '30 minutes', 60 => '1 hour', 180 => '3 hours', 720 => '12 hours', 1440 => '24 hours'])->default(60)->required()])
+                    ->options([15 => '15 minutes', 30 => '30 minutes', 60 => '1 hour', 180 => '3 hours', 720 => '12 hours', 1440 => '24 hours'])->default(60)->required(),
+                    Section::make('Requests that skip the browser check')->collapsed()->compact()->schema([
+                        TagsInput::make('bypass_prefixes')->label(FilamentHelp::label('Paths', 'Requests whose path starts with one of these reach the origin without the browser check, so API clients and certificate validation keep working. Up to 8, each starting with /.'))
+                            ->default(IncidentProfile::CHALLENGE_BYPASS_PREFIXES)->placeholder('/api/')->helperText('Type a path and press Enter.'),
+                        Select::make('bypass_methods')->label(FilamentHelp::label('Methods', 'Requests with these methods skip the browser check, for example OPTIONS so a browser can send its preflight request.'))
+                            ->multiple()->options(array_combine(IncidentProfile::BYPASS_METHODS, IncidentProfile::BYPASS_METHODS))->placeholder('None'),
+                    ])])
                 ->visible(fn (): bool => ! IncidentProfile::active($this->record))
                 ->action(function (array $data): void {
-                    StartIncidentProfile::execute($this->record, auth()->user(), (int) $data['duration_minutes'], request()->ip());
+                    StartIncidentProfile::execute($this->record, auth()->user(), (int) $data['duration_minutes'], request()->ip(), $data['bypass_prefixes'] ?? null, $data['bypass_methods'] ?? null);
                     $this->refreshDomain(includeTabs: true);
                     Notification::make()->warning()->title('Under attack mode is on')->body('The protections are on their way to the cells and end on their own.')->send();
                 }),
@@ -806,13 +868,13 @@ class ViewDomain extends ViewRecord
             }),
         ];
         // Long forms open as a right-side sheet; a form of one or two fields opens as a small centered dialog.
-        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'clientSecurity'];
-        $dialogs = ['moveEdgePool', 'developmentMode', 'purgeCache', 'tlsMode', 'securityAlert', 'startIncident', 'startMaintenance', 'rollbackProxy'];
+        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
+        $dialogs = ['moveEdgePool', 'developmentMode', 'purgeCache', 'tlsMode', 'securityAlert', 'reputationSharing', 'startIncident', 'startMaintenance', 'rollbackProxy'];
 
         // Every form names what its button does; a generic "Submit" never shows.
         $submit = ['importZone' => 'Import', 'uploadCertificate' => 'Upload', 'tlsMode' => 'Save', 'developmentMode' => 'Turn on', 'startMaintenance' => 'Start maintenance',
             'moveEdgePool' => 'Move', 'rollbackProxy' => 'Roll back', 'proxyDefaults' => 'Save', 'cacheSettings' => 'Save', 'securitySettings' => 'Save', 'wafProfile' => 'Save',
-            'securityAlert' => 'Save', 'credentialCheck' => 'Save', 'sensitiveDataCheck' => 'Save', 'aiProtection' => 'Save', 'apiSchema' => 'Save', 'clientSecurity' => 'Save'];
+            'securityAlert' => 'Save', 'credentialCheck' => 'Save', 'sensitiveDataCheck' => 'Save', 'aiProtection' => 'Save', 'apiSchema' => 'Save', 'jwtValidation' => 'Save', 'clientSecurity' => 'Save', 'reputationSharing' => 'Save'];
 
         // Before the nameservers are verified only the delegation, the DNS records, and the domain itself can be changed.
         $beforeVerification = ['verifyNameservers', 'forceVerifyNameservers', 'importZone', 'exportZone', 'activate', 'disable', 'deleteDomain'];

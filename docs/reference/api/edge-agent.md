@@ -49,6 +49,24 @@ every route except `/register`.
 The agent separately verifies the edge-control server against
 `EDGE_CONTROL_CA_CERTIFICATE`. Never use the identity CA key as a server key.
 
+## Cell dataset versions
+
+Each cell reports `capacity.dataset_versions.ip_lists` in the heartbeat: one
+64-character lowercase SHA-256 fingerprint of all compiled named IP lists
+assigned to that cell. The agent computes it when compiling a generation; the
+cell reports it from the runtime it actually loaded. Reordering JSON fields or
+changing an unrelated setting does not change the fingerprint. Editing or
+removing an assigned list does; another cell's lists do not affect it.
+
+The report has one fixed key and contains no list names, entries or customer
+addresses. An activated empty list set has its own fingerprint. A missing
+report means unreported, not empty or current. Invalid or oversized reports are
+refused before stored cell capacity changes. A rejected runtime candidate
+leaves the previous active dataset fingerprint in place. These fingerprints
+cover named IP lists; platform datasets remain outside the admitted scope. The
+[Cells and Service pools inventory](../../operations/cell-inventory.md#named-list-versions)
+shows these reports and distinguishes unreported cells from empty assignments.
+
 ## Artifact contract
 
 Each descriptor holds the sequence, kind, domain and revision, checksum,
@@ -99,6 +117,83 @@ rejected connections, errors, and rejected candidates. Values are bounded
 integers and carry no hostnames or customer data. `listener_ready` is true only
 when the gateway is ready and its revision equals the agent's active sequence.
 
+The agent reports `origin_probe_worker` with exactly three booleans: `ready`,
+`ipv4`, and `ipv6`. These come from the origin worker's private Unix socket,
+not from the agent's own network namespace. The worker checks whether its
+namespace has a route for each family without sending a packet or using DNS.
+A route does not establish firewall permission or origin health. The agent
+limits the reply to 512 bytes and one second; missing, malformed, incomplete,
+or unavailable worker replies report all three values as false.
+
+The control plane stores these observations in the edge's typed
+`origin_probe_worker_ready`, `origin_probe_ipv4`, `origin_probe_ipv6`, and
+`origin_probe_reported_at` fields. An unavailable worker cannot retain usable
+family bits. A heartbeat without this object does not refresh an earlier
+worker observation. The schema expansion starts existing edges with no worker
+evidence. These observations do not themselves change the domain's origin,
+serving placement, passive health, or failover state.
+
+Each newly dispatched origin-test task carries `address_family` (`4` or `6`)
+inside its signed lease. The complete approved DNS answer set remains in
+`addresses`: the worker revalidates every fresh answer, including the other
+family, before choosing an address of the assigned family. An absent answer
+for that family never falls back to the other family or an empty host. An
+already-issued task without the field retains approved-order selection until
+its signed lease expires. New dispatch always supplies an explicit family.
+
+Scheduling groups combine the configured region/network label (or continent
+fallback) with worker-reported egress families. Representatives require fresh
+worker evidence and a compatible family. The same eligibility applies to
+confirmation workers. No compatible worker records an unknown, not-monitored
+reading; an unobserved group prevents a complete healthy conclusion. Group
+identity is retained in the task so later worker changes cannot relabel an
+earlier observation. Shared-result fingerprints include the selected family,
+so an IPv4 result cannot satisfy an IPv6 interval.
+
+Dual-stack scheduled checks alternate families using independent durable
+`origin_probe_primary_family` and `origin_probe_backup_family` cursors on the
+DNS record. A committed dispatch retry keeps its assigned family. Intervals
+without a compatible worker still advance the cursor, allowing the next
+family to run. The cursors are derived scheduling metadata and cannot be set
+through ordinary DNS record input. Manual checks choose a supported family
+without advancing the scheduled cursor.
+
+Scheduled origin state also contains `regions`, a replacement list of at most
+three selected groups plus one confirmation group. Each observed reading has its own server-recorded
+time, address family, state, observer and bounded latency/status fields. Unobserved
+groups are `unknown` with no observation time. The API derives each reading's age
+and staleness from that time and the origin checksum; a recent parent summary
+cannot make an old regional observation fresh. This bounded latest state remains
+in PostgreSQL and is available without ClickHouse. It is not probe history.
+
+The agent delivers checks only through the worker socket. A missing worker
+never causes probing from the agent namespace. The worker checks its own
+assigned-family route again before execution; a lost route is reported as
+`worker_unavailable`, not an origin fault. Its slots and queue still bound
+admission, and public serving does not wait for any probe.
+
+New origin-task leases also bind `record_id`, `origin_role`, `probe_group`,
+`probe_signal` (`active` or `manual`) and `origin_checksum` to the assigned
+domain and edge. The agent uses those verified values when reporting completed
+origin checks directly to Vector. Unsigned outer metadata cannot change the
+observation's tenant or configuration identity. Replays, expired tasks and
+unavailable or busy workers do not replace completed-origin history; their
+unknown state remains in the control-plane reading.
+
+Telemetry uses at most 32 pending observations and one 32-observation batch in
+flight. Sending runs in the background with a three-second deadline and no
+redirect or agent retry. Queue overflow and failed batches produce bounded
+operational drop-count warnings. Task receipts and public serving do not wait
+for telemetry. Leases issued before this metadata exists are omitted from
+history until their bounded delivery window ends.
+
+Apply the control-plane schema expansion before updating agents. Removing the
+new observation columns discards only derived worker evidence, so it requires
+agents to stop sending the object first; domain desired state is preserved.
+Before removing the family cursors, stop active checks and restore the previous
+application code. The cursor expansion can be retried and validates its native
+PostgreSQL constraint after the short schema changes have committed.
+
 The control plane records `last_heartbeat_at` for any heartbeat whose required
 fields are valid. `noisy_domains` entries (`domain_id`, optional `hostname`,
 `reason_code`, `count`, `occurred_at`, and optional `clients`) and `passive_origins` entries are advisory:
@@ -109,7 +204,7 @@ checks against every reason the cell runtime can raise.
 `clients` (0 to 1000) is how many distinct clients caused escalating events of the
 domain on the cell in the last five minutes, counted up to 16. The control plane
 tightens a domain automatically only when it is at least 10, and a cell that omits
-it counts as 0. The report is bounded and fair: a cell sends at most 100 entries, every domain with recent events gets one before any domain gets a second, and the agent sends only entries whose total changed since the control plane last accepted them. The control plane accepts up to 200 entries per heartbeat and counts any beyond that in `advisory_entries_dropped` instead of failing the heartbeat. A cell reports in `capacity.security_domains_dropped` how many active domains did not fit. The same file lists, as `non_escalating`, the reasons that never
+it counts as 0. The report is bounded and fair: a cell lists up to 1000 entries, every domain with recent events gets one before any domain gets a second, and the agent sends at most 100 per heartbeat, only entries whose total changed since the control plane last accepted them, the domains reported longest ago first, so 200 noisy domains on one cell are all reported within two heartbeats. The control plane accepts up to 200 entries per heartbeat and counts any beyond that in `advisory_entries_dropped` instead of failing the heartbeat. A cell reports in `capacity.security_domains_dropped` how many active domains did not fit. The same file lists, as `non_escalating`, the reasons that never
 count toward a state change.
 
 ## Task contract

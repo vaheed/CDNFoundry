@@ -66,9 +66,17 @@ Both Dockerfiles also run `go test ./...` during the image build.
 
 The Go CI job propagates a failure from either module through its logging pipeline. `tests/qualification/test_go_ci.py` runs that job's shell with controlled tool failures in the first and last module. It covers formatting, vet, tests, and build, so a later success cannot hide an earlier failure. These shell regressions add to the real Go tests and origin-runtime checks.
 
+The combined client-containment check is
+`python3 tests/e2e/client_containment.py --control-plane`. It creates only its
+own generated domain, edge and placement and removes them afterward. A real
+cell handles 1,000 requests from one client and requests from 500 clients;
+the deployed report action consumes its summaries. The distinct-client count
+is intentionally capped at 16. This checks cell evidence and automatic domain
+state together; heartbeat authentication/transport is qualified separately.
+
 ## Browser suite
 
-Run `tests/browser/run.sh` for any UI change. It starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL.
+Run `tests/browser/run.sh` for any UI change. It starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL. Dependencies are copied from the built image into private tmpfs before startup, so development dependency refreshes cannot interrupt a browser run. Compose starts one deterministic ClickHouse stand-in on loopback; do not start a second router on the same port. Finish HA, the full Fleet suite (which includes real firewall and activation fixtures), and other Docker network changes before starting Chromium. Host network changes can abort loopback requests with `ERR_NETWORK_CHANGED`; such a run is failed evidence and needs a clean rerun.
 
 See [Frontend development](frontend.md#browser-suite) for the details and for what to do after an intended design change. Rendered UI is tested only here, not in `tests/e2e`.
 
@@ -151,9 +159,22 @@ Expensive jobs run separately:
 | `make dev-waf-e2e` | `managed_waf.py` after building the pinned image |
 | `make dev-gateway-e2e` | `gateway_ingress.py` after building the gateway image |
 
+The scale check creates its own tmpfs PostgreSQL container, migrates a fresh
+`cdnf_scale_qualification` database, and serves a temporary loopback API with
+generated credentials. It loads 500,000 domains and one million DNS records,
+then submits 50,000 changes through the API. It removes that database and API
+afterward. It does not use `CDNF_BASE_URL`, `CDNF_COMPOSE_FILE`, or the persistent
+development database. Allow 4 GiB of tmpfs storage and 2 GiB of database memory.
+
 ### Managed WAF
 
 `make dev-waf-e2e` builds the pinned image and runs the real managed-WAF corpus. It verifies off, monitor, balanced, and strict behavior, malformed and oversized bodies, literal expiry-aware exclusions, privacy-safe telemetry, concurrent blocking load, and isolation of non-WAF hosts.
+
+### WAF baseline
+
+`make dev-waf-baseline` builds the WAF image, replays the CRS, evasion and clean corpora against a real cell at every protection and paranoia level, and runs the latency and CPU matrix. It writes `storage/qualification/waf-baseline.json` and `waf-latency.json`; the run takes more than an hour and needs an otherwise idle host. `python3 tests/e2e/waf_baseline.py compare BASELINE RECORD` exits 1 when detection falls or false positives rise. The harness and matrix are unit-tested without Docker in `tests/contract/test_waf_baseline.py` and `test_waf_latency_matrix.py`. See [WAF verification baseline](../operations/waf-verification-baseline.md).
+
+`tests/e2e/waf_scoped_exclusions.py` qualifies path and method scoped exclusions on a real cell, and `ruleset_version_mismatch.py` qualifies rule set version reporting; both run in `make dev-waf-e2e`.
 
 ### Gateway ingress
 
@@ -356,3 +377,6 @@ Record these items for every change:
 - limitations.
 
 Results recorded for an earlier commit are not proof for the current tree. Never report a check you did not run as passed.
+
+For persistent local owner review, use the [development review fixtures](review-fixtures.md).
+The browser seed remains disposable and uses generated test credentials.

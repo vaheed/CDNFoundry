@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import ha
+from . import databases, ha
 from .common import (
     StateError,
     ValidationError,
@@ -31,10 +31,11 @@ from .common import (
 )
 
 SCHEMA_VERSION = 1
-ROLES = {"control", "edge", "dns", "dns-edge", "monitoring"}
+ROLES = {"control", "edge", "dns", "dns-edge", "monitoring", "usage"}
 MONITORING_MODES = {"disabled", "colocated", "dedicated"}
 LOG_MODES = {"disabled", "centralized"}
 BACKUP_MODES = {"disabled", "control", "all-stateful"}
+ORIGIN_PROBE_MODES = {"disabled", "enabled"}
 NULLABLE_NODE_ADDRESSES = {"public_ipv6", "bind_ipv6", "monitor_ipv4", "monitor_ipv6", "log_ipv4", "log_ipv6"}
 
 GLOBAL_SECRET_NAMES = {
@@ -59,10 +60,12 @@ GLOBAL_SECRET_NAMES = {
 }
 
 # Created only when a standby control node is added; a single-node fleet does not hold them.
-OPTIONAL_GLOBAL_SECRET_NAMES = {"control-replication-password"}
+# `usage-db-password` is the password of a remote usage database the operator supplies.
+OPTIONAL_GLOBAL_SECRET_NAMES = {"control-replication-password", "usage-db-password"}
 
 NODE_SECRET_NAMES = {
     "pdns-db-password",
+    "usage-db-password",
     "pdns-api-key",
     "edge-status-token",
     "edge-bootstrap-token",
@@ -170,6 +173,7 @@ class FleetState:
                 "monitoring": {"mode": "disabled", "host": None},
                 "logs": {"mode": "disabled", "host": None},
                 "backups": {"mode": "disabled", "repository": None, "region": None},
+                "origin_probe": {"mode": "disabled"},
             },
             "nodes": {},
             "metadata": {
@@ -241,6 +245,9 @@ class FleetState:
             raise ValidationError("Invalid logs mode")
         if backups.get("mode") not in BACKUP_MODES:
             raise ValidationError("Invalid backup mode")
+        # A state written before the origin probe worker existed has no entry: that is disabled.
+        if features.get("origin_probe", {"mode": "disabled"}).get("mode") not in ORIGIN_PROBE_MODES:
+            raise ValidationError("Invalid origin probe mode")
 
         names: set[str] = set()
         hostnames: set[str] = set()
@@ -281,6 +288,9 @@ class FleetState:
                 self._validate_node_secrets(node)
 
         ha.validate(state)
+        databases.validate(state)
+        if sum(1 for node in state.get("nodes", {}).values() if node.get("role") == "usage") > 1:
+            raise ValidationError("At most one usage-role node is supported")
         if monitoring.get("mode") == "dedicated":
             host = monitoring.get("host")
             if host not in names or state["nodes"][host]["role"] != "monitoring":
@@ -305,6 +315,8 @@ class FleetState:
             required |= {"pdns-db-password", "pdns-api-key"}
         if node["role"] in {"edge", "dns-edge"}:
             required |= {"edge-status-token"}
+        if node["role"] == "usage":
+            required |= {"usage-db-password"}
         for secret in required:
             path = self.secret_path(secret, node=node["name"])
             if not path.exists():
@@ -431,6 +443,22 @@ class FleetState:
                 "repository": config.get("repository"),
                 "region": config.get("region") or "us-east-1",
             }
+        elif feature == "databases":
+            target = config.get("target")
+            entry = databases.normalize(str(target), config)
+            ca_file = config.get("ca_file")
+            if ca_file and not self.dry_run:
+                self._prepare_dirs()
+                databases.store_ca(self.state_dir, str(target), Path(str(ca_file)))
+            # A CA stored earlier stays in use until the operator asks for the system roots with clear_ca.
+            if entry["mode"] == "remote":
+                entry["ca"] = bool(ca_file) or (databases.ca_path(self.state_dir, str(target)).exists() and not config.get("clear_ca"))
+            candidate["features"].setdefault("databases", {})[str(target)] = entry
+        elif feature == "origin_probe":
+            mode = config["mode"]
+            if mode not in ORIGIN_PROBE_MODES:
+                raise ValidationError("Invalid origin probe mode")
+            candidate["features"][feature] = {"mode": mode}
         else:
             raise ValidationError(f"Unknown feature: {feature}")
         self.validate(candidate, require_secrets=False)
@@ -565,6 +593,8 @@ class FleetState:
         if node["role"] == "control":
             self.ensure_secret("pdns-db-password", node=node["name"])
             self.ensure_secret("pdns-api-key", node=node["name"])
+        if node["role"] == "usage":
+            self.ensure_secret("usage-db-password", node=node["name"])
         # Vector runs on every role and its compose file interpolates the token, even on a host that scrapes no edge.
         self.ensure_secret("edge-status-token", node=node["name"])
 

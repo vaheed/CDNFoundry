@@ -93,8 +93,8 @@ class UnverifiedDomainTest extends TestCase
         $page->assertSee('Delegation')->assertDontSee('Cache')->assertDontSee('Under attack mode')->assertDontSee('Security profile');
 
         $domain->forceFill(['nameservers_verified_at' => now(), 'lifecycle_state' => DomainLifecycleState::Active])->save();
-        $verified = array_values(Livewire::test(ViewDomain::class, ['record' => $domain->getRouteKey()])->instance()->getRelationManagers());
-        $this->assertContains(SecurityRulesRelationManager::class, $verified);
+        $verified = Livewire::test(ViewDomain::class, ['record' => $domain->getRouteKey()])->instance()->getRelationManagers();
+        $this->assertContains(SecurityRulesRelationManager::class, $verified['firewall']->getManagers());
     }
 
     public function test_a_deleted_domain_waiting_for_retirement_is_not_reported_as_dns_drift(): void
@@ -114,6 +114,9 @@ class UnverifiedDomainTest extends TestCase
         $deployment->update(['status' => 'failed']);
         $this->assertSame(1, DnsDeployment::query()->drifted()->count());
         $deployment->update(['status' => 'pending', 'tombstone' => false]);
+        // Fresh pending work is planned; it counts only after the grace period (see DnsDeploymentHealthTest).
+        $this->assertSame(0, DnsDeployment::query()->drifted()->count());
+        $this->travel(DnsDeployment::PLANNED_PENDING_GRACE_MINUTES + 1)->minutes();
         $this->assertSame(1, DnsDeployment::query()->drifted()->count());
     }
 }

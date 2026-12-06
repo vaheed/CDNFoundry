@@ -8,6 +8,8 @@ there with a shell, reading standard input as ssh would (the bundle archive arri
 from __future__ import annotations
 
 import os
+import json
+from pathlib import Path
 import subprocess
 import sys
 
@@ -23,6 +25,32 @@ def main() -> int:
     os.makedirs(os.path.dirname(directory), exist_ok=True)
     environment = {**os.environ, "COMPOSE_PROJECT_NAME": f"{os.environ['HA_LAB_PROJECT']}-{node}"}
     code = subprocess.run(["sh", "-c", command.replace(DEPLOY, directory)], env=environment, check=False).returncode
+    if code and './start.sh' in command:
+        diagnostic = Path(lab) / f'{node}-start-failure'
+        diagnostic.mkdir(mode=0o700, exist_ok=True)
+        try:
+            containers = subprocess.run(['docker', 'ps', '-aq', '--filter',
+                                        'label=com.docker.compose.project='+environment['COMPOSE_PROJECT_NAME']],
+                                       capture_output=True, text=True, check=True).stdout.split()
+            for identifier in containers:
+                raw = subprocess.run(['docker', 'inspect', identifier], capture_output=True, text=True, check=True)
+                container = json.loads(raw.stdout)[0]
+                service = container['Config'].get('Labels', {}).get('com.docker.compose.service', 'unknown')
+                if service not in {'core', 'web', 'edge-control'}:
+                    continue
+                state = diagnostic / f'{service}.json'
+                state.touch(mode=0o600)
+                state.write_text(json.dumps({'state': container['State'], 'networks': container['NetworkSettings']['Networks']}, indent=2))
+                for suffix, arguments in [('log', ['logs', '--tail', '100', identifier]),
+                                          ('dns', ['exec', identifier, 'getent', 'hosts', 'core-fpm']),
+                                          ('fpm', ['exec', identifier, 'cat', '/tmp/php-fpm-pool.conf'])]:
+                    result = subprocess.run(['docker', *arguments], capture_output=True, text=True, timeout=10)
+                    target = diagnostic / f'{service}.{suffix}'
+                    target.touch(mode=0o600)
+                    target.write_text(result.stdout + result.stderr)
+            print(f'HA node start failure diagnostics: {diagnostic}', flush=True)
+        except Exception as error:
+            print(f'HA node diagnostic capture failed: {type(error).__name__}', flush=True)
     # The lab pins every network's subnet so the two projects never collide with other Docker networks on this host.
     override = f"{lab}/{node}/compose.override.yml"
     if code == 0 and os.path.exists(override) and os.path.isdir(directory):

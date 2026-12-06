@@ -15,6 +15,9 @@ Artisan::command('inspire', function () {
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('model:prune', ['--model' => IdempotencyKey::class])->hourly()->withoutOverlapping();
+Schedule::command('cdnf:rate-limits:aggregate')->everyMinute()->withoutOverlapping();
+Schedule::command('cdnf:client-reputation:aggregate')->everyMinute()->withoutOverlapping();
+Schedule::command('cdnf:challenge-keys:maintain')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('cdnf:dns:deprovision-due')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:analytics:publish-zones')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:dns:repair-drift')->everyFiveMinutes()->withoutOverlapping();
@@ -26,6 +29,7 @@ Schedule::command('cdnf:edge:complete-placement-drains')->everyMinute()->without
 Schedule::command('cdnf:edge:promote-placements')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:edge:reconcile-stale-placements')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:edge:dispatch-origin-checks')->everyMinute()->withoutOverlapping();
+Schedule::command('cdnf:edge:expire-origin-probes')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:edge:prune-revisions')->dailyAt('02:30')->withoutOverlapping();
 Schedule::job(new ReconcilePlatformDnsIdentity)->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:tls:dispatch-maintenance')->hourly()->withoutOverlapping();
@@ -39,6 +43,7 @@ Schedule::command('cdnf:log-push:dispatch')->everyMinute()->withoutOverlapping()
 Schedule::command('cdnf:health:publish')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:waf:expire-exclusions')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:usage:finalize')->hourlyAt(20)->withoutOverlapping();
+Schedule::command('cdnf:usage:reconcile')->hourlyAt(35)->withoutOverlapping();
 Schedule::command('cdnf:audit:prune')->dailyAt('03:10')->withoutOverlapping();
 Schedule::command('cdnf:security-events:prune')->dailyAt('03:20')->withoutOverlapping();
 Schedule::command('cdnf:operations:prune')->dailyAt('03:30')->withoutOverlapping();

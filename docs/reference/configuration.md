@@ -33,17 +33,18 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `SESSION_SECURE_COOKIE` | HTTPS control | Secure-cookie flag; production default `true` |
 | `CONTROL_BIND` | control | Host publication for web; default `127.0.0.1:8080` |
 | `CONTROL_HOSTNAME` | control | Public browser/API hostname in independent management DNS |
-| `MANAGEMENT_NETWORKS` | control | Space-separated CIDRs allowed to reach the administrator panel, the administrator API, Horizon, the metrics endpoint, and Grafana. Everyone else gets a bare `403`; `/app`, the customer API, and the status page stay open. Empty restricts nothing. Fleet writes it from `management_networks` plus the fleet's node addresses |
+| `MANAGEMENT_NETWORKS` | control | Space-separated CIDRs allowed to reach the administrator panel, the administrator API, Horizon, the metrics endpoint, and Grafana. Everyone else gets a bare `403`; `/app`, the customer API, and the status page stay open. Empty restricts nothing. Fleet writes it from `management_networks` plus the fleet's node addresses. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
+| `MANAGEMENT_NETWORKS_FILE` | control | Path of the file that holds the management networks inside the control containers (`/run/allowlists/management-networks.txt`). The control plane reads it on every request, so an updated list applies at once. Set by Compose; do not change it |
 | `CORS_ALLOWED_ORIGINS` | control | Space-separated browser origins allowed to call the API. Empty allows none; there is no wildcard |
 | `CONTENT_SECURITY_POLICY` | control | `enforce` (default), `report-only`, or `off` for the panels' and API's `Content-Security-Policy` |
 | `SECURITY_RATE_LIMIT_RULES` | control | Most rate-limit rules one domain may hold (default 20, hard ceiling 50) |
 | `SECURITY_RULE_LIST_VALUES` | control | Most values in one rule list (default 100, hard ceiling 100) |
 | `TELEMETRY_HOSTNAME` | control/telemetry | Public telemetry-ingest hostname in independent management DNS |
-| `CONTROL_PUBLIC_IPV4_ALLOWLIST` | gateways | Exact control/worker sources allowed through the control and telemetry gateways |
-| `CONTROL_PUBLIC_IPV6_ALLOWLIST` | gateways | Optional IPv6 control/worker sources for the same gateways |
-| `EDGE_PUBLIC_IPV6_ALLOWLIST` | telemetry gateway | Optional IPv6 edge sources allowed to submit telemetry |
-| `LOG_SOURCE_IPV6_ALLOWLIST` | telemetry gateway | Optional IPv6 node sources allowed to submit operational logs |
-| `EDGE_PUBLIC_IPV4_ALLOWLIST` | telemetry gateway | Exact edge/Vector ingestion sources |
+| `CONTROL_PUBLIC_IPV4_ALLOWLIST` | gateways | Exact control/worker sources allowed through the control and telemetry gateways. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
+| `CONTROL_PUBLIC_IPV6_ALLOWLIST` | gateways | Optional IPv6 control/worker sources for the same gateways. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
+| `EDGE_PUBLIC_IPV6_ALLOWLIST` | telemetry gateway | Optional IPv6 edge sources allowed to submit telemetry. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
+| `LOG_SOURCE_IPV6_ALLOWLIST` | telemetry gateway | Optional IPv6 node sources allowed to submit operational logs. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
+| `EDGE_PUBLIC_IPV4_ALLOWLIST` | telemetry gateway | Exact edge/Vector ingestion sources. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
 | `CONTROL_DB_PASSWORD` | local control DB | PostgreSQL password for database `cdnf` |
 | `REDIS_PASSWORD` | local Valkey | Required Valkey password |
 | `VALKEY_CONFIG_FILE` | local Valkey | Configuration file holding `requirepass`, mounted at `/run/secrets/valkey.conf`; the fleet generator writes it (and adds `masterauth` and `replicaof` on a standby) |
@@ -53,7 +54,22 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `DB_URL` | external DB | Full PostgreSQL URL; empty uses individual DB fields |
 | `DB_HOST` | control | Default `control-db` |
 | `DB_PORT` | control | Default `5432` |
-| `DB_SSLMODE` | control | Default `prefer`; use verified TLS across hosts |
+| `DB_SSLMODE` | control | Default `prefer`; use verified TLS across hosts. Fleet sets `verify-full` for a [remote control database](../operations/remote-databases.md) |
+| `DB_DATABASE`, `DB_USERNAME` | control | Default `cdnf` |
+| `DB_CA_FILE` | control | Host path of that CA file inside the bundle; Fleet sets it, default the fleet CA |
+| `USAGE_DB_CA_FILE` | control | Host path of the CA file for the usage database; Fleet sets it, default the fleet CA |
+| `GRAFANA_USAGE_POSTGRES_HOST`, `GRAFANA_USAGE_POSTGRES_PORT`, `GRAFANA_USAGE_POSTGRES_DATABASE`, `GRAFANA_USAGE_POSTGRES_SSLMODE`, `GRAFANA_USAGE_POSTGRES_SSLROOTCERT` | control, monitoring | The server Grafana's usage panels read. The control database unless usage has its own server; Fleet sets them |
+| `GRAFANA_USAGE_PROVISION_HOST`, `GRAFANA_USAGE_PROVISION_PORT`, `GRAFANA_USAGE_PROVISION_DATABASE`, `GRAFANA_USAGE_PROVISION_USER`, `GRAFANA_USAGE_PROVISION_PASSWORD`, `GRAFANA_USAGE_PROVISION_SSLMODE` | control, monitoring | Where the provisioning step creates Grafana's read-only role on a dedicated usage database; empty host skips it. Fleet sets them |
+| `GRAFANA_POSTGRES_SSLROOTCERT` | control, monitoring | Path of the CA file Grafana and its provisioning step use for a remote control database; empty uses the system roots. Fleet sets it |
+| `DB_SSLROOTCERT` | control | Path to the CA that signed a remote control database's certificate, mounted at `/run/secrets/control-db-ca.crt` |
+| `USAGE_DB_HOST` | control | Empty keeps usage on the control database. Set it to move usage to a [dedicated usage database](../operations/usage-database.md) |
+| `USAGE_DB_PORT` | control | Default `5432` |
+| `USAGE_DB_DATABASE` | control | Default `cdnfoundry_usage` |
+| `USAGE_DB_USERNAME` | control | Default `cdnfoundry_usage` |
+| `USAGE_DB_PASSWORD` | control | Secret. With the Fleet `usage` role, the usage node's secret `usage-db-password` |
+| `USAGE_DB_SSLMODE` | control | Default `prefer` in the application and `verify-full` in the production Compose file |
+| `USAGE_DB_SSLROOTCERT` | control | Path to the CA that signed the usage server's certificate. With the Fleet `usage` role it is the fleet CA, mounted at `/run/secrets/usage-db-ca.crt` |
+| `USAGE_DB_CONNECT_TIMEOUT` | control | Seconds to wait when connecting. Default `2` |
 | `REDIS_URL` | external Valkey | Full URL; empty uses host and port |
 | `REDIS_HOST` | control | Default `redis` |
 | `REDIS_PORT` | control | Default `6379` |
@@ -133,6 +149,7 @@ object storage; other Restic backends need their own credential/mount wiring.
 | `EDGE_GATEWAY_IDLE_TIMEOUT_SECONDS` | edge gateway | A relayed connection direction with no byte for this long is closed, `5`–`3600` (default `120`) |
 | `EDGE_GATEWAY_HALF_CLOSE_TIMEOUT_SECONDS` | edge gateway | After one side half-closes, the other direction is closed when it is idle this long, `1`–`600` (default `30`) |
 | `EDGE_DNS_API_URL` | edge agent | Local PowerDNS API of a DNS node on this host, such as `http://pdns-auth:8081`; empty on a PoP with no DNS node |
+| `EDGE_PROBE_SOCKET` | edge agent | Unix socket of the origin health-check worker, `/run/probe/probe.sock`. An empty value makes the worker unavailable. Fleet sets it when worker deployment is enabled and platform policy allows scheduled or manual checks |
 | `EDGE_DNS_API_KEY` | edge agent | The local node's `PDNS_API_KEY`; empty with no DNS node |
 
 ## Telemetry and GeoIP
@@ -202,7 +219,7 @@ Grafana telemetry variables are:
 | `LOG_AUTH_TOKEN` | logs | Secret bearer credential used by the per-host Vector collector when pushing to the source-restricted Loki gateway |
 | `LOG_BUFFER_BYTES` | logs | Per-host disk-buffer bytes; production default `2147483648` |
 | `LOG_METRICS_BIND` | logs | Host metrics publication; generated bundles use `monitor_ipv4` or the local `bind_ipv4`, never an advertised NAT-only address |
-| `LOG_SOURCE_IPV4_ALLOWLIST` | telemetry gateway | Exact non-edge host sources allowed to push logs |
+| `LOG_SOURCE_IPV4_ALLOWLIST` | telemetry gateway | Exact non-edge host sources allowed to push logs. Read from `generated/allowlists/`, written by Fleet or by `scripts/write-allowlists.sh`; see [Manual Compose](../deployment/manual-compose.md). |
 
 Vector logs in as `cdnf_ingest` with `CLICKHOUSE_INGEST_PASSWORD`. A
 compromised edge or DNS node can therefore write events but cannot read or drop
@@ -397,9 +414,11 @@ this fixture at a staging or production cell. These are not deployment settings.
 | `EDGE_CELL_MEMORY` | cells | Memory limit of each cell in production Compose. Default `512m` |
 | `EDGE_IPV6_RATE_PREFIX` | cells | How many leading bits of an IPv6 client address a cell counts a client under, from 32 to 128. Default `64`, the same grouping the gateway uses for connection slots. A value outside the range is logged and the default applies |
 | `EDGE_IPV6_EXACT_CIDRS` | cells | Comma-separated IPv6 networks (at most 64) whose clients are counted per full address, for networks that put many unrelated users behind one prefix. Default empty |
-| `EDGE_CHALLENGE_BITS` | cells | Difficulty of the browser challenge's proof of work in leading zero bits, from 12 (a few thousand hashes) to 24 (millions, noticeable on a phone). Default `16`. A value outside the range is logged and the default applies |
+| `EDGE_CHALLENGE_BITS` | cells | Difficulty of the browser challenge's proof of work in leading zero bits, from 12 (a few thousand hashes) to 24 (millions, noticeable on a phone). Default `16`. A value outside the range is logged and the default applies. See `EDGE_CHALLENGE_MAX_BITS` for what is asked of a client that shows signs of abuse |
 | `EDGE_ACCESS_LOG_STDOUT` | cells | `true` also writes every access-log line to the container log (buffered, flushed each second), for qualification and diagnosis. Default `false`: Vector is the only destination. The copy cost dockerd about half a core at 4,600 requests per second on one cell, and the operational log collector parsed every line only to drop it. A cell that cannot resolve Vector at startup writes the copy whatever this setting says |
+| `EDGE_CHALLENGE_MAX_BITS` | cells | The highest difficulty the challenge asks for when a client or domain shows signs of abuse, from the base difficulty to 24. Default `17`, or `EDGE_CHALLENGE_BITS` when that is higher. At 17 bits one worker on a CPU six times slower than a desktop solves the check in about 2 seconds at the 95th percentile; each extra bit doubles that. A value below the base or above 24 is logged and the default applies |
 | `EDGE_CHALLENGE_BIND_USER_AGENT` | cells | `true` also binds a challenge token to the visitor's User-Agent, so a changed browser string asks for the challenge again. Default `false`: the token follows the client key |
+| `EDGE_CHALLENGE_TOKEN_REQUESTS_PER_MINUTE` | cells | The most requests one challenge token may make in a minute on one cell, from 30 to 100000. Default `600`. Past it the token gets 429 with `Retry-After` and the reason `challenge_token_limited`. A value outside the range is logged and the default applies |
 
 ### Cached IP data and custom MMDB sources
 

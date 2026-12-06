@@ -142,6 +142,7 @@ async function exerciseActions(page: Page, path: string, problems: Problem[]): P
         const items = page.locator('.fi-dropdown-panel:visible .fi-dropdown-list-item');
         const labels = (await items.allInnerTexts()).map((text) => text.trim()).filter(Boolean);
         await page.keyboard.press('Escape');
+        await expect(page.locator('.fi-dropdown-panel:visible')).toHaveCount(0);
         for (const label of labels) {
             await groups.nth(index).click();
             const item = page.locator('.fi-dropdown-panel:visible .fi-dropdown-list-item', { hasText: label }).first();
@@ -150,6 +151,8 @@ async function exerciseActions(page: Page, path: string, problems: Problem[]): P
                 continue;
             }
             await tryAction(page, item, label, path, problems).catch((error) => problems.push(`${path}: menu item "${label}" failed: ${String(error).split('\n')[0]}`));
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.fi-dropdown-panel:visible')).toHaveCount(0);
         }
     }
 

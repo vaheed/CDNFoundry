@@ -102,10 +102,44 @@ test('a section action opens its form, and each action is shown once', async ({ 
 });
 
 test.describe('platform settings', () => {
+    test('public header switches persist the master control and serving location', async ({ page }) => {
+        await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+        await page.goto('/admin/platform-settings#settings-public-headers');
+        await settle(page);
+        const master = page.getByRole('switch', { name: /^Send public response headers/ });
+        const location = page.getByRole('switch', { name: /^Show serving PoP location/ });
+        const save = page.getByTestId('settings-save-button');
+        await expect(master).toHaveAttribute('aria-checked', 'true');
+        await expect(location).toHaveAttribute('aria-checked', 'false');
+        await master.click();
+        await location.click();
+        await expect(save).toBeEnabled();
+        await save.click();
+        await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+        await page.reload();
+        await settle(page);
+        await expect(master).toHaveAttribute('aria-checked', 'false');
+        await expect(location).toHaveAttribute('aria-checked', 'true');
+        await expect(save).toBeDisabled();
+        await expectAccessible(page);
+        await master.click();
+        await location.click();
+        await save.click();
+        await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+        await page.reload();
+        await settle(page);
+        await expect(master).toHaveAttribute('aria-checked', 'true');
+        await expect(location).toHaveAttribute('aria-checked', 'false');
+    });
+
     test('save is disabled until a value changes, and reset restores the default', async ({ page }) => {
         await signIn(page, 'admin', 'admin@browser.test', adminPassword);
         await page.goto('/admin/platform-settings');
         await settle(page);
+        await expect(page.getByText('Show serving PoP location', { exact: true })).toBeVisible();
+        await expect(page.getByText('Send public response headers', { exact: true })).toBeVisible();
+        await expect(page.getByText('Force diagnostic headers off everywhere', { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('textbox', { name: /^PoP label/ })).toHaveCount(0);
         const save = page.getByTestId('settings-save-button');
         await expect(save).toBeDisabled();
         await expectAccessible(page);
@@ -144,4 +178,18 @@ test('editing a DNS record opens a grouped single-column sheet', async ({ page }
     await settle(page);
     await expectAccessible(page);
     await expect(page).toHaveScreenshot('dns-record-edit.png');
+});
+
+test('Geo-DNS preview shows the selected DNS answer for an IP', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/domains/1');
+    await page.getByRole('tab', { name: /DNS records/ }).click();
+    await page.locator('.fi-ta input[type=search]').first().fill('geo-routed');
+    await page.locator('tr', { hasText: 'geo-routed' }).getByRole('button', { name: 'Preview', exact: true }).click();
+    const sheet = page.locator('.fi-modal-window:visible');
+    await expect(sheet.getByRole('heading', { name: 'Geo-DNS preview', exact: true })).toBeVisible();
+    await sheet.getByLabel('IP address').fill('2001:db8::1');
+    await sheet.getByRole('button', { name: 'Preview route' }).click();
+    await expect(page.getByText('203.0.113.10. Runtime uses trusted ECS', { exact: false })).toBeVisible();
+    await expectAccessible(page);
 });

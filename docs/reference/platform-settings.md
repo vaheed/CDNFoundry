@@ -265,15 +265,81 @@ proxy-loop destinations. The blocked lists add to the built-in rules.
 edge snapshot only when a domain has no explicit value of its own. `retry_count`
 applies to failed idempotent origin connections.
 
-`diagnostic_response_headers` is one platform-wide switch and no domain can
-override it. When it is off (the default) the edge removes `Server`,
-`X-CDNF-Cache`, `X-CDNF-Origin`, `X-CDNF-Origin-Transition`, `X-CDNF-Error`, and
-`X-CDNF-Security-Reason` from every response, so clients cannot see the edge
-software, the cache result, or which origin answered. Turn it on while you debug
-caching or origin failover. Telemetry, the access log, and Grafana are unaffected,
-because they read the same values on the edge before the headers are removed.
-Changing it queues a global edge reconciliation, so it reaches every edge as one
-signed revision. The `Server` header never shows a version, whatever the setting.
+`diagnostic_response_headers` is the platform default for diagnostic headers. A
+domain chooses **Inherit** (the default), **On** or **Off** in its Proxy defaults,
+and **Send public response headers** in the Public response headers group is
+the master switch: turning it off suppresses public and diagnostic headers for every domain. The result is one decision per domain, carried
+in the signed snapshot. When it is on, the response carries `cdnf-diag-origin-status`
+(the HTTP status the origin returned); when it is off, that header is suppressed.
+The `Server` header stays suppressed in both cases. The origin role, its transitions, errors and the security reason
+are never sent in a header: they stay in the authenticated interfaces and the edge
+log. A new domain inherits, and an existing platform value that was on stays on as
+the default. A rollback restores the domain's previous choice. Changing a value
+queues a global edge reconciliation, so it reaches every edge as one signed revision.
+The `Server` header never shows a version, whatever the setting.
+
+## Active origin monitoring
+
+| Field | Default | Allowed |
+| --- | --- | --- |
+| `enabled` | false | boolean |
+| `minimum_interval_seconds` | 60 | 30–3600 |
+| `max_representatives` | 3 | 1–5 |
+| `manual_tests_when_off` | false | boolean |
+| `domain_probes_per_minute` | 300 | 1–10,000 |
+| `account_probes_per_minute` | 300 | 1–100,000 |
+| `worker_slot_seconds_per_minute` | 240 | 10–3,600 |
+
+Active monitoring is the scheduled health check of a proxied origin. It is off for a new installation. An upgrade
+turns it on only when a proxied origin already had a scheduled check, so the upgrade changes no behavior; an
+administrator can turn it off at any time.
+
+`enabled` is a platform switch that overrides every domain and origin setting. When it is off, no check is
+scheduled, every queued or running check is stopped in the same transaction, no probe leaves an edge, and each
+origin shows its active signal as **Health check disabled**. A domain's own switch works only while the platform
+allows it. Passive failure detection and runtime failover are not affected: an unhealthy passive report is still
+shown, and traffic still fails over.
+
+A manual origin test is refused while monitoring is off unless `manual_tests_when_off` is on. `minimum_interval_seconds`
+is a floor: an origin that asks for a shorter interval is checked at the floor. `max_representatives` and
+`domain_probes_per_minute` bound the checks of one origin and of one domain. Independently of the settings, one destination (an address and a port) receives at most 8 probes a minute, confirmations included, however many domains or records point at it, and a manual test of an origin is refused for 30 seconds after the last one.
+
+`account_probes_per_minute` bounds the probes of all the domains one account is assigned to, so adding domains adds no probe capacity. `worker_slot_seconds_per_minute` is the probe time one edge worker may be given in a minute: a probe is charged its measured time (at least half a second), and a failing or unanswered probe is charged the full 5-second timeout, so the default 240 allows 48 dead origins a minute. A worker over its budget is skipped and another worker of the same reachability group takes the probe. Probes that test the same thing (same address and port, host header, SNI, scheme, TLS policy and health path, from the same reachability groups) are one probe: a scheduled check that finds a result no older than the minimum interval copies its facts (reachable or not, from which groups, how fast) to its own record instead of probing again, and it does not copy which edge probed. A manual test is never merged. The agent runs a probe task once: a task id it already ran is answered as replayed, without contacting the origin.
+
+## Public response headers
+
+| Field | Default | Allowed |
+| --- | --- | --- |
+| `enabled` | true | boolean |
+| `prefix` | `cdnf-` | lowercase words joined by hyphens, ending in a hyphen, at most 24 characters |
+| `show_pop_location` | false | boolean; send the serving PoP country code |
+
+With the default prefix a proxied response carries up to four short headers:
+
+| Header | Value |
+| --- | --- |
+| `cdnf-ray` | The reference of this request: 32 hexadecimal characters, new for every response (a cache hit included) and equal to the `request_id` stored in the edge log. Quote it to find the request. |
+| `cdnf-cache-status` | The cache decision: `HIT`, `MISS`, `EXPIRED`, `STALE`, `REVALIDATED`, `UPDATING` or `BYPASS`. Not sent on a response the edge itself refuses. |
+| `cdnf-pop` | The serving PoP country code, such as `DE`, when `show_pop_location` is enabled. Each PoP uses its own configured country; no private infrastructure name is sent. |
+| `cdnf-mitigated` | `1`, only on a response the edge itself refused. It names no rule and no reason. |
+
+No address, host name, cell, version, revision, rule detail or credential appears
+in any of them. The edge removes every header under the prefix that a client, an
+origin or a response rule supplies, so a visitor cannot be shown a forged value,
+and a response rule cannot name a header under the prefix. This holds while the
+headers are switched off as well. The prefix must not start a name that HTTP, a
+cache, a browser policy, authentication, cookies or the platform own (`x-`,
+`content-`, `cache-`, `set-`, `sec-` and similar), and the internal control
+namespace is fixed and cannot be chosen.
+
+Changing a field queues a global edge reconciliation and reaches every cell in one
+signed revision, without a restart. A cell that still runs a snapshot without these
+fields sends no public header and removes nothing, so during a rolling change the
+old behavior stays until the cell receives the new revision. The earlier
+`X-CDNF-Cache`, `X-CDNF-Origin`, `X-CDNF-Origin-Transition`, `X-CDNF-Error` and
+`X-CDNF-Security-Reason` response headers are gone from every response of a cell that
+runs the new snapshot: read `cdnf-cache-status`, and use the operations and request
+views for the origin role and errors.
 
 ## API examples
 
@@ -298,3 +364,10 @@ curl --fail --request PATCH \
   --data '{"values":{"heartbeat_fresh_seconds":45}}' \
   https://control.example.com/api/admin/system/settings/edge_runtime
 ```
+
+The header-controls migration preserves an existing disabled or forced-off policy
+by disabling the master switch. It retires the fleet-wide text label and leaves
+location visibility off. When proxied records exist, migration queues a bounded
+global reconciliation after commit. Subsequent changes through the admin panel
+or API also queue signed artifacts; do not edit runtime files. Changing
+a PoP country also queues a bounded reconciliation of its assigned domains.

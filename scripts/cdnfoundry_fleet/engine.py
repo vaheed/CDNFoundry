@@ -12,7 +12,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Callable
 
-from . import actions, manifest as mf, provision as tmpfs_material
+from . import actions, databases, impact, manifest as mf, provision as tmpfs_material
 from .checks import Check, gate_with_retry, node_gate, run_checks
 from .common import FleetError, ValidationError, atomic_json, load_json, utc_now
 from .control_cli import Runner, bundle_digest
@@ -273,11 +273,51 @@ class FleetEngine:
                 say("Backups are disabled: this install has no recovery point. Run configure-backups, then backup-now.")
         return None
 
-    def _render(self, state: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    def _origin_probe_allowed(self, state: dict[str, Any]) -> bool:
+        if state["features"].get("origin_probe", {}).get("mode") != "enabled":
+            return False
+        if not any(node["role"] in {"edge", "dns-edge"} and node.get("enabled", True)
+                   for node in state["nodes"].values()):
+            return False
+        standby = (state.get("ha") or {}).get("standby")
+        installed = self.installed()
+        control = next((name for name, node in sorted(state["nodes"].items())
+                        if node["role"] == "control" and name != standby and name in installed
+                        and node.get("enabled", True)), None)
+        if control is None:
+            return False
+        target = self.targets(state).get(control)
+        if target is None:
+            raise ValidationError(f"{control}: store SSH access before checking origin probe policy")
+        expression = 'echo App\\Support\\OriginMonitoring::manualAllowed() ? "allowed\\n" : "disabled\\n";'
+        read_answer = ""
+
+        def read() -> tuple[bool, str]:
+            nonlocal read_answer
+            result = self.transport.run(
+                target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T "
+                # The core container runs as a user without a home directory; tinker exits 1 unless it has a writable one.
+                f"-e HOME=/tmp -e XDG_CONFIG_HOME=/tmp core php artisan tinker --no-ansi --execute={shlex.quote(expression)}", timeout=20,
+            )
+            read_answer = result.stdout.strip()
+            detail = read_answer if result.ok else ((getattr(result, "stderr", "") or "").strip().splitlines() or ["the command failed"])[-1][:200]
+            return result.ok and read_answer in {"allowed", "disabled"}, detail or "empty answer"
+
+        # The control node's core container can be mid-restart during its own upgrade, including the time its own
+        # image pull and migration take; a render for an unrelated node must not fail hard on that window, so this
+        # waits as long as node_gate already waits for a node to come back, not a shorter hand-picked budget.
+        self.say(f"{control}: reading the origin probe policy from the control plane (up to {18 * 10} seconds of retries)")
+        if not gate_with_retry(read, report=lambda text: self.say(f"{control}: origin probe policy, {text}"))[0]:
+            raise ValidationError(f"{control}: could not read origin probe policy. Check the control plane before applying Fleet changes.")
+        return read_answer == "allowed"
+
+    def _render(self, state: dict[str, Any], *, origin_probe_allowed: bool | None = None) -> dict[str, tuple[str, str]]:
+        if origin_probe_allowed is None:
+            origin_probe_allowed = self._origin_probe_allowed(state)
         for node in state["nodes"].values():
             self.store._ensure_node_secrets(node)  # a vault from an older release may lack a secret the compose file needs
         before = {n: bundle_digest(self.output_dir / n) for n in state["nodes"]}
-        Renderer(self.repo_root, self.store, self.output_dir).render(state)
+        Renderer(self.repo_root, self.store, self.output_dir, origin_probe_allowed=origin_probe_allowed).render(state)
         return {n: (before[n], bundle_digest(self.output_dir / n)) for n in state["nodes"] if state["nodes"][n].get("enabled", True)}
 
     def _engine(self, state: dict[str, Any], plan_nodes: dict[str, dict[str, Any]] | None = None, *, mixed_versions_ok: bool = True) -> actions.Engine:
@@ -318,7 +358,25 @@ class FleetEngine:
             recorded = self.deployed_digests()
             recorded[name] = bundle_digest(self.output_dir / name)
             atomic_json(self._deployed_file(), recorded, 0o600)
+            self._record_profile(name)
         return ok, detail
+
+    def _profile_file(self, name: str) -> Path:
+        return self.work / "deploy" / "profiles" / f"{name}.json"
+
+    def _record_profile(self, name: str) -> None:
+        """Remember what a host last ran as digests only (files, environment keys, service hashes), never values."""
+        (self.work / "deploy" / "profiles").mkdir(parents=True, exist_ok=True, mode=0o700)
+        atomic_json(self._profile_file(name), impact.profile(self.output_dir / name), 0o600)
+
+    def service_plan(self, changed: set[str]) -> list[impact.Change]:
+        """The service-level rows of a configuration change, against what each changed host last ran."""
+        rows: list[impact.Change] = []
+        for name in sorted(changed):
+            path = self._profile_file(name)
+            before = load_json(path) if path.exists() else None
+            rows += impact.plan_node(name, before, impact.profile(self.output_dir / name))
+        return rows
 
     def _provision(self, name: str) -> tuple[bool, str]:
         """Issue the node's in-memory key material from the vault's PKI and write it to the host's tmpfs."""
@@ -487,7 +545,24 @@ class FleetEngine:
         deployed = self.deployed_digests()
         changed = {n for n, (old, new) in digests.items() if deployed.get(n, old) != new}
         ha_standby = (state.get("ha") or {}).get("standby")
-        return actions.plan_config_change(state["nodes"], changed, state["global"]["release"], ha_standby=ha_standby), digests
+        # A node whose change needs no more than a firewall step, a file update, a reload, a restart or a recreation of named services
+        # is activated narrowly. A node without a recorded profile, with unknown inputs, or where Compose cannot name the affected
+        # services keeps the full activation.
+        narrow, live = {}, {}
+        for node in changed:
+            rows = self.service_plan({node})
+            widest = impact.widest(rows)
+            if widest in impact.NARROW:
+                narrow[node] = widest
+                live[node] = impact.live_items(rows)
+        return actions.plan_config_change(state["nodes"], changed, state["global"]["release"], ha_standby=ha_standby, narrow=narrow, live=live), digests
+
+    def config_preview(self) -> tuple[actions.Plan, list[impact.Change]]:
+        """The node plan and the service-level rows of what `apply_config` would deploy now. It changes no host."""
+        plan, digests = self.config_plan()
+        deployed = self.deployed_digests()
+        changed = {n for n, (old, new) in digests.items() if deployed.get(n, old) != new} | {s.node for s in plan.steps}
+        return plan, self.service_plan(changed)
 
     def apply_config(self, *, log: Callable[[str], None] | None = None) -> actions.Outcome:
         plan, _ = self.config_plan()
@@ -495,6 +570,40 @@ class FleetEngine:
         self._missing_access(state, [s.node for s in plan.steps])
         current = self.release_manifest() or {"release": state["global"]["release"], "roles": {}, "images": {}}
         return self._engine(state).apply(plan, current, log=log or self.say)
+
+    def reconcile_origin_probe(self) -> actions.Outcome:
+        """Apply changes to the optional worker using the installed release and recorded service hashes."""
+        state = self.state()
+        allowed = self._origin_probe_allowed(state)
+        installed = self.installed()
+        changed = set()
+        for name, node in state["nodes"].items():
+            if name not in installed or node["role"] not in {"edge", "dns-edge"} or not node.get("enabled", True):
+                continue
+            path = self._profile_file(name)
+            services = load_json(path).get("services") if path.exists() else None
+            if services is None:
+                return actions.Outcome(False, [], name, "Record the running bundle with Fleet before reconciling its probe worker.")
+            if ("origin-probe" in services) != allowed:
+                changed.add(name)
+        if not changed:
+            return actions.Outcome(True, [])
+
+        current = self.release_manifest()
+        if not current or current["release"] != state["global"]["release"]:
+            return actions.Outcome(False, [], detail="The installed release must match the Fleet checkout before probe reconciliation.")
+        self._render(state, origin_probe_allowed=allowed)
+        worker_action = [("origin-probe", "reconcile")]
+        for name in sorted(changed):
+            rows = self.service_plan({name})
+            if [(row.service, row.action) for row in rows] != worker_action:
+                return actions.Outcome(False, [], name, "Review the other pending configuration changes before reconciling this worker.")
+        self._missing_access(state, sorted(changed))
+        plan = actions.plan_config_change(
+            state["nodes"], changed, current["release"],
+            narrow=dict.fromkeys(changed, "reconcile"), live=dict.fromkeys(changed, worker_action),
+        )
+        return self._engine(state).apply(plan, current, log=self.say)
 
     def target_release(self) -> str:
         """The release to install or upgrade to.
@@ -575,9 +684,10 @@ class FleetEngine:
             if node.get("release") == old_release:
                 node["release"] = manifest["release"]
             node["extra_env"] = {**node.get("extra_env", {}), **manifest["env_images"]}
+        origin_probe_allowed = self._origin_probe_allowed(candidate)
         self.store.validate(candidate, require_secrets=False)
         self.store._write(candidate)
-        self._render(candidate)
+        self._render(candidate, origin_probe_allowed=origin_probe_allowed)
         outcome = self._engine(candidate, mixed_versions_ok=bool(manifest.get("mixed_versions_ok", True))).apply(plan, manifest, log=log or self.say)
         if outcome.ok:
             current = self.release_manifest()
@@ -847,6 +957,133 @@ class ControlActions:
             target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod run --rm --no-deps -e BACKUP_RESTORE_ALLOWED=true core php artisan cdnf:backups:restore {arg}", check=True,
         )
         return r.stdout.strip()[-300:]
+
+
+MOVE_CONFIRMATION = "MOVE CONTROL DATABASE"
+# Writers that stop while the data moves. DNS and HTTP traffic never pass through them, so serving continues from the last published state.
+MOVE_WRITERS = ("web", "horizon", "scheduler", "notifier", "edge-control")
+# Tables whose rows the backup and the restore themselves change, which a before-and-after comparison must leave out.
+MOVE_VOLATILE_TABLES = ("cache", "cache_locks", "jobs", "failed_jobs", "job_batches", "sessions", "audit_logs", "backups", "operations")
+
+
+class ControlDatabaseMove:
+    """Move the control database from the control node's embedded PostgreSQL to a server the operator runs.
+
+    The data travels through a verified backup and the control plane's own restore. The embedded volume is never touched, so a failed move
+    returns to it. Writers stop while the data moves; DNS and HTTP traffic do not pass through them.
+    """
+
+    def __init__(self, engine: FleetEngine) -> None:
+        self.e = engine
+        self.control = ControlActions(engine)
+
+    def plan(self, config: dict[str, Any]) -> dict[str, Any]:
+        state = self.e.state()
+        entry = databases.normalize("control", {**config, "mode": "remote"})
+        if databases.settings(state, "control")["mode"] != "embedded":
+            raise ValidationError("The control database is already remote. Move between servers with a backup and `restore`, or set it back with configure-database")
+        if state["features"]["backups"]["mode"] == "disabled":
+            raise ValidationError("The move goes through a verified backup; run configure-backups first")
+        name, _ = self.control._control(state, None)
+        path = self.e.store.secret_path("control-db-password")
+        if not path.exists():
+            raise ValidationError("Store the remote database password first: set-secret --secret control-db-password --from-file <file>")
+        return {"node": name, "target": entry, "confirm": MOVE_CONFIRMATION,
+                "steps": ["check the remote database from the control node", "stop the writers", "take a verified backup", "switch the control node to the remote database",
+                          "restore the backup into it", "compare the rows", "start the writers"]}
+
+    def _compose(self, command: str) -> str:
+        return f"cd {actions.REMOTE_ROOT} && {actions.COMPOSE} {command}"
+
+    def probe(self, target: Target, entry: dict[str, Any], password: str, ca_text: str | None) -> int:
+        """Connect from the control node exactly as the application will, and count the tables. Secrets travel on standard input only."""
+        quote = shlex.quote
+        lines = ["set -eu", "CA=$(mktemp)"]
+        if ca_text:
+            lines += ["cat > \"$CA\" <<'CDNF_CA_END'", ca_text.strip(), "CDNF_CA_END"]
+        trust = '"$CA"' if ca_text else "system"
+        lines += [f"export PGPASSWORD={quote(password)} PGHOST={quote(entry['host'])} PGPORT={entry['port']} PGDATABASE={quote(entry['database'])} "
+                  f"PGUSER={quote(entry['username'])} PGSSLMODE={entry['sslmode']} PGSSLROOTCERT={trust}",
+                  "psql -Atc \"select 'tables=' || count(*) from information_schema.tables where table_schema='public'\""]
+        script = "\n".join(lines) + "\n"
+        result = self.e.transport.run(target, self._compose("run --rm --no-deps -T --entrypoint sh core -s"), stdin=script.encode(), timeout=180)
+        if not result.ok:
+            detail = (result.stderr or result.stdout or "no output").strip().splitlines()[-1][:240]
+            raise ValidationError(f"The control node cannot use the remote database: {detail}")
+        for line in result.stdout.splitlines():
+            if line.startswith("tables="):
+                return int(line.split("=", 1)[1])
+        raise ValidationError("The remote database check returned no table count")
+
+    def counts(self, state: dict[str, Any], node: str) -> dict[str, int]:
+        skipped = ",".join(f'"{t}"' for t in MOVE_VOLATILE_TABLES)
+        expression = ('collect(Illuminate\\Support\\Facades\\DB::select("select table_name from information_schema.tables where table_schema = \'public\' and table_type = \'BASE TABLE\'"))'
+                      f'->pluck("table_name")->reject(fn ($t) => in_array($t, [{skipped}], true))'
+                      '->mapWithKeys(fn ($t) => [$t => Illuminate\\Support\\Facades\\DB::table($t)->count()])->all()')
+        rows = self.control._read_control(state, node, expression)
+        if not isinstance(rows, dict) or not rows:
+            raise ValidationError("The control node returned no table counts")
+        return {str(k): int(v) for k, v in rows.items()}
+
+    def move(self, config: dict[str, Any], confirm: str | None, *, log: Callable[[str], None] | None = None) -> dict[str, Any]:
+        say = log or self.e.say
+        plan = self.plan(config)
+        if confirm != plan["confirm"]:
+            raise ValidationError(f"Type exactly: {plan['confirm']}")
+        state = self.e.state()
+        name, target = self.control._control(state, None)
+        password = self.e.store.read_secret("control-db-password")
+        ca_file = config.get("ca_file")
+        stored = databases.ca_path(self.e.store.state_dir, "control")
+        ca_text = Path(str(ca_file)).read_text(encoding="utf-8") if ca_file else (stored.read_text(encoding="utf-8") if stored.exists() and not config.get("clear_ca") else None)
+        say("Checking the remote database from the control node")
+        tables = self.probe(target, plan["target"], password, ca_text)
+        if tables:
+            raise ValidationError(f"The remote database already holds {tables} table(s). Give the move an empty database")
+        previous = state["features"].get("databases", {}).get("control")
+        stopped = False
+        switched = False
+
+        def writers(verb: str) -> None:
+            names = " ".join(MOVE_WRITERS)
+            self.e.transport.run(target, self._compose(f"{verb} {'--no-deps ' if verb == 'up -d' else ''}{names}"), check=True, timeout=600)
+
+        def revert(reason: str) -> None:
+            say(f"Returning to the embedded database: {reason}")
+            if switched:
+                restored = {"target": "control", "mode": "embedded"} if previous is None else {**previous, "target": "control"}
+                self.e.store.configure_feature(self.e.state(), "databases", restored)
+                self.e.apply_config(log=say)
+            if stopped:
+                writers("up -d")
+
+        try:
+            say("Stopping the writers")
+            writers("stop")
+            stopped = True
+            before = self.counts(state, name)
+            say("Taking a verified backup")
+            receipt = json.loads(self.control.backup_now())
+            snapshot = receipt["snapshot_id"]
+            say("Switching the control node to the remote database")
+            self.e.store.configure_feature(self.e.state(), "databases", {**config, "target": "control", "mode": "remote"})
+            switched = True
+            outcome = self.e.apply_config(log=say)
+            if not outcome.ok:
+                raise ValidationError(f"The control node did not activate on the remote database: {outcome.detail or outcome.failed}")
+            say("Restoring the backup into the remote database")
+            self.control.restore(name, snapshot, f"RESTORE {snapshot}")
+            after = self.counts(self.e.state(), name)
+            differing = {t: (before[t], after.get(t)) for t in before if before[t] != after.get(t)}
+            if differing:
+                raise ValidationError(f"The remote database holds different rows after the restore: {differing}")
+            writers("up -d")
+            stopped = False
+        except Exception as exc:
+            revert(str(exc))
+            raise ValidationError(f"The move stopped and the control node is back on the embedded database. The embedded volume was not changed. Cause: {exc}") from exc
+        return {"status": "moved", "node": name, "snapshot_id": snapshot, "tables_compared": len(before),
+                "next": "The embedded control-db volume is still on the host and is no longer used. Keep it until you trust the remote server, then remove it by hand."}
 
 
 class StandbySetup:

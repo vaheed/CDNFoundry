@@ -38,6 +38,9 @@ from the collector's own settings and never reads them from the event.
 | `security_action` | low-cardinality string, 24 characters |
 | `security_reason` | low-cardinality string, 64 characters |
 | `request_rule` | Up to eight comma-separated `redirect:id`, `rewrite:id`, `header:id`, or `cache:id` entries; at most 256 characters. Empty when no rule acted or the value failed validation |
+| `shadow_rule` | Up to eight comma-separated references (`r3` for a domain rule, `5` for a platform rule) of the shadow rules that matched the request; at most 128 characters. Empty when none matched or the value failed validation. The hourly table `rule_matches_hourly` counts these and the enforced `security_rule` by rule and mode |
+| `client_key` | A keyed hash (12 lowercase hexadecimal characters) of the client key a mitigated or shadow-matched request was counted by, derived with the node secret, so it differs on every edge and is not the address. Empty for other requests and for rows written before the column existed; anything else fails validation and is emptied |
+| `snapshot_sequence` | The sequence of the signed snapshot the cell judged a mitigated or shadow-matched request under; 0 for other requests and older rows |
 | `edge_id` | the edge host: the collector sets it, so a cell name is never an edge identity. 64 characters |
 | `cell` | the serving cell, as the runtime named it (letters, digits, `.`, `_`, `-`; 64 characters). Empty on rows written before the column existed |
 | `client_ip` | string, 45 characters |
@@ -50,7 +53,8 @@ from the collector's own settings and never reads them from the event.
 | `compression_profile` | low-cardinality string, 24 characters |
 | `compression_fallback` | stable reason, 32 characters |
 | `waf_profile` | `off`, `monitor`, `balanced`, or `strict` |
-| `waf_rule_id` | numeric managed-rule ID; `949110` (the CRS inbound blocking evaluation) on a block, zero otherwise. The engine does not hand the individual matching rules back to the cell; the audit log on the cell lists them |
+| `waf_rule_id` | numeric managed-rule ID of the rule that best names why a request was blocked: the first matching CRS rule outside protocol enforcement (920, 921), or the first match when only those matched. `949110` (the blocking evaluation) only when a block has no matched rule to name, which is the inline fallback after a scoring failure. Zero when nothing blocked |
+| `waf_rule_ids` | up to eight six-digit CRS rule IDs that matched, in match order, joined by commas, for every scored request that added points. IDs only: nothing the request contained. The category of a rule is its first three digits (`941` is cross-site scripting; the catalog is in [Managed WAF](waf.md#categories)). Empty when nothing matched or the request was not scored by the scoring listener. Anything that is not up to eight six-digit IDs is dropped before storage |
 | `waf_score` | On a scored block, the total anomaly points capped at 100. On an inline fallback block, the configured threshold that was reached or exceeded. Zero otherwise; this is not a probability |
 | `waf_action` | `off` (profile off), `monitor` (detection only), `pass` (inspected and allowed), or `block`. A block also sets `security_action=block` and `security_reason=waf_block` |
 | `waf_processing_us` | bounded processing time in microseconds |
@@ -68,6 +72,45 @@ from the collector's own settings and never reads them from the event.
 | `pop`, `region` | 64 characters, set by the collector |
 | `tls_error` on `event_type=tls` rows | a cell reason (`unknown_sni`, `handshake_rate_exceeded`, `tls_disabled`, `certificate_unavailable`, `certificate_expired`, `certificate_invalid`) or a gateway reason prefixed `gateway_` (`invalid_hello`, `unknown_route`, `handshake_budget`, `gateway_unavailable`) |
 | `security_class` | empty, `block`, `cache_abuse_detected`, `emergency_mode`, `waf_body_limit`, or `waf` |
+
+## Origin probe observations
+
+The agent sends completed, signed-task origin observations through the existing
+authenticated Vector HTTP input. Vector routes them to
+`cdnf.origin_probe_observations` before request counters and traffic/accounting
+rollups. They never pass through Laravel as raw history. The existing bounded
+latest PostgreSQL readings remain available during a ClickHouse outage.
+
+| Field | Stored value |
+| --- | --- |
+| `observed_at`, `observation_version` | UTC observation time and its nanosecond version |
+| `probe_expires_at` | Verified lease deadline; fixes the monthly partition |
+| `domain_id`, `record_id`, `probe_id`, `edge_id` | Positive record identities and UUIDs from the verified task and edge |
+| `origin_role`, `signal` | Primary/backup and active/manual |
+| `probe_group`, `address_family` | At most 128 bytes; IPv4 or IPv6 |
+| `origin_checksum` | Configuration SHA-256; no origin URL or address |
+| `status`, `failure_reason` | Healthy/unhealthy and a fixed origin-result code |
+| `latency_ms`, `http_status` | Nullable bounded measurements; an absent measurement remains null |
+
+The table uses `ReplacingMergeTree` keyed by `(domain_id, probe_id)` with a
+seven-day TTL. Retries retain the same signed deadline partition and observation
+version. Read logical history with `FINAL`, a bound domain ID, a time range
+within retention and an explicit result limit. Do not sum unmerged physical rows
+as completed probes. Origin hostnames, addresses, request paths, headers, bodies
+and credentials are not stored in this table.
+
+The agent keeps at most 32 pending and 32 in-flight observations. One background
+sender has a three-second deadline and does not follow redirects or retry.
+Vector reserves a separate 256 MiB disk buffer; loss at its bound remains visible
+in Vector's drop counters. Failed agent batches and queue overflow produce
+bounded operational warnings with counts. This path does not change serving or
+the accounting counters.
+
+Apply the additive ClickHouse migration and Vector configuration before updating
+the task producer and agents, using a signed Fleet release. Old leases without
+the new signed identity fields are omitted from history until expiry. Rollback
+restores the earlier producer/agent and Vector release; the additive table can
+remain while retained observations expire. No PostgreSQL migration is needed.
 
 ## DNS events
 
@@ -113,6 +156,7 @@ ClickHouse materialized views roll raw events into smaller tables as they arrive
 | Traffic hourly and daily (`edge_traffic_hourly`, `edge_traffic_daily`) | the 1-minute keys plus hostname and TLS version and cipher | 400 days, 3 years |
 | Volume 1-minute and hourly (`edge_volume_1m`, `edge_volume_hourly`) | domain, PoP, region, edge, cell, country. Counters: requests, `bytes_in` (upload) and `bytes_sent` (download). Nothing per hostname, path, or client | 48 hours, 400 days |
 | DNS hourly (`dns_hourly`) | domain, zone, hour, type, response code, geography, cluster | 400 days |
+| Rule matches (`rule_matches_hourly`) | requests per rule reference and mode (`enforce` or `shadow`), per domain and hour | 400 days |
 | DNS daily (`dns_daily`) | the same keys, per day | 3 years |
 | DNS 1-minute (`dns_traffic_1m`) | live DNS view | 48 hours |
 | DNS top names (`dns_top_names`) | the 20 busiest query names for each hour and zone | 400 days |

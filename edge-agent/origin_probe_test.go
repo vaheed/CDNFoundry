@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -129,7 +130,38 @@ func originProbeServer(t *testing.T, encrypted bool) (edgeTask, *atomic.Int32) {
 	allowOriginPortForTest(t, task.Payload.Origin.Port)
 	task.Payload.Origin.ConnectTimeoutMS = 1000
 	task.Payload.Origin.ResponseTimeoutMS = 2000
+	task.Payload.AddressFamily = 4
 	return task, requests
+}
+
+func TestOriginProbeAssignedFamilyCannotFallBackToAnotherFamily(t *testing.T) {
+	task, requests := originProbeServer(t, false)
+	originProbeDNS(t, task.Payload.Addresses)
+	task.Payload.AddressFamily = 6
+	result := runOriginTest(task)
+	if result["failure_reason"] != "dns_resolution_failed" || requests.Load() != 0 {
+		t.Fatalf("an absent IPv6 answer must not contact the IPv4 origin: %#v, requests %d", result, requests.Load())
+	}
+	task.Payload.AddressFamily = 4
+	if result := runOriginTest(task); result["status"] != "healthy" || requests.Load() != 1 {
+		t.Fatalf("the explicit IPv4 family must reach its approved origin: %#v", result)
+	}
+	task.Payload.AddressFamily = 9
+	if result := runOriginTest(task); result["failure_reason"] != "blocked_destination" || requests.Load() != 1 {
+		t.Fatalf("invalid family must be refused without another request: %#v", result)
+	}
+}
+
+func TestOriginProbeValidatesOtherFamilyAnswersBeforeUsingItsAssignedFamily(t *testing.T) {
+	task, requests := originProbeServer(t, false)
+	task.Payload.AddressFamily = 6
+	task.Payload.Addresses = append(task.Payload.Addresses, "fd42:4344::42")
+	task.Payload.Allowlist = append(task.Payload.Allowlist, "fd42:4344::42/128")
+	originProbeDNS(t, []string{task.Payload.Addresses[0], "fd42:4344::42", "127.0.0.1"})
+	result := runOriginTest(task)
+	if result["failure_reason"] != "blocked_destination" || requests.Load() != 0 {
+		t.Fatalf("an unsafe new IPv4 answer must refuse an IPv6-assigned probe: %#v", result)
+	}
 }
 
 func TestOriginProbeRevalidatesDNSBeforeConnecting(t *testing.T) {
@@ -298,6 +330,7 @@ func TestOriginProbeIPv6(t *testing.T) {
 	originProbeDNS(t, []string{host})
 	for _, originHost := range []string{host, "probe.example"} {
 		task := edgeTask{}
+		task.Payload.AddressFamily = 6
 		task.Payload.Addresses = []string{host}
 		task.Payload.Allowlist = []string{host + "/128"}
 		task.Payload.Origin.Host = originHost
@@ -331,4 +364,117 @@ func allowOriginPortForTest(t *testing.T, port int) {
 	t.Helper()
 	allowedOriginPorts[port] = true
 	t.Cleanup(func() { delete(allowedOriginPorts, port) })
+}
+
+func TestAnOriginProbeIsBoundedWhateverTheOriginAsksFor(t *testing.T) {
+	host := privateInterfaceAddress(t)
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			// Never answers: only the probe's own ceiling ends the exchange.
+			go func() { time.Sleep(30 * time.Second); connection.Close() }()
+		}
+	}()
+	task := edgeTask{Type: "origin_test"}
+	task.Payload.Addresses = []string{host}
+	task.Payload.Allowlist = []string{host + "/32"}
+	task.Payload.Origin.Host = host
+	task.Payload.Origin.Scheme = "http"
+	task.Payload.Origin.Port = listener.Addr().(*net.TCPAddr).Port
+	task.Payload.Origin.HostHeader = "origin.example"
+	allowOriginPortForTest(t, task.Payload.Origin.Port)
+	task.Payload.Origin.ConnectTimeoutMS = 10000
+	task.Payload.Origin.ResponseTimeoutMS = 60000
+	started := time.Now()
+	result := runOriginTest(task)
+	elapsed := time.Since(started)
+	if elapsed < 4*time.Second || elapsed > probeTotalCeiling+time.Second {
+		t.Fatalf("a probe ran %s; it must end at its ceiling of %s, not at the origin's 60 s", elapsed, probeTotalCeiling)
+	}
+	if result["status"] != "unhealthy" {
+		t.Fatalf("an origin that never answers must not be healthy: %v", result)
+	}
+}
+
+func TestAnExpiredProbeTaskIsDroppedWithoutContactingTheOrigin(t *testing.T) {
+	task := edgeTask{Type: "origin_test"}
+	task.Payload.ProbeExpiresAt = time.Now().Add(-time.Minute).Unix()
+	task.Payload.Addresses = []string{"203.0.113.9"}
+	task.Payload.Origin.Host = "203.0.113.9"
+	task.Payload.Origin.Port = 80
+	result := runOriginTest(task)
+	if result["failure_reason"] != "task_expired" || result["status"] != "unhealthy" {
+		t.Fatalf("an expired task must be dropped: %v", result)
+	}
+}
+
+func TestAProbeTaskRunsOnceAndAReplayIsNotProbedAgain(t *testing.T) {
+	task := edgeTask{ID: "replay-test-task-1"}
+	task.Payload.ProbeExpiresAt = time.Now().Add(-time.Minute).Unix()
+	// The first delivery is judged on its own merits (here: expired); the id is remembered either way once past the expiry check.
+	task.Payload.ProbeExpiresAt = 0
+	task.Payload.Addresses = []string{"127.0.0.1"}
+	first := runOriginTest(task)
+	if first["failure_reason"] == "task_replayed" {
+		t.Fatalf("the first delivery must be run: %v", first)
+	}
+	second := runOriginTest(task)
+	if second["failure_reason"] != "task_replayed" || second["status"] != "unhealthy" {
+		t.Fatalf("a delivery of the same task id must be refused as replayed: %v", second)
+	}
+	other := edgeTask{ID: "replay-test-task-2"}
+	other.Payload.Addresses = []string{"127.0.0.1"}
+	if runOriginTest(other)["failure_reason"] == "task_replayed" {
+		t.Fatal("a different task id is not a replay")
+	}
+}
+
+func TestTheReplayListIsBoundedAndForgetsAnIdAfterItsTTL(t *testing.T) {
+	now := time.Now()
+	for i := 0; i < probeSeenLimit+50; i++ {
+		probeAlreadyRun(fmt.Sprintf("bound-%d", i), now)
+	}
+	probeSeen.Lock()
+	size := len(probeSeen.at)
+	probeSeen.Unlock()
+	if size > probeSeenLimit {
+		t.Fatalf("the list holds %d ids, limit %d", size, probeSeenLimit)
+	}
+	if !probeAlreadyRun("bound-"+fmt.Sprint(probeSeenLimit+49), now.Add(time.Minute)) {
+		t.Fatal("a recent id is remembered")
+	}
+	if probeAlreadyRun("bound-"+fmt.Sprint(probeSeenLimit+49), now.Add(probeSeenTTL+time.Minute)) {
+		t.Fatal("an id past its TTL is forgotten")
+	}
+}
+
+func TestTaskLogFieldsCarryOnlyTheDomainAndTheOperation(t *testing.T) {
+	task := edgeTask{ID: "t"}
+	if len(task.logFields()) != 0 {
+		t.Fatalf("a task without identifiers adds none: %v", task.logFields())
+	}
+	task.Payload.DomainID = 42
+	task.Payload.OperationID = "0198a1c0-0000-7000-8000-000000000001"
+	task.Payload.Origin.Host = "origin.example"
+	fields := task.logFields()
+	if len(fields) != 4 || fields[0] != "domain_id" || fields[1] != int64(42) || fields[2] != "operation_id" {
+		t.Fatalf("unexpected fields %v", fields)
+	}
+	for _, field := range fields {
+		if field == "origin.example" {
+			t.Fatal("an origin is never logged")
+		}
+	}
+	task.Payload.OperationID = strings.Repeat("a", 65)
+	if len(task.logFields()) != 2 {
+		t.Fatal("an over-long operation id is not logged")
+	}
 }

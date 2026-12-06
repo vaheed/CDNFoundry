@@ -38,6 +38,16 @@ The public page shows **Status unavailable** when the latest snapshot is older t
 
 When you deploy this page, keep the `scheduler`, `core`, and `web` services of the Fleet control node on the same release. No DNS or customer HTTP request passes through Laravel. These signals report the health of the control plane and of reconciliation, not of each request.
 
+### Horizon: the queue dashboard
+
+Laravel Horizon shows the queues, workers, throughput, waiting times, and failed jobs of the control plane at `/horizon`. It runs in the `horizon` service of the control node.
+
+- It is reachable only from the management networks (see [Management networks](../security/hardening.md)). Every other client gets a bare `403`, including from the node itself over loopback unless that address is on the list.
+- It is also limited to administrators: after the network check, the signed-in user must be `type = admin` and not disabled, otherwise the answer is `403`.
+- It only shows and retries jobs. Domain users have no access, and no runtime state is changed from it. Queue names and bounds are in [Limits](../reference/limits.md#queue-lanes).
+- The page loads under the same Content-Security-Policy as the panels: its scripts run with the request's nonce.
+- On the public status page, a heading of **Updated** with a time means the snapshot from `cdnf:health:publish` is fresh (under 150 seconds old). **Last reported** means it is stale, and the page shows **Status unavailable**.
+
 ### Check the path from outside
 
 `tests/e2e/staging_health.py` makes a read-only check of the public path. It needs `--control`, `--grafana`, and `--report`. These options add checks:
@@ -46,6 +56,12 @@ When you deploy this page, keep the `scheduler`, `core`, and `web` services of t
 - `--edge-hostname` and one or more `--edge` addresses test HTTPS on each edge.
 - `--cache-path` names a stable cacheable resource that returns 200.
 - `--origin-probe-prefix` names an origin route that returns 200 for a fresh child path.
+- `--management-access denied` checks a source outside the management allowlist.
+  Grafana and the administrator API must return a bare `403` with `no-store`,
+  no cookie, and no redirect. The default, `allowed`, requires Grafana health
+  `200` and an unauthenticated administrator API `401` with JSON. Record both
+  source positions when qualifying the management boundary; a denied-source
+  check does not establish internal Grafana health or administrator login.
 
 ```sh
 python3 tests/e2e/staging_health.py --help
@@ -85,6 +101,44 @@ The administrator dashboard shows the evidence for each component. For each stat
 
 A degraded aggregate is not a request to restart the platform. Follow the named component, its counts and timestamps, and the narrow runbook. Leave unrelated serving paths alone.
 
+### Which store owns what
+
+Each store has one job. Review any change that puts data in a different store against this table.
+
+| Store | Owns | Does not own |
+| --- | --- | --- |
+| PostgreSQL | Configuration, users and authorization, domains and DNS, security policy, certificates, edge and Fleet inventory, live security state, bounded operational history, durable usage summaries, last-known dashboard summaries, the latest origin monitoring state | Per-request, per-query, per-event or per-probe rows |
+| ClickHouse | Raw HTTP and DNS events, detailed traffic, cache, geography and latency analytics, historical security observations, high-volume telemetry | Anything the control plane needs to run, or the only copy of finalized usage |
+| Valkey | Queues, leases, scheduling coordination, bounded transient counters | Anything that must survive a restart as a record |
+| Loki | Operational application and container logs | Traffic logs |
+| Prometheus | Bounded operational metrics and alert evaluation | Per-domain or per-client series |
+
+### Platform health and customer health
+
+The component list is **platform health**: the control plane, database, queues, DNS infrastructure, the edge fleet, configuration delivery, certificates the platform owns, telemetry, backups and capacity. The public status page and the aggregate state read only this list. A new or unverified domain, or any number of them, never changes it.
+
+**Customer health** is counted apart, in `GET /api/admin/system/components` as `customer` and in the metric `cdnfoundry_customer_conditions{kind}`:
+
+| Kind | Meaning |
+| --- | --- |
+| `domains_pending_delegation` | Domains whose nameservers are not verified yet |
+| `domains_lost_delegation` | Domains that lost their delegation |
+| `dns_content_rejected` | Zones PowerDNS refused because of the customer's record content |
+| `tls_orders_failed` | Failed certificate orders caused by the customer (a CAA record, a lost delegation) |
+| `origin_tests_failed` | Origin tests that failed in the last 24 hours |
+
+Each failure is classified where it is recorded, and anything unclassified counts as the platform's, so an infrastructure fault is never hidden as a customer problem. A failed origin test is customer health because it says the customer's origin did not answer. A surge of customer-class failures (20 inside 15 minutes) moves them to platform health, because that many at once points at a validator, the certificate authority or DNS-01 delivery. Domain users see their own conditions in **Needs attention** on the domain page.
+
+Components are also grouped by what they answer, with one vocabulary in the health API (`dimensions`) and in `cdnfoundry_dimension_health{dimension,status}`:
+
+| Dimension | Question | Components |
+| --- | --- | --- |
+| `serving` | Are visitors served? | DNS, edges, listeners, cells, pools, placement, configuration, capacity |
+| `management` | Can the platform be managed? | Database, queues, workers, scheduler, clock, standby, operations, rollouts, backups, certificates, purges, tasks |
+| `observability` | Can it be observed? | Analytics storage, Vector, Prometheus, Loki, alert delivery, usage |
+
+A dimension is `healthy`, `degraded`, `unavailable`, or `insufficient_evidence` when no component reported or one is unknown. An analytics outage is an observability fault and never reports serving as down.
+
 ### Telemetry buffers and edge logging
 
 - Vector's security and DNS disk buffers are capped at 268435488 bytes each. This is the smallest size the production Vector version accepts. Startup qualification checks the live process, because configuration validation does not build the disk buffers.
@@ -118,6 +172,7 @@ The two provisioned [Grafana command centers](grafana.md) read these metrics, re
 | `TelemetryDeliveryFailures` | Vector component errors increase |
 | `TelemetryBufferNearLimit` | a ClickHouse buffer is over 80% of its limit for 5 minutes |
 | `TelemetryCollectorUnavailable` | Vector scrape down for 2 minutes |
+| `CellRulesetDiffers` | an assigned cell runs a WAF engine or rule set commit that differs from the pinned one, or reports none, for 2 minutes |
 
 The rule files in `docker/prometheus/` define more alerts for edge gateways, traffic ratios, propagation, security, SLO burn, Loki, and operational logs. See [operational logging](operational-logging.md) for the log alerts.
 
@@ -132,6 +187,7 @@ Prometheus also fires an always-on `Watchdog` alert. Alertmanager repeats it eve
 | Alert | Fires when |
 | --- | --- |
 | `Watchdog` | always |
+| `WafScoringFailing` | cells reported requests the managed WAF could not score for 5 minutes. They were inspected inline with unadjusted rules instead. See [the runbook](runbooks.md#waf-scoring-failing). |
 | `EdgeHeartbeatStale` | a registered edge sent no heartbeat for 3 minutes. DNS still publishes it. |
 | `PoolServingLastPublishedSet` | every endpoint of a pool looks unhealthy, so DNS keeps the last published set |
 | `EdgeIdentityCertificateExpiring` | an edge identity certificate expires within 30 days, which means renewal is failing |

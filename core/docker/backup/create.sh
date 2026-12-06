@@ -38,4 +38,14 @@ if [ -n "$rollups" ] && [ -n "${CLICKHOUSE_PASSWORD:-}" ]; then
         echo '{"message_type":"warning","message":"ClickHouse did not answer; usage rollups were not backed up"}' >&2
     fi
 fi
+# A dedicated usage database is backed up on its own, into its own snapshot, so a usage restore never touches the control database and a
+# control restore never needs the usage server. Like the rollups it cannot stop the control backup, but its failure is reported loudly.
+if [ -n "${USAGE_DB_HOST:-}" ]; then
+    if ! restic backup --stdin-from-command --stdin-filename usage.pgdump --tag cdnfoundry-usage --json -- \
+        env PGHOST="$USAGE_DB_HOST" PGPORT="${USAGE_DB_PORT:-5432}" PGDATABASE="${USAGE_DB_DATABASE:-cdnfoundry_usage}" PGUSER="${USAGE_DB_USERNAME:-cdnfoundry_usage}" \
+        PGPASSWORD="${USAGE_DB_PASSWORD:-}" PGSSLMODE="${USAGE_DB_SSLMODE:-verify-full}" ${USAGE_DB_SSLROOTCERT:+PGSSLROOTCERT="$USAGE_DB_SSLROOTCERT"} \
+        pg_dump --format=custom --no-owner --no-privileges; then
+        echo '{"message_type":"error","message":"the usage database was not backed up"}' >&2
+    fi
+fi
 restic backup --stdin-from-command --stdin-filename control.pgdump --tag cdnfoundry-control --json -- pg_dump --format=custom --no-owner --no-privileges

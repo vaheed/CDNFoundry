@@ -40,7 +40,7 @@ Open a domain to see its page. It has an **Overview** and tabs for the work:
 | --- | --- | --- |
 | **Overview** | Cards for Delegation, DNS, Delivery, TLS, Cache, and Security | This page |
 | **DNS records** | Your records, with proxy, origin, health-check, backup-origin, and Geo-DNS settings | [DNS](dns.md), [Proxy and origins](proxy-and-origins.md), [Geo-DNS](geo-dns.md) |
-| **Firewall rules** | Typed rules: up to five conditions and one action, with rate limits and presets | [Security](security.md#firewall-rules) |
+| **Firewall** | Typed rules and their named IP lists, with rate limits and presets | [Security](security.md#firewall-rules) |
 | **Rules** | Redirects, URL rewrites, header rules, and cache rules decided at the edge, one tab each, with presets such as HTTP to HTTPS, security headers, and longer caching for static files | [Request rules guide](request-rules.md) |
 | **Security events** | Mitigated requests, rule matches, reasons, and investigation filters | [Security events](security.md#security-events) |
 | **Scripts and connections** | Browser-reported resources, newly observed resources, and approval actions when client-side security is enabled | [Client-side security](security.md#client-side-security) |
@@ -95,3 +95,10 @@ domains. The token value is shown once, so copy it when you create it. See the
 
 - **First time?** [First domain](../getting-started/first-domain.md)
 - **Something not working?** [Troubleshoot by symptom](../troubleshooting/by-symptom.md)
+
+Domain deep links use stable tab keys: `?relation=firewall`,
+`?relation=scripts`, and `?relation=log-push`.
+Scripts appears after enabling Client-side security. Administrators can inspect
+Log push even when delivery is disabled; domain users need the platform permission
+or an existing destination. Unverified domains expose only DNS, history, and users
+(the Users tab is administrator-only).

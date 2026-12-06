@@ -156,7 +156,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Successful sign-ins in the last hour.",
+      "description": "Successful sign-ins in the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -168,13 +168,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -215,7 +215,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(cdnfoundry_logins_total{result=\"success\"}[1h])) or vector(0)",
+          "expr": "sum(increase(cdnfoundry_logins_total{result=\"success\"}[1h])) or (0 * max(cdnfoundry_component_health))",
           "instant": true,
           "legendFormat": "ok",
           "range": false,
@@ -230,7 +230,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Failed sign-ins in the last hour.",
+      "description": "Failed sign-ins in the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -242,13 +242,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -293,7 +293,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(cdnfoundry_logins_total{result=\"failure\"}[1h])) or vector(0)",
+          "expr": "sum(increase(cdnfoundry_logins_total{result=\"failure\"}[1h])) or (0 * max(cdnfoundry_component_health))",
           "instant": true,
           "legendFormat": "failed",
           "range": false,
@@ -308,7 +308,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Administrator sign-ins from a network unused for 30 days, in the last 15 minutes.",
+      "description": "Administrator sign-ins from a network unused for 30 days, in the last 15 minutes. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -320,13 +320,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -386,7 +386,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "API requests made with a token, per second.",
+      "description": "API requests made with a token, per second. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -399,7 +399,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -446,7 +446,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(cdnfoundry_api_token_requests_total[5m])) or vector(0)",
+          "expr": "sum(rate(cdnfoundry_api_token_requests_total[5m])) or (0 * max(cdnfoundry_component_health))",
           "instant": true,
           "legendFormat": "tokens",
           "range": false,
@@ -461,7 +461,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Sign-ins per second by result and surface.",
+      "description": "Sign-ins per second by result and surface. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -487,7 +487,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -532,7 +532,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (result, surface) (cdnf:logins:rate5m) or label_replace(label_replace(vector(0), \"result\", \"none\", \"\", \"\"), \"surface\", \"none\", \"\", \"\")",
+          "expr": "sum by (result, surface) (cdnf:logins:rate5m) or label_replace(label_replace(0 * max(cdnfoundry_component_health), \"result\", \"none\", \"\", \"\"), \"surface\", \"none\", \"\", \"\")",
           "instant": false,
           "legendFormat": "{{result}} {{surface}}",
           "range": true,
@@ -547,7 +547,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "API requests per second by token ability.",
+      "description": "API requests per second by token ability. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -573,7 +573,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -618,7 +618,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (ability) (rate(cdnfoundry_api_token_requests_total[5m])) or label_replace(vector(0), \"ability\", \"none\", \"\", \"\")",
+          "expr": "sum by (ability) (rate(cdnfoundry_api_token_requests_total[5m])) or label_replace(0 * max(cdnfoundry_component_health), \"ability\", \"none\", \"\", \"\")",
           "instant": false,
           "legendFormat": "{{ability}}",
           "range": true,
@@ -633,7 +633,7 @@
         "type": "postgres",
         "uid": "control-db"
       },
-      "description": "Successful sign-ins by account and network. Addresses are masked to /24 or /48.",
+      "description": "Successful sign-ins by account and network. Addresses are masked to /24 or /48. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -713,7 +713,7 @@
         "type": "postgres",
         "uid": "control-db"
       },
-      "description": "Audit entries for platform settings, domains, and security rules.",
+      "description": "Audit entries for platform settings, domains, and security rules. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -793,7 +793,7 @@
         "type": "postgres",
         "uid": "control-db"
       },
-      "description": "All audit entries per hour over the last 7 days, whatever range the dashboard shows.",
+      "description": "All audit entries per hour over the last 7 days, whatever range the dashboard shows. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -819,13 +819,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [

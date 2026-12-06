@@ -6,9 +6,11 @@ use App\Exceptions\AnalyticsUnavailableException;
 use App\Filament\Shared\SecurityRuleForm;
 use App\Models\Domain;
 use App\Support\AnalyticsStore;
+use App\Support\AttackEpisodes;
 use App\Support\DomainSecurityRules;
 use App\Support\FilamentHelp;
 use App\Support\MitigationRules;
+use App\Support\SecurityAlertData;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -17,14 +19,15 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 
 /**
- * Requests the domain's rules and the managed WAF mitigated, from stored request events. The list is the newest 500 of the last
- * 24 hours, kept for 7 days, so it is a view of the stored events and not a count of everything that was mitigated.
+ * Requests the domain's rules and the managed WAF mitigated, from stored request events. The list pages through the last 24 hours
+ * with a cursor, 25 or 50 rows a page, kept for 7 days, so it is a view of the stored events and not a count of everything mitigated.
  */
 class SecurityEventsRelationManager extends RelationManager
 {
@@ -33,7 +36,8 @@ class SecurityEventsRelationManager extends RelationManager
 
     protected static ?string $title = 'Security events';
 
-    private ?array $loaded = null;
+    /** @var array<string, array<int, string>> the cursor that opens the next page, by filter and page size */
+    public array $pageCursors = [];
 
     private bool $unavailable = false;
 
@@ -44,7 +48,7 @@ class SecurityEventsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table->recordAction(null)->recordUrl(null)->records(fn (array $filters, int|string $page, int|string $recordsPerPage): LengthAwarePaginator => $this->page($filters, (int) $page, (int) $recordsPerPage))
+        return $table->recordAction(null)->recordUrl(null)->paginationMode(PaginationMode::Simple)->records(fn (array $filters, int|string $page, int|string $recordsPerPage): Paginator => $this->page($filters, (int) $page, (int) $recordsPerPage))
             ->columns([
                 TextColumn::make('occurred_at')->label('Time')->state(fn (array $record): string => CarbonImmutable::parse($record['occurred_at'], 'UTC')->diffForHumans())
                     ->tooltip(fn (array $record): string => CarbonImmutable::parse($record['occurred_at'], 'UTC')->format('Y-m-d H:i:s').' UTC'),
@@ -72,9 +76,24 @@ class SecurityEventsRelationManager extends RelationManager
                     TextInput::make('asn')->label('ASN')->numeric()->placeholder('64500'),
                     TextInput::make('user_agent')->label('User agent contains')->placeholder('sqlmap'),
                     TextInput::make('request_id')->label('Request ID')->placeholder('4fa1c2d9e0b34a7d'),
+                    TextInput::make('client_key')->label(FilamentHelp::label('Client key', 'The 12-character key in a request\'s trace. It follows one client across the cells of one edge, and differs on every edge. It is not the client address.'))->maxLength(12)->placeholder('0a1b2c3d4e5f'),
                 ])->columns(2),
             ])->filtersFormWidth('lg')->deferFilters(false)
+            ->headerActions([
+                Action::make('episodes')->label('Attack episodes')->icon('phosphor-chart-line-up')->modalHeading('Attack episodes, last 24 hours')
+                    ->modalDescription('Blocked requests grouped into one episode per attack. Client keys are not addresses and are different on every edge.')
+                    ->slideOver()->modalWidth(Width::FiveExtraLarge)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->modalContent(fn () => view('filament.domain.security-episodes', $this->episodeData())),
+                Action::make('candidates')->label('Possible false positives')->icon('phosphor-user-check')->modalHeading('Possible false positives, last 24 hours')
+                    ->modalDescription('Clients that a rule blocked and that then solved a challenge. A person proved to be a browser, so the rule may be too broad. These are candidates to review, not proof.')
+                    ->slideOver()->modalWidth(Width::FiveExtraLarge)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->modalContent(fn () => view('filament.domain.security-candidates', $this->candidateData())),
+            ])
             ->recordActions([
+                Action::make('trace')->label('Trace')->icon('phosphor-list-magnifying-glass')->modalHeading('Why this request was mitigated')
+                    ->modalDescription('Built from what the event stores. Signals the cell does not log are listed as not recorded.')
+                    ->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->modalContent(fn (array $record) => view('filament.domain.security-event-trace', ['trace' => $record['trace']])),
                 Action::make('createRule')->label('Create rule')->icon('phosphor-plus-circle')->modalHeading('Create a rule from this request')
                     ->modalDescription('The conditions come from the request. Remove the ones that should not matter.')
                     ->slideOver()->modalWidth(Width::TwoExtraLarge)->modalSubmitActionLabel('Create rule')
@@ -90,7 +109,7 @@ class SecurityEventsRelationManager extends RelationManager
             ->emptyStateHeading(fn (): string => $this->unavailable ? 'Security events are unavailable' : 'No mitigated requests')
             ->emptyStateDescription(fn (): string => $this->unavailable
                 ? 'The telemetry store did not answer. Serving is not affected. Try again in a minute.'
-                : 'Requests that a rule or the managed firewall blocks or logs appear here for 7 days.')
+                : 'Requests that a rule or the managed firewall blocks or logs appear here for 7 days, 24 hours at a time.')
             ->defaultPaginationPageOption(25)->paginated([25, 50]);
     }
 
@@ -102,38 +121,69 @@ class SecurityEventsRelationManager extends RelationManager
             'custom_rule_rate_limited', 'platform_rule_rate_limited' => 'Rate limit exceeded',
             'custom_rule_challenge', 'platform_rule_challenge', 'challenge_required' => 'Challenge required',
             'custom_rule_log', 'platform_rule_log' => 'Rule logged the request',
+            'custom_rule_would_block', 'platform_rule_would_block' => 'Shadow rule would have blocked',
+            'custom_rule_would_challenge', 'platform_rule_would_challenge' => 'Shadow rule would have challenged',
             '' => 'Logged',
             default => ucfirst(str_replace('_', ' ', $reason)),
         };
     }
 
-    /** @return array<int, array> */
-    private function rows(array $filters): array
+    /**
+     * One page of the last 24 hours. The store answers by cursor, so the cursor that opens page N + 1 is kept when page N is read;
+     * a page whose cursor is unknown (a changed filter or page size) starts again from the newest events.
+     */
+    private function page(array $filters, int $page, int $perPage): Paginator
     {
-        if ($this->loaded !== null) {
-            return $this->loaded;
-        }
         $state = array_filter($filters['events'] ?? [], fn (mixed $value): bool => filled($value));
+        $key = md5(json_encode([$state, $perPage], JSON_THROW_ON_ERROR));
+        $cursor = $page > 1 ? ($this->pageCursors[$key][$page] ?? null) : null;
+        if ($page > 1 && $cursor === null) {
+            $page = 1;
+            $this->setPage(1, $this->getTablePaginationPageName());
+        }
         try {
-            $store = app(AnalyticsStore::class);
             $now = CarbonImmutable::now('UTC');
-            $rows = $store->mitigations($this->getOwnerRecord(), ['from' => $now->subDay(), 'to' => $now, 'raw' => true], $state);
+            $result = app(AnalyticsStore::class)->mitigations($this->getOwnerRecord(), ['from' => $now->subDay(), 'to' => $now, 'raw' => true], $state, $cursor, $perPage);
+            $rows = $result['items'];
             $rules = MitigationRules::describe($this->getOwnerRecord(), array_column($rows, 'security_rule'));
-            $this->loaded = array_map(fn (array $row): array => [...$row, 'rule' => $row['security_rule'] === '' ? null : ['ref' => $row['security_rule'], ...$rules[$row['security_rule']]]], $rows);
+            $rows = array_map(fn (array $row): array => [...$row, 'rule' => $row['security_rule'] === '' ? null : ['ref' => $row['security_rule'], ...$rules[$row['security_rule']]]], $rows);
         } catch (AnalyticsUnavailableException) {
             $this->unavailable = true;
-            $this->loaded = [];
+            $rows = [];
+            $result = ['next_cursor' => null];
         }
+        $this->pageCursors[$key] = $result['next_cursor'] === null ? [] : [$page + 1 => $result['next_cursor']];
 
-        return $this->loaded;
+        return (new Paginator(collect($rows)->mapWithKeys(fn (array $row): array => [$row['event_id'] => $row]), $perPage, $page, ['pageName' => $this->getTablePaginationPageName()]))
+            ->hasMorePagesWhen($result['next_cursor'] !== null);
     }
 
-    private function page(array $filters, int $page, int $perPage): LengthAwarePaginator
+    /** @return array{state: string, episodes: array<int, array<string, mixed>>, minimum: int, quiet: int} */
+    private function episodeData(): array
     {
-        $rows = $this->rows($filters);
-        $slice = array_slice($rows, ($page - 1) * $perPage, $perPage);
+        $now = CarbonImmutable::now('UTC');
+        $data = ['state' => 'ready', 'episodes' => [], 'minimum' => AttackEpisodes::MINIMUM_BLOCKED, 'quiet' => SecurityAlertData::EPISODE_QUIET_MINUTES];
+        try {
+            $data['episodes'] = AttackEpisodes::describe($this->domain(), ['from' => $now->subDay(), 'to' => $now, 'raw' => true], app(AnalyticsStore::class));
+        } catch (AnalyticsUnavailableException) {
+            $data['state'] = 'unavailable';
+        }
 
-        return new LengthAwarePaginator(collect($slice)->mapWithKeys(fn (array $row): array => [$row['event_id'] => $row]), count($rows), $perPage, $page, ['pageName' => $this->getTablePaginationPageName()]);
+        return $data;
+    }
+
+    /** @return array{state: string, candidates: array<int, array<string, mixed>>} */
+    private function candidateData(): array
+    {
+        $now = CarbonImmutable::now('UTC');
+        $data = ['state' => 'ready', 'candidates' => []];
+        try {
+            $data['candidates'] = app(AnalyticsStore::class)->falsePositiveCandidates($this->domain(), ['from' => $now->subDay(), 'to' => $now, 'raw' => true]);
+        } catch (AnalyticsUnavailableException) {
+            $data['state'] = 'unavailable';
+        }
+
+        return $data;
     }
 
     /** The rule sheet's values for a request: its path, country, network, and user agent as conditions, and a safe default action. */

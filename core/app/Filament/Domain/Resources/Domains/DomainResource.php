@@ -8,6 +8,7 @@ use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Filament\Domain\Resources\Domains\RelationManagers\ClientScriptsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\HistoryRelationManager;
+use App\Filament\Domain\Resources\Domains\RelationManagers\IpListsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\LogPushRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\RequestRulesRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\SecurityEventsRelationManager;
@@ -18,6 +19,7 @@ use App\Models\Domain;
 use App\Support\PlatformSettings;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
+use Filament\Resources\RelationManagers\RelationGroup;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -106,7 +108,20 @@ class DomainResource extends Resource
 
     public static function getRelations(): array
     {
-        return [DnsRecordsRelationManager::class, SecurityRulesRelationManager::class, RequestRulesRelationManager::class, SecurityEventsRelationManager::class, ClientScriptsRelationManager::class, WafExclusionsRelationManager::class, HistoryRelationManager::class, LogPushRelationManager::class, UsersRelationManager::class];
+        return [
+            'dns' => DnsRecordsRelationManager::class,
+            'firewall' => RelationGroup::make('Firewall', [
+                SecurityRulesRelationManager::class,
+                IpListsRelationManager::class,
+            ]),
+            'rules' => RequestRulesRelationManager::class,
+            'events' => SecurityEventsRelationManager::class,
+            'scripts' => ClientScriptsRelationManager::class,
+            'exclusions' => WafExclusionsRelationManager::class,
+            'history' => HistoryRelationManager::class,
+            'log-push' => LogPushRelationManager::class,
+            'users' => UsersRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

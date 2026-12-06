@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Qualify bounded staging control outage or a single PoP Docker restart.
+"""Qualify a bounded staging control outage, a single PoP Docker restart, or one named
+compose service stopped alone (a cell, the edge agent, or ClickHouse).
 
 This deliberately stops services on an explicitly supplied staging host. It never
 removes volumes, changes application data or automates a browser. Control services
-are restored in finally; edge restart waits for Docker and verified HTTPS recovery.
+and a single stopped service are restored in finally; edge restart waits for Docker
+and verified HTTPS recovery.
 """
 
 import argparse
@@ -24,8 +26,9 @@ from staging_traffic import probe
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=['control-outage', 'edge-restart'], required=True)
+    parser.add_argument('--mode', choices=['control-outage', 'edge-restart', 'service-stop'], required=True)
     parser.add_argument('--host', type=ipaddress.ip_address, required=True)
+    parser.add_argument('--service', help='Compose service name to stop alone; required for service-stop')
     parser.add_argument('--ssh-user', required=True)
     parser.add_argument('--ssh-key', type=Path, required=True)
     parser.add_argument('--known-hosts', type=Path, required=True)
@@ -43,6 +46,8 @@ def main():
         parser.error('The restart host must be one of the edges')
     if args.mode == 'control-outage' and args.host in args.edge:
         parser.error('Control outage requires a separate control host')
+    if args.mode == 'service-stop' and not (args.service and re.fullmatch(r'[a-z][a-z0-9-]*', args.service)):
+        parser.error('service-stop requires a plain --service compose service name')
     if not re.fullmatch(r'[a-zA-Z0-9.-]+', args.hostname) or not args.path.startswith('/') or any(c in args.path for c in '\r\n?#'):
         parser.error('Use a hostname and a static-resource path without query or fragment')
     if not re.fullmatch(r'[a-f0-9]{64}', args.expected_sha256):
@@ -94,6 +99,24 @@ def main():
                 time.sleep(3)
             else:
                 raise RuntimeError('Control services did not return to running')
+        elif args.mode == 'service-stop':
+            running = set(remote(compose+'ps --services --status running').splitlines())
+            assert args.service in running, args.service+' must initially be running'
+            try:
+                remote(compose+'stop '+args.service, timeout=90)
+                assert args.service not in set(remote(compose+'ps --services --status running').splitlines())
+                for _ in range(3):
+                    for edge in args.edge:
+                        sample(edge, args.service+'-stopped')
+                    time.sleep(2)
+            finally:
+                remote(compose+'up -d --no-deps '+args.service)
+            for _ in range(18):
+                if args.service in set(remote(compose+'ps --services --status running').splitlines()):
+                    break
+                time.sleep(3)
+            else:
+                raise RuntimeError(args.service+' did not return to running')
         else:
             process = subprocess.Popen(ssh+['sudo -n systemctl restart docker'],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

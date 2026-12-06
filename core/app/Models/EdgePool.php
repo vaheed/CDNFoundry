@@ -12,6 +12,7 @@ class EdgePool extends Model
     // Retained only for mixed-version database compatibility during contract.
     protected $hidden = ['waf_canary_state'];
 
+    /** @return HasMany<EdgeCell, $this> */
     public function cells(): HasMany
     {
         return $this->hasMany(EdgeCell::class);
@@ -20,6 +21,27 @@ class EdgePool extends Model
     public function endpoints(): HasMany
     {
         return $this->hasMany(EdgePoolEndpoint::class);
+    }
+
+    /** @return array{reported: int, total: int, versions: list<string>} */
+    public function ipListVersionSummary(): array
+    {
+        $reported = $total = 0;
+        $versions = [];
+        foreach ($this->cells as $cell) {
+            if ($cell->status === 'stopped') {
+                continue;
+            }
+            $total++;
+            if (($version = $cell->ipListVersion()) !== null) {
+                $reported++;
+                $versions[$version] = true;
+                ksort($versions);
+                $versions = array_slice($versions, 0, 3, true);
+            }
+        }
+
+        return ['reported' => $reported, 'total' => $total, 'versions' => array_keys($versions)];
     }
 
     /** The pool that serves proxied names before a domain has an active placement. */

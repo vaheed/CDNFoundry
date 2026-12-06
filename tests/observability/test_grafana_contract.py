@@ -32,7 +32,7 @@ RUNBOOK_ANCHORS = set(re.findall(r"\{#([a-z0-9-]+)\}", RUNBOOKS)) | {
 }
 STANDARD_VARIABLES = ["environment", "region", "pop", "edge", "pool", "domain", "hostname"]
 HOMES = {"cdnf-now"} | {team["home"] for team in ACCESS["teams"].values()}
-ALLOWED_DATASOURCES = {"prometheus", "clickhouse", "control-db", "loki", "-- Mixed --", "-- Grafana --", "alertmanager"}
+ALLOWED_DATASOURCES = {"prometheus", "clickhouse", "control-db", "usage-db", "loki", "-- Mixed --", "-- Grafana --", "alertmanager"}
 COUNTER_SUFFIXES = ("_total", "_count", "_sum", "_bucket")
 
 
@@ -223,6 +223,103 @@ class GrafanaContractTest(unittest.TestCase):
                     mapping = [m for m in panel["fieldConfig"]["defaults"]["mappings"] if m.get("type") == "special"]
                     self.assertTrue(mapping and mapping[0]["options"]["result"]["color"] == "text", f"{name}: empty state must be neutral")
 
+    def test_no_traffic_is_said_only_by_a_request_byte_or_bit_rate(self) -> None:
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                if panel["type"] in {"row", "text"}:
+                    continue
+                defaults = panel["fieldConfig"]["defaults"]
+                texts = {defaults.get("noValue")} | {m["options"]["result"]["text"] for m in defaults.get("mappings", []) if m.get("type") == "special"}
+                if "No traffic" in texts:
+                    self.assertIn(defaults.get("unit"), {"reqps", "Bps", "bps"}, f"{uid}/{panel['title']}: says No traffic but is not a request, byte or bit rate")
+
+    def test_every_panel_says_what_an_empty_result_means_for_its_own_source(self) -> None:
+        """A query that succeeded and returned nothing is never a bare dash or an unrelated phrase: it names the condition of its source."""
+        allowed = {"No traffic", "Not reporting", "No matching records", "No matching log lines"}
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                if panel["type"] in {"row", "text", "logs"} or not targets(panel):
+                    continue
+                defaults = panel["fieldConfig"]["defaults"]
+                name = f"{uid}/{panel['title']}"
+                if panel["type"] == "table":
+                    continue  # a table shows Grafana's own "No data"; its cells say "–" for a value the row does not have
+                texts = {m["options"]["result"]["text"] for m in defaults.get("mappings", []) if m.get("type") == "special"}
+                idle = texts - allowed
+                self.assertIn(defaults.get("noValue"), allowed | idle, f"{name}: empty text {defaults.get('noValue')!r} names no condition")
+                self.assertNotIn(defaults.get("noValue"), {"–", "No data yet"}, name)
+                datasources = {t["datasource"]["uid"] for t in targets(panel)}
+                if defaults.get("unit") not in {"reqps", "Bps", "bps"} and datasources == {"prometheus"} and not idle:
+                    self.assertEqual("Not reporting", defaults["noValue"], name)
+                if datasources == {"loki"} and not idle:
+                    self.assertEqual("No matching log lines", defaults["noValue"], name)
+
+    def test_a_panel_that_follows_only_some_filters_names_the_ones_it_does_not_follow(self) -> None:
+        filters = ("region", "pop", "edge", "pool", "domain", "hostname")
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                if panel["type"] in {"row", "text"} or not targets(panel):
+                    continue
+                queries = " ".join(query_text(t) for t in targets(panel))
+                followed = [name for name in filters if re.search(r"[\$\{]\{?" + name + r"\b", queries)]
+                if len(followed) < len(filters):
+                    description = panel.get("description", "").lower()
+                    self.assertTrue("does not follow" in description or "fleet-wide" in description, f"{uid}/{panel['title']}: follows {followed} and says nothing about the rest")
+
+    def test_a_quantile_is_never_averaged_or_summed_with_other_quantiles(self) -> None:
+        sources = [(f"{uid}/{panel['title']}", query_text(t)) for uid, d in self.by_uid.items() for panel in resolved(d, self.models) for t in targets(panel)]
+        for path in (ROOT / "docker" / "prometheus").glob("*rules*.yml"):
+            for group in yaml.safe_load(path.read_text()).get("groups", []):
+                sources += [(f"{path.name}/{rule.get('record') or rule.get('alert')}", str(rule.get("expr", ""))) for rule in group.get("rules", [])]
+        for name, text in sources:
+            if re.search(r"\bavg(?:_over_time)?\s*(?:by\s*\([^)]*\)\s*)?\(\s*(?:histogram_quantile|quantile\w*)\b", text, re.I) or re.search(r"\b(avg|avg_over_time)\s*\(\s*[\w:]*(?:p50|p95|p99|quantile)[\w:]*", text, re.I):
+                self.fail(f"{name}: averages an already calculated percentile")
+
+    def test_the_logs_explorer_has_one_template_per_class_that_filters_parsed_fields_and_adds_no_label(self) -> None:
+        sys.path.insert(0, str(ROOT / "docker/grafana"))
+        from log_templates import FIELDS, TEMPLATES
+
+        dashboard = self.by_uid["cdnf-logs-explorer"]
+        panels = {panel["title"]: panel for panel in resolved(dashboard, self.models)}
+        variables = {variable["name"] for variable in dashboard["templating"]["list"]}
+        self.assertTrue({variable for variable, _, _ in FIELDS} | {"environment", "host", "free_text", "service", "level"} <= variables)
+        for key, title, _, _, _ in TEMPLATES:
+            self.assertIn(title, panels, key)
+            expression = targets(panels[title])[0]["expr"]
+            self.assertEqual({"environment", "host", "service", "level"}, set(re.findall(r"([a-z_]+)=~", expression.split("}")[0])), f"{title}: it may select only by the four labels")
+            self.assertIn("| json", expression, f"{title}: identifiers are parsed fields")
+            for variable, parsed, _ in FIELDS:
+                self.assertIn(f'{parsed}=~".*${variable}.*"', expression, f"{title}: {variable}")
+        self.assertGreaterEqual(len(TEMPLATES), 16)
+
+    def test_a_panel_that_ignores_the_dashboard_range_states_its_window(self) -> None:
+        """A panel with its own time override, or a fixed look-back inside its query, must say so, or a reader takes it for the range."""
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                queries = " ".join(str(target.get("expr") or target.get("rawSql") or target.get("query") or "") for target in targets(panel))
+                fixed = bool(panel.get("timeFrom")) or re.search(r"INTERVAL \d+ (DAY|HOUR|MONTH)", queries)
+                if fixed and "$__timeFilter" not in queries:
+                    self.assertRegex(panel.get("description", ""), r"\d+ (hour|day|week|month)s?|last \d+|always", f"{uid}/{panel['title']}: it ignores the range and does not say which window it shows")
+
+    def test_a_panel_follows_a_scope_filter_or_says_it_is_fleet_wide(self) -> None:
+        filters = ("region", "pop", "edge", "pool", "domain", "hostname")
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                queries = " ".join(str(target.get("expr") or target.get("rawSql") or target.get("query") or "") for target in targets(panel))
+                if not queries or panel["type"] in ("row", "text"):
+                    continue
+                follows = any(re.search(r"[\$\{]\{?" + name + r"\b", queries) for name in filters)
+                self.assertTrue(follows or "fleet-wide" in panel.get("description", "").lower(), f"{uid}/{panel['title']}: it ignores every scope filter and does not say so")
+
+    def test_no_panel_turns_an_absent_series_into_zero(self) -> None:
+        """`or vector(0)` shows 0 for a source that is not reporting. A panel keeps a zero only while its source exists:
+        `or (0 * max(<source>))` is 0 when the source reports and has no value when it does not."""
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                for target in targets(panel):
+                    if target["datasource"]["uid"] == "prometheus":
+                        self.assertNotIn("vector(0)", target["expr"], f"{uid}/{panel['title']}: an absent series would read as zero")
+
     def test_a_counter_is_shown_as_a_rate_or_an_increase(self) -> None:
         for uid, dashboard in self.by_uid.items():
             for panel in resolved(dashboard, self.models):
@@ -283,7 +380,7 @@ class GrafanaContractTest(unittest.TestCase):
                     sql = query_text(target)
                     if target["datasource"]["uid"] == "clickhouse":
                         self.assertLessEqual(set(re.findall(r"cdnf\.(\w+)", sql)), granted, f"{uid}/{panel['title']}")
-                    if target["datasource"]["uid"] == "control-db":
+                    if target["datasource"]["uid"] in {"control-db", "usage-db"}:
                         tables = set(re.findall(r"\b(?:FROM|JOIN)\s+([a-z_]+)(?![\w(])", re.sub(r"extract\(\w+ FROM", "extract(", sql)))
                         self.assertLessEqual({t for t in tables if t.startswith("grafana_")}, views, f"{uid}/{panel['title']}")
                         self.assertLessEqual({t for t in tables if not t.startswith("grafana_")}, {"domains", "pg_stat_activity", "pg_database"}, f"{uid}/{panel['title']}")
@@ -328,7 +425,7 @@ class GrafanaContractTest(unittest.TestCase):
 
     def test_required_provisioning_contracts_are_versioned(self) -> None:
         datasources = (GRAFANA / "provisioning/datasources/datasources.yml").read_text()
-        for uid in ("prometheus", "clickhouse", "control-db", "loki", "alertmanager"):
+        for uid in ("prometheus", "clickhouse", "control-db", "usage-db", "loki", "alertmanager"):
             self.assertRegex(datasources, rf"(?m)^\s+uid: {re.escape(uid)}$")
         self.assertIn("isDefault: true", datasources)
         self.assertRegex(datasources, r'(?m)^\s+queryTimeout: "30"$')

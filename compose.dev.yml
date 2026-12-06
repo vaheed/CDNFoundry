@@ -272,7 +272,7 @@ services:
   migrate:
     logging: *bounded-logging
     <<: *core
-    command: [php, artisan, migrate, --force]
+    command: [sh, -ec, "php artisan migrate --force && php artisan cdnf:usage:migrate"]
     restart: "no"
 
   control-db:
@@ -555,6 +555,7 @@ services:
       VOLUMES: "0"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker/docker-socket-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     networks: [docker-api]
     restart: unless-stopped
     tmpfs: [/run]
@@ -699,6 +700,10 @@ services:
       GRAFANA_POSTGRES_USER: cdnf_grafana
       GRAFANA_POSTGRES_PASSWORD: cdnf-grafana-dev-only
       GRAFANA_POSTGRES_SSLMODE: disable
+      GRAFANA_USAGE_POSTGRES_HOST: control-db
+      GRAFANA_USAGE_POSTGRES_PORT: 5432
+      GRAFANA_USAGE_POSTGRES_DATABASE: cdnf
+      GRAFANA_USAGE_POSTGRES_SSLMODE: disable
       GRAFANA_LOKI_URL: http://loki:3100
     volumes:
       - grafana-data:/var/lib/grafana

@@ -51,6 +51,61 @@ groups:
           summary: A CDNFoundry dependency or reconciliation component is degraded
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
           dashboard_url: /d/cdnf-control-plane
+      - alert: CDNFoundryServingDimensionUnhealthy
+        # The serving dimension answers "can traffic be served and its configuration delivered". It never counts a
+        # customer's own domain conditions; those are reported by cdnfoundry_customer_conditions and do not alert.
+        expr: cdnfoundry_dimension_health{dimension="serving"} == 0
+        for: 5m
+        labels: { team: platform, severity: critical, dashboard: cdnf-control-plane }
+        annotations:
+          summary: The serving components of the platform are unhealthy
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+          dashboard_url: /d/cdnf-control-plane
+      - alert: CDNFoundryDnsDeploymentsDrifted
+        expr: cdnfoundry_dns_deployments_drifted > 0
+        for: 10m
+        labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
+        annotations:
+          summary: DNS deployments are failing for platform reasons, not because of a customer's records
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+          dashboard_url: /d/cdnf-control-plane
+      - alert: OriginProbesBacklogged
+        # Active origin monitoring is on and a probe task has waited for an edge for ten minutes: the workers are saturated, down or
+        # have lost the control plane. The scheduler stretches failing origins and sheds over-budget probes, so a backlog is unexpected.
+        expr: cdnfoundry_origin_monitoring_enabled == 1 and cdnfoundry_origin_probe_oldest_pending_seconds > 600
+        for: 5m
+        labels: { team: platform, severity: warning, dashboard: cdnf-origin-health }
+        annotations:
+          summary: Origin probe tasks are waiting for an edge and active origin health is going stale
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
+          dashboard_url: /d/cdnf-origin-health
+      - alert: UsageCoverageIncomplete
+        # An hour in which edges exist and no telemetry reached the control plane is stored as incomplete, never as zero usage.
+        expr: cdnfoundry_usage_incomplete_hours > 0
+        for: 6h
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: UsageCountersDisagree
+        # The cells' counters and the analytics path both measure usage. Rows where they differ by more than the tolerance are recorded, not resolved.
+        expr: cdnfoundry_usage_counter_disagreeing_rows > 0
+        for: 2h
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: UsageFinalizationStale
+        # The finalizer builds every hour without coverage, hourly. A newest built hour older than three hours means it is not running.
+        expr: cdnfoundry_usage_coverage_age_seconds > 10800
+        for: 30m
+        labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
+        annotations:
+          summary: Usage finalization is behind by more than three hours
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+          dashboard_url: /d/cdnf-control-plane
       - alert: ControlBackupStale
         # The backups component turns degraded when no verified backup is newer than operations.backup_stale_hours,
         # and when the weekly repository integrity check fails.
@@ -176,11 +231,11 @@ groups:
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogBufferNearLimit
-        expr: vector_buffer_size_bytes{job=~"operational-log-collector.*",component_id="loki"} / vector_buffer_max_size_bytes{job=~"operational-log-collector.*",component_id="loki"} > 0.8
-        for: 5m
+        expr: vector_buffer_size_bytes{job=~"operational-log-collector.*",component_id="loki"} / (vector_buffer_max_size_bytes{job=~"operational-log-collector.*",component_id="loki"} - 134217728) > 0.8
+        for: 1m
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
-          summary: An operational-log disk buffer is above 80 percent
+          summary: An operational-log disk buffer is above 80 percent of the capacity it can use
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: LokiIngestionRejected
@@ -247,12 +302,24 @@ groups:
           summary: Vector is failing to deliver telemetry
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
+      # A Vector disk buffer writes 128 MiB data files and never starts one that could pass its configured maximum, so it stops
+      # accepting events once it holds the maximum minus 134217728 bytes: 896 MiB of the 1 GiB edge buffer, and only 128 MiB of the
+      # 256 MiB minimum used for the security, DNS and origin-probe sinks. Events refused after that are dropped without a discard
+      # metric (measured in tests/e2e/telemetry_buffer_saturation.py), so the alerts below read the usable capacity, not the maximum.
       - alert: TelemetryBufferNearLimit
-        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} > 0.8
-        for: 5m
+        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / (vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} - 134217728) > 0.8
+        for: 1m
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
-          summary: A Vector telemetry buffer is above 80 percent of its 1 GiB limit
+          summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryBufferFull
+        expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / (vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} - 134217728) > 0.98
+        for: 30s
+        labels: { team: platform, severity: critical, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: A Vector telemetry buffer is full and is discarding new events without counting them
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryCollectorUnavailable
@@ -270,6 +337,14 @@ groups:
         annotations:
           summary: An edge endpoint has not acknowledged its desired map
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#stale-edge-map-or-endpoint-mismatch
+          dashboard_url: /d/cdnf-propagation
+      - alert: CellRulesetDiffers
+        expr: cdnfoundry_cell_ruleset_mismatch == 1
+        for: 2m
+        labels: { team: noc, severity: warning, dashboard: cdnf-propagation }
+        annotations:
+          summary: A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
           dashboard_url: /d/cdnf-propagation
       - alert: EdgeCellCapacityPressure
         expr: cdnfoundry_cell_capacity_ratio >= 0.8

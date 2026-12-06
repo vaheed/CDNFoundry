@@ -7,6 +7,8 @@ use App\Models\DnsRecord;
 use App\Models\Operation;
 use App\Support\ArtifactSigner;
 use App\Support\OriginData;
+use App\Support\OriginHealth;
+use App\Support\OriginMonitoring;
 use Illuminate\Console\Command;
 
 class DispatchScheduledOriginChecks extends Command
@@ -17,6 +19,11 @@ class DispatchScheduledOriginChecks extends Command
 
     public function handle(): int
     {
+        if (! OriginMonitoring::enabled()) {
+            $this->info('Active origin monitoring is off; nothing was scheduled.');
+
+            return self::SUCCESS;
+        }
         $limit = max(1, min(500, (int) $this->option('limit')));
         $dispatched = 0;
         $perDomain = [];
@@ -46,12 +53,22 @@ class DispatchScheduledOriginChecks extends Command
 
     private function due(DnsRecord $record): bool
     {
-        $interval = (int) ($record->origin['health_check']['interval_seconds'] ?? 0);
-        if ($interval < 60) {
+        $requested = (int) ($record->origin['health_check']['interval_seconds'] ?? 0);
+        if ($requested < 30) {
             return false;
         }
+        $interval = OriginMonitoring::interval($requested);
         $jitter = abs(crc32((string) $record->id)) % max(1, min(300, intdiv($interval, 10)));
-        $last = isset($record->origin_health['reported_at']) ? strtotime($record->origin_health['reported_at']) : $record->created_at->getTimestamp();
+        // Only an active result for the current configuration postpones the next check; an edit makes it due at once.
+        $active = $record->origin_signals['primary']['active'] ?? null;
+        $current = is_array($active) && hash_equals(OriginHealth::checksum($record->origin), (string) ($active['checksum'] ?? ''));
+        if (is_array($active) && $current) {
+            // A failing origin waits longer between checks, up to five times its interval.
+            $interval = OriginMonitoring::stretched($interval, (int) ($active['failure_streak'] ?? 0));
+            $last = (int) strtotime((string) $active['at']);
+        } else {
+            $last = is_array($active) ? 0 : $record->created_at->getTimestamp();
+        }
 
         return time() >= $last + $interval + $jitter;
     }

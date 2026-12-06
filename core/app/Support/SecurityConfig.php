@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Domain;
+use App\Models\DomainEdgeCell;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +26,7 @@ final class SecurityConfig
         'client_body_timeout' => ['Body timeout (seconds)', 'Longest pause allowed between two parts of a request body.'],
         'keepalive_timeout' => ['Keep-alive timeout (seconds)', 'How long an idle connection stays open for the next request.'],
         'maximum_requests_per_connection' => ['Requests per connection', 'Requests served on one connection before it is closed.'],
-        'maximum_request_duration' => ['Request duration (seconds)', 'Longest time one request may take from start to end.'],
+        'maximum_request_duration' => ['Request duration (seconds)', 'Longest time a client may take to send a request, including its body. A request that is not complete by then is refused with 408.'],
         'origin_max_connections' => ['Origin connections', 'Open connections from one cell to your origin at the same time.'],
         'origin_connect_timeout' => ['Origin connect timeout (seconds)', 'How long to wait for the origin to accept a connection.'],
         'origin_read_timeout' => ['Origin read timeout (seconds)', 'Longest wait for the origin to send the next part of a response.'],
@@ -184,11 +186,22 @@ final class SecurityConfig
             'sensitive_data' => SensitiveDataCheckData::forEdge($domain->sensitive_data_check),
             'ai_protection' => AiProtectionData::forEdge($domain->ai_protection),
             'api_schema' => ApiSchemaData::forEdge($domain->api_schema),
+            'jwt_validation' => JwtValidationData::forEdge($domain->jwt_validation),
             'client_security' => ClientSecurityData::forEdge($domain->client_security),
+            'ip_lists' => IpListData::compileUsed($domain),
+            // How many cells serve the domain, so a rule in shared scope can hold each cell to its share of the threshold.
+            'cells_serving' => max(1, $domain->exists ? DomainEdgeCell::query()->where('domain_id', $domain->id)->where(fn ($cells) => $cells->whereNotNull('active_cell_id')->orWhereNotNull('target_cell_id'))->count() : 1),
             'platform_rules' => PlatformRulesets::forDomain($domain),
-            'rules' => $domain->securityRules()->where('enabled', true)->orderBy('priority')->orderBy('id')
-                ->get(['id', 'name', 'preset', 'conditions', 'rate_limit', 'action', 'priority'])->toArray(),
+            'rules' => self::withUnixExpiry($domain->securityRules()->where('enabled', true)->orderBy('priority')->orderBy('id')
+                ->get(['id', 'name', 'preset', 'conditions', 'rate_limit', 'action', 'priority', 'mode', 'expires_at'])
+                ->toArray()),
         ];
+    }
+
+    /** Rules as the cell reads them: the expiry is a Unix time, so the cell compares it with its own clock without parsing dates. */
+    public static function withUnixExpiry(array $rules): array
+    {
+        return array_map(fn (array $rule): array => [...$rule, 'expires_at' => isset($rule['expires_at']) ? CarbonImmutable::parse($rule['expires_at'])->getTimestamp() : null], $rules);
     }
 
     /**

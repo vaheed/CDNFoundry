@@ -156,7 +156,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Events dropped by authentication or validation in Vector in the last hour.",
+      "description": "Events dropped by authentication or validation in Vector in the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -168,13 +168,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -219,7 +219,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(vector_component_discarded_events_total{component_id=~\"decoded_.*|safe_.*\"}[1h])) or vector(0)",
+          "expr": "sum(increase(vector_component_discarded_events_total{component_id=~\"decoded_.*|safe_.*\"}[1h])) or (0 * max(up{job=~`vector.*`}))",
           "instant": true,
           "legendFormat": "rejected",
           "range": false,
@@ -234,7 +234,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Events dropped because a buffer was full, in the last hour.",
+      "description": "Events dropped because a buffer was full, in the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -246,13 +246,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -297,7 +297,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(vector_component_discarded_events_total{component_id=~\"clickhouse_.*\"}[1h])) or vector(0)",
+          "expr": "sum(increase(vector_component_discarded_events_total{component_id=~\"clickhouse_.*\"}[1h])) or (0 * max(up{job=~`vector.*`}))",
           "instant": true,
           "legendFormat": "dropped",
           "range": false,
@@ -312,7 +312,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "ClickHouse inserts Vector could not complete, in the last hour.",
+      "description": "ClickHouse inserts Vector could not complete, in the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -324,13 +324,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -375,7 +375,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(vector_component_errors_total{component_id=~\"clickhouse_.*\"}[1h])) or vector(0)",
+          "expr": "sum(increase(vector_component_errors_total{component_id=~\"clickhouse_.*\"}[1h])) or (0 * max(up{job=~`vector.*`}))",
           "instant": true,
           "legendFormat": "failures",
           "range": false,
@@ -390,7 +390,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Seconds between now and the newest event stored in ClickHouse.",
+      "description": "Seconds between now and the newest event stored in ClickHouse, looking back 1 day at most (not the dashboard range). Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -402,13 +402,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -472,7 +472,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Events Vector refused, by component.",
+      "description": "Events Vector refused, by component. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -498,13 +498,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -543,7 +543,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (component_id) (rate(vector_component_discarded_events_total{component_id=~\"decoded_.*|safe_.*\"}[5m])) or label_replace(vector(0), \"component_id\", \"none\", \"\", \"\")",
+          "expr": "sum by (component_id) (rate(vector_component_discarded_events_total{component_id=~\"decoded_.*|safe_.*\"}[5m])) or label_replace(0 * max(up{job=~`vector.*`}), \"component_id\", \"none\", \"\", \"\")",
           "instant": false,
           "legendFormat": "{{component_id}}",
           "range": true,
@@ -558,7 +558,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Buffer drops and delivery errors per second.",
+      "description": "Buffer drops and delivery errors per second. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -584,13 +584,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -633,7 +633,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(vector_component_discarded_events_total{component_id=~\"clickhouse_.*\"}[5m])) or vector(0)",
+          "expr": "sum(rate(vector_component_discarded_events_total{component_id=~\"clickhouse_.*\"}[5m])) or (0 * max(up{job=~`vector.*`}))",
           "instant": false,
           "legendFormat": "buffer drops",
           "range": true,
@@ -644,7 +644,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(vector_component_errors_total{component_id=~\"clickhouse_.*\"}[5m])) or vector(0)",
+          "expr": "sum(rate(vector_component_errors_total{component_id=~\"clickhouse_.*\"}[5m])) or (0 * max(up{job=~`vector.*`}))",
           "instant": false,
           "legendFormat": "insert failures",
           "range": true,
@@ -659,7 +659,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Events per second ClickHouse stored, per PoP. A PoP that goes flat is not delivering.",
+      "description": "Events per second ClickHouse stored, per PoP. A PoP that goes flat is not delivering. Follows the region, pop, edge, domain filters; does not follow pool, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -686,7 +686,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"

@@ -31,7 +31,7 @@ PYTHON = "python:3.13-alpine@sha256:399babc8b49529dabfd9c922f2b5eea81d611e4512e3
 CA_DIR = ROOT / "tests/e2e/.log-push-ca"
 
 SERVER = r'''
-import gzip, json, ssl, time
+import json, ssl, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 seen, mode = [], {"down": False}
 class Handler(BaseHTTPRequestHandler):
@@ -46,7 +46,8 @@ class Handler(BaseHTTPRequestHandler):
             mode["down"] = json.loads(raw)["down"]; return self.reply(200)
         if mode["down"]:
             return self.reply(503)
-        lines = [json.loads(line) for line in gzip.decompress(raw).decode().splitlines() if line]
+        assert not raw.startswith(b"\x1f\x8b") and self.headers.get("Content-Encoding") is None, "delivery must be plain NDJSON"
+        lines = [json.loads(line) for line in raw.decode().splitlines() if line]
         seen.append({"path": self.path, "auth": self.headers.get("Authorization", ""), "signature": self.headers.get("X-CDNFoundry-Signature", ""), "lines": lines})
         self.reply(200)
 server = ThreadingHTTPServer(("0.0.0.0", 8443), Handler)

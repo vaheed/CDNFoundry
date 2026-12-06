@@ -11,10 +11,13 @@ from typing import Any
 from . import control_cli
 from .vault import Vault, VaultError
 from .common import FleetError, StateError, ValidationError, load_json, utc_now
+from .databases import TARGETS as DATABASE_TARGETS
 from .render import Renderer
 from .state import (
     BACKUP_MODES,
+    ORIGIN_PROBE_MODES,
     GLOBAL_SECRET_NAMES,
+    OPTIONAL_GLOBAL_SECRET_NAMES,
     LOG_MODES,
     MONITORING_MODES,
     NODE_SECRET_NAMES,
@@ -27,7 +30,7 @@ DEFAULT_VAULT = Path.home() / ".config" / "cdnfoundry-fleet" / "fleet.db"
 PASSPHRASE_ENV = "CDNF_FLEET_PASSPHRASE"
 PASSPHRASE_FILE_ENV = "CDNF_FLEET_PASSPHRASE_FILE"
 
-ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "vault-backup", "inventory", "watch", "management-networks"}
+ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "move-control-database", "vault-backup", "inventory", "watch", "management-networks"}
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_VALIDATION = 3
@@ -41,7 +44,10 @@ SETUP_FEATURE_FIELDS = {
     "monitoring": {"mode", "host"},
     "logs": {"mode", "host", "endpoint"},
     "backups": {"mode", "repository", "region"},
+    "origin_probe": {"mode"},
+    "databases": {"control", "usage"},
 }
+SETUP_DATABASE_FIELDS = {"mode", "host", "port", "database", "username", "sslmode", "ca_file"}
 SETUP_NODE_FIELDS = {
     "name", "role", "region", "location", "hostname", "public_ipv4", "public_ipv6",
     "bind_ipv4", "bind_ipv6", "monitor_ipv4", "monitor_ipv6", "log_ipv4", "log_ipv6", "release", "extra_env",
@@ -69,6 +75,11 @@ def _validate_setup_config(config: dict[str, Any]) -> None:
         if not isinstance(feature, dict):
             raise ValidationError(f"setup feature '{name}' must be an object")
         _reject_unknown_fields(feature, SETUP_FEATURE_FIELDS[name], f"{name} feature")
+        if name == "databases":
+            for target, entry in feature.items():
+                if not isinstance(entry, dict):
+                    raise ValidationError(f"setup databases '{target}' must be an object")
+                _reject_unknown_fields(entry, SETUP_DATABASE_FIELDS, f"{target} database")
     nodes = config.get("nodes", [])
     if not isinstance(nodes, list):
         raise ValidationError("setup config field 'nodes' must be a list")
@@ -200,6 +211,23 @@ def parser() -> argparse.ArgumentParser:
     backups.add_argument("--repository", help="Backup repository location")
     backups.add_argument("--region", default="us-east-1", help="Region label")
 
+    database = sub.add_parser(
+        "configure-database", parents=[command_common],
+        help="Choose where the control database or the usage database runs: in the fleet, or on a PostgreSQL server you operate",
+    )
+    database.add_argument("--target", choices=sorted(DATABASE_TARGETS), required=True, help="control or usage")
+    database.add_argument("--mode", required=True, help="control: embedded or remote. usage: auto, colocated, node or remote")
+    database.add_argument("--host", help="Remote server host name or address")
+    database.add_argument("--port", type=int, help="Remote server port (default 5432)")
+    database.add_argument("--database", help="Remote database name")
+    database.add_argument("--username", help="Remote database user")
+    database.add_argument("--sslmode", help="verify-full (default) or verify-ca")
+    database.add_argument("--ca-file", help="PEM file with the CA certificates that sign the server certificate; without it the system roots are used")
+    database.add_argument("--clear-ca", action="store_true", help="Stop using a stored CA file and use the system roots")
+
+    probe = sub.add_parser("configure-origin-probe", parents=[command_common], help="Run the origin health-check worker on every edge host")
+    probe.add_argument("--mode", choices=sorted(ORIGIN_PROBE_MODES), required=True, help="enabled starts one worker container beside each edge agent; disabled removes it")
+
     render = sub.add_parser("render", parents=[command_common], help="Generate the host bundles")
     render.add_argument("--node", help="Node name")
 
@@ -264,6 +292,7 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
     cfg = sub.add_parser("apply-config", parents=[command_common], help="deploy re-rendered configs to the nodes whose bundle changed")
     cfg.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
+    sub.add_parser("reconcile-origin-probe", parents=[command_common], help="start or stop only origin probe workers to match platform policy")
     rb = sub.add_parser("rollback", parents=[command_common], help="return nodes to the previous release and config")
     rb.add_argument("--node", action="append", help="repeatable; default is the whole fleet")
     recovery = sub.add_parser("recover", parents=[command_common], help="restore boot material and start existing release containers; deploys no images or configs")
@@ -279,6 +308,15 @@ def parser() -> argparse.ArgumentParser:
     rs.add_argument("--operation", help="preflight operation UUID, needed with --overwrite-live")
     rs.add_argument("--confirm", help="type RESTORE <snapshot> to proceed")
     rs.add_argument("--overwrite-live", action="store_true", help="allow restoring over a control node that holds data")
+    mv = sub.add_parser("move-control-database", parents=[command_common],
+                        help="move the control database from the embedded PostgreSQL to a server you operate, through a verified backup and restore")
+    mv.add_argument("--host", required=True, help="Remote server host name or address")
+    mv.add_argument("--port", type=int, help="Remote server port (default 5432)")
+    mv.add_argument("--database", help="Remote database name (it must be empty)")
+    mv.add_argument("--username", help="Remote database user")
+    mv.add_argument("--sslmode", help="verify-full (default) or verify-ca")
+    mv.add_argument("--ca-file", help="PEM file with the CA certificates that sign the server certificate")
+    mv.add_argument("--confirm", help="type MOVE CONTROL DATABASE to proceed")
     vb = sub.add_parser("vault-backup", parents=[command_common], help="back up the encrypted vault to the off-host restic repository")
     vr = sub.add_parser("vault-restore", parents=[command_common], help="restore the vault on a new workstation")
     vr.add_argument("--snapshot", default="latest", help="Backup snapshot to restore")
@@ -506,6 +544,8 @@ def _apply_setup_features(store: FleetState, state: dict[str, Any], config: dict
             state = store.configure_feature(state, "logs", {"mode": "centralized", "host": host, "endpoint": None})
     if features.get("backups"):
         state = store.configure_feature(state, "backups", features["backups"])
+    for target, entry in (features.get("databases") or {}).items():
+        state = store.configure_feature(state, "databases", {**entry, "target": target})
     return state
 
 
@@ -846,7 +886,7 @@ def execute(args: argparse.Namespace) -> int:
                     raise ValidationError(f"Unknown node: {args.node}")
                 if args.secret not in NODE_SECRET_NAMES:
                     raise ValidationError(f"Unsupported node secret: {args.secret}")
-            elif args.secret not in GLOBAL_SECRET_NAMES:
+            elif args.secret not in GLOBAL_SECRET_NAMES | OPTIONAL_GLOBAL_SECRET_NAMES:
                 raise ValidationError(f"Unsupported global secret: {args.secret}")
             value = Path(args.from_file).read_text(encoding="utf-8").rstrip("\r\n")
             store.write_secret(args.secret, value, node=args.node)
@@ -887,6 +927,17 @@ def execute(args: argparse.Namespace) -> int:
                 {"mode": args.mode, "repository": args.repository, "region": args.region},
             )
             print(json.dumps({"status": "configured", "feature": "backups", "mode": args.mode}))
+        elif args.command == "configure-database":
+            store.configure_feature(state, "databases", {
+                "target": args.target, "mode": args.mode, "host": args.host, "port": args.port, "database": args.database,
+                "username": args.username, "sslmode": args.sslmode, "ca_file": args.ca_file, "clear_ca": args.clear_ca,
+            })
+            print(json.dumps({"status": "configured", "feature": "databases", "target": args.target, "mode": args.mode,
+                              "next": "set-secret the password if the database is remote, then render and upgrade the control node"
+                              if args.mode == "remote" else "render and upgrade the control node"}))
+        elif args.command == "configure-origin-probe":
+            store.configure_feature(state, "origin_probe", {"mode": args.mode})
+            print(json.dumps({"status": "configured", "feature": "origin_probe", "mode": args.mode}))
         elif args.command in {"render", "validate"}:
             renderer = Renderer(Path(args.repo_root), store, output_dir, dry_run=args.dry_run)
             store.validate(state, require_secrets=not args.dry_run)
@@ -1281,9 +1332,15 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
             return EXIT_OK
         _confirm(args, f"Upgrade the fleet to {manifest['release']}")
         return outcome(engine.upgrade(document, key_pem=key))
+    elif args.command == "reconcile-origin-probe":
+        return outcome(engine.reconcile_origin_probe())
     elif args.command == "apply-config":
-        plan, _ = engine.config_plan()
+        plan, digests = engine.config_plan()
         print("\n".join(plan.describe()))
+        rows = engine.service_plan({n for n, (old, new) in digests.items() if old != new or n in {s.node for s in plan.steps}})
+        if rows:
+            print("Service-level impact")
+            print("\n".join(f"  {r.line()}" for r in rows))
         if args.plan_only or not plan.steps:
             return EXIT_OK
         _confirm(args, "Deploy the changed configs")
@@ -1315,6 +1372,16 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         plan = control.restore_plan(args.node, args.snapshot, args.overwrite_live)
         print(f"Restore snapshot {plan['snapshot']} into {plan['node']}; this replaces {plan['replaces']}.")
         print(control.restore(args.node, args.snapshot, args.confirm, overwrite_live=args.overwrite_live, operation=args.operation))
+    elif args.command == "move-control-database":
+        from .engine import ControlDatabaseMove
+
+        mover = ControlDatabaseMove(engine)
+        settings = {"host": args.host, "port": args.port, "database": args.database, "username": args.username, "sslmode": args.sslmode, "ca_file": args.ca_file}
+        plan = mover.plan(settings)
+        print("Move the control database to " + f"{plan['target']['host']}:{plan['target']['port']}/{plan['target']['database']} on {plan['node']}:")
+        for number, step in enumerate(plan["steps"], 1):
+            print(f"  {number}. {step}")
+        print(json.dumps(mover.move(settings, args.confirm)))
     elif args.command == "vault-backup":
         from .vault_backup import backup_vault, restic_env
 

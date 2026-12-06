@@ -2,6 +2,7 @@
 
 namespace App\Filament\Domain\Resources\Domains\RelationManagers;
 
+use App\Filament\Admin\Pages\PlatformSettings as PlatformSettingsPage;
 use App\Filament\Domain\Resources\Domains\RelationManagers\Concerns\SyncsDomainPage;
 use App\Jobs\TestLogPushDestination;
 use App\Models\AuditLog;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 
-/** Where this domain's own logs are pushed, with the state of each destination. The tab exists while the administrator switch is on or a destination is kept. */
+/** Per-domain destinations remain inspectable by administrators while delivery is disabled. */
 class LogPushRelationManager extends RelationManager
 {
     use SyncsDomainPage;
@@ -45,7 +46,7 @@ class LogPushRelationManager extends RelationManager
 
     public static function canViewForRecord($ownerRecord, string $pageClass): bool
     {
-        return self::enabled() || $ownerRecord->logPushDestinations()->exists();
+        return auth()->user()?->isAdmin() === true || self::enabled() || $ownerRecord->logPushDestinations()->exists();
     }
 
     private static function enabled(): bool
@@ -90,12 +91,20 @@ class LogPushRelationManager extends RelationManager
                     TextInput::make('secret_key')->label('Secret key')->password()->revealable()->placeholder('wJalrXUtnFEMI/K7MDENG')->visible(fn (Get $get): bool => $get('kind') === 's3')->required(fn (Get $get): bool => $get('kind') === 's3'),
                     Toggle::make('truncate_client_ip')->label(FilamentHelp::label('Truncate client addresses', 'Sends 203.0.113.0 instead of 203.0.113.77, and the first 48 bits of an IPv6 address. Use it when your receiver should not hold full addresses.')),
                 ])->action(fn (array $data) => $this->create($data)),
+            Action::make('logPushSettings')->label('Log push settings')->icon('phosphor-sliders-horizontal')
+                ->extraAttributes(['data-testid' => 'log-push-settings-action'])
+                ->url(fn (): string => PlatformSettingsPage::getUrl(panel: 'admin').'#settings-log-push')
+                ->visible(fn (): bool => auth()->user()?->isAdmin() === true && ! self::enabled()),
         ])->recordActions([
             Action::make('test')->label('Send test')->icon('phosphor-paper-plane-tilt')->visible(fn (): bool => self::enabled())->action(fn (LogPushDestination $record) => $this->test($record)),
             Action::make('toggle')->label(fn (LogPushDestination $record): string => $record->status === 'paused' ? 'Resume' : 'Pause')->icon('phosphor-pause')
                 ->action(fn (LogPushDestination $record) => $this->setStatus($record, $record->status === 'paused' ? 'active' : 'paused')),
             DeleteAction::make()->using(fn (LogPushDestination $record): bool => $this->remove($record)),
-        ])->emptyStateHeading('No log push destinations')->emptyStateDescription('Add a destination to receive this domain\'s logs at an endpoint you control.')->paginated(false);
+        ])->emptyStateHeading('No log push destinations')
+            ->emptyStateDescription(fn (): string => self::enabled()
+                ? 'Add a destination to receive this domain\'s logs at an endpoint you control.'
+                : 'Enable Log push in Platform settings to add a destination.')
+            ->paginated(false);
     }
 
     private function create(array $data): void

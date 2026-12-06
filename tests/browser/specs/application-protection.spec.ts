@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
 
@@ -67,4 +68,41 @@ test('the scripts tab lists what browsers reported, marks the new ones, and appr
     await page.locator('.fi-modal-window:visible').getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByText('All new scripts approved')).toBeVisible();
     await expect(rows.filter({ hasText: 'New' })).toHaveCount(0);
+});
+
+test('the platform reputation dialog explains the shadow stage and saves the choice', async ({ page }) => {
+    const modal = await openAction(page, 'overview-action-reputation-sharing', 'Share client signals with platform reputation');
+    await expect(modal.getByText('It changes nothing for your visitors')).toBeVisible();
+    await expect(modal.getByRole('switch', { name: /Take part/ })).toBeVisible();
+    await expectAccessible(page);
+    await modal.getByRole('switch', { name: /Take part/ }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Platform reputation is on')).toBeVisible();
+    await page.getByTestId('overview-action-reputation-sharing').click();
+    const again = page.locator('.fi-modal-window:visible');
+    await again.getByRole('switch', { name: /Take part/ }).click();
+    await again.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Platform reputation is off')).toBeVisible();
+});
+
+test('the JWT sheet refuses a private key, saves a public key, and can be turned off', async ({ page }) => {
+    const modal = await openAction(page, 'overview-action-jwt-validation', 'Check bearer tokens on your API paths');
+    await expect(modal.getByText('Nothing is blocked until you add a rule')).toBeVisible();
+    await expect(modal.getByPlaceholder('https://login.example.com')).toBeVisible();
+    expect(await modal.locator('[x-tooltip]').count()).toBeGreaterThanOrEqual(4);
+    await expectAccessible(page);
+    const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const publicKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const privateKey = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const key = modal.getByPlaceholder(/BEGIN PUBLIC KEY/);
+    await key.fill(privateKey);
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('The settings were not saved')).toBeVisible();
+    await key.fill(publicKey);
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('JWT validation saved')).toBeVisible();
+    await page.getByTestId('overview-action-jwt-validation').click();
+    await page.locator('.fi-modal-window:visible').getByTestId('settings-turn-off').click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off', exact: true }).click();
+    await expect(page.getByText('JWT validation turned off')).toBeVisible();
 });

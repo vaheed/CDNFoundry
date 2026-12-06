@@ -1,0 +1,99 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot pull request without human action, but only once CI has actually passed on
+# it, and never into main: this workflow only acts when the pull request's base branch is not
+# main. A security update (GitHub's own "security" label) is always merged once CI passes,
+# whatever its semver level; an ordinary version update is merged unless it is a major bump, which
+# always waits for a human. After a security update merges, a lightweight marker tag is pushed on
+# the same branch, named "<version>-secfix" (or "-secfix.N" if that name is already used) so the
+# fix is identifiable without claiming a full vX.Y.Z release: it does not match the "v*" pattern
+# the release pipeline triggers on, so it never starts a build or publish.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the pull request this run belongs to
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Read the pull request author, branch and labels
+        id: lookup
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh api "repos/$REPO/pulls/$NUMBER" > pr.json
+          echo "login=$(jq -r .user.login pr.json)" >> "$GITHUB_OUTPUT"
+          echo "base_ref=$(jq -r .base.ref pr.json)" >> "$GITHUB_OUTPUT"
+          echo "is_security=$(jq -r '[.labels[].name] | any(. == "security")' pr.json)" >> "$GITHUB_OUTPUT"
+      - name: Checkout (needed only to read dependency metadata)
+        if: steps.lookup.outputs.login == 'dependabot[bot]' && steps.lookup.outputs.base_ref != 'main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Classify the update
+        id: metadata
+        if: steps.lookup.outputs.login == 'dependabot[bot]' && steps.lookup.outputs.base_ref != 'main'
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Approve and merge
+        id: merged
+        if: >
+          steps.lookup.outputs.login == 'dependabot[bot]' &&
+          steps.lookup.outputs.base_ref != 'main' &&
+          (steps.lookup.outputs.is_security == 'true' || steps.metadata.outputs.update-type != 'version-update:semver-major')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr review "$NUMBER" --repo "$REPO" --approve
+          gh pr merge "$NUMBER" --repo "$REPO" --squash --delete-branch
+          sha=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .merge_commit_sha)
+          echo "merge_sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Tag a security merge as a marker, not a release
+        if: steps.lookup.outputs.is_security == 'true' && steps.merged.outputs.merge_sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.merged.outputs.merge_sha }}
+        run: |
+          base=$(cat VERSION | tr -d '[:space:]')
+          name="$base-secfix"
+          suffix=1
+          while gh api "repos/$REPO/git/refs/tags/$name" >/dev/null 2>&1; do
+            suffix=$((suffix + 1))
+            name="$base-secfix.$suffix"
+          done
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$name" -f sha="$SHA"
+      - name: Leave a major, non-security update for a human
+        if: >
+          steps.lookup.outputs.login == 'dependabot[bot]' &&
+          steps.lookup.outputs.base_ref != 'main' &&
+          steps.lookup.outputs.is_security != 'true' &&
+          steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr comment "$NUMBER" --repo "$REPO" \
+            --body "CI passed, but this is a major-version, non-security update. It stays for a human to review and merge, not auto-merged."

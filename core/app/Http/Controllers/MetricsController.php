@@ -10,16 +10,23 @@ use App\Models\EdgeArtifact;
 use App\Models\EdgeCell;
 use App\Models\EdgePool;
 use App\Models\EdgePoolEndpoint;
+use App\Models\EdgeTask;
 use App\Models\EmergencyMode;
 use App\Models\FleetRollout;
 use App\Models\Operation;
+use App\Models\SecurityEvent;
 use App\Models\TlsCertificate;
 use App\Models\TlsOrder;
+use App\Models\UsageCounterProducer;
+use App\Models\UsageRollup;
 use App\Support\ClientNetwork;
 use App\Support\ControlPlane;
 use App\Support\ControlPlaneMetrics;
+use App\Support\OriginMonitoring;
 use App\Support\PlatformSettings;
+use App\Support\RulesetPins;
 use App\Support\SystemHealth;
+use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +45,8 @@ class MetricsController extends Controller
         abort_if($configured === '' || ! hash_equals($configured, (string) $request->bearerToken()), 404);
         $lines = ['# HELP cdnfoundry_component_health Component health (healthy=1).', '# TYPE cdnfoundry_component_health gauge'];
         $unhealthy = 0;
-        foreach ($health->components() as $name => $component) {
+        $components = $health->components();
+        foreach ($components as $name => $component) {
             $lines[] = sprintf('cdnfoundry_component_health{component="%s",status="%s"} %d', $name, $component['status'], $component['status'] === 'healthy' ? 1 : 0);
             $unhealthy += $component['status'] === 'healthy' ? 0 : 1;
         }
@@ -84,7 +92,57 @@ class MetricsController extends Controller
         $lines[] = '# HELP cdnfoundry_status_summary One line naming what is wrong; the label is the sentence.';
         $lines[] = '# TYPE cdnfoundry_status_summary gauge';
         $lines[] = sprintf('cdnfoundry_status_summary{state="%s",summary="%s"} 1', $problems === [] ? 'healthy' : 'degraded', $problems === [] ? 'Healthy: every component reports in' : 'Degraded: '.implode(', ', $problems));
+        $lines[] = '# HELP cdnfoundry_dns_deployments_drifted DNS deployments that make the platform unhealthy: platform failures past their grace period, failed retirements and stale pending rows.';
+        $lines[] = '# TYPE cdnfoundry_dns_deployments_drifted gauge';
         $lines[] = 'cdnfoundry_dns_deployments_drifted '.DnsDeployment::query()->drifted()->count();
+        $lines[] = '# HELP cdnfoundry_dns_deployments_customer_rejected Zones PowerDNS refused because of the customer\'s record content; customer health, not a platform fault.';
+        $lines[] = '# TYPE cdnfoundry_dns_deployments_customer_rejected gauge';
+        $lines[] = 'cdnfoundry_dns_deployments_customer_rejected '.DnsDeployment::query()->customerRejected()->count();
+        $lines[] = '# HELP cdnfoundry_dimension_health What a group of components answers: serving, management or observability (healthy=1, insufficient evidence is not healthy).';
+        $lines[] = '# TYPE cdnfoundry_dimension_health gauge';
+        foreach ($health->dimensions($components) as $dimension => $state) {
+            $lines[] = sprintf('cdnfoundry_dimension_health{dimension="%s",status="%s"} %d', $dimension, $state['status'], $state['status'] === 'healthy' ? 1 : 0);
+        }
+        $lines[] = '# HELP cdnfoundry_customer_conditions Conditions of customers\' own domains by kind; customer health, never a platform fault.';
+        $lines[] = '# TYPE cdnfoundry_customer_conditions gauge';
+        foreach ($health->customerHealth() as $kind => $count) {
+            $lines[] = sprintf('cdnfoundry_customer_conditions{kind="%s"} %d', $kind, $count);
+        }
+        // Active origin monitoring and durable usage: fixed-value labels only, never a domain, record, client or request.
+        $lines[] = '# HELP cdnfoundry_origin_monitoring_enabled 1 when the platform switch for active origin monitoring is on.';
+        $lines[] = '# TYPE cdnfoundry_origin_monitoring_enabled gauge';
+        $lines[] = 'cdnfoundry_origin_monitoring_enabled '.(OriginMonitoring::enabled() ? 1 : 0);
+        $lines[] = '# HELP cdnfoundry_origin_probe_tasks Origin probe tasks created in the last 10 minutes, by status.';
+        $lines[] = '# TYPE cdnfoundry_origin_probe_tasks gauge';
+        $probes = EdgeTask::query()->where('type', 'origin_test')->where('created_at', '>=', now()->subMinutes(10))->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        foreach (['pending', 'succeeded', 'failed'] as $status) {
+            $lines[] = sprintf('cdnfoundry_origin_probe_tasks{status="%s"} %d', $status, (int) ($probes[$status] ?? 0));
+        }
+        $oldestProbe = EdgeTask::query()->where('type', 'origin_test')->where('status', 'pending')->min('created_at');
+        $lines[] = '# HELP cdnfoundry_origin_probe_oldest_pending_seconds Age of the oldest origin probe task no edge has answered; 0 when none is waiting.';
+        $lines[] = '# TYPE cdnfoundry_origin_probe_oldest_pending_seconds gauge';
+        $lines[] = 'cdnfoundry_origin_probe_oldest_pending_seconds '.($oldestProbe === null ? 0 : max(0, (int) CarbonImmutable::parse($oldestProbe)->diffInSeconds(now(), true)));
+        $usageUp = UsageDatabase::reachable();
+        $lines[] = '# HELP cdnfoundry_usage_database_up 1 when the usage database answers; usage is stored on the control database unless a dedicated one is configured.';
+        $lines[] = '# TYPE cdnfoundry_usage_database_up gauge';
+        $lines[] = 'cdnfoundry_usage_database_up '.($usageUp ? 1 : 0);
+        if ($usageUp) {
+            $lines[] = '# HELP cdnfoundry_usage_incomplete_hours Usage hours of the last 48 that were built without telemetry for the whole fleet and are not final.';
+            $lines[] = '# TYPE cdnfoundry_usage_incomplete_hours gauge';
+            $lines[] = 'cdnfoundry_usage_incomplete_hours '.UsageDatabase::table('usage_coverage')->where('status', 'incomplete')->where('interval_start', '>=', now()->subHours(48))->count();
+            $lines[] = '# HELP cdnfoundry_usage_counter_open_gaps Sequence gaps the counter ledger still holds for producers in their current generation; a gap is an interval nobody counted, never zero.';
+            $lines[] = '# TYPE cdnfoundry_usage_counter_open_gaps gauge';
+            $lines[] = 'cdnfoundry_usage_counter_open_gaps '.UsageCounterProducer::query()->whereNull('closed_at')->get(['open_gaps'])->sum(fn (UsageCounterProducer $producer): int => count($producer->open_gaps ?? []));
+            $lines[] = '# HELP cdnfoundry_usage_counter_disagreeing_rows Hourly usage rows of the last 48 hours where the counter path and the analytics path differ by more than the tolerance.';
+            $lines[] = '# TYPE cdnfoundry_usage_counter_disagreeing_rows gauge';
+            $lines[] = 'cdnfoundry_usage_counter_disagreeing_rows '.UsageRollup::query()->where('granularity', 'hour')->where('interval_start', '>=', now()->subHours(48))->where('reconciliation->state', 'disagreed')->count();
+            $newestCoverage = UsageDatabase::table('usage_coverage')->max('interval_end');
+            if ($newestCoverage !== null) {
+                $lines[] = '# HELP cdnfoundry_usage_coverage_age_seconds Time since the end of the newest hour whose usage was built; the finalizer is behind when it grows.';
+                $lines[] = '# TYPE cdnfoundry_usage_coverage_age_seconds gauge';
+                $lines[] = 'cdnfoundry_usage_coverage_age_seconds '.max(0, (int) CarbonImmutable::parse($newestCoverage)->diffInSeconds(now(), true));
+            }
+        }
         $lines[] = 'cdnfoundry_edges_stale '.Edge::query()->where('enabled', true)->where(fn ($query) => $query->whereNull('last_heartbeat_at')->orWhere('last_heartbeat_at', '<', now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'))))->count();
         $enabledEdges = Edge::query()->where('enabled', true)->get(['capacity']);
         $lines[] = 'cdnfoundry_edge_gateways_unready '.$enabledEdges->filter(fn (Edge $edge): bool => ! ($edge->capacity['gateway']['ready'] ?? false))->count();
@@ -125,6 +183,9 @@ class MetricsController extends Controller
             $pool = $cell->pool?->id ?? 0;
             $revision = (int) ($cell->edge->capacity['gateway']['active_revision'] ?? 0);
             $lines[] = sprintf('cdnfoundry_cell_runtime_state{edge="%s",pop="%s",pool="%s",cell="%s",status="%s",revision="%d"} 1', $cell->edge_id, $this->label($popNames[$cell->edge_id] ?? 'unknown'), $pool, $cell->name, $cell->status, $revision);
+            if ($cell->edge_pool_id !== null && $cell->status !== 'stopped' && $capacity !== []) {
+                $lines[] = sprintf('cdnfoundry_cell_ruleset_mismatch{edge="%s",pop="%s",pool="%s",cell="%s"} %d', $cell->edge_id, $this->label($popNames[$cell->edge_id] ?? 'unknown'), $pool, $cell->name, RulesetPins::state($capacity['ruleset_versions'] ?? null) === RulesetPins::MATCHING ? 0 : 1);
+            }
             foreach ([['cache_usage', 'cache_limit', 'cache'], ['memory_usage', 'memory_limit', 'memory'], ['active_connections', 'connection_limit', 'connections']] as [$used, $limit, $resource]) {
                 if (is_numeric($capacity[$used] ?? null) && is_numeric($capacity[$limit] ?? null)) {
                     $lines[] = sprintf('cdnfoundry_cell_capacity_ratio{edge="%s",pop="%s",pool="%s",cell="%s",resource="%s"} %.6f', $cell->edge_id, $this->label($popNames[$cell->edge_id] ?? 'unknown'), $pool, $cell->name, $resource, (float) $capacity[$limit] > 0 ? (float) $capacity[$used] / (float) $capacity[$limit] : 0);
@@ -152,6 +213,9 @@ class MetricsController extends Controller
         $lines[] = '# HELP cdnfoundry_admin_logins_new_network_recent Administrator sign-ins in the last 15 minutes from a network that administrator had not used in the previous 30 days.';
         $lines[] = '# TYPE cdnfoundry_admin_logins_new_network_recent gauge';
         $lines[] = 'cdnfoundry_admin_logins_new_network_recent '.$this->newNetworkAdminLogins();
+        $lines[] = '# HELP cdnfoundry_waf_scoring_failures_recent Requests the managed WAF could not score in the last 15 minutes, so inline inspection with unadjusted rules decided them.';
+        $lines[] = '# TYPE cdnfoundry_waf_scoring_failures_recent gauge';
+        $lines[] = 'cdnfoundry_waf_scoring_failures_recent '.$this->recentScoringFailures();
         $lines[] = 'cdnfoundry_fleet_rollouts_paused '.FleetRollout::query()->where('status', 'paused')->count();
         $lines[] = 'cdnfoundry_tls_certificates_expiring '.TlsCertificate::query()->where('status', 'active')->where('expires_at', '<=', now()->addDays((int) config('services.acme.expiry_alert_days')))->count();
 
@@ -228,5 +292,22 @@ class MetricsController extends Controller
     private function label(string $value): string
     {
         return addcslashes(str_replace(["\n", "\r"], ' ', $value), '"\\');
+    }
+
+    /** Scoring failures cells reported in the last 15 minutes, from the per-minute slots of the hourly event rows. */
+    private function recentScoringFailures(): int
+    {
+        $since = intdiv(now()->timestamp, 60) - 15;
+        $total = 0;
+        SecurityEvent::query()->where('reason_code', 'waf_inspection_failed')->where('occurred_at', '>=', now()->subMinutes(75))
+            ->select(['id', 'details'])->cursor()->each(function (SecurityEvent $event) use ($since, &$total): void {
+                foreach ((array) ($event->details['minutes'] ?? []) as $minute => $count) {
+                    if ((int) $minute >= $since) {
+                        $total += (int) $count;
+                    }
+                }
+            });
+
+        return $total;
     }
 }

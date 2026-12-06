@@ -44,7 +44,7 @@ ends processing at that stage.
 
 ## Firewall rules
 
-<Screenshot name="app-firewall-rules" alt="The domain Firewall rules tab with typed conditions, access actions, and ordering in the seeded test stack." />
+<Screenshot name="app-firewall-rules" alt="The domain Firewall tab with typed rules and their named IP lists in the seeded test stack." />
 
 **You need:** update rights on the domain.
 
@@ -200,14 +200,32 @@ For every request under `base_path` the cell sets `schema_violation` to the firs
 | `missing_parameter` | A required path, query, or header parameter is absent |
 | `invalid_parameter` | A parameter does not fit its type (`integer`, `number`, `boolean`) |
 | `body_too_large` | A request with a JSON content type is larger than `maximum_body_bytes` |
+| `invalid_body` | The JSON body is missing when the operation requires one, has the wrong type, lacks a required field, holds a value outside an `enum`, or a string over `maxLength` |
+| `unknown_field` | The body has a field the schema does not declare, in an object that sets `additionalProperties: false` |
 | `none` | The request fits the schema |
 
 Each violation is also counted as a security event (`schema_unknown_path` and so on)
 that never moves the domain toward a stricter automatic state. Nothing is blocked by
 the schema alone: review the events, then add a rule such as `schema_violation equals
-any` with the action block. Request bodies are checked for size only, never for their
-fields, cookie parameters are ignored, and requests outside `base_path` are never
-checked.
+any` with the action block. Requests outside `base_path` are never checked.
+
+**Request bodies.** When an operation has a `requestBody` with an `application/json` (or `+json`) schema, the control plane compiles it into a bounded tree and the cell checks JSON bodies against it. It understands `type` (`string`, `integer`, `number`, `boolean`, `object`, `array`), `enum`, `required`, `properties`, `items`, `maxLength`, `additionalProperties: false` and `$ref` into `#/components/schemas`. It does not interpret `allOf`, `oneOf`, `anyOf` or `not`: such a node accepts any value, so the check can miss a violation but never invents one. A `null` inside the body is accepted. The limits are 5 levels of nesting, 64 fields per body, 32 properties per object, 16 enum values and 2,000 fields in the whole table; a document over a limit or with a recursive or external `$ref` is refused and the previous table stays. In the cell the check decodes at most `maximum_body_bytes` and visits at most 1,000 values: past that the rest of a valid body is not checked and is never reported. A body the cell holds in a temporary file is not checked, and a body that is not valid JSON is refused with 400 before the schema is consulted. On a 16 KiB body the check added 0.2 ms at the median in the real-cell run (see the Phase 9 record in the roadmap).
+
+**Cookie parameters** (`in: cookie`) are read from the `Cookie` header and count as `missing_parameter` or `invalid_parameter` like the other kinds.
+
+Body violations start in shadow: they are events and a rule field, and nothing is blocked until you add a rule on them. Use the rule's shadow mode to see what it would block first.
+
+### JWT validation
+
+`PUT /api/domains/{domain}/security/jwt-validation` (or "JWT validation" in the domain's Security section) makes the cell check the bearer token on the paths you list. It takes `paths` (up to 8 prefixes), up to 8 public keys (`keys`, each with `alg`, `pem`, an optional `kid` and an optional `expires_at`), an optional `issuer` and `audience`, and `leeway_seconds` (default 30, at most 300).
+
+- **Keys.** Only public keys in PEM form are accepted: RS256 with an RSA key of 2,048 to 8,192 bits, and ES256 with a P-256 key. A private key, a shared-secret algorithm such as HS256, and `none` are refused. The cell never fetches a key, so there is no JWKS call on the request path. The API returns each key's SHA-256 fingerprint and never the key text.
+- **What passes.** The `Authorization: Bearer` token is at most 4,096 bytes, its `alg` is RS256 or ES256 and matches a key (the `kid` picks the key, and a token with no `kid` is tried against every key of that algorithm), the signature verifies, `exp` is present and not past (with the allowance), `nbf` is not in the future, and `iss` and `aud` match when set (`aud` may be a list). A header with `crit` is refused.
+- **Rotation.** Add the new key, then set `expires_at` on the old one. The cell stops using a key at that time by its own clock, so a retired key does not become valid again if the control plane is unreachable.
+- **Rule field and key.** `jwt_valid` is true for a covered request with a valid token and false for one with none or a refused one. It never matches on a path that is not covered. A refused token is also counted as the event `jwt_invalid`, which never moves the domain toward a stricter state. The rate-limit counting key `jwt_subject` counts by a hash of the token's `sub` claim, and a request without one is not counted.
+- **Shadow first.** Nothing is blocked by the setting alone. Add a rule on Valid JWT, in shadow mode first, and read the would-block events before it enforces. The token and its claims are never logged or stored.
+
+Not covered: HS256 and other shared-secret algorithms, JWE, remote key sets, `jku` and `x5u` headers, and a token in a cookie or query string. An invalid candidate is refused when saved and the previous settings stay active.
 
 ### Client-side security
 
@@ -282,7 +300,7 @@ count only SQL injection, cross-site scripting, or command injection signs.
 
 ### Rate-limit rules
 
-A rate-limit rule is a firewall rule that also counts. Turn on **Limit the request
+A rate-limit rule is a firewall rule that also counts. Turn on **Only above a request
 rate** in the rule sheet, or send a `rate_limit` object in the API:
 
 ```json
@@ -292,14 +310,29 @@ rate** in the rule sheet, or send a `rate_limit` object in the API:
 ```
 
 - `key` is what one client is: `client_ip`, `client_ip_path` (the address on one
-  path), or `header` with a `header_name` such as `X-Api-Key`. A request without
-  that header is not counted.
-- `threshold` requests per `period_seconds` (10, 60, or 600) is the allowance.
-  The 21st request in the example goes over.
+  path), `header` (with a `key_name` such as `X-Api-Key`), `cookie` (with the
+  cookie name), `query_arg` (with the argument name), `asn` (the client's network),
+  or `country`. A request without that header, cookie or argument is not counted.
+  Header, cookie and argument values are hashed before they become a counter key,
+  so a long or hostile value cannot grow the key. A request whose ASN or country
+  is unknown is counted under one shared "unknown" key. `second_key` (and
+  `second_name`) adds a second part: each combination of the two is its own
+  counter, and a request missing either part is not counted. `header_name` still
+  works as the name of a `header` key.
+- `threshold` requests per `period_seconds` (10, 60, 600, 3600, or 86400) is the
+  allowance. The 21st request in the example goes over.
 - Past the allowance the action applies to that key for `duration_seconds` (10 to
   86400), then the key is released and starts again with a fresh allowance.
 - The action is `block` (answers 429, `custom_rule_rate_limited`), `challenge`, or
   `log`.
+- `window` is `fixed` (the default) or `sliding`. A fixed window counts from zero
+  at each period boundary, so a client that sends a full allowance just before a
+  boundary and another just after it gets nearly twice the threshold. A sliding
+  window adds the previous period's count, weighted by how much of it still
+  overlaps, and holds the same burst to the threshold.
+- `count_statuses` (up to 10 response statuses between 100 and 599) makes the rule
+  count only the responses with those statuses. See [Counting outcomes](#counting-outcomes).
+- `scope` is `per_cell` (the default) or `shared`. See [Across cells](#across-cells).
 - A rate-limit rule with no conditions counts every request of the domain. Only a
   rate-limit rule may have no conditions.
 - Rate-limit rules run after the domain's other firewall rules and before the
@@ -314,20 +347,180 @@ rate** in the rule sheet, or send a `rate_limit` object in the API:
   ways is one client. Rule conditions, geography, and logs still use the real
   address. Operators can change the prefix length and list networks that keep
   per-address counting in [Configuration](../reference/configuration.md).
-- **Counts are per cell.** Each cell counts on its own with fixed time windows,
-  so this is not a global count across locations. Over several cells a client can
-  send up to the threshold on each one.
+- **Counts are per cell.** A cell never waits for another cell, so there is no
+  exact global count across locations. See [Across cells](#across-cells) for what
+  each scope admits.
 - A domain may have 20 rate-limit rules (a platform setting, never above 50). The
   counters live in fixed shared memory on the cell, and **each domain has its own
   share of it**: an equal part of half the dictionary, divided by the hostnames
-  the cell serves, with a floor of 100 entries. Counters take three quarters of the
-  share and active mitigations the rest. A domain that sees more distinct keys
-  than its share (many client addresses or header values) stops counting the
-  extra keys until the window ends and records a `rate_limit_state_full` event, so
-  the extra keys are let through, never blocked. It cannot evict another domain's
-  counters or mitigations, and a client that is already mitigated stays blocked
-  until its duration ends. The per-client request counter of the baseline limits
+  the cell serves, with a floor of 100 entries while the shares fit (up to about 650 domains on a cell). Beyond that the floor is dropped and the share is an equal part, at least one entry, so the shares never add up to more than the budget. Counters take 70% of the share,
+  active mitigations 20%, and the last 10% is reserved for overflow counters. A
+  domain that sees more distinct keys than its share (many client addresses or
+  header values) records a `rate_limit_state_full` event, and every key without a
+  counter of its own is counted together in one overflow counter per rule and
+  window. That counter trips at the rule's threshold and applies the rule's
+  action to all untracked keys until the window ends. A new key therefore never
+  evades the rule, but during a key flood legitimate untracked visitors of that
+  domain share one allowance (collateral is limited to that domain). It cannot
+  evict another domain's counters or mitigations, and a client that is already
+  mitigated stays blocked until its duration ends. The per-client request counter of the baseline limits
   works the same way, and the domain-wide counter still applies to every request.
+  Measured on a development host: while 700 domains shared a 32 KiB dictionary (past the floor, with no room for their keys), keys first seen afterwards were still limited to the rule's threshold, and with 30,000 distinct keys flooding one domain another domain's threshold of 100 still tripped at 100 requests. Nginx evicts the least recently used entry rather than failing an allocation, so a dictionary out of memory loses old counters, not new keys; the one case that counts nothing is an allocation that fails outright, and it is reported as `rate_limit_state_full`.
+
+#### Limited responses
+
+A request over its limit answers `429` with a `Retry-After` header: the seconds
+until the mitigation ends. A client that does not ask for HTML (no `text/html` in
+`Accept`, such as an API client or a script) also gets a small JSON body:
+
+```json
+{"error": "rate_limited", "message": "Too many requests.", "retry_after": 296}
+```
+
+A browser still gets the normal block page, with the same header. The JSON response is
+`Cache-Control: no-store`.
+
+#### Counting outcomes
+
+A rule with `count_statuses` counts a request only when its response has one of
+those statuses, so a login rule can count the failures (`[401, 403]`) and never the
+successful logins that share a NAT address. The count is made when the response
+is finished, so it never slows the request. Two consequences are stated limits,
+not defects:
+
+- A request is admitted before its own response is counted. When a key reaches the
+  threshold, the requests already in flight for that key still finish and are
+  counted, so a key lets through the threshold plus the requests it had in
+  flight at that moment. A client that waits for each answer lets through the
+  threshold plus one.
+- Only the rule's conditions decide which requests are looked at, so put the path
+  (for example `/login`) and method in the conditions.
+
+Measured on a real cell, with a rule counting status `401` on `/login`, threshold 5,
+over a 10-minute period: 5,000 failed logins from 200 addresses (25 each, 8 attackers
+at a time) let 1,200 reach the origin, 6 per address, and every address was refused
+afterwards. 500 successful logins from one shared address were never counted, and
+three failures after them were below the threshold.
+
+#### Across cells
+
+Counting stays in each cell's own memory and never waits for another cell, which
+is why every figure here is an approximation with a stated bound.
+
+| Scope | Each cell enforces | Balanced traffic over N cells | All traffic on one cell |
+| --- | --- | --- | --- |
+| `per_cell` | the threshold | up to N times the threshold | the threshold |
+| `shared` | the threshold divided by the number of cells serving the domain, rounded up | at most 120% of the threshold | one cell's share of the threshold (underuse) |
+
+Measured with a threshold of 300 over three cells: balanced traffic in `shared`
+scope was admitted at 300, all traffic on one cell at 100 (a third of the
+threshold, the stated underuse), and in `per_cell` scope 900. The cell count is the
+number of cells assigned to the domain (active or being activated) when the
+snapshot is built, so a placement change is applied with the next snapshot, and
+until then cells enforce the previous share. Rounding up means a threshold that
+does not divide evenly can admit up to one extra request per cell. The 120% bound was
+measured only on balanced traffic and a threshold of 300; a small threshold divided
+over many cells is dominated by this rounding, so check it before relying on it.
+
+**Long windows across cells.** A `shared` rule with a period of 1 hour or 24 hours
+is also added up by the control plane, so a stale cell count or a placement change
+cannot let every cell admit the whole threshold for hours. Each cell lists the
+heaviest keys of its current window in its status (the hash of the key, never the
+client value; at most 50 keys, and only keys at 5% of the threshold or more). The
+edge agent sends them with its heartbeat, `cdnf:rate-limits:aggregate` adds up the
+latest count of every cell each minute, and a key whose total reaches the threshold
+becomes a mitigation. The agent fetches the mitigations of the domains its edge
+serves every 30 seconds and gives each cell the keys with the time they have left;
+the cell sets the same marker it sets for a key over its own threshold, so the rule's
+action applies until it ends by the cell's own clock. A cell that restarts reports no
+version and is given them again.
+
+The bounds, measured on three real cells with a threshold of 90 and a cell count of 1
+(each cell admitting the whole threshold): 40 requests on each cell, 120 in all, were
+admitted on every cell until a mitigation arrived, after which the key was refused on
+all three while another client was not; 60 heavy clients reported 50 keys, heaviest
+first. A key is caught within 5 minutes of crossing the threshold across cells (one
+heartbeat, one minute of aggregation, one 30 second delivery cycle). Counts of a window
+that has ended are not carried into the next, `per_cell` rules and periods under 1
+hour are not aggregated, a domain holds at most 100 such mitigations and an edge is
+given at most 500, and a key under 5% of the threshold on every cell is never reported.
+This adds mitigations only; it does not make the count exact and it never waits on a
+request. The hash is the MD5 of the client key, which is not secret for an IPv4
+address.
+
+#### How exact the count is
+
+On one cell, for steady traffic a rule trips at its threshold, and a sliding
+window holds a burst on each side of a window boundary to the threshold within
+10%. Measured with a threshold of 100 per 10 seconds: a burst of 100 on each side
+of a boundary let 200 through a fixed window and 100 through a sliding window.
+Counters are held in a shared-memory budget per domain, so a flood of distinct
+keys reaches the overflow counter described below instead of evicting anything.
+
+### Challenge
+
+The browser challenge is a proof of work a visitor's browser solves on its own. A `challenge` rule asks for it on the requests it
+matches, and [under attack mode](incident-response.md) asks for it for the whole domain. A visitor with a valid token is not asked
+again. Everything below is enforced by the cell from its own memory; nothing waits on the control plane.
+
+**Keys and tokens.** The control plane issues one pool-wide key (rotated every 30 days, with the old key still verifying for 2
+hours), so a token solved on one cell works on every cell that serves the domain, in any point of presence. A token is bound to the
+domain, to the client key (an IPv6 visitor counts under its /64, so a phone that changes address inside its network keeps its token),
+and to the browser family; a token copied to a script or to another browser is refused. Each token has a request budget on each
+cell, 600 a minute by default. See [challenge keys](../reference/security-rules.md).
+
+**Difficulty.** 16 bits for a visitor with no signs of abuse, up to 17 bits by default for an address with three or more recent
+security events on the domain or while the domain is restricted. The cap is a measured limit, not a preference: solving runs in
+up to three Web Workers, and the slowest device of the browser suite, one worker on a CPU six times slower than the test host, does
+about 150,000 hashes a second, which makes 17 bits take 2.7 seconds at the 95th percentile (three times the mean, because the number
+of attempts is geometric). 18 bits would take 5.3 seconds there. On the test host one worker solved 17 bits in 1.13 seconds at the
+95th percentile over 15 solves. A cell can set both limits (`EDGE_CHALLENGE_BITS`, `EDGE_CHALLENGE_MAX_BITS`); a higher setting
+changes these numbers by a factor of two a bit.
+
+**What a flood gets through.** Measured on a real cell with a challenge rule:
+
+| Client | Requests | Reached the origin |
+| --- | --- | --- |
+| Scripted HTTP clients that never solve the check (20 addresses, with and without an HTML `Accept` header) | 2,000 | 0 |
+| Scripted clients that implement the solver, one token each, sending 700 requests inside a minute | 3,500 | 3,000 (the token budget refused 500) |
+| One token passed to 30 other addresses | 30 | 0 |
+| A headless browser | one page load | passes, like any browser (browser suite) |
+
+The challenge stops clients that do not run the proof of work. It does not prove that a person is there: a script that implements
+the solver, or a headless browser, passes, and what bounds them is the token budget (600 requests a minute a token on each cell), the
+limit on challenges issued to one address (30 a minute), and your rate-limit rules. An address that earns tokens faster than it
+should is the case for a rate-limit rule on the client key.
+
+**Page loads and everything else.** Only a page load (GET or HEAD asking for HTML) gets the check page. Any other request without a
+token is refused with a JSON body, `{"error":"challenge_required","message":...}`, so API and mobile clients see the reason instead
+of a page. Under attack mode a domain chooses which path prefixes and methods skip the check.
+
+**Search engines.** The platform does not ship crawler address ranges: a range list needs a maintained source, a freshness rule,
+and a way to withdraw it, and a stale list would turn a real crawler into a blocked one. To let a crawler through, add an
+[IP list](#ip-lists) with the ranges the search engine publishes and an `allow` rule that matches its user agent and that list; an
+`allow` rule also skips the challenge. A user agent that claims to be a crawler from an address outside the list is challenged like
+any other client.
+
+**Not provided.** There is no TLS-fingerprint signal, no bot score, and no crawler verification dataset. Each needs a corpus of
+real traffic to show that it does not flag real visitors, and a source that can be revoked, and neither exists here. A fingerprint
+or a solved check is not proof of humanity, and these are not offered until that evidence does.
+
+### Platform reputation (shadow)
+
+A domain can opt in to platform reputation in the domain's Security section, or with `PUT /api/domains/{id}/reputation-sharing` and `{"enabled": true}`. In this stage it records and never acts: no cell receives a list, and no request to any domain is challenged or blocked because of it.
+
+What happens when a domain takes part:
+
+- Each cell keeps, for five minutes, how many escalating security events each client caused on each domain and how many requests it saw from that client since the first event. Reasons that show a domain's own rules working (rate-limit, challenge and custom rule outcomes) are not escalating events. A cell reports its 50 heaviest clients in the heartbeat and holds at most 1,000 client and domain pairs per window in a 2 MiB dictionary of its own; a full dictionary only means a client is not listed. A client is an IPv4 address or an IPv6 prefix, the same key the cell counts by.
+- The control plane keeps reports only for domains that opted in. Reports of other domains are dropped when the heartbeat arrives, and turning the opt-in off deletes the domain's reports.
+- Every minute `cdnf:client-reputation:aggregate` adds up the reports of the last five minutes. A client gets a band only when at least two cells report it and its events are at least half of the requests the cells saw from it, so a shared address with a few attackers among many browsers stays clean. The bands are `watch` at 50 events, `elevated` at 200 and `high` at 1,000. The score is the larger of the current window and the earlier score halved every hour, so a band fades by itself and is removed below 50.
+- Bands are kept for 7 days at most, at most 5,000 clients, and reports for an hour. Administrators read them at `GET /api/admin/client-reputation` (cursor pagination, filter `band`). The list holds addresses and counts, never a domain or customer name; a domain owner sees only whether their own domain takes part.
+
+Limits of this stage:
+
+- It cannot tell a real multi-edge attack on one domain from a tenant making a victim's browser hit its own domain through several edges, so it is never an enforcement signal. The planned consequence is a challenge, never a block.
+- Verified crawlers are not excluded yet. This matters only once bands reach cells, which this stage does not do.
+- Counts are per cell; they are added up after the heartbeat, so a band lags an attack by one heartbeat and up to one minute of aggregation.
 
 ### Presets: user agents and hotlinks
 
@@ -348,6 +541,54 @@ tab. In the API they are `PUT` and `DELETE` on
   Referer are ignored.
 - A preset rule that you edit by hand becomes an ordinary rule, and the preset no
   longer lists it. Deleting a preset removes only its own rules.
+
+### IP lists
+
+**You need:** edit rights on the domain.
+
+An IP list is a named set of up to 10,000 IPv4 or IPv6 addresses and networks. A domain may have 5. A firewall rule tests the visitor
+against a list with the field **Client IP list** (`client_ip_list`), so an allow list, a deny list or a challenge list of thousands of
+addresses is one rule instead of a hundred-value condition.
+
+<DocTabs :labels="['Panel', 'API']">
+<template #tab-1>
+
+Open the domain, then **IP lists → Add list**. Name it (lower case letters, digits, hyphens and underscores, fixed once saved) and
+enter one address or network per line. A line that is not an address or network is named and nothing is saved. Then add a firewall rule
+with the field **Client IP list**, the operator **is on** or **is not on**, and the list.
+
+</template>
+<template #tab-2>
+
+```sh
+curl -X PUT "$CDNF_URL/api/domains/$DOMAIN_ID/security/ip-lists/office" \
+  -H "Authorization: Bearer $CDNF_TOKEN" -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"description": "Office networks", "entries": ["203.0.113.0/24", "2001:db8:abcd::/48"]}'
+
+curl -X PATCH "$CDNF_URL/api/domains/$DOMAIN_ID/security/ip-lists/office" \
+  -H "Authorization: Bearer $CDNF_TOKEN" -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"add": ["198.51.100.9"], "remove": ["203.0.113.0/24"]}'
+```
+
+`GET .../security/ip-lists` lists them and `GET .../security/ip-lists/{name}` returns the entries. `PUT` creates or replaces a list.
+`PATCH` adds and removes at most 1,000 entries at a time. `DELETE` removes a list that no rule uses (409 otherwise).
+
+</template>
+</DocTabs>
+
+**Expected result:** entries are stored as canonical networks (host bits cleared, duplicates and IPv4-mapped IPv6 addresses merged). A
+list that no enabled rule uses is only stored: it costs the edge nothing and answers `200`. A change to a list that an enabled rule uses
+is one revision and one queued update, and answers `202` with an operation ID.
+
+- The control plane compiles a list into sorted address ranges and sends it inside the domain's signed snapshot, only while an enabled
+  rule uses it. The cell searches the ranges in logarithmic time; it never downloads or parses anything.
+- The agent checks every list before it activates a snapshot. A corrupt, unordered, oversized or over-budget list rejects that
+  domain's update and the previous lists keep matching. One cell may hold 100,000 ranges across all its domains.
+- A rollback restores a rule, not a list: lists keep their current entries.
+- Measured on a development host: a lookup in a 10,000-range list takes 1 to 3 microseconds at the 99th percentile, and one such
+  list adds 0.3 to 1 MB to a worker's memory.
 
 ### Platform rulesets
 
@@ -404,9 +645,23 @@ it reached.
   domain's automatic security state.
 - Domain owners see the names and descriptions of the rulesets that apply, and how
   many requests platform rules matched in the last 24 hours, on the domain's
-  **Firewall rules** tab and at `GET /api/domains/{id}/security/platform-rulesets`.
+  **Firewall** tab and at `GET /api/domains/{id}/security/platform-rulesets`.
   They never see a platform rule's conditions.
 - Up to 10 rulesets, 100 rules per ruleset, and 500 listed domains per ruleset.
+
+**Staged rollout.** A ruleset has a `rollout_stage`: `shadow`, `subset` or `all` (the default). In `shadow`, its `block` and
+`challenge` rules only record `platform_rule_would_block` and `platform_rule_would_challenge` on every domain it reaches. In `subset`,
+they act on the domains in `enforced_domain_ids` (each must be a domain the ruleset reaches) and keep recording on the rest. In `all`,
+they act everywhere. `allow`, `skip_managed` and `log` rules act as written at every stage. A rule that is already a shadow rule
+stays one. A stage change is one saved change and one chunked rollout, so the way back to `shadow` is as quick as the way forward.
+Watch the shadow counts on the ruleset's rules before moving on:
+
+```sh
+curl -X PATCH "$CDNF_URL/api/admin/platform-rulesets/$RULESET_ID" \
+  -H "Authorization: Bearer $CDNF_TOKEN" -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"rollout_stage": "subset", "enforced_domain_ids": [12]}'
+```
 
 ### Security events
 
@@ -431,11 +686,70 @@ column menu.
   platform rule, because platform rules run before the domain's own rules.
 - A platform rule is named by its ruleset only. Its conditions are never shown.
 
-**What the list is.** The list is built from stored request events: the newest 500
-mitigated requests of the last 24 hours, kept for 7 days. During a large attack
-that is a sample, not every request. The counts in **Analytics and logs** and the
-event counters that drive alerts come from the cells' own counters and rollups and
-are not limited to 500. The client address is shown masked to the network.
+**What the list is.** The list is built from stored request events of the last
+24 hours, kept for 7 days. It pages with a cursor over time and event ID, 25 or 50
+rows a page in the panel and up to 100 in the API (`limit`, `cursor`, and
+`meta.next_cursor`), so a page costs the same however deep it is and a long attack
+can be read to its start. The range is one 24-hour window; `from` and `to` move
+it inside the 7 days. The counts in **Analytics and logs** and the event counters
+that drive alerts come from the cells' own counters and rollups. The client address
+is shown masked to the network.
+
+**Decision trace.** **Trace** on a row (and `trace` on each API item) explains the
+decision: the stage that acted (managed WAF, domain rule, platform rule, rate limit,
+challenge, sensitive data, API protection, or a platform limit), the reason, the rule
+references, shadow rules that also matched, up to eight matched managed rule IDs, the
+attack and anomaly scores, the client key, and the snapshot sequence.
+
+- The **client key** is 12 hexadecimal characters: a keyed hash of the key the cell
+  counts the client by (the address, or the /64 for IPv6). It is never the address,
+  and it is different on every edge, so it follows one client across the cells of one
+  edge and no further. Filter the list with `client_key` to follow one client.
+- The **snapshot sequence** is the revision of the signed snapshot the cell judged
+  the request under. The snapshot holds the domain's rules and its named IP lists, so
+  it identifies the rule and list content the request met.
+- Only a mitigated or shadow-matched request carries these two fields. A request
+  that no rule touched, and an event stored before cells logged them, shows them as
+  not recorded. They add up to 15 bytes to a mitigated line (budget 64) and 0 to
+  others.
+- Three signals are never recorded per request and are listed in
+  `trace.unavailable` and `meta.unavailable_signals`: the reputation band (reputation
+  runs in shadow mode), bot signals, and platform dataset versions (signed platform
+  datasets are not delivered to cells).
+
+**Attack episodes.** **Attack episodes** on the tab (and `GET
+/api/domains/{domain}/security/episodes`) groups blocked requests into one episode
+per attack. An episode starts at the first blocked minute, ends after 5 minutes
+without a blocked request, and is listed only when it blocked at least 20 requests.
+Each shows its start, end, blocked total, peak per minute, and its top five rules,
+paths, and client keys. Every column adds up to the blocked total: `unattributed`
+counts the blocked requests that carry no value in that column (a request refused by
+a rate limit or a challenge sets no rule, so most of an episode can be unattributed
+to a rule), and `beyond_top` counts the named values below the five listed. The
+panel shows both as "No rule recorded" and "Other rules" (or paths, client keys)
+under the list. The answer covers up to 24 hours, at most 20 episodes,
+newest first, from the same 7-day event store. `GET
+/api/domains/{domain}/security/client-keys` lists the 20 client keys with the most
+blocked requests in the range. Both are computed from stored events when asked, with
+bounded queries, and are never on the serving path.
+
+**Possible false positives.** **Possible false positives** on the tab (and `GET
+/api/domains/{domain}/security/false-positive-candidates`) lists the client keys
+that a rule or the managed firewall blocked and that then solved a challenge, so a
+person proved to be a browser and the rule may be too broad. A challenge prompt is
+not a block here. Each row shows the blocked and solved counts, the rule or reason
+that blocked the client most, and the time from the first block to the last solve.
+A solved challenge is the only allowed request that carries a client key in the
+log (reason `challenge_solved`, one short line per visitor per token lifetime), so
+allowed traffic costs no extra bytes. The list covers up to 24 hours and 20 keys.
+It is a list of candidates to review, not proof: a key is one client on one edge,
+so the same person can appear once for each edge, and it shows only while a
+challenge rule or an incident challenge is active.
+
+**Not built.** The bot and reputation breakdowns are not built: the cells do not
+log bot signals, and reputation runs in shadow mode. The false-positives endpoint
+names both as unavailable in `meta.unavailable`. The rule match counts are in the
+rule list.
 
 ### Security alerts
 
@@ -451,9 +765,10 @@ is `PUT /api/domains/{domain}/security/alert` with `threshold` (1 to 1,000,000) 
 - The count is the blocked, challenged, and rate-limited requests that all cells
   report for the domain, from firewall rules, platform rulesets, and the managed
   firewall. Requests that a rule only logs are not counted.
-- **One alert per attack.** After an alert the domain stays quiet for an hour, even
-  while the attack continues, then alerts again if the count is still over the
-  threshold. The check runs every minute.
+- **One alert per attack.** An attack is one episode: it lasts while blocked requests
+  keep arriving and ends after 5 quiet minutes. You get one alert when the count
+  reaches the threshold, however long the attack runs, and another only for a later
+  attack. The check runs every minute.
 - The notification names the domain, the count, and the period. It goes to
   administrator channels and to the channels of users assigned to the domain that
   chose the event **Mitigated requests above threshold**.

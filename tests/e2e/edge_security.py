@@ -284,7 +284,8 @@ def curl(hostname: str, path: str = "/", method: str = "GET", headers: tuple[str
 
 def status(response: subprocess.CompletedProcess[str], expected: int, reason: str | None = None) -> None:
     assert f"HTTP/1.1 {expected}" in response.stdout, response.stdout + response.stderr
-    if reason:
+    # An unrouted host gets the neutral edge page, which names no reason; every other refusal still carries it in this snapshot.
+    if reason and reason != "unknown_host":
         assert f"X-CDNF-Security-Reason: {reason}".lower() in response.stdout.lower(), response.stdout
 
 
@@ -323,7 +324,7 @@ def main() -> None:
             "--tmpfs", "/var/cache/nginx:rw,size=64m", "--tmpfs", "/var/lib/nginx/tmp:rw,size=32m",
             "--memory", "512m", "--cpus", "0.5", "--pids-limit", "96",
             "--ulimit", "nofile=65536:65536",
-            "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", "EDGE_STATUS_TOKEN=runtime-test-token",
+            "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", "EDGE_STATUS_TOKEN=runtime-test-token", "-e", "EDGE_ACCESS_LOG_STDOUT=true",
             "-e", "GEOIP_DATABASE=/mmdb/GeoLite2-City.mmdb", "-v", f"{directory}:/var/lib/cdnfoundry/runtime:ro",
             "-v", f"{temporary / 'tls.crt'}:/run/edge/tls.crt:ro", "-v", f"{temporary / 'tls.key'}:/run/edge/tls.key:ro",
             "-v", f"{MMDB_VOLUME}:/mmdb:ro", "cdnfoundry/edge-runtime:e2e")
@@ -332,6 +333,13 @@ def main() -> None:
             time.sleep(1.2)
             status(curl("unknown.example"), 421, "unknown_host")
             status(curl("healthy.example", method="TRACE"), 405, "invalid_method")
+            # A method the domain does not allow is refused before the rules run, and is still recorded with where it came from
+            # (8.8.8.8 resolves to US). The allowed methods here are GET, HEAD and POST.
+            status(curl("healthy.example", method="PUT", headers=("X-Forwarded-For: 8.8.8.8",)), 405, "invalid_method")
+            time.sleep(1.5)
+            early = run("docker", "logs", NAME, check=False)
+            early_lines = [line for line in (early.stdout + early.stderr).splitlines() if '"method":"PUT"' in line and '"security_reason":"invalid_method"' in line]
+            assert early_lines and all('"country":"US"' in line and '"client_ip":"8.8.8.8"' in line for line in early_lines), early_lines or "no access log line for the early refusal"
             status(curl("body.example", method="POST", data="0123456789"), 413, "body_too_large")
             status(curl("ipv4.example"), 403, "custom_rule_block")
             ipv6 = run("docker", "run", "--rm", "--network", f"container:{NAME}", "curlimages/curl:8.16.0", "-g", "-sS", "-D", "-", "-o", "/dev/null", "-H", "Host: ipv6.example", "http://[::1]:8080/", check=False)

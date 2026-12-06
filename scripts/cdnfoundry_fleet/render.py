@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import ipaddress
 import json
 import os
 import shutil
@@ -9,7 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import ha, management as mg
+from . import databases, ha, management as mg
+from .actions import ORIGIN_PROBE_ACTIVATION
 from .certs import PKI
 from .common import RenderError, atomic_write, quote_env, sync_tree, sync_directory, exchange_directories
 from .firewall import fleet_addresses, render_firewall_script
@@ -23,12 +25,43 @@ from .compose import (
 )
 from .state import FleetState
 
+HEALTH_WAIT_PY = '''import json, subprocess, sys, time
+targets = set(sys.argv[1].split())
+compose = ["docker", "compose", "--env-file", ".env.prod", *sys.argv[2:]]
+deadline = time.monotonic() + 300
+pending = sorted(targets)
+while pending:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        sys.exit("Services did not become healthy within 300s: " + ", ".join(pending))
+    raw = subprocess.check_output([*compose, "ps", "--all", "--format", "json", *sorted(targets)],
+                                  text=True, timeout=min(20, remaining))
+    rows = []
+    for line in raw.splitlines():
+        if line.strip():
+            value = json.loads(line)
+            rows.extend(value if isinstance(value, list) else [value])
+    states = {name: [] for name in targets}
+    for row in rows:
+        name = row.get("Service")
+        if name in states:
+            if row.get("State") in {"exited", "dead"}:
+                sys.exit("Service stopped before becoming healthy: " + name)
+            states[name].append(row.get("State") == "running" and row.get("Health") == "healthy")
+    pending = sorted(name for name, values in states.items() if not values or not all(values))
+    if pending:
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+'''
+
+
 class Renderer:
-    def __init__(self, repo_root: Path, store: FleetState, output_dir: Path, *, dry_run: bool = False) -> None:
+    def __init__(self, repo_root: Path, store: FleetState, output_dir: Path, *, dry_run: bool = False,
+                 origin_probe_allowed: bool = False) -> None:
         self.repo_root = repo_root.resolve()
         self.store = store
         self.output_dir = output_dir.resolve()
         self.dry_run = dry_run
+        self.origin_probe_allowed = origin_probe_allowed
         self.pki = PKI(store.pki_dir, dry_run=dry_run)
 
     def render(self, state: dict[str, Any], *, node_name: str | None = None) -> list[Path]:
@@ -66,7 +99,18 @@ class Renderer:
             if not activated and candidate.exists():
                 shutil.rmtree(candidate)
 
+    @staticmethod
+    def _with_database_settings(state: dict[str, Any]) -> dict[str, Any]:
+        """The fleet-wide database choice becomes environment on every control node, beneath the node's own extra_env, which still wins."""
+        derived = {**databases.remote_environment(state, "control"), **(databases.remote_environment(state, "usage") if databases.effective_usage_mode(state) == "remote" else {})}
+        if not derived:
+            return state
+        merged = {**state, "nodes": {name: ({**node, "extra_env": {**derived, **node.get("extra_env", {})}} if node["role"] == "control" else node)
+                                     for name, node in state["nodes"].items()}}
+        return merged
+
     def _render_generation(self, state: dict[str, Any], *, node_name: str | None = None) -> list[Path]:
+        state = self._with_database_settings(state)
         names = [node_name] if node_name else sorted(state["nodes"])
         rendered: list[Path] = []
         for name in names:
@@ -96,6 +140,7 @@ class Renderer:
             monitoring_enabled=monitoring_enabled,
             logs_enabled=logs_enabled,
             monitoring_host=monitoring_host or watcher,
+            origin_probe=self._origin_probe_enabled(state, node),
         )
         if watcher:
             ha.restrict_to_watcher(filtered["services"])
@@ -214,6 +259,8 @@ class Renderer:
                 # image's non-root service user without exposing credentials to all users.
                 services[service].setdefault("group_add", []).append("82")
         ha.apply_compose(state, node, services)
+        if node["role"] == "usage":
+            self._apply_usage_database(state, node, services)
         if node["role"] == "control" and self._uses_remote_control_db(node):
             # External PostgreSQL is selected with DB_URL or a DB_HOST other than the
             # Compose service name. Remove the embedded database and every dependency
@@ -238,6 +285,96 @@ class Renderer:
                     depends.pop("control-db", None)
                 elif isinstance(depends, list):
                     service["depends_on"] = [name for name in depends if name != "control-db"]
+
+    def _usage_password(self, state: dict[str, Any], node: dict[str, Any]) -> str:
+        """The usage node holds the one password; the control nodes read the same value. Without a usage node a control node may carry its own."""
+        if node["role"] == "usage":
+            return self._optional_node_secret("usage-db-password", node)
+        if databases.effective_usage_mode(state) == "remote":
+            path = self.store.secret_path("usage-db-password")
+            if self.dry_run:
+                return "dry-run-usage-db-password-placeholder"
+            if not path.exists():
+                raise RenderError("The usage database is remote; store its password with `set-secret --secret usage-db-password --from-file <file>`")
+            return self.store.read_secret("usage-db-password")
+        usage = self.usage_node(state)
+        return self._optional_node_secret("usage-db-password", usage if usage is not None else node)
+
+    @staticmethod
+    def usage_node(state: dict[str, Any]) -> dict[str, Any] | None:
+        """The one enabled usage-role node, if the fleet has one."""
+        return next((n for n in state["nodes"].values() if n["role"] == "usage" and n.get("enabled", True)), None)
+
+    def _grafana_usage_environment(self, state: dict[str, Any], node: dict[str, Any], values: dict[str, str]) -> dict[str, str]:
+        """Where Grafana's usage panels read: the control database unless usage lives on its own server."""
+        if node["role"] not in {"control", "monitoring"}:
+            return {}
+        mode = databases.effective_usage_mode(state)
+        if mode == "colocated":
+            return {"GRAFANA_USAGE_POSTGRES_HOST": values["GRAFANA_POSTGRES_HOST"], "GRAFANA_USAGE_POSTGRES_PORT": values["GRAFANA_POSTGRES_PORT"],
+                    "GRAFANA_USAGE_POSTGRES_DATABASE": values["GRAFANA_POSTGRES_DATABASE"], "GRAFANA_USAGE_POSTGRES_SSLMODE": values["GRAFANA_POSTGRES_SSLMODE"],
+                    "GRAFANA_USAGE_POSTGRES_SSLROOTCERT": values.get("GRAFANA_POSTGRES_SSLROOTCERT", "")}
+        if mode == "node":
+            usage = self.usage_node(state)
+            assert usage is not None
+            host, port, database, user, sslmode, ca = usage["public_ipv4"], "5432", "cdnfoundry_usage", "cdnfoundry_usage", "verify-full", True
+        else:
+            entry = databases.settings(state, "usage")
+            host, port, database, user, sslmode, ca = str(entry["host"]), str(entry["port"]), entry["database"], entry["username"], entry["sslmode"], bool(entry.get("ca"))
+        root = "/run/secrets/usage-db-ca.crt" if ca else ""
+        result = {"GRAFANA_USAGE_POSTGRES_HOST": host, "GRAFANA_USAGE_POSTGRES_PORT": port, "GRAFANA_USAGE_POSTGRES_DATABASE": database,
+                  "GRAFANA_USAGE_POSTGRES_SSLMODE": sslmode, "GRAFANA_USAGE_POSTGRES_SSLROOTCERT": root,
+                  # The provisioning step creates Grafana's read-only role on that server with the usage credentials.
+                  "GRAFANA_USAGE_PROVISION_HOST": host, "GRAFANA_USAGE_PROVISION_PORT": port, "GRAFANA_USAGE_PROVISION_DATABASE": database,
+                  "GRAFANA_USAGE_PROVISION_USER": user, "GRAFANA_USAGE_PROVISION_PASSWORD": self._usage_password(state, node), "GRAFANA_USAGE_PROVISION_SSLMODE": sslmode}
+        if mode == "remote" and ca and node["role"] == "monitoring":
+            result["USAGE_DB_CA_FILE"] = f"./{databases.CA_DIRECTORY}/usage-ca.crt"
+        return result
+
+    def _usage_hba(self, state: dict[str, Any]) -> str:
+        """Only the control nodes may connect, only over TLS, only with a password; the node's own containers use the socket."""
+        lines = [
+            "# Rendered by cdnfoundry-fleet. The usage database accepts the control nodes over TLS with a password, and nothing else.",
+            "local all all trust",
+            "host all all 127.0.0.1/32 trust",
+            "host all all ::1/128 trust",
+        ]
+        for control in sorted((n for n in state["nodes"].values() if n["role"] == "control" and n.get("enabled", True)), key=lambda n: n["name"]):
+            for field in ("public_ipv4", "public_ipv6", "bind_ipv4", "bind_ipv6"):
+                value = control.get(field)
+                if value and value not in {"0.0.0.0", "::"}:
+                    address = ipaddress.ip_address(value)
+                    line = f"hostssl cdnfoundry_usage cdnfoundry_usage {address}/{32 if address.version == 4 else 128} scram-sha-256"
+                    if line not in lines:
+                        lines.append(line)
+        # Grafana reads the usage view with its own read-only role, from the hosts that run it: a control node, or the monitoring host.
+        for reader in sorted((n for n in state["nodes"].values() if n["role"] in {"control", "monitoring"} and n.get("enabled", True)), key=lambda n: n["name"]):
+            for field in ("public_ipv4", "public_ipv6", "bind_ipv4", "bind_ipv6"):
+                value = reader.get(field)
+                if value and value not in {"0.0.0.0", "::"}:
+                    address = ipaddress.ip_address(value)
+                    line = f"hostssl cdnfoundry_usage cdnf_grafana {address}/{32 if address.version == 4 else 128} scram-sha-256"
+                    if line not in lines:
+                        lines.append(line)
+        return "\n".join(lines) + "\n"
+
+    def _apply_usage_database(self, state: dict[str, Any], node: dict[str, Any], services: dict[str, Any]) -> None:
+        """TLS from the node's fleet certificate, the generated access rules, and one listener on the node's bind address."""
+        service = services.get("usage-db")
+        if service is None:
+            raise RenderError(f"Usage node {node['name']} does not contain the usage-db service")
+        bind = node.get("bind_ipv4") or "0.0.0.0"
+        tls = "/var/lib/postgresql/tls"
+        service["command"] = [
+            "sh", "-ec",
+            f"install -d -o postgres -g postgres -m 700 {tls} && "
+            f"install -o postgres -g postgres -m 600 /run/usage-tls/node.key {tls}/server.key && "
+            f"install -o postgres -g postgres -m 644 /run/usage-tls/node.crt {tls}/server.crt && "
+            f"exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file={tls}/server.crt -c ssl_key_file={tls}/server.key "
+            "-c ssl_min_protocol_version=TLSv1.2 -c password_encryption=scram-sha-256 -c hba_file=/etc/postgresql/pg_hba.conf -c listen_addresses=*",
+        ]
+        service["ports"] = [f"{bind}:5432:5432/tcp"]
+        service.setdefault("volumes", []).extend(["./pki:/run/usage-tls:ro", "./usage/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro"])
 
     def _environment(
         self,
@@ -291,14 +428,9 @@ class Renderer:
             "EDGE_STATE_ENCRYPTION_KEY_FILE": "/dev/shm/cdnfoundry/edge-state-encryption.key",
             # A PoP that also runs a DNS node lets its agent drive the node's local PowerDNS API.
             "EDGE_DNS_API_URL": "http://pdns-auth:8081" if node["role"] == "dns-edge" else "",
+            # Without the worker socket the agent reports worker_unavailable; it never probes on the serving agent.
+            "EDGE_PROBE_SOCKET": "/run/probe/probe.sock" if node["role"] in {"edge", "dns-edge"} else "",
             "EDGE_DNS_API_KEY": self._optional_node_secret("pdns-api-key", node) if node["role"] == "dns-edge" else "",
-            "MANAGEMENT_NETWORKS": self._management_networks(state),
-            "CONTROL_PUBLIC_IPV4_ALLOWLIST": self._control_allowlist(state),
-            "EDGE_PUBLIC_IPV4_ALLOWLIST": self._edge_allowlist(state),
-            "LOG_SOURCE_IPV4_ALLOWLIST": self._all_public_ipv4(state),
-            "CONTROL_PUBLIC_IPV6_ALLOWLIST": self._control_allowlist(state, family=6),
-            "EDGE_PUBLIC_IPV6_ALLOWLIST": self._edge_allowlist(state, family=6),
-            "LOG_SOURCE_IPV6_ALLOWLIST": self._all_public_ipv6(state),
             "LOG_ROLE": node["role"],
             "LOG_HOST": node["name"],
             "LOG_COLLECTOR_ID": node["name"],
@@ -312,6 +444,7 @@ class Renderer:
             "CDNF_TELEMETRY_REGION": node["region"],
             "EDGE_BOOTSTRAP_TOKEN": self._optional_node_secret("edge-bootstrap-token", node),
             "PDNS_DB_PASSWORD": self._optional_node_secret("pdns-db-password", node),
+            "USAGE_DB_PASSWORD": self._usage_password(state, node),
             "PDNS_API_KEY": self._optional_node_secret("pdns-api-key", node),
             "RESTIC_REPOSITORY": state["features"]["backups"].get("repository") or "",
             "RESTIC_PASSWORD_FILE": "./secrets/restic-password",
@@ -402,11 +535,22 @@ class Renderer:
             "GRAFANA_POSTGRES_DATABASE": "cdnf",
             "GRAFANA_POSTGRES_USER": "cdnf_grafana",
             "GRAFANA_POSTGRES_SSLMODE": "disable",
+            "GRAFANA_USAGE_POSTGRES_HOST": "control-db",
+            "GRAFANA_USAGE_POSTGRES_PORT": "5432",
+            "GRAFANA_USAGE_POSTGRES_DATABASE": "cdnf",
+            "GRAFANA_USAGE_POSTGRES_SSLMODE": "disable",
             "GRAFANA_POSTGRES_PROVISION_HOST": "control-db",
             "GRAFANA_POSTGRES_PROVISION_PORT": "5432",
         }
         explicit_env = node.get("extra_env", {})
         derived_env: set[str] = set()
+        usage = self.usage_node(state)
+        if node["role"] == "control" and usage is not None and databases.effective_usage_mode(state) == "node":
+            # The control plane connects to the fleet's usage node over TLS, verified against the fleet CA, at the address in its certificate.
+            for key, value in {"USAGE_DB_HOST": usage["public_ipv4"], "USAGE_DB_PORT": "5432", "USAGE_DB_SSLMODE": "verify-full"}.items():
+                if key not in explicit_env:
+                    values[key] = value
+                    derived_env.add(key)
         values.update(explicit_env)
         if node["role"] in {"edge", "dns-edge"} and values.get("EDGE_BOOTSTRAP_TOKEN") and not values.get("EDGE_ID"):
             raise RenderError(
@@ -425,6 +569,7 @@ class Renderer:
                     "GRAFANA_POSTGRES_HOST": remote_host,
                     "GRAFANA_POSTGRES_PORT": remote_port,
                     "GRAFANA_POSTGRES_SSLMODE": remote_sslmode,
+                    "GRAFANA_POSTGRES_DATABASE": values.get("DB_DATABASE", "cdnf"),
                 }
                 for key, value in defaults.items():
                     if key not in explicit_env:
@@ -449,11 +594,19 @@ class Renderer:
                 "GRAFANA_POSTGRES_SSLMODE": explicit_env.get("GRAFANA_POSTGRES_SSLMODE")
                 or control_env.get("DB_SSLMODE", "verify-full"),
                 "DB_SSLMODE": control_env.get("DB_SSLMODE", "verify-full"),
+                "GRAFANA_POSTGRES_SSLROOTCERT": control_env.get("GRAFANA_POSTGRES_SSLROOTCERT", ""),
+                "GRAFANA_POSTGRES_DATABASE": control_env.get("DB_DATABASE", "cdnf"),
             }
+            if control_env.get("DB_CA_FILE"):
+                defaults["DB_CA_FILE"] = control_env["DB_CA_FILE"]
             for key, value in defaults.items():
                 if key not in explicit_env:
                     values[key] = value
                     derived_env.add(key)
+        for key, value in self._grafana_usage_environment(state, node, values).items():
+            if key not in explicit_env:
+                values[key] = value
+                derived_env.add(key)
         values.update(ha.environment(state, node))
         missing = sorted(key for key in needed if key not in values)
         if missing:
@@ -467,7 +620,9 @@ class Renderer:
         if node["role"] == "dns-edge":
             always |= {"EDGE_DNS_API_URL", "EDGE_DNS_API_KEY"}
         if node["role"] == "control":
-            always |= {"PDNS_DB_PASSWORD", "PDNS_API_KEY"} | ha.always_variables(state, node)
+            always |= {"PDNS_DB_PASSWORD", "PDNS_API_KEY", "USAGE_DB_PASSWORD"} | ha.always_variables(state, node)
+        if node["role"] == "usage":
+            always |= {"USAGE_DB_PASSWORD"}
         if state["features"]["logs"]["mode"] == "centralized":
             always |= {
                 "LOG_ROLE", "LOG_HOST", "LOG_COLLECTOR_ID", "LOKI_ENDPOINT",
@@ -590,7 +745,7 @@ class Renderer:
 
     def _copy_runtime_files(self, compose: dict[str, Any], destination: Path) -> None:
         for relative in sorted(bind_mount_sources(compose)):
-            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls'}:
+            if relative.parts and relative.parts[0] in {'generated', 'pki', 'secrets', 'ha', 'tls', 'usage', 'databases'}:
                 continue
             source = (self.repo_root / relative).resolve()
             try:
@@ -625,11 +780,17 @@ class Renderer:
     ) -> None:
         secrets_dir = destination / "secrets"
         secrets_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if node["role"] == "usage":
+            atomic_write(destination / "usage" / "pg_hba.conf", self._usage_hba(state), 0o644)
+        if (node["role"] == "control" or monitoring_host) and not self.dry_run:
+            databases.copy_ca_files(state, self.store.state_dir, destination)
         if node["role"] == "control" or monitoring_host:
             # The bundle directory is mode 0700. Group-read permission is required by
             # the non-root PHP and Prometheus processes after start.sh restricts the
             # file to the PHP worker group and grants Prometheus that same group.
             atomic_write(secrets_dir / "metrics-token", self.store.read_secret("metrics-token") + "\n", 0o640)
+        if node["role"] == "control" or monitoring_host:
+            self._write_allowlists(state, destination / "generated" / "allowlists")
         if node["role"] == "control":
             atomic_write(secrets_dir / "valkey.conf", ha.valkey_config(state, node, self.store.read_secret("valkey-password")), 0o640)
             ha.write_files(self.store, self.repo_root, state, node, destination)
@@ -668,6 +829,29 @@ class Renderer:
             atomic_write(generated / "prometheus-probe-targets.yml", self._prometheus_probe_targets(state), 0o644)
             atomic_write(generated / "prometheus-log-targets.yml", self._prometheus_service_targets(state, "logs", node), 0o644)
             atomic_write(generated / "geo-routing-policy.json", json.dumps(self._geo_policy(state), indent=2) + "\n", 0o600)
+
+    def _write_allowlists(self, state: dict[str, Any], directory: Path) -> None:
+        """The address lists the gateways and the control plane read, one small file each in one directory that the services mount.
+
+        A list lives in a file and not in a container environment value, because an environment value is fixed when the
+        container is created: changing it means recreating the container, while a file in this directory is read again when
+        the gateway reloads its configuration (and by the control plane on the next request). Each `.caddy` file holds one
+        matcher line that the gateway configuration imports.
+        """
+        def matcher(*lists: str) -> str:
+            return "remote_ip " + " ".join(item for item in lists if item) + "\n"
+
+        management = self._management_networks(state)
+        edge4, edge6 = self._edge_allowlist(state), self._edge_allowlist(state, family=6)
+        control4, control6 = self._control_allowlist(state), self._control_allowlist(state, family=6)
+        log4, log6 = self._all_public_ipv4(state), self._all_public_ipv6(state)
+        # An empty management list restricts nothing in the gateway (it matches every address), and means "no restriction" for the control plane.
+        atomic_write(directory / "management-networks.caddy", matcher(management or "0.0.0.0/0 ::/0"), 0o644)
+        atomic_write(directory / "management-networks.txt", management + "\n", 0o644)
+        atomic_write(directory / "log-sources.caddy", matcher(log4, log6), 0o644)
+        atomic_write(directory / "telemetry-log-sources.caddy", matcher(edge4, edge6, log4, log6), 0o644)
+        atomic_write(directory / "clickhouse-sources.caddy", matcher(edge4, edge6, control4, control6), 0o644)
+        directory.chmod(0o755)  # atomic_write keeps a new directory private; the gateway and the web workers run as other users
 
     def _write_pdns_config(self, node: dict[str, Any], destination: Path) -> None:
         # The control host's primary has a database; a node has only an API key.
@@ -825,8 +1009,8 @@ exec python3 ./reconcile-pdns-password.py
         vector_buffers = ""
         if "vector" in compose.get("services", {}):
             vector_buffers = """
-Vector reserves bounded disk buffers for billing, security, and DNS telemetry.
-The security and DNS buffers each use the Vector-supported minimum of
+Vector reserves bounded disk buffers for billing, security, DNS and origin probes.
+The security, DNS and origin probe buffers each use the Vector-supported minimum of
 268435488 bytes. A config validation alone does not instantiate these buffers;
 confirm that the `vector` container is healthy and logs `Vector has started`.
 """
@@ -946,7 +1130,7 @@ docker compose --env-file .env.prod logs --since 10m --no-color
 
 ## Upgrade and rollback
 
-Replace the bundle atomically, run `./validate.sh`, pull images, then use `./start.sh`. If validation or startup fails, restore the `.previous` bundle and rerun `./start.sh`. Never use `docker compose down -v` and never delete PostgreSQL, Valkey, ClickHouse, Loki, Prometheus, Grafana, edge-agent-state, cache, or MMDB volumes. The edge-runtime-memory volume is tmpfs; restore it from the encrypted snapshot with the external recovery key.
+Update the bundle files in place (never rename the directory away from running containers), run `./validate.sh`, pull images, then use `./start.sh`. If validation or startup fails, restore the `.previous` bundle and rerun `./start.sh`. Never use `docker compose down -v` and never delete PostgreSQL, Valkey, ClickHouse, Loki, Prometheus, Grafana, edge-agent-state, cache, or MMDB volumes. The edge-runtime-memory volume is tmpfs; restore it from the encrypted snapshot with the external recovery key.
 
 ## Cleanup
 
@@ -964,6 +1148,8 @@ After successful validation and the retention period, securely remove obsolete t
             rows.append("| TCP 80/443 | Public operator UI/API |")
             rows.append("| TCP 8443 | Edge nodes only |")
             rows.append("| TCP/UDP 5300 | DNS node addresses only (TSIG-signed zone transfers from the hidden primary) |")
+        if role == "usage":
+            rows.append("| TCP 5432 | Control nodes only: TLS and a password; the firewall admits fleet addresses |")
         rows.append("| TCP 9100 | Monitoring host/private monitoring network only |")
         return "\n".join(rows)
 
@@ -987,10 +1173,10 @@ docker compose --env-file .env.prod --profile '*' ps
                 "'i=0; until pg_isready -q -h 127.0.0.1 -U cdnf -d cdnf; do i=$((i+1)); [ \"$i\" -lt 60 ] || exit 1; sleep 2; done'\n"
             )
             return (
-                f"docker compose --env-file .env.prod up -d --wait {dependencies}\n"
+                f"docker compose --env-file .env.prod up -d --wait --wait-timeout 180 {dependencies}\n"
                 f"{ready}"
                 "docker compose --env-file .env.prod --profile tools run --rm migrate\n"
-                "docker compose --env-file .env.prod up -d --wait pdns-db\n"
+                "docker compose --env-file .env.prod up -d --wait --wait-timeout 180 pdns-db\n"
                 "docker compose --env-file .env.prod exec -T pdns-db "
                 "sh /usr/local/bin/ensure-pdns-runtime.sh\n"
                 "docker compose --env-file .env.prod --profile tools run --rm pdns-migrate"
@@ -1093,11 +1279,17 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             profiles.append("control")
         if node["role"] in {"dns", "dns-edge"}:
             profiles.append("dns")
+        if node["role"] == "usage":
+            profiles.append("usage")
         if self._is_monitoring_host(state, node) or ha.is_watcher(state, node):
             profiles.append("telemetry")
         if state["features"]["logs"]["mode"] == "centralized":
             profiles.append("logs")
         return " ".join(f"--profile {profile}" for profile in profiles)
+
+    def _origin_probe_enabled(self, state: dict[str, Any], node: dict[str, Any]) -> bool:
+        return (self.origin_probe_allowed and node["role"] in {"edge", "dns-edge"}
+                and state["features"].get("origin_probe", {}).get("mode") == "enabled")
 
     def _start_script(self, state: dict[str, Any], node: dict[str, Any]) -> str:
         standby_script = ha.start_script(state, node)
@@ -1107,7 +1299,7 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
         if self._is_monitoring_host(state, node):
             # The telemetry schema is migrated the same way as the databases: explicitly, once per version.
             clickhouse_migration = (
-                "docker compose --env-file .env.prod --profile telemetry up -d --wait clickhouse\n"
+                "docker compose --env-file .env.prod --profile telemetry up -d --wait --wait-timeout 300 clickhouse\n"
                 "docker compose --env-file .env.prod --profile telemetry --profile tools run --rm clickhouse-migrate"
             )
             migration = clickhouse_migration if migration.startswith("#") else f"{migration}\n{clickhouse_migration}"
@@ -1116,7 +1308,8 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             f"""docker compose --env-file .env.prod {profiles} up -d
 # Compose --wait fails on services whose healthcheck is explicitly disabled
 # (for example Loki, whose image has no probe binary). Start every service,
-# then wait only for services that define an active healthcheck.
+# then wait only for services that define an active healthcheck. An existing
+# unhealthy container gets the same bounded recovery window as a new one.
 healthy_services="$(docker compose --env-file .env.prod {profiles} config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
@@ -1126,13 +1319,16 @@ print(" ".join(sorted(
 )))
 ')"
 if [ -n "$healthy_services" ]; then
-    docker compose --env-file .env.prod {profiles} up -d --wait --wait-timeout 300 $healthy_services
+    python3 - "$healthy_services" {profiles} <<'PY'
+{HEALTH_WAIT_PY}PY
 fi"""
             if profiles
             else ":"
         )
         enrollment_validation = ""
+        origin_probe_activation = ""
         if node["role"] in {"edge", "dns-edge"}:
+            origin_probe_activation = ORIGIN_PROBE_ACTIVATION
             enrollment_validation = """# Resolve the host's current enrollment through Compose; never source env files.
 edge_identity_state="$(python3 -c '
 import json, subprocess, sys, uuid
@@ -1207,6 +1403,12 @@ done
 ./firewall.sh
 {enrollment_validation}{migration}
 {activation}
+{origin_probe_activation}
+# The log collector follows containers by ID. A container Compose recreated, or a one-shot that ran and was removed, leaves an ID it keeps
+# asking Docker about, so it reports delivery errors until it restarts. Restart it after activation when it runs on this node.
+if docker compose --env-file .env.prod ps --status running --services 2>/dev/null | grep -qx log-collector; then
+    docker compose --env-file .env.prod restart log-collector
+fi
 docker compose --env-file .env.prod ps
 """
 
@@ -1234,6 +1436,7 @@ docker compose --env-file .env.prod ps
         enabled = [node for node in state["nodes"].values() if node["enabled"]]
         groups = [
             {"label": "Dedicated monitoring data services", "nodes": [n["name"] for n in enabled if n["role"] == "monitoring"]},
+            {"label": "Dedicated usage database", "nodes": [n["name"] for n in enabled if n["role"] == "usage"]},
             {"label": "Control-plane database, Valkey, migrations, and control services", "nodes": [n["name"] for n in enabled if n["role"] == "control"]},
             {"label": "Local PostgreSQL, PowerDNS migrations, and authoritative DNS", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
             {"label": "Edge runtime and gateways", "nodes": [n["name"] for n in enabled if n["role"] in {"edge", "dns-edge"}]},

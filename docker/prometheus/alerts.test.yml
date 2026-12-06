@@ -262,3 +262,202 @@ tests:
         summary: Emergency mode is switched on for a domain, pool, or the platform
         runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#emergency-mode
         dashboard_url: /d/cdnf-security-overview
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_cell_ruleset_mismatch{edge="1",pop="pop-a",pool="1",cell="cell-01"}
+    values: 0 1 1 1 1
+  - series: cdnfoundry_cell_ruleset_mismatch{edge="1",pop="pop-a",pool="1",cell="cell-02"}
+    values: 0 0 0 0 0
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: CellRulesetDiffers
+    exp_alerts: []
+  - eval_time: 4m
+    alertname: CellRulesetDiffers
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: noc
+        dashboard: cdnf-propagation
+        edge: "1"
+        pop: pop-a
+        pool: "1"
+        cell: cell-01
+      exp_annotations:
+        summary: A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
+        dashboard_url: /d/cdnf-propagation
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_waf_scoring_failures_recent
+    values: 0 3 3 3 3 3 3 3
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: WafScoringFailing
+    exp_alerts: []
+  - eval_time: 7m
+    alertname: WafScoringFailing
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: noc
+        dashboard: cdnf-waf
+      exp_annotations:
+        summary: The managed WAF could not score requests, so inline inspection with unadjusted rules decided them
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#waf-scoring-failing
+        dashboard_url: /d/cdnf-waf
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_dimension_health{dimension="serving",status="unhealthy"}
+    values: 0 0 0 0 0 0 0
+  - series: cdnfoundry_dimension_health{dimension="management",status="unhealthy"}
+    values: 0 0 0 0 0 0 0
+  - series: cdnfoundry_dns_deployments_customer_rejected
+    values: 30 30 30 30 30 30 30
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: CDNFoundryServingDimensionUnhealthy
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        dimension: serving
+        status: unhealthy
+        team: platform
+        dashboard: cdnf-control-plane
+      exp_annotations:
+        summary: The serving components of the platform are unhealthy
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+        dashboard_url: /d/cdnf-control-plane
+  # Thirty customer-rejected zones are customer health: no platform alert reads that series.
+  - eval_time: 6m
+    alertname: CDNFoundryDnsDeploymentsDrifted
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_origin_monitoring_enabled
+    values: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+  - series: cdnfoundry_origin_probe_oldest_pending_seconds
+    values: 0 0 0 700 760 820 880 940 1000 1060 1120 1180 1240 1300 1360 1420 1480 1540 1600 1660
+  - series: cdnfoundry_usage_incomplete_hours
+    values: 1+0x400
+  - series: cdnfoundry_usage_coverage_age_seconds
+    values: 11000+0x400
+  alert_rule_test:
+  # Monitoring on and a probe waiting more than ten minutes for five minutes.
+  - eval_time: 12m
+    alertname: OriginProbesBacklogged
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: platform
+        dashboard: cdnf-origin-health
+      exp_annotations:
+        summary: Origin probe tasks are waiting for an edge and active origin health is going stale
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
+        dashboard_url: /d/cdnf-origin-health
+  - eval_time: 3m
+    alertname: OriginProbesBacklogged
+    exp_alerts: []
+  - eval_time: 361m
+    alertname: UsageCoverageIncomplete
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+  - eval_time: 300m
+    alertname: UsageCoverageIncomplete
+    exp_alerts: []
+  - eval_time: 40m
+    alertname: UsageFinalizationStale
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: platform
+        dashboard: cdnf-control-plane
+      exp_annotations:
+        summary: Usage finalization is behind by more than three hours
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+        dashboard_url: /d/cdnf-control-plane
+- interval: 1m
+  # Monitoring off: a stale probe series is not an alert.
+  input_series:
+  - series: cdnfoundry_origin_monitoring_enabled
+    values: 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  - series: cdnfoundry_origin_probe_oldest_pending_seconds
+    values: 5000+0x14
+  alert_rule_test:
+  - eval_time: 13m
+    alertname: OriginProbesBacklogged
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: vector_buffer_size_bytes{component_id="clickhouse_edge",instance="vector-a"}
+    values: 0 800000000 800000000 800000000
+  - series: vector_buffer_max_size_bytes{component_id="clickhouse_edge",instance="vector-a"}
+    values: 1073741824 1073741824 1073741824 1073741824
+  - series: vector_buffer_size_bytes{component_id="clickhouse_security",instance="vector-a"}
+    values: 0 133000000 134094024 134094024
+  - series: vector_buffer_max_size_bytes{component_id="clickhouse_security",instance="vector-a"}
+    values: 268435488 268435488 268435488 268435488
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: TelemetryBufferNearLimit
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        component_id: clickhouse_edge
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+    - exp_labels:
+        severity: warning
+        component_id: clickhouse_security
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+  # The 256 MiB sink stops at one data file (134094024 bytes measured): half of its maximum, where the old alert at 80 percent of the maximum never fired.
+  - eval_time: 3m
+    alertname: TelemetryBufferFull
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        component_id: clickhouse_security
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A Vector telemetry buffer is full and is discarding new events without counting them
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        dashboard_url: /d/cdnf-telemetry-pipeline
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_usage_counter_disagreeing_rows
+    values: 0 0 2+0x200
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: UsageCountersDisagree
+    exp_alerts: []
+  - eval_time: 125m
+    alertname: UsageCountersDisagree
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+        dashboard_url: /d/cdnf-telemetry-pipeline

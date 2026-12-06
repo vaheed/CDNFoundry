@@ -56,6 +56,8 @@ WAF_PROFILES = {
             "off_categories": [], "off_rules": [], "log_only_rules": [], "exclusions": []},
     "balanced": {"name": "balanced", "paranoia_level": 1, "inbound_threshold": 5, "outbound_threshold": 4, "body_limit_bytes": 1048576,
                  "blocking": True, "off_categories": [], "off_rules": [], "log_only_rules": [], "exclusions": []},
+    "monitor": {"name": "monitor", "paranoia_level": 1, "inbound_threshold": 5, "outbound_threshold": 4, "body_limit_bytes": 1048576,
+                "blocking": False, "off_categories": [], "off_rules": [], "log_only_rules": [], "exclusions": []},
     "strict": {"name": "strict", "paranoia_level": 2, "inbound_threshold": 3, "outbound_threshold": 3, "body_limit_bytes": 262144,
                "blocking": True, "off_categories": [], "off_rules": [], "log_only_rules": [], "exclusions": []},
 }
@@ -64,12 +66,19 @@ local hosts = {}
 for name in string.gmatch(os.getenv("BENCH_HOSTS"), "[^,]+") do hosts[#hosts + 1] = name end
 local path = os.getenv("BENCH_PATH")
 local method = os.getenv("BENCH_METHOD") or "GET"
+local json_body = os.getenv("BENCH_JSON_BODY") == "1"
+local login_body = os.getenv("BENCH_LOGIN_BODY") == "1"
 local body = os.getenv("BENCH_BODY_BYTES") and string.rep("a", tonumber(os.getenv("BENCH_BODY_BYTES"))) or nil
 local counter = 0
 request = function()
     counter = counter + 1
     local headers = {Host = hosts[(counter % #hosts) + 1], ["User-Agent"] = "Mozilla/5.0 (X11; Linux x86_64) bench"}
     if body then headers["Content-Type"] = "application/x-www-form-urlencoded" end
+    if body and json_body then
+        headers["Content-Type"] = "application/json"
+        return wrk.format(method, path, headers, '{"messages":"' .. body .. '"}')
+    end
+    if body and login_body then return wrk.format(method, path, headers, "user=alice&field=" .. body) end
     return wrk.format(method, path, headers, body and ("field=" .. body) or nil)
 end
 done = function(summary, latency, requests)
@@ -152,7 +161,44 @@ def never_matching_rules(count: int) -> dict:
     }
 
 
-def runtime_document(hostnames: list[str], waf: str, certificate: str, private_key: str, cache_enabled: bool, request_rules: int = 0) -> dict:
+DETECTIONS = {
+    "credential_check": {"login_paths": [{"path": "/login", "format": "form", "username_field": "user", "password_field": "field"}], "body_bytes": 8192},
+    "sensitive_data": {"kinds": ["card", "iban", "private_key", "api_key"], "response_bytes": 16384},
+    "ai_protection": {"endpoints": ["/v1/chat"], "prompt_field": "messages", "body_bytes": 16384},
+}
+DETECTION_PATHS = {"credential_check": ("/login", "POST"), "sensitive_data": ("/page.html", "GET"), "ai_protection": ("/v1/chat", "POST")}
+
+
+def security_rule(identifier: int, conditions: list[dict], rate_limit: dict | None = None) -> dict:
+    rule = {"id": identifier, "name": None, "priority": identifier, "action": "block", "conditions": conditions}
+    if rate_limit:
+        rule["rate_limit"] = rate_limit
+    return rule
+
+
+def extra_security(args: argparse.Namespace) -> dict:
+    """Custom firewall rules that never match, and rate-limit rules that count every request but never trip, as the matrix asks."""
+    rules = [security_rule(index + 1, [{"field": "path", "operator": "equals", "value": f"/never-{index}"}]) for index in range(args.security_rules)]
+    for index in range(args.rate_limit_rules):
+        rules.append(security_rule(args.security_rules + index + 1, [{"field": "path", "operator": "starts_with", "value": "/"}],
+                                   {"key": "client_ip", "threshold": 1000000000, "period_seconds": 60, "duration_seconds": 10}))
+    extra = {"rules": rules}
+    if args.detection:
+        extra[args.detection] = DETECTIONS[args.detection]
+    return extra
+
+
+def waf_profile(args: argparse.Namespace) -> dict:
+    profile = dict(WAF_PROFILES[args.waf])
+    if args.log_only_rules:
+        catalog = json.loads((ROOT / "core/resources/contracts/crs-rules.json").read_text())["rules"]
+        identifiers = [int(entry["id"]) for entry in catalog][:args.log_only_rules]
+        profile["log_only_rules"] = identifiers
+    return profile
+
+
+def runtime_document(hostnames: list[str], waf: str, certificate: str, private_key: str, cache_enabled: bool, request_rules: int = 0,
+                     args: argparse.Namespace | None = None) -> dict:
     limits = {
         "requests_per_second": 1000000, "request_burst": 1000000, "connections_per_client": 100000,
         "connections_per_domain": 100000, "cache_admissions_per_second": 1000000,
@@ -172,8 +218,8 @@ def runtime_document(hostnames: list[str], waf: str, certificate: str, private_k
                            "connect_timeout_ms": 1000, "response_timeout_ms": 5000, "retry_count": 0, "websocket": False,
                            "health_check": None, "private_allowlist": ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"],
                            "blocked_networks": [], "blocked_addresses": []},
-                "security": {"limits": limits, "rules": []},
-                "waf": WAF_PROFILES[waf],
+                "security": {"limits": limits, "rules": [], **(extra_security(args) if args else {})},
+                "waf": waf_profile(args) if args else WAF_PROFILES[waf],
                 "tls": {"mode": "custom", "certificate_id": "bench"},
                 **({"rules": never_matching_rules(request_rules)} if request_rules else {}),
             } for index, hostname in enumerate(hostnames)
@@ -181,13 +227,76 @@ def runtime_document(hostnames: list[str], waf: str, certificate: str, private_k
     }
 
 
-def bench_server_config(source: pathlib.Path) -> str:
+def accounting_counter_fixture(domains: int) -> str:
+    """Cost experiment only: seven fixed keys per assigned domain, shared by all workers.
+
+    Preallocation and incr without an initial value prevent request-driven allocation
+    or LRU eviction. The fallback is also preallocated; no request creates a key.
+    This deliberately has no journal or production accounting claim.
+    """
+    return """
+lua_shared_dict accounting_cost 16m;
+init_by_lua_block {
+    accounting_cost_keys = {}
+    local dictionary = ngx.shared.accounting_cost
+    for domain = 0, %d do
+        local keys = {}
+        for measure = 1, 7 do
+            keys[measure] = domain .. ":" .. measure
+            local ok, err, evicted = dictionary:safe_set(keys[measure], 0)
+            assert(ok and not evicted, err or "accounting fixture capacity exceeded")
+        end
+        accounting_cost_keys[domain] = keys
+    end
+    accounting_cost_free = dictionary:free_space()
+}
+""" % domains
+
+
+ACCOUNTING_LOG = """
+if ngx.var.uri == "/__accounting_cost" then return end
+local dictionary = ngx.shared.accounting_cost
+local keys = accounting_cost_keys[tonumber(ngx.var.cdn_domain_id)] or accounting_cost_keys[0]
+local cached = ngx.var.upstream_cache_status == "HIT"
+dictionary:incr(keys[1], 1)
+dictionary:incr(keys[2], tonumber(ngx.var.request_length) or 0)
+dictionary:incr(keys[3], tonumber(ngx.var.body_bytes_sent) or 0)
+dictionary:incr(keys[4], cached and 1 or 0)
+dictionary:incr(keys[5], cached and (tonumber(ngx.var.body_bytes_sent) or 0) or 0)
+dictionary:incr(keys[6], (not cached and ngx.var.upstream_addr ~= "") and 1 or 0)
+dictionary:incr(keys[7], ngx.var.cdn_security_action ~= "allow" and 1 or 0)
+"""
+
+
+def bench_server_config(source: pathlib.Path, accounting_domains: int = 0) -> str:
     text = source.read_text()
     text, rate = re.subn(r"zone=client_requests:10m rate=100r/s;", "zone=client_requests:10m rate=1000000r/s;", text)
     text, conn = re.subn(r"limit_conn client_connections 64;", "limit_conn client_connections 60000;", text)
     text, host = re.subn(r"limit_conn hostname_connections 512;", "limit_conn hostname_connections 60000;", text)
     if not (rate and conn and host):
         raise RuntimeError("edge-runtime.conf no longer has the per-client limits this benchmark lifts")
+    if accounting_domains:
+        marker = 'log_by_lua_block { require("runtime").finish() }'
+        if text.count(marker) != 1:
+            raise RuntimeError("accounting fixture requires the runtime log hook")
+        text = accounting_counter_fixture(accounting_domains) + text.replace(
+            marker, 'log_by_lua_block { require("runtime").finish() ' + ACCOUNTING_LOG + ' }')
+        health = 'location = /healthz { access_log off; return 200 "ok\\n"; }'
+        if text.count(health) != 1:
+            raise RuntimeError("accounting fixture requires the private health location")
+        text = text.replace(health, health + """
+    location = /__accounting_cost {
+        access_log off;
+        content_by_lua_block {
+            local dictionary = ngx.shared.accounting_cost
+            local total = 0
+            for _, keys in pairs(accounting_cost_keys) do total = total + dictionary:get(keys[1]) end
+            ngx.say(require('cjson').encode({requests=total, free_bytes=dictionary:free_space(),
+                allocated_bytes=dictionary:capacity() - accounting_cost_free,
+                unattributed=dictionary:get(accounting_cost_keys[0][1])}))
+        }
+    }
+""")
     return text
 
 
@@ -210,7 +319,7 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
         "-addext", "subjectAltName=" + ",".join(f"DNS:{host}" for host in hostnames),
         "-keyout", str(directory / "edge.key"), "-out", str(directory / "edge.crt"))
     runtime = runtime_document(hostnames, args.waf, (directory / "edge.crt").read_text(), (directory / "edge.key").read_text(),
-                               not args.no_cache, args.request_rules)
+                               not args.no_cache, args.request_rules, args)
     runtime_file = directory / "active.json"
     runtime_file.write_text(json.dumps(runtime, separators=(",", ":")))
     stamp_file = directory / "active.stamp"
@@ -227,7 +336,7 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
         os.chown(target, 10101, 10101)
         target.chmod(0o600)
     server_conf = directory / "default.conf"
-    server_conf.write_text(bench_server_config(ROOT / "docker/nginx/edge-runtime.conf"))
+    server_conf.write_text(bench_server_config(ROOT / "docker/nginx/edge-runtime.conf", args.hostnames if args.accounting_counters else 0))
     server_conf.chmod(0o644)
     directory.chmod(0o755)
     command = [
@@ -245,8 +354,17 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
         command += ["-v", f"{args.mmdb_volume}:/mmdb:ro", "-e", "GEOIP_DATABASE=/mmdb/GeoLite2-City.mmdb"]
     for item in args.cell_env:
         command += ["-e", item]
-    if args.nginx_conf:
-        command += ["-v", f"{pathlib.Path(args.nginx_conf).resolve()}:/usr/local/openresty/nginx/conf/nginx.conf:ro"]
+    nginx_conf = pathlib.Path(args.nginx_conf).resolve() if args.nginx_conf else None
+    if args.workers:
+        root_conf = (nginx_conf or ROOT / "docker/nginx/openresty.conf").read_text()
+        root_conf, replaced = re.subn(r"include /var/lib/nginx/tmp/worker-processes\.conf;", f"worker_processes {args.workers};", root_conf)
+        if replaced != 1:
+            raise RuntimeError("worker contention fixture requires the worker-processes include")
+        nginx_conf = directory / "nginx.conf"
+        nginx_conf.write_text(root_conf)
+        nginx_conf.chmod(0o644)
+    if nginx_conf:
+        command += ["-v", f"{nginx_conf}:/usr/local/openresty/nginx/conf/nginx.conf:ro"]
     run(*command, args.image)
     run("docker", "run", "-d", "--name", "cdnf-bench-load", "--network", NETWORK, "--cpus", str(args.loadgen_cpus),
         "--entrypoint", "sleep", LOADGEN_IMAGE, "infinity")
@@ -261,10 +379,17 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
     else:
         raise RuntimeError("cell did not become ready:\n" + run("docker", "logs", CELL, check=False).stderr[-4000:])
     if not args.no_cache:
-        for hostname in hostnames:
-            for _ in range(3):
-                run("docker", "exec", "cdnf-bench-load", "curl", "-s", "-o", "/dev/null", "-H", f"Host: {hostname}",
-                    f"http://{CELL}:8080{args.path}")
+        warm_cache = """
+            url=$1
+            shift
+            for hostname do
+                for attempt in 1 2 3; do
+                    curl -fsS --max-time 10 -o /dev/null -H "Host: $hostname" "$url"
+                done
+            done
+        """
+        run("docker", "exec", "cdnf-bench-load", "sh", "-ec", warm_cache, "warm-cache",
+            f"http://{CELL}:8080{args.path}", *hostnames)
         head = run("docker", "exec", "cdnf-bench-load", "curl", "-s", "-D", "-", "-o", "/dev/null", "-H", f"Host: {hostnames[-1]}",
                    f"http://{CELL}:8080{args.path}").stdout.lower()
         if "x-cdnf-cache: hit" not in head:
@@ -277,10 +402,18 @@ def measure(args: argparse.Namespace, hostnames: list[str], label: str) -> dict:
     env_args = ["-e", f"BENCH_HOSTS={','.join(hostnames)}", "-e", f"BENCH_PATH={args.path}", "-e", f"BENCH_METHOD={args.method}"]
     if args.body_bytes:
         env_args += ["-e", f"BENCH_BODY_BYTES={args.body_bytes}"]
+    if args.detection == "ai_protection":
+        env_args += ["-e", "BENCH_JSON_BODY=1"]
+    if args.detection == "credential_check":
+        env_args += ["-e", "BENCH_LOGIN_BODY=1"]
     exec_prefix = ["docker", "exec"] + env_args
     if args.scheme == "https":
         cell_address = run("docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", CELL).stdout.strip()
         run("docker", "exec", "-u", "0", "cdnf-bench-load", "sh", "-c", f"grep -q '{hostnames[0]}' /etc/hosts || echo '{cell_address} {hostnames[0]}' >> /etc/hosts")
+    def counter_state() -> dict:
+        return json.loads(run("docker", "exec", "cdnf-bench-load", "curl", "--fail", "-sS", f"http://{CELL}:8080/__accounting_cost").stdout)
+
+    counter_before = counter_state() if args.accounting_counters else {}
     before = cpu_stat(cgroup)
     dockerd_before = process_cpu_seconds("dockerd")
     shim_before = process_cpu_seconds("containerd-shim")
@@ -295,13 +428,28 @@ def measure(args: argparse.Namespace, hostnames: list[str], label: str) -> dict:
     if not line:
         raise RuntimeError(f"wrk produced no result:\n{result.stdout}\n{result.stderr}")
     data = json.loads(line.split(" ", 1)[1])
+    accounting = {}
+    if args.accounting_counters:
+        # Allow in-flight completed requests to reach the log hook after wrk exits.
+        time.sleep(0.2)
+        counter_after = counter_state()
+        counted = counter_after["requests"] - counter_before["requests"]
+        if counted < data["requests"] or counter_after["unattributed"] != 0:
+            raise AssertionError(f"accounting counts do not cover completed requests: {counted}, {data['requests']}")
+        if counter_after["free_bytes"] != counter_before["free_bytes"]:
+            raise AssertionError("request volume allocated accounting dictionary keys")
+        accounting = {"accounting_requests": counted, "accounting_completed_requests": data["requests"],
+                      "accounting_allocated_bytes": counter_after["allocated_bytes"],
+                      "accounting_bytes_per_counter": round(counter_after["allocated_bytes"] / (7 * (args.hostnames + 1)), 1)}
     seconds = data["duration_us"] / 1e6
     cpu_seconds = (after["usage_usec"] - before["usage_usec"]) / 1e6
     rps = data["requests"] / seconds
     errors = sum(data[key] for key in ("errors_connect", "errors_read", "errors_write", "errors_timeout", "errors_status"))
     return {
-        "label": label, "waf": args.waf, "request_rules_per_type": args.request_rules, "scheme": args.scheme, "path": args.path, "method": args.method,
-        "body_bytes": args.body_bytes, "cache": not args.no_cache, "cell_cpus": args.cpus, "connections": args.connections,
+        **accounting,
+        "label": label, "workers": args.workers or "cpu-limit", "waf": args.waf, "request_rules_per_type": args.request_rules, "scheme": args.scheme, "path": args.path, "method": args.method,
+        "body_bytes": args.body_bytes, "cache": not args.no_cache, "log_only_rules": args.log_only_rules,
+        "security_rules": args.security_rules, "rate_limit_rules": args.rate_limit_rules, "detection": args.detection, "cell_cpus": args.cpus, "connections": args.connections,
         "hostnames": len(hostnames), "duration_s": round(seconds, 2),
         "requests": data["requests"], "rps": round(rps, 1), "errors": errors, "status_errors": data["errors_status"],
         "p50_ms": round(data["p50_ms"], 2), "p95_ms": round(data["p95_ms"], 2), "p99_ms": round(data["p99_ms"], 2),
@@ -342,7 +490,13 @@ def main() -> None:
     parser.add_argument("--mmdb-volume", default="cdnfoundry-dev_mmdb", help="Docker volume with GeoLite2-City.mmdb, or empty")
     parser.add_argument("--cell-env", action="append", default=[], help="extra NAME=value for the cell")
     parser.add_argument("--nginx-conf", default="", help="mount this file as the cell's nginx.conf (for A/B experiments)")
+    parser.add_argument("--accounting-counters", action="store_true", help="measure seven preallocated per-domain shared counters; experiment only")
+    parser.add_argument("--workers", type=int, choices=range(1, 33), help="force the cell worker count for contention experiments")
     parser.add_argument("--keep", action="store_true", help="leave the containers running after the benchmark")
+    parser.add_argument("--log-only-rules", type=int, default=0, help="put this many CRS rules in log-only mode")
+    parser.add_argument("--security-rules", type=int, default=0, help="add this many never-matching custom firewall rules to every host")
+    parser.add_argument("--rate-limit-rules", type=int, default=0, help="add this many rate-limit rules that count every request and never trip")
+    parser.add_argument("--detection", choices=sorted(DETECTIONS), default="", help="turn one detection on for every host")
     parser.add_argument("--request-rules", type=int, default=0, help="add this many never-matching request rules of each type to every host")
     args = parser.parse_args()
     hostnames = [f"bench-{index}.bench.test" for index in range(args.hostnames)]

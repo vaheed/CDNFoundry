@@ -32,11 +32,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
 
-var version = "2.1.5"
+var version = "2.3.0"
 
 const (
 	generationMismatchGrace       = 15 * time.Second
@@ -74,7 +75,10 @@ type generationMismatchReport struct {
 }
 type client struct {
 	// reportedSecurity holds the security-event totals the control plane last accepted, so a heartbeat carries only what changed.
-	reportedSecurity                   map[securityKey]float64
+	reportedSecurity map[securityKey]float64
+	// reportedSecurityAt is, per domain, the count of the accepted heartbeat that last carried it, so the domain reported longest ago goes first.
+	reportedSecurityAt                 map[int64]uint64
+	securityRound                      uint64
 	base, dir, runtimeDir, statusToken string
 	backupKey                          []byte
 	gatewayBindings                    string
@@ -83,7 +87,14 @@ type client struct {
 	gatewayStatusURL                   string
 	derivedEnsured                     bool
 	keyUnassigned                      map[string]time.Time
+	challenge                          challengeKeySet
+	challengeFetched                   time.Time
+	rateMitigations                    rateMitigationSet
+	rateMitigationsFetched             time.Time
+	longRate                           []map[string]any
+	offenders                          []map[string]any
 	statusURLs                         []string
+	usageSyncedAt                      time.Time
 	cellAssignments                    map[string]string
 	cellTargets                        map[string]cellTarget
 	gatewayAddresses                   []string
@@ -109,6 +120,8 @@ type client struct {
 	seedAddresses                      []string
 	telemetryURL                       string
 	tlsFailures                        tlsFailureReporter
+	probeObservations                  originProbeReporter
+	probeHeadroomAt                    time.Time
 }
 type manifest struct {
 	Sequence                              uint64  `json:"sequence"`
@@ -121,6 +134,15 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(version)
 		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--origin-probe-worker" {
+		if err := runProbeWorker(env("EDGE_PROBE_SOCKET", "")); err != nil {
+			fatal(err)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--origin-probe-worker-healthcheck" {
+		os.Exit(probeWorkerHealth(env("EDGE_PROBE_SOCKET", "")))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
 		os.Exit(healthcheck(env("EDGE_STATE_DIR", "/var/lib/cdnfoundry/agent")))
@@ -288,11 +310,13 @@ func (c *client) ensureDerivedRuntime(current state) error {
 }
 
 type edgeTask struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Payload struct {
+	ProbeLease *originProbeLease `json:"probe_lease,omitempty"`
+	ID         string            `json:"id"`
+	Type       string            `json:"type"`
+	Payload    struct {
 		CellName           string            `json:"cell_name"`
 		Addresses          []string          `json:"addresses"`
+		AddressFamily      int               `json:"address_family,omitempty"`
 		Allowlist          []string          `json:"private_allowlist"`
 		BlockedNetworks    []string          `json:"blocked_networks"`
 		Domain             string            `json:"domain"`
@@ -307,7 +331,14 @@ type edgeTask struct {
 		EmergencyActions   []string          `json:"actions"`
 		EmergencyExpiresAt *int64            `json:"expires_at"`
 		Versions           map[string]string `json:"versions"`
+		ProbeExpiresAt     int64             `json:"probe_expires_at"`
 		DomainID           int64             `json:"domain_id"`
+		RecordID           int64             `json:"record_id"`
+		OriginRole         string            `json:"origin_role"`
+		ProbeGroup         string            `json:"probe_group"`
+		ProbeSignal        string            `json:"probe_signal"`
+		OriginChecksum     string            `json:"origin_checksum"`
+		OperationID        string            `json:"operation_id"`
 		OverlaySequence    uint64            `json:"overlay_sequence"`
 		OverlayState       string            `json:"state"`
 		OverlayLimits      map[string]int64  `json:"limits"`
@@ -329,6 +360,7 @@ type edgeTask struct {
 }
 
 func (c *client) processTasks() error {
+	defer c.flushOriginProbeObservations()
 	var response struct {
 		Data []edgeTask `json:"data"`
 	}
@@ -337,7 +369,7 @@ func (c *client) processTasks() error {
 	}
 	for _, task := range response.Data {
 		startedAt := time.Now()
-		logger.Info("edge task started", "event", "edge_task_started", "task_id", task.ID, "task_type", task.Type, "edge_id", c.id.EdgeID)
+		logger.Info("edge task started", append([]any{"event", "edge_task_started", "task_id", task.ID, "task_type", task.Type, "edge_id", c.id.EdgeID}, task.logFields()...)...)
 		if task.Type == "runtime_upgrade" {
 			logger.Info("runtime upgrade intent received", "event", "runtime_upgrade_intent", "task_id", task.ID, "edge_id", c.id.EdgeID)
 			complete, result, status := c.runRuntimeUpgrade(task)
@@ -354,7 +386,15 @@ func (c *client) processTasks() error {
 		result := map[string]any{"status": "failed", "failure_reason": "cell_supervisor_unavailable"}
 		status := "failed"
 		if task.Type == "origin_test" {
-			result = runOriginTest(task)
+			verified, err := c.verifyOriginProbeLease(task)
+			if err != nil {
+				logger.Error("origin probe lease rejected", "event", "origin_probe_lease_rejected", "task_id", task.ID, "edge_id", c.id.EdgeID, "error", err.Error())
+				continue
+			}
+			task = verified
+			// Origin checks stay in the worker's resource and network namespace, including when the worker is unavailable.
+			result = c.runOriginProbe(task)
+			c.queueOriginProbeObservation(task, result)
 			status = "succeeded"
 		} else if strings.HasPrefix(task.Type, "cell_") {
 			result, status = c.runCellTask(task)
@@ -370,7 +410,7 @@ func (c *client) processTasks() error {
 		if err := c.request("POST", "/edge/v1/tasks/"+task.ID+"/result", map[string]any{"status": status, "result": result}, &map[string]any{}, true); err != nil {
 			return err
 		}
-		logger.Info("edge task completed", "event", "edge_task_result", "task_id", task.ID, "task_type", task.Type, "status", status, "edge_id", c.id.EdgeID, "duration_ms", time.Since(startedAt).Milliseconds())
+		logger.Info("edge task completed", append([]any{"event", "edge_task_result", "task_id", task.ID, "task_type", task.Type, "status", status, "edge_id", c.id.EdgeID, "duration_ms", time.Since(startedAt).Milliseconds()}, task.logFields()...)...)
 	}
 	return nil
 }
@@ -602,10 +642,84 @@ func (c *client) loadEmergencyControls() (map[string]emergencyControl, error) {
 	return controls, nil
 }
 
+// The ceilings of one origin probe: the connection and the whole exchange. They clamp the origin's own timeouts.
+const (
+	probeConnectCeiling = 3 * time.Second
+	probeTotalCeiling   = 5 * time.Second
+)
+
+// logFields are the identifiers a task carries that a log search joins on: the domain and the operation. A task without them adds none,
+// and nothing else of the payload (an origin, an address, a key) is ever logged.
+func (t edgeTask) logFields() []any {
+	fields := []any{}
+	if t.Payload.DomainID > 0 {
+		fields = append(fields, "domain_id", t.Payload.DomainID)
+	}
+	if id := t.Payload.OperationID; id != "" && len(id) <= 64 {
+		fields = append(fields, "operation_id", id)
+	}
+	return fields
+}
+
+// A probe task runs once. The ids of the tasks already run are remembered for a while, so a task the control plane delivers again
+// (a retry after a lost answer, or a replayed message) is answered as replayed without contacting the origin a second time.
+const (
+	probeSeenLimit = 4096
+	probeSeenTTL   = 15 * time.Minute
+)
+
+var probeSeen = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+// probeAlreadyRun records the task id and reports whether it had been run before. Old entries leave first when the list is full.
+func probeAlreadyRun(id string, now time.Time) bool {
+	if id == "" {
+		return false
+	}
+	probeSeen.Lock()
+	defer probeSeen.Unlock()
+	if seen, ok := probeSeen.at[id]; ok && now.Sub(seen) < probeSeenTTL {
+		return true
+	}
+	if len(probeSeen.at) >= probeSeenLimit {
+		for key, seen := range probeSeen.at {
+			if now.Sub(seen) >= probeSeenTTL {
+				delete(probeSeen.at, key)
+			}
+		}
+		for len(probeSeen.at) >= probeSeenLimit {
+			oldest, oldestAt := "", now
+			for key, seen := range probeSeen.at {
+				if oldest == "" || seen.Before(oldestAt) {
+					oldest, oldestAt = key, seen
+				}
+			}
+			delete(probeSeen.at, oldest)
+		}
+	}
+	probeSeen.at[id] = now
+	return false
+}
+
 func runOriginTest(task edgeTask) (result map[string]any) {
 	started := time.Now()
 	result = map[string]any{"status": "unhealthy"}
 	defer func() { result["latency_ms"] = min(time.Since(started).Milliseconds(), int64(60000)) }()
+	if task.Payload.AddressFamily != 0 && task.Payload.AddressFamily != 4 && task.Payload.AddressFamily != 6 {
+		result["failure_reason"] = "blocked_destination"
+		return result
+	}
+	// A task the control plane gave an expiry is dropped once it has passed, so a backlog after an outage is not probed late.
+	if task.Payload.ProbeExpiresAt > 0 && time.Now().Unix() >= task.Payload.ProbeExpiresAt {
+		result["failure_reason"] = "task_expired"
+		return result
+	}
+	if probeAlreadyRun(task.ID, time.Now()) {
+		result["failure_reason"] = "task_replayed"
+		return result
+	}
 	if len(task.Payload.Addresses) == 0 || len(task.Payload.Addresses) > 64 {
 		result["failure_reason"] = "dns_resolution_failed"
 		return result
@@ -624,8 +738,9 @@ func runOriginTest(task edgeTask) (result map[string]any) {
 		result["failure_reason"] = "blocked_destination"
 		return result
 	}
-	connectTimeout := boundedDuration(origin.ConnectTimeoutMS, 100, 10000)
-	responseTimeout := boundedDuration(origin.ResponseTimeoutMS, 500, 60000)
+	// A probe is bounded whatever the origin's own settings ask for, so one origin cannot hold the agent for a minute.
+	connectTimeout := min(boundedDuration(origin.ConnectTimeoutMS, 100, 10000), probeConnectCeiling)
+	responseTimeout := min(boundedDuration(origin.ResponseTimeoutMS, 500, 60000), probeTotalCeiling)
 	ctx, cancel := context.WithTimeout(context.Background(), responseTimeout)
 	defer cancel()
 	var resolved []netip.Addr
@@ -655,10 +770,17 @@ func runOriginTest(task edgeTask) (result map[string]any) {
 	address := ""
 	for _, candidate := range task.Payload.Addresses {
 		ip, _ := netip.ParseAddr(candidate)
-		if current[ip] {
+		family := task.Payload.AddressFamily
+		if current[ip] && (family == 0 || (family == 4 && ip.Is4()) || (family == 6 && ip.Is6() && !ip.Is4In6())) {
 			address = ip.String()
 			break
 		}
+	}
+	if address == "" {
+		// Every fresh answer was safety-checked above, including the other family.
+		// A missing answer for the assigned family must never fall back or dial an empty host.
+		result["failure_reason"] = "dns_resolution_failed"
+		return result
 	}
 	transport := &http.Transport{
 		DisableKeepAlives:      true,
@@ -1390,6 +1512,10 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 	poolCertificates := map[string]map[string]any{}
 	cellHosts := map[string]map[string]any{}
 	cellCertificates := map[string]map[string]any{}
+	combinedLists := map[string]any{}
+	poolLists := map[string]map[string]any{}
+	cellLists := map[string]map[string]any{}
+	cellListRanges := map[string]int{}
 	for _, raw := range s.Domains {
 		var domain struct {
 			SchemaVersion int            `json:"schema_version"`
@@ -1438,6 +1564,16 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 		}
 		if err := validateRequestRules(domain.Rules); err != nil {
 			return nil, nil, err
+		}
+		// Lists are carried once per domain beside the hosts, not copied into every hostname of the domain.
+		domainLists := domain.Security["ip_lists"]
+		delete(domain.Security, "ip_lists")
+		listRanges, err := validateIPLists(domainLists)
+		if err != nil {
+			return nil, nil, err
+		}
+		if listRanges > 0 {
+			combinedLists[strconv.FormatUint(domain.DomainID, 10)] = domainLists
 		}
 		if domain.TLS == nil {
 			domain.TLS = map[string]any{}
@@ -1513,6 +1649,16 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 					return nil, nil, errors.New("duplicate runtime cell hostname")
 				}
 				cellHosts[cell][name] = compiled
+				if listRanges > 0 && cellLists[cell][strconv.FormatUint(domain.DomainID, 10)] == nil {
+					if cellLists[cell] == nil {
+						cellLists[cell] = map[string]any{}
+					}
+					cellLists[cell][strconv.FormatUint(domain.DomainID, 10)] = domainLists
+					cellListRanges[cell] += listRanges
+					if cellListRanges[cell] > maximumIPListRangesPerCell {
+						return nil, nil, errors.New("ip lists exceed the cell budget")
+					}
+				}
 				if hostCertificateID != "" {
 					cellCertificates[cell][hostCertificateID] = certificates[hostCertificateID]
 				}
@@ -1523,6 +1669,12 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 				}
 				if len(domain.Cells) > 0 {
 					continue
+				}
+				if listRanges > 0 {
+					if poolLists[pool] == nil {
+						poolLists[pool] = map[string]any{}
+					}
+					poolLists[pool][strconv.FormatUint(domain.DomainID, 10)] = domainLists
 				}
 				if poolHosts[pool] == nil {
 					poolHosts[pool] = map[string]any{}
@@ -1540,12 +1692,32 @@ func compileRuntime(s state, keys map[string]string) (map[string]any, map[string
 	}
 	pools := map[string]map[string]any{}
 	for name, assigned := range poolHosts {
-		pools[name] = map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": assigned, "certificates": poolCertificates[name]}
+		pools[name] = map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": assigned, "certificates": poolCertificates[name], "ip_lists": orEmpty(poolLists[name])}
 	}
 	for name, assigned := range cellHosts {
-		pools[name] = map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": assigned, "certificates": cellCertificates[name]}
+		pools[name] = map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": assigned, "certificates": cellCertificates[name], "ip_lists": orEmpty(cellLists[name])}
 	}
-	return map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": hosts, "certificates": certificates}, pools, nil
+	combined := map[string]any{"schema_version": 1, "sequence": s.Sequence, "hosts": hosts, "certificates": certificates, "ip_lists": combinedLists}
+	documents := []map[string]any{combined}
+	for _, document := range pools {
+		documents = append(documents, document)
+	}
+	for _, document := range documents {
+		encoded, err := json.Marshal(document["ip_lists"])
+		if err != nil {
+			return nil, nil, err
+		}
+		checksum := sha256.Sum256(encoded)
+		document["dataset_versions"] = map[string]string{"ip_lists": hex.EncodeToString(checksum[:])}
+	}
+	return combined, pools, nil
+}
+
+func orEmpty(in map[string]any) map[string]any {
+	if in == nil {
+		return map[string]any{}
+	}
+	return in
 }
 
 func validPoolName(name string) bool {
@@ -1689,9 +1861,11 @@ func (c *client) expectedCellIdentity(cell map[string]any, generation string) st
 }
 
 func (c *client) heartbeat(sequence uint64) error {
+	c.syncUsage()
 	cells, failures, security := c.runtimeStatus()
-	// Only entries whose total changed are sent, and every domain with a change gets a slot before any domain gets a second one.
-	security, _ = fairSecurityEvents(c.pendingSecurityEvents(security), maximumSecurityEntries)
+	// Only entries whose total changed are sent. Every domain with a change gets a slot before any domain gets a second one, and the
+	// domains reported longest ago come first, so a cell with more noisy domains than one heartbeat holds is covered over several.
+	security, _ = fairSecurityEvents(c.pendingSecurityEvents(security), maximumSecurityEntries, c.reportedSecurityAt)
 	listenerReady := false
 	expectedGeneration := ""
 	if manifest, err := readGenerationPointer(c.runtimeDir, "current"); err == nil {
@@ -1723,6 +1897,13 @@ func (c *client) heartbeat(sequence uint64) error {
 	payload := map[string]any{
 		"agent_version": version, "listener_ready": listenerReady, "active_sequence": sequence,
 		"active_generation": expectedGeneration, "cells": cells, "passive_origins": failures, "noisy_domains": security, "gateway": gateway,
+		"origin_probe_worker": c.originProbeStatus(),
+	}
+	if len(c.offenders) > 0 {
+		payload["client_offenders"] = c.offenders
+	}
+	if len(c.longRate) > 0 {
+		payload["long_rate"] = c.longRate
 	}
 	if versions := runtimeVersions(); len(versions) == 4 {
 		payload["runtime_versions"] = versions
@@ -1841,15 +2022,25 @@ func (c *client) gatewayStatus() map[string]any {
 }
 
 func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[string]any) {
+	sampledAt := time.Now()
+	c.probeHeadroomAt = time.Time{}
+	cellsWithHeadroom := 0
 	cells := []map[string]any{}
 	failures := []map[string]any{}
 	security := []map[string]any{}
 	controls, _ := c.loadCellControls()
 	emergencyControls, _ := c.loadEmergencyControls()
+	c.refreshChallengeKeys()
+	c.refreshRateMitigations()
+	c.longRate = c.longRate[:0]
+	c.offenders = c.offenders[:0]
 	for _, endpoint := range c.statusURLs {
 		decoded, ok := c.runtimeEndpointStatus(endpoint)
 		if !ok {
 			continue
+		}
+		if decoded.ProbeHeadroom {
+			cellsWithHeadroom++
 		}
 		if restored, reported := decoded.Cell["purges_restored"].(bool); reported && !restored {
 			c.restorePurges(endpoint)
@@ -1857,6 +2048,11 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		if restored, reported := decoded.Cell["overlays_restored"].(bool); reported && !restored {
 			c.restoreOverlays(endpoint)
 		}
+		c.pushChallengeKeys(endpoint, decoded.Cell["challenge_keys_version"])
+		c.pushRateMitigations(endpoint, decoded.Cell["rate_mitigations_version"])
+		cellName, _ := decoded.Cell["name"].(string)
+		c.collectLongRate(cellName, decoded.Cell["long_rate"])
+		c.collectOffenders(cellName, decoded.Cell["client_offenders"])
 		if decoded.Cell != nil && len(cells) < 32 {
 			name, _ := decoded.Cell["name"].(string)
 			if desiredDrained, configured := controls[name]; configured {
@@ -1895,6 +2091,9 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		// Every cell's events are kept here; heartbeat chooses fairly among those that changed.
 		security = append(security, decoded.Security...)
 	}
+	if cellsWithHeadroom > 0 && cellsWithHeadroom == len(c.statusURLs) {
+		c.probeHeadroomAt = sampledAt
+	}
 	return cells, failures, mergeSecurityEvents(security)
 }
 
@@ -1904,9 +2103,10 @@ func (c *client) cellStatus(endpoint string) (map[string]any, bool) {
 }
 
 type runtimeEndpointResponse struct {
-	Data     []map[string]any `json:"data"`
-	Security []map[string]any `json:"security"`
-	Cell     map[string]any   `json:"cell"`
+	Data          []map[string]any `json:"data"`
+	Security      []map[string]any `json:"security"`
+	Cell          map[string]any   `json:"cell"`
+	ProbeHeadroom bool             `json:"probe_headroom"`
 }
 
 func (c *client) runtimeEndpointStatus(endpoint string) (runtimeEndpointResponse, bool) {

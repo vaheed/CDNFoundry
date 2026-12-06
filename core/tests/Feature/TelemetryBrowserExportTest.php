@@ -43,12 +43,12 @@ class TelemetryBrowserExportTest extends TestCase
         $this->actingAs($stranger)->get($domainUrl)->assertNotFound();
         $domainResponse = $this->actingAs($user)->get($domainUrl)->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $this->assertStringContainsString("usage-domain-{$domain->id}.csv", $domainResponse->headers->get('content-disposition'));
+        $this->assertStringContainsString("usage-{$domain->name}.csv", $domainResponse->headers->get('content-disposition'));
         $this->assertStringContainsString(',7,70,700,5,11,finalized', $domainResponse->streamedContent());
 
         $this->actingAs($user)->get($adminUrl)->assertForbidden();
         $adminCsv = $this->actingAs($admin)->get($adminUrl)->assertOk()->streamedContent();
-        $this->assertStringContainsString('contract_version,domain_id,interval_start', $adminCsv);
+        $this->assertStringContainsString('contract_version,domain,interval_start', $adminCsv);
         $this->assertStringContainsString(',7,70,700,5,11,finalized', $adminCsv);
     }
 }

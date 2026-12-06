@@ -186,7 +186,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "DNSdist backends marked up.",
+      "description": "DNSdist backends marked up. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -198,13 +198,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -260,7 +260,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Age of the oldest DNS deployment that has not reached its desired serial.",
+      "description": "Age of the oldest DNS deployment that has not reached its desired serial. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -272,13 +272,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -342,7 +342,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Queries per second by response code.",
+      "description": "Queries per second by response code. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -368,7 +368,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -428,7 +428,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Queries per second by PoP.",
+      "description": "Queries per second by PoP. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -454,7 +454,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -514,7 +514,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "1 when DNSdist sends queries to the backend.",
+      "description": "1 when DNSdist sends queries to the backend. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -540,13 +540,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -604,7 +604,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Average backend response time reported by DNSdist.",
+      "description": "Average backend response time reported by DNSdist. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -630,13 +630,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -701,7 +701,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Packet-cache hits. DNSdist runs without a packet cache by design, so this stays at zero.",
+      "description": "Packet-cache hits. DNSdist runs without a packet cache by design, so this stays at zero. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -727,13 +727,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -787,7 +787,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Domains whose zone has not reached its desired revision on every DNS target.",
+      "description": "Domains whose zone has not reached its desired revision on every DNS target. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -813,13 +813,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -873,7 +873,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Geo-DNS answers by region of the answering PoP.",
+      "description": "Geo-DNS answers by region of the answering PoP. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -899,7 +899,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"

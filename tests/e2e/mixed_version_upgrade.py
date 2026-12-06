@@ -23,6 +23,7 @@ CURRENT_CORE = f"cdnfoundry-e2e-current-core:{RUN}"
 PRIOR_AGENT = f"cdnfoundry-e2e-prior-agent:{RUN}"
 CURRENT_AGENT = f"cdnfoundry-e2e-current-agent:{RUN}"
 APP_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+AGENT_VERSION = re.compile(r'^\s*(?:const|var)\s+version\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
 def run(*args: str, cwd: pathlib.Path = ROOT, timeout: int = 900,
@@ -63,7 +64,7 @@ def psql(sql: str) -> str:
 
 def source_version(source: pathlib.Path) -> str:
     text = (source / "edge-agent" / "main.go").read_text()
-    match = re.search(r'const version = "([^"]+)"', text)
+    match = AGENT_VERSION.search(text)
     if not match:
         raise RuntimeError("edge-agent release version is missing")
     return match.group(1)
@@ -72,7 +73,7 @@ def source_version(source: pathlib.Path) -> str:
 def prior_release(current_version: str) -> tuple[str, str]:
     override = os.environ.get("CDNF_UPGRADE_PRIOR_REF")
     candidates = [override] if override else run(
-        "git", "rev-list", "--first-parent", "HEAD", "--", "edge-agent/main.go",
+        "git", "tag", "--merged", "HEAD", "--list", "v*", "--sort=-version:refname",
     ).stdout.splitlines()
     for candidate in candidates:
         if not candidate:
@@ -84,10 +85,10 @@ def prior_release(current_version: str) -> tuple[str, str]:
         if run("git", "merge-base", "--is-ancestor", sha, "HEAD", check=False).returncode != 0:
             continue
         source = run("git", "show", f"{sha}:edge-agent/main.go", check=False)
-        match = re.search(r'const version = "([^"]+)"', source.stdout)
+        match = AGENT_VERSION.search(source.stdout)
         if source.returncode == 0 and match and match.group(1) != current_version:
             return sha, match.group(1)
-    requirement = "CDNF_UPGRADE_PRIOR_REF must identify an ancestor with a distinct edge-agent version" if override else "no prior distinct edge-agent release exists in first-parent history"
+    requirement = "CDNF_UPGRADE_PRIOR_REF must identify an ancestor with a distinct edge-agent version" if override else "no prior distinct tagged edge-agent release exists; provide CDNF_UPGRADE_PRIOR_REF for a validated ancestor"
     raise RuntimeError(requirement)
 
 

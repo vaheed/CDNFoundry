@@ -290,11 +290,12 @@ For the same steps in the command line, see [Upgrade](../deployment/upgrade.md).
 
 Use this when you changed fleet settings and want hosts to match.
 
-**Features** sets the same three things as `configure-monitoring`, `configure-logs`, and `configure-backups`:
+**Features** sets the same four things as `configure-monitoring`, `configure-logs`, `configure-backups`, and `configure-origin-probe`:
 
 - **Monitoring**: off, on the control node, or on its own host. Its own host needs a host with the monitoring role that can reach the control database over a private network. See [Set up a dedicated monitoring host](../deployment/production-fleet.md#set-up-a-dedicated-monitoring-host).
 - **Central logs**: off, or on, with the log host and the endpoint.
 - **Backups**: off, the control plane, or every stateful host, with the restic repository, region, and the S3 access key ID and secret access key. The keys are write-only: they go into the Fleet vault, the page never shows them again, and leaving the fields empty keeps the saved keys.
+- **Origin health-check worker**: allow one small container beside each edge agent to run scheduled or manual origin checks. Fleet reads Platform settings from the installed control node when planning and applying the change. After turning off scheduled monitoring and the manual-test exception, apply the Fleet configuration to stop existing workers. The worker joins only the egress network and talks to the agent over a local socket.
 
 Saving a feature changes the plan only. Nothing reaches a host until you deploy.
 
@@ -302,7 +303,12 @@ Fleet renders the bundles it would send now, compares each one with the bundle t
 successfully, validates the new files on the node, and swaps them in, one node at a time. A change you
 saved earlier, even one saved by another command, is still found here until it is deployed.
 
-Choose **Show changes and deploy**.
+Choose **Show the plan** to read the changed hosts and, for each service, the minimum safe action,
+the expected availability effect, how it is validated and how it is undone. It changes no host.
+Then choose **Deploy the changes**. A host whose change is only the firewall, only documentation and
+scripts, or only files and settings that named services read is activated narrowly: the files are
+updated in place and only those services are reloaded, restarted or recreated. Every other changed host
+is activated as a whole.
 
 **Expected result:** an action page lists the nodes it changed. Nodes with no
 change are left alone.

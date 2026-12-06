@@ -8,6 +8,7 @@ use App\Models\DomainEdgePlacement;
 use App\Models\Edge;
 use App\Models\EdgeArtifact;
 use App\Models\EdgePool;
+use App\Models\Operation;
 use App\Support\EdgeCertificateAuthority;
 use App\Support\EdgeRejectionReasons;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -59,6 +60,64 @@ class EdgeRejectionTest extends TestCase
         $this->withHeaders($headers)->postJson('/edge/v1/config/applied', ['sequence' => $newer->sequence])->assertOk();
 
         $this->assertArrayNotHasKey('last_rejection', $edge->refresh()->capacity);
+    }
+
+    public function test_heartbeat_archives_a_deleted_domains_warning_without_hiding_a_current_failure(): void
+    {
+        [$edge, $headers, $artifacts] = $this->edgeWithArtifacts(2);
+        $this->withHeaders($headers)->postJson('/edge/v1/config/rejected', [
+            'sequence' => $artifacts[0]->sequence, 'reason' => 'candidate_validation_failed', 'details' => 'invalid ip lists',
+        ])->assertOk();
+        $edge->cells()->create(['slot' => 1, 'status' => 'stopped']);
+        $heartbeat = ['agent_version' => '1.0.0', 'listener_ready' => false, 'active_sequence' => 0, 'cells' => [['name' => 'cell-01', 'status' => 'stopped', 'capacity' => ['domains' => 0]]]];
+        $this->withHeaders($headers)->postJson('/edge/v1/heartbeat', $heartbeat)->assertOk();
+        $this->assertArrayHasKey('last_rejection', $edge->refresh()->capacity);
+        $domain = Domain::query()->findOrFail($artifacts[0]->domain_id);
+        $domain->delete();
+        $this->withHeaders($headers)->postJson('/edge/v1/heartbeat', $heartbeat)->assertOk();
+        $this->assertArrayHasKey('last_rejection', $edge->refresh()->capacity, 'soft deletion may still require a runtime tombstone');
+        $domain->forceDelete();
+        $this->withHeaders($headers)->postJson('/edge/v1/heartbeat', $heartbeat)->assertOk();
+        $capacity = $edge->refresh()->capacity;
+        $this->assertArrayNotHasKey('last_rejection', $capacity);
+        $this->assertSame('domain_removed', $capacity['last_resolved_rejection']['resolution']);
+        $this->assertSame('invalid ip lists', $capacity['last_resolved_rejection']['details']);
+        $this->withHeaders($headers)->postJson('/edge/v1/config/rejected', [
+            'sequence' => $artifacts[1]->sequence, 'reason' => 'candidate_validation_failed',
+        ])->assertOk();
+        $this->withHeaders($headers)->postJson('/edge/v1/heartbeat', $heartbeat)->assertOk();
+        $this->assertSame($artifacts[1]->domain_id, $edge->refresh()->capacity['last_rejection']['domain_id']);
+    }
+
+    public function test_a_delayed_superseded_rejection_does_not_overwrite_another_domains_current_failure(): void
+    {
+        [$edge, $headers, $artifacts] = $this->edgeWithArtifacts(2);
+        $newer = EdgeArtifact::query()->create([
+            'edge_id' => $edge->id, 'domain_id' => $artifacts[0]->domain_id, 'revision' => 3, 'sequence' => 3,
+            'kind' => 'domain', 'checksum' => hash('sha256', 'newest'), 'signature' => 'aa', 'payload' => [],
+        ]);
+        $this->withHeaders($headers)->postJson('/edge/v1/config/applied', ['sequence' => $newer->sequence])->assertOk();
+        foreach ([$artifacts[1], $artifacts[0]] as $artifact) {
+            $this->withHeaders($headers)->postJson('/edge/v1/config/rejected', [
+                'sequence' => $artifact->sequence, 'reason' => 'candidate_validation_failed',
+            ])->assertOk();
+        }
+        $this->assertSame($artifacts[1]->domain_id, $edge->refresh()->capacity['last_rejection']['domain_id']);
+        $this->assertSame('superseded', $edge->capacity['last_resolved_rejection']['resolution']);
+        $this->assertSame('deploying', DomainEdgePlacement::query()->where('domain_id', $artifacts[0]->domain_id)->value('state'));
+    }
+
+    public function test_an_older_unresolved_rejection_does_not_fail_the_newer_desired_operation(): void
+    {
+        [$edge, $headers, $artifacts] = $this->edgeWithArtifacts(1);
+        $domain = Domain::query()->findOrFail($artifacts[0]->domain_id);
+        $domain->update(['revision' => 3]);
+        $operation = Operation::coalesceDomain('edge.domain_reconcile', $domain->id);
+        $this->withHeaders($headers)->postJson('/edge/v1/config/rejected', [
+            'sequence' => $artifacts[0]->sequence, 'reason' => 'candidate_validation_failed',
+        ])->assertOk();
+        $this->assertSame('pending', $operation->refresh()->status);
+        $this->assertArrayHasKey('last_rejection', $edge->refresh()->capacity, 'the older candidate is still unresolved');
     }
 
     /** @return array{0: Edge, 1: array<string,string>, 2: list<EdgeArtifact>} */

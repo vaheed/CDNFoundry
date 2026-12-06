@@ -1,5 +1,7 @@
 <?php
 
+use App\Rules\PublicHeaderPrefix;
+
 return [
     'groups' => [
         'display' => [
@@ -183,6 +185,36 @@ return [
                 'blocked_origin_addresses' => ['type' => 'ip_list', 'label' => 'Additional blocked origin addresses', 'default' => [], 'description' => 'Individual IPv4 or IPv6 addresses rejected as origin destinations in addition to edge and platform listener addresses.', 'rules' => ['present', 'array', 'max:128']],
             ],
         ],
+        'origin_monitoring' => [
+            'label' => 'Active origin monitoring',
+            'description' => 'Scheduled health checks of proxied origins from a few representative edges. A check never replaces the passive failure detection and failover that traffic already drives. It is off for new installations.',
+            'fields' => [
+                'enabled' => ['type' => 'boolean', 'label' => 'Monitor origins actively', 'default' => false, 'description' => 'When off, no check is scheduled, queued checks are cancelled, no probe leaves an edge, and each origin shows Health check disabled. It overrides every domain and origin setting. Passive detection and failover are not affected.', 'rules' => ['required', 'boolean']],
+                'minimum_interval_seconds' => ['type' => 'integer', 'label' => 'Shortest check interval', 'default' => 60, 'description' => 'The shortest time between two scheduled checks of one origin. An origin that asks for less is checked at this interval. Nothing below 30 seconds is accepted.', 'rules' => ['required', 'integer', 'between:30,3600']],
+                'max_representatives' => ['type' => 'integer', 'label' => 'Representative edges per origin', 'default' => 3, 'description' => 'How many edges, each from a different probe group, check one origin. More edges do not mean more checks per edge: the number never grows with the fleet.', 'rules' => ['required', 'integer', 'between:1,5']],
+                'manual_tests_when_off' => ['type' => 'boolean', 'label' => 'Allow manual tests while monitoring is off', 'default' => false, 'description' => 'When off, a manual origin test is refused while active monitoring is off. A manual test is one probe from one edge, at most one per origin every 30 seconds.', 'rules' => ['required', 'boolean']],
+                'domain_probes_per_minute' => ['type' => 'integer', 'label' => 'Probes per domain per minute', 'default' => 300, 'description' => 'The most probes the origins of one domain may start in a minute. A check over the limit is skipped and tried again on the next run.', 'rules' => ['required', 'integer', 'between:1,10000']],
+                'account_probes_per_minute' => ['type' => 'integer', 'label' => 'Probes per account per minute', 'default' => 300, 'description' => 'The most probes the origins of all the domains of one account may start in a minute. Creating more domains adds no capacity. A check over the limit is skipped and tried again on the next run.', 'rules' => ['required', 'integer', 'between:1,100000']],
+                'worker_slot_seconds_per_minute' => ['type' => 'integer', 'label' => 'Worker budget per minute (slot-seconds)', 'default' => 240, 'description' => 'How much probe time one edge worker may be given in a minute. A probe is charged its measured time; a failing one is charged the full 5 second timeout, so 240 allows 48 dead origins a minute. A worker over its budget is skipped and another worker in the same group is chosen.', 'rules' => ['required', 'integer', 'between:10,3600']],
+            ],
+        ],
+        'public_headers' => [
+            'label' => 'Public response headers',
+            'description' => 'Visitor references, cache decisions and the serving location.',
+            'fields' => [
+                'enabled' => [
+                    'type' => 'boolean', 'label' => 'Send public response headers', 'default' => true,
+                    'description' => 'The master switch for public and diagnostic headers. Reserved prefix headers from clients, origins and rules are always removed.',
+                    'rules' => ['required', 'boolean'],
+                ],
+                'prefix' => ['type' => 'text', 'label' => 'Header prefix', 'default' => 'cdnf-', 'placeholder' => 'edge-', 'description' => 'Lowercase words joined by hyphens, ending in a hyphen. With edge- the headers are edge-ray, edge-cache-status, edge-pop and edge-mitigated. A change reaches every cell without a restart.', 'rules' => ['required', 'string', new PublicHeaderPrefix]],
+                'show_pop_location' => [
+                    'type' => 'boolean', 'label' => 'Show serving PoP location', 'default' => false,
+                    'description' => 'Send the serving PoP country code. Private host, cell and pool names stay hidden.',
+                    'rules' => ['required', 'boolean'],
+                ],
+            ],
+        ],
         'proxy_defaults' => [
             'label' => 'Proxy defaults',
             'description' => 'Defaults copied into the runtime snapshot when a domain has not supplied an explicit proxy value.',
@@ -190,7 +222,7 @@ return [
                 'enabled' => ['type' => 'boolean', 'label' => 'Proxy enabled by default', 'default' => true, 'description' => 'Enable edge proxy serving by default for active domains with proxied hostnames.', 'rules' => ['required', 'boolean']],
                 'redirect_https' => ['type' => 'boolean', 'label' => 'Redirect HTTP to HTTPS', 'default' => false, 'description' => 'Redirect plain HTTP requests to HTTPS by default after a valid certificate is available.', 'rules' => ['required', 'boolean']],
                 'http_versions' => ['type' => 'choice_list', 'label' => 'Default HTTP versions', 'default' => ['1.1', '2'], 'description' => 'HTTP protocol versions advertised and accepted by the edge runtime for domains without an override.', 'rules' => ['required', 'array', 'min:1', 'max:2'], 'options' => ['1.1' => 'HTTP/1.1', '2' => 'HTTP/2']],
-                'diagnostic_response_headers' => ['type' => 'boolean', 'label' => 'Expose diagnostic response headers', 'default' => false, 'description' => 'When on, proxied responses carry the X-CDNF-Cache, X-CDNF-Origin, X-CDNF-Origin-Transition, X-CDNF-Error and X-CDNF-Security-Reason headers. When off, these headers and the Server header are removed from every response. Applies to all domains. The edge access log and telemetry are unaffected.', 'rules' => ['required', 'boolean']],
+                'diagnostic_response_headers' => ['type' => 'boolean', 'label' => 'Diagnostic response headers by default', 'default' => false, 'description' => 'The default for domains whose own diagnostic setting is Inherit. When on, those domains send the diag-origin-status header under the public prefix. A domain can choose on or off for itself, and the public response header master switch overrides everything. The origin role, transitions, errors and rule details are never sent in a header. The edge access log and telemetry are unaffected.', 'rules' => ['required', 'boolean']],
                 'retry_count' => ['type' => 'integer', 'label' => 'Default origin retry count', 'default' => 0, 'description' => 'Retries for a failed idempotent origin connection; bounded to avoid retry amplification.', 'rules' => ['required', 'integer', 'between:0,2']],
             ],
         ],

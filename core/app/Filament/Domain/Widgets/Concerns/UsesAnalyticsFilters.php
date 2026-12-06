@@ -92,7 +92,7 @@ trait UsesAnalyticsFilters
             return ['state' => 'no_data', 'bucket' => $range['bucket'], 'rows' => []];
         }
         try {
-            $rows = app(AnalyticsStore::class)->operationalTrafficSeries($scope['domains'], $range, null, $range['bucket']);
+            $rows = app(AnalyticsStore::class)->withinWidgetBudget()->operationalTrafficSeries($scope['domains'], $range, null, $range['bucket']);
         } catch (\Throwable) {
             return ['state' => 'unavailable', 'bucket' => $range['bucket'], 'rows' => []];
         }

@@ -96,7 +96,7 @@ class AlertContractTest(unittest.TestCase):
 
     def test_every_alert_has_a_prometheus_unit_test_or_is_a_burn_rate_alert(self) -> None:
         tested = {case["alertname"] for suite in yaml.safe_load((PROMETHEUS / "alerts.test.yml").read_text())["tests"] for case in suite.get("alert_rule_test", [])}
-        for required in ("CDNFoundryFailedOperations", "EdgeGlobal5xxRatioHigh", "PopTrafficDropped", "SLOBurnEdge5xxFast", "EmergencyModeEnabled"):
+        for required in ("CDNFoundryFailedOperations", "EdgeGlobal5xxRatioHigh", "PopTrafficDropped", "SLOBurnEdge5xxFast", "EmergencyModeEnabled", "CellRulesetDiffers"):
             self.assertIn(required, tested)
 
     def test_slo_rules_are_the_generated_file(self) -> None:
@@ -261,11 +261,15 @@ class SecurityClassContractTest(unittest.TestCase):
             "domain_restricted", "edge_emergency_mode", "header_too_large", "invalid_method", "malformed_request_body", "origin_capacity_exceeded",
             "origin_circuit_open", "sni_host_mismatch", "unknown_host", "waf_body_limit", "waf_block", "cache_abuse_detected",
             # The incident profile's refusals are plain blocks.
-            "incident_method", "incident_body_size", "challenge_required", "challenge_invalid",
+            "incident_method", "incident_body_size", "challenge_required", "challenge_invalid", "challenge_token_limited",
             # A domain's own custom rule blocking a request is a plain block.
             "custom_rule_block", "custom_rule_rate_limited", "platform_rule_block",
             # A client the cell is temporarily containing is a plain block.
             "client_temporarily_blocked",
+            # A request body that is not complete within the maximum request duration is a plain block.
+            "request_duration_exceeded",
+            # A solved challenge is an allowed request; it is logged with a client key and is not a security class.
+            "challenge_solved",
         }
         self.assertEqual(set(), reasons - known, "a new security reason must be classified here and in Vector before it ships")
 
@@ -304,6 +308,22 @@ class RetentionContractTest(unittest.TestCase):
         text = (ROOT / "docs/reference/platform-settings.md").read_text()
         for tier in ("Raw events", "1-minute rollup", "Hourly rollup", "Daily rollup", "Prometheus", "Loki"):
             self.assertIn(tier, text)
+
+
+class TelemetryRejectionAlertTest(unittest.TestCase):
+    def test_only_a_failed_node_proof_counts_as_a_rejected_event(self) -> None:
+        """TelemetryEventsRejected reads decoded_* and safe_* components. A line cut short or with empty fields is a known shape
+        and must be dropped by a component the alert does not read; a line that fails the node proof must be dropped by one it does."""
+        alerts = (ROOT / "docker/prometheus/security-alerts.yml").read_text()
+        pattern = re.search(r'alert: TelemetryEventsRejected\n\s+expr: .*component_id=~"([^"]+)"', alerts)
+        self.assertIsNotNone(pattern)
+        watched = re.compile(f"^(?:{pattern.group(1)})$")
+        transforms = yaml.safe_load((ROOT / "docker/vector/vector.yaml").read_text())["transforms"]
+        self.assertIsNone(watched.match("framed_edge_syslog"))
+        self.assertIsNotNone(watched.match("decoded_edge_syslog"))
+        self.assertIn("parse_json", transforms["framed_edge_syslog"]["source"])
+        self.assertIn("telemetry_proof", transforms["decoded_edge_syslog"]["source"])
+        self.assertEqual(["framed_edge_syslog"], transforms["decoded_edge_syslog"]["inputs"])
 
 
 if __name__ == "__main__":

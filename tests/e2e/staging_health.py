@@ -44,7 +44,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def check_http(url: str, expected: int) -> dict:
+def check_http(url: str, expected: int, bare_denial: bool = False) -> dict:
     opener = urllib.request.build_opener(NoRedirect())
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
@@ -58,7 +58,11 @@ def check_http(url: str, expected: int) -> dict:
             raise ValueError("Response exceeded 64 KiB")
         if status != expected:
             raise ValueError(f"Expected HTTP {expected}, observed {status}")
-        if not isinstance(json.loads(raw), dict):
+        if bare_denial:
+            if (raw.strip() != b"Forbidden" or "no-store" not in response.headers.get("Cache-Control", "")
+                    or response.headers.get("Set-Cookie") or response.headers.get("Location")):
+                raise ValueError("Expected a bare, uncacheable management denial without cookies or redirect")
+        elif not isinstance(json.loads(raw), dict):
             raise ValueError("Expected a JSON object")
     return {"status": status, "tls_verified": True}
 
@@ -84,6 +88,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--control", type=https_origin, required=True)
     parser.add_argument("--grafana", type=https_origin, required=True)
+    parser.add_argument("--management-access", choices=["allowed", "denied"], default="allowed",
+                        help="Whether this probe source is in the management allowlist; denied verifies the gateway's bare 403 boundary")
     parser.add_argument("--zone")
     parser.add_argument("--dns-server", action="append", default=[], type=ipaddress.ip_address)
     parser.add_argument("--edge-hostname")
@@ -118,8 +124,12 @@ def main() -> int:
 
     for path in ["/api/health", "/api/ready"]:
         record(path, lambda path=path: check_http(args.control + path, 200))
-    record("grafana-health", lambda: check_http(args.grafana + "/api/health", 200))
-    record("admin-requires-auth", lambda: check_http(args.control + "/api/admin/system/health", 401))
+    if args.management_access == "denied":
+        record("grafana-management-denial", lambda: check_http(args.grafana + "/api/health", 403, bare_denial=True))
+        record("admin-management-denial", lambda: check_http(args.control + "/api/admin/system/health", 403, bare_denial=True))
+    else:
+        record("grafana-health", lambda: check_http(args.grafana + "/api/health", 200))
+        record("admin-requires-auth", lambda: check_http(args.control + "/api/admin/system/health", 401))
     for server in args.dns_server:
         for tcp in [False, True]:
             record(f"dns-{server}-{'tcp' if tcp else 'udp'}", lambda server=server, tcp=tcp: check_dns(str(server), zone, tcp))
@@ -148,6 +158,7 @@ def main() -> int:
         record(f"origin-fetch-{address}", origin_path)
     passed = all(row["outcome"] == "passed" for row in checks)
     report = {"scope": "public health/authentication, authoritative DNS, and optional verified edge TLS/cache/origin paths",
+              "management_access": args.management_access,
               "recorded_at": datetime.now(timezone.utc).isoformat(), "outcome": "passed" if passed else "failed", "checks": checks}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     descriptor, candidate = tempfile.mkstemp(prefix=".staging-health-", dir=args.report.parent)

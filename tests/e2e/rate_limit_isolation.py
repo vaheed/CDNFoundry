@@ -4,7 +4,8 @@
 A cell runs with a deliberately small rate-limit dictionary. A victim domain gets an active mitigation and a partly used
 counter; an attacker domain then sends tens of thousands of requests with distinct rate-limit keys, far more than the dictionary
 holds. Without per-domain budgets the dictionary evicts the victim's marker and counter. With them the victim keeps both, and the
-attacker only loses counting for its own extra keys, which is reported as a `rate_limit_state_full` event.
+attacker's extra keys are reported as a `rate_limit_state_full` event and held to the rule's threshold together, in one overflow
+counter, so a key first seen after exhaustion is still limited by the rule.
 """
 
 import http.client
@@ -21,6 +22,7 @@ from managed_waf import IMAGE, NETWORK, ROOT, host, run  # noqa: E402
 
 CELL = "cdnf-e2e-rate-isolation"
 ORIGIN = "cdnf-e2e-rate-origin"
+PRECISE_THRESHOLD = 100
 FLOOD_REQUESTS = int(os.environ.get("CDNF_FLOOD_REQUESTS", "30000"))
 
 
@@ -35,15 +37,20 @@ def domain(name: str, identifier: int, origin_ip: str) -> dict:
     limits.update({"requests_per_second": 100000, "request_burst": 100000, "connections_per_client": 256, "connections_per_domain": 4096})
     config["security"]["rules"] = [{
         "id": 1, "name": None, "priority": 1, "action": "block",
-        "conditions": [{"field": "path", "operator": "starts_with", "value": "/"}],
+        "conditions": [{"field": "path", "operator": "equals", "value": "/"}],
         "rate_limit": {"key": "header", "header_name": "X-Limit-Key", "threshold": 2, "period_seconds": 600, "duration_seconds": 600},
+    }, {
+        # A rule with a threshold large enough to measure: the victim's must still trip at 100 requests, within 5%, after a flood.
+        "id": 2, "name": None, "priority": 2, "action": "block",
+        "conditions": [{"field": "path", "operator": "equals", "value": "/precise"}],
+        "rate_limit": {"key": "header", "header_name": "X-Limit-Key", "threshold": PRECISE_THRESHOLD, "period_seconds": 600, "duration_seconds": 600},
     }]
     return config
 
 
-def get(ip: str, hostname: str, key: str, connection: http.client.HTTPConnection | None = None) -> int:
+def get(ip: str, hostname: str, key: str, connection: http.client.HTTPConnection | None = None, path: str = "/") -> int:
     own = connection or http.client.HTTPConnection(ip, 8080, timeout=10)
-    own.request("GET", "/", headers={"Host": hostname, "X-Limit-Key": key})
+    own.request("GET", path, headers={"Host": hostname, "X-Limit-Key": key})
     response = own.getresponse()
     response.read()
     status = response.status
@@ -112,6 +119,10 @@ def main() -> None:
                 time.sleep(1)
             else:
                 raise AssertionError(run("docker", "logs", CELL, check=False).stderr)
+            # The running cell reports the commits its image was built from, and they are the pinned ones.
+            status = json.loads(run("docker", "exec", CELL, "wget", "-q", "-O-", "--header=X-Edge-Status-Token: e2e", "http://127.0.0.1:9080/passive-failures").stdout)
+            pins = json.loads((ROOT / "core/resources/contracts/runtime-pins.json").read_text())
+            assert status["cell"]["capacity"]["ruleset_versions"] == pins, status["cell"]["capacity"].get("ruleset_versions")
             # "ready" used one count of its own key; the victim's keys below are different ones.
 
             # The rule counts in fixed 600 s windows. A window ending during the test would reset the victim's counter for a reason
@@ -136,6 +147,18 @@ def main() -> None:
             assert get(ip, "victim.rate.test", "mitigated") == 429, "the victim's mitigation was evicted by another domain"
             assert get(ip, "victim.rate.test", "mid-allowance") == 200
             assert get(ip, "victim.rate.test", "mid-allowance") == 429, "the victim's counter was evicted by another domain"
+
+            # A key first seen after the attacker's share is exhausted is not free: the overflow counter limits all such keys together
+            # to the rule's threshold of 2 per window, while the victim, with its own untouched share, still counts keys normally.
+            late = [get(ip, "attacker.rate.test", f"late-{index}") for index in range(4)]
+            assert 429 in late, f"keys first seen after exhaustion evaded the rule: {late}"
+            assert [get(ip, "victim.rate.test", "fresh") for _ in range(3)] == [200, 200, 429], "the victim lost its own counting"
+
+            # The victim's threshold is still met within 5% after the flood: 100 requests of one key are allowed, then it is limited.
+            allowed = 0
+            while get(ip, "victim.rate.test", "precise", path="/precise") != 429 and allowed < 2 * PRECISE_THRESHOLD:
+                allowed += 1
+            assert abs(allowed - PRECISE_THRESHOLD) <= PRECISE_THRESHOLD * 0.05, f"the victim's threshold of {PRECISE_THRESHOLD} tripped after {allowed} requests"
 
             # The attacker alone pays: its extra keys are uncounted and reported, and the report names its own domain only.
             events = [event for event in security_events(CELL) if event["reason_code"] == "rate_limit_state_full"]

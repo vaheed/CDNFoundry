@@ -147,10 +147,10 @@ class RequestRulesPanelTest extends TestCase
         $this->assertSame(0, $domain->requestRules()->where('preset', RequestRulePresets::BYPASS_COOKIES)->count());
     }
 
-    public function test_the_domain_page_names_the_security_tab_firewall_rules(): void
+    public function test_the_domain_page_names_the_security_tab_firewall(): void
     {
         [, $domain] = $this->signedIn();
-        $this->get("/app/domains/{$domain->id}")->assertOk()->assertSee('Firewall rules')->assertDontSee('Custom rules');
+        $this->get("/app/domains/{$domain->id}")->assertOk()->assertSee('Firewall')->assertDontSee('Custom rules');
     }
 
     public function test_the_tab_is_scoped_to_the_assigned_domain_and_hidden_until_verification(): void

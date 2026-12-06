@@ -5,7 +5,11 @@ namespace App\Support;
 use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\Domain;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -18,6 +22,18 @@ final class AnalyticsStore
     private const AGGREGATE_MAX_DAYS = 90;
 
     private const RAW_MAX_HOURS = 24;
+
+    private const FAILURE_MEMORY_SECONDS = 10;
+
+    private ?int $widgetDeadline = null;
+
+    public function withinWidgetBudget(): self
+    {
+        $store = clone $this;
+        $store->widgetDeadline = (int) hrtime(true) + (int) (config('services.clickhouse.timeout') * 1_000_000_000);
+
+        return $store;
+    }
 
     public function range(Request $request, bool $raw = false): array
     {
@@ -260,20 +276,25 @@ final class AnalyticsStore
         return ['items' => $rows, 'next_cursor' => $hasMore && is_array($last) ? $this->encodeCursor($last) : null];
     }
 
-    /** The most mitigated requests one list returns. The list is the newest of the window, not every mitigated request. */
-    public const MITIGATIONS_LIMIT = 500;
+    /** Mitigated requests one page returns; the list pages through the whole window with a cursor. */
+    public const MITIGATIONS_PAGE = 100;
 
     /**
      * Mitigated requests of one domain, newest first: blocked, challenged, or logged by a rule. Only stored request events can be
-     * listed, so the list is bounded by the event retention and by MITIGATIONS_LIMIT.
+     * listed, so the list is bounded by the event retention and by the range (24 hours at most). It pages with a cursor over
+     * (occurred_at, event_id), so a page costs the same wherever it sits in the window. Every row carries its decision trace.
      *
-     * @param  array{action?: ?string, rule?: ?string, reason?: ?string, score_max?: ?int, path?: ?string, country?: ?string, asn?: ?int, user_agent?: ?string, request_id?: ?string}  $filters
+     * @param  array{action?: ?string, rule?: ?string, reason?: ?string, score_max?: ?int, path?: ?string, country?: ?string, asn?: ?int, user_agent?: ?string, request_id?: ?string, client_key?: ?string}  $filters
+     * @return array{items: list<array<string, mixed>>, next_cursor: ?string}
      */
-    public function mitigations(Domain $domain, array $range, array $filters): array
+    public function mitigations(Domain $domain, array $range, array $filters, ?string $cursor = null, int $limit = self::MITIGATIONS_PAGE): array
     {
-        $parameters = [...$this->parameters($range, $domain), 'limit' => self::MITIGATIONS_LIMIT];
-        $where = ["event_type = 'request'", "(security_action = 'block' OR security_rule != '')"];
-        $equals = ['rule' => ['security_rule', 'String'], 'reason' => ['security_reason', 'String'], 'country' => ['country', 'String'], 'request_id' => ['request_id', 'String']];
+        $limit = max(1, min(self::MITIGATIONS_PAGE, $limit));
+        $decoded = $this->decodeCursor($cursor);
+        $parameters = [...$this->parameters($range, $domain), 'limit' => $limit + 1,
+            'cursor_time' => $decoded['occurred_at'] ?? '9999-12-31 23:59:59.999', 'cursor_id' => $decoded['event_id'] ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
+        $where = ["event_type = 'request'", "(security_action = 'block' OR security_rule != '')", '(occurred_at, event_id) < ({cursor_time:DateTime64}, {cursor_id:UUID})'];
+        $equals = ['rule' => ['security_rule', 'String'], 'reason' => ['security_reason', 'String'], 'country' => ['country', 'String'], 'request_id' => ['request_id', 'String'], 'client_key' => ['client_key', 'String']];
         foreach ($equals as $name => [$column, $type]) {
             if (filled($filters[$name] ?? null)) {
                 $where[] = "{$column} = {{$name}:{$type}}";
@@ -299,12 +320,93 @@ final class AnalyticsStore
             'logged' => "security_action != 'block'",
             default => '1',
         };
-        $rows = $this->query('SELECT occurred_at, event_id, hostname, method, path, status, security_action, security_reason, security_rule, attack_score, country, asn, user_agent, request_id, client_ip FROM cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND '.implode(' AND ', $where).' ORDER BY occurred_at DESC, event_id DESC LIMIT {limit:UInt32}', $parameters);
+        $rows = $this->query('SELECT occurred_at, event_id, hostname, method, path, status, security_action, security_reason, security_rule, shadow_rule, request_rule, waf_rule_ids, waf_score, client_key, snapshot_sequence, attack_score, attack_score_sqli, attack_score_xss, attack_score_rce, country, asn, user_agent, request_id, client_ip FROM cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND '.implode(' AND ', $where).' ORDER BY occurred_at DESC, event_id DESC LIMIT {limit:UInt32}', $parameters);
+        $hasMore = count($rows) > $limit;
+        $rows = array_slice($rows, 0, $limit);
         foreach ($rows as &$row) {
             $row['client_ip'] = $this->maskAddress((string) ($row['client_ip'] ?? ''));
+            $row['trace'] = DecisionTrace::of($row);
+        }
+        unset($row);
+        $last = end($rows);
+
+        return ['items' => $rows, 'next_cursor' => $hasMore && is_array($last) ? $this->encodeCursor($last) : null];
+    }
+
+    /** Most episodes one answer lists, and the most minutes one window can hold (24 hours). */
+    public const EPISODES_LISTED = 20;
+
+    /**
+     * Blocked requests of a domain by minute, oldest first, for grouping into attack episodes. One row per minute that had any.
+     *
+     * @return list<array{minute: string, blocked: int}>
+     */
+    public function blockedMinutes(Domain $domain, array $range): array
+    {
+        $rows = $this->query("SELECT toString(toStartOfMinute(occurred_at)) AS minute, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' GROUP BY minute ORDER BY minute LIMIT 1441", $this->parameters($range, $domain));
+
+        return array_map(fn (array $row): array => ['minute' => (string) $row['minute'], 'blocked' => (int) $row['blocked']], $rows);
+    }
+
+    /**
+     * The most frequent client keys, paths, or rules among the blocked requests of a window, five at most.
+     *
+     * @param  'client_key'|'path'|'security_rule'  $dimension
+     * @return list<array{value: string, blocked: int}>
+     */
+    public function topBlocked(Domain $domain, array $range, string $dimension, int $limit = 5): array
+    {
+        return $this->blockedBreakdown($domain, $range, $dimension, $limit)['rows'];
+    }
+
+    /**
+     * The same top values as topBlocked, plus how many blocked requests carry no value in that column. A request refused by a
+     * rate limit or a challenge never sets a rule, so those requests would otherwise vanish from the breakdown. One query: the
+     * empty group sorts first, then the most frequent values, and the extra row of the limit makes room for it.
+     *
+     * @param  'client_key'|'path'|'security_rule'  $dimension
+     * @return array{rows: list<array{value: string, blocked: int}>, unattributed: int}
+     */
+    public function blockedBreakdown(Domain $domain, array $range, string $dimension, int $limit = 5): array
+    {
+        abort_unless(in_array($dimension, ['client_key', 'path', 'security_rule'], true), 422);
+        $limit = max(1, min(20, $limit));
+        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1]);
+        $unattributed = 0;
+        $named = [];
+        foreach ($rows as $row) {
+            if ((string) $row['value'] === '') {
+                $unattributed = (int) $row['blocked'];
+
+                continue;
+            }
+            $named[] = ['value' => (string) $row['value'], 'blocked' => (int) $row['blocked']];
         }
 
-        return $rows;
+        return ['rows' => array_slice($named, 0, $limit), 'unattributed' => $unattributed];
+    }
+
+    /** Most false-positive candidates one answer lists. */
+    public const CANDIDATES_LISTED = 20;
+
+    /**
+     * Client keys that were blocked and then solved a challenge. A person who is blocked by a rule and then proves to be a browser is
+     * a candidate for a rule that is too broad. The challenge prompt itself is not a block here, because being asked is how the
+     * challenge works. A key is one client on one edge, so the same person can appear once for each edge. Each candidate names the
+     * rule (or reason) that blocked it most. Read from stored events of one bounded window, never from the request path.
+     *
+     * @return list<array{client_key: string, blocked: int, solved: int, first_blocked: string, last_solved: string, top_rule: string}>
+     */
+    public function falsePositiveCandidates(Domain $domain, array $range): array
+    {
+        $blocked = "(security_action = 'block' AND security_reason NOT IN ('challenge_required', 'challenge_invalid', 'challenge_token_limited'))";
+        $solved = "(security_reason = 'challenge_solved')";
+        $rows = $this->query("SELECT client_key, countIf({$blocked}) AS blocked_requests, countIf({$solved}) AS solved_challenges, toString(minIf(occurred_at, {$blocked})) AS first_blocked, toString(maxIf(occurred_at, {$solved})) AS last_solved, arrayElement(topKIf(1)(if(security_rule != '', security_rule, security_reason), {$blocked}), 1) AS top_rule FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND client_key != '' GROUP BY client_key HAVING blocked_requests > 0 AND solved_challenges > 0 AND maxIf(occurred_at, {$solved}) > minIf(occurred_at, {$blocked}) ORDER BY blocked_requests DESC, client_key LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => self::CANDIDATES_LISTED]);
+
+        return array_map(fn (array $row): array => [
+            'client_key' => (string) $row['client_key'], 'blocked' => (int) $row['blocked_requests'], 'solved' => (int) $row['solved_challenges'],
+            'first_blocked' => (string) $row['first_blocked'], 'last_solved' => (string) $row['last_solved'], 'top_rule' => (string) $row['top_rule'],
+        ], $rows);
     }
 
     /** @param array<int, string> $domains */
@@ -403,6 +505,36 @@ final class AnalyticsStore
             ['from' => $from->format('Y-m-d H:i:s.u'), 'to' => $to->format('Y-m-d H:i:s.u')]);
     }
 
+    /**
+     * Hourly match counts per rule reference and mode (enforce or shadow) since the given time, from the rollup.
+     *
+     * @return array<string, array{enforce: int, shadow: int}>
+     */
+    public function ruleMatches(int $domainId, CarbonImmutable $from): array
+    {
+        $rows = $this->query('SELECT rule_ref, mode, sum(requests) AS requests FROM cdnf.rule_matches_hourly WHERE domain_id = {domain:UInt64} AND interval_start >= {from:DateTime} GROUP BY rule_ref, mode LIMIT 2000',
+            ['domain' => $domainId, 'from' => $from->utc()->startOfHour()->format('Y-m-d H:i:s')]);
+        $counts = [];
+        foreach ($rows as $row) {
+            if (! isset($row['rule_ref'], $row['mode']) || ! in_array($row['mode'], ['enforce', 'shadow'], true)) {
+                continue;
+            }
+            $counts[$row['rule_ref']] ??= ['enforce' => 0, 'shadow' => 0];
+            $counts[$row['rule_ref']][$row['mode']] = (int) $row['requests'];
+        }
+
+        return $counts;
+    }
+
+    /** Counts the stored request events of a domain that satisfy a SQL condition, with the number of events examined. */
+    public function countEvents(int $domainId, CarbonImmutable $from, string $condition, array $parameters): array
+    {
+        $rows = $this->query("SELECT count() AS examined, countIf({$condition}) AS matched FROM cdnf.edge_events WHERE domain_id = {domain:UInt64} AND event_type = 'request' AND occurred_at >= {from:DateTime64}",
+            [...$parameters, 'domain' => $domainId, 'from' => $from->utc()->format('Y-m-d H:i:s.u')]);
+
+        return ['examined' => (int) ($rows[0]['examined'] ?? 0), 'matched' => (int) ($rows[0]['matched'] ?? 0)];
+    }
+
     public function metadata(array $range): array
     {
         $delay = app(PlatformSettings::class)->integer('telemetry', 'finalization_delay_minutes');
@@ -419,25 +551,66 @@ final class AnalyticsStore
     private function query(string $sql, array $parameters): array
     {
         $configuration = config('services.clickhouse');
-        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $configuration['max_execution_time'], 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
+        $failureKey = 'analytics:unavailable:'.hash('sha256', json_encode([$configuration['url'], $configuration['database'], $configuration['username']], JSON_THROW_ON_ERROR));
+        $unavailable = false;
+        try {
+            $unavailable = Cache::get($failureKey) === true;
+        } catch (Throwable) {
+            // Failure memory is optional; a cache outage must not hide a recovered telemetry store.
+        }
+        if ($unavailable) {
+            throw new AnalyticsUnavailableException;
+        }
+        $timeout = $this->widgetDeadline === null
+            ? $configuration['timeout']
+            : min($configuration['timeout'], ($this->widgetDeadline - hrtime(true)) / 1_000_000_000);
+        if ($timeout < 0.001) {
+            throw new AnalyticsUnavailableException;
+        }
+        $executionLimit = min($configuration['max_execution_time'], (int) ceil($timeout));
+        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
         foreach ($parameters as $key => $value) {
             $query["param_{$key}"] = $value;
         }
         try {
             $response = Http::withBasicAuth($configuration['username'], $configuration['password'])
-                ->connectTimeout($configuration['connect_timeout'])->timeout($configuration['timeout'])
+                ->connectTimeout(min($configuration['connect_timeout'], $timeout))->timeout($timeout)
                 ->withQueryParameters($query)->withBody($sql.' FORMAT JSONEachRow', 'text/plain')
                 ->post(rtrim($configuration['url'], '/'));
-            if (! $response->successful()) {
-                throw new AnalyticsUnavailableException;
+        } catch (Throwable $exception) {
+            if ($exception instanceof ConnectionException && ! $this->widgetQueryTimedOut($exception)) {
+                $this->rememberOutage($failureKey);
             }
-            $body = trim($response->body());
+            throw new AnalyticsUnavailableException(previous: $exception);
+        }
+        if (! $response->successful()) {
+            if (in_array($response->status(), [502, 503, 504], true)) {
+                $this->rememberOutage($failureKey);
+            }
 
+            throw new AnalyticsUnavailableException;
+        }
+        $body = trim($response->body());
+        try {
             return $body === '' ? [] : collect(explode("\n", $body))->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))->all();
-        } catch (AnalyticsUnavailableException $exception) {
-            throw $exception;
         } catch (Throwable $exception) {
             throw new AnalyticsUnavailableException(previous: $exception);
+        }
+    }
+
+    private function widgetQueryTimedOut(ConnectionException $exception): bool
+    {
+        $transfer = $exception->getPrevious();
+
+        return $this->widgetDeadline !== null && ($transfer instanceof NetworkTimeoutException || $transfer instanceof ResponseTimeoutException);
+    }
+
+    private function rememberOutage(string $failureKey): void
+    {
+        try {
+            Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_MEMORY_SECONDS));
+        } catch (Throwable) {
+            // Preserve the query failure when the optional cache is unavailable too.
         }
     }
 

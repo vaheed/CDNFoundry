@@ -32,6 +32,7 @@
     "incident_body_size",
     "challenge_required",
     "challenge_invalid",
+    "challenge_token_limited",
     "custom_rule_block",
     "custom_rule_challenge",
     "custom_rule_log",
@@ -41,6 +42,10 @@
     "platform_rule_challenge",
     "platform_rule_log",
     "platform_rule_rate_limited",
+    "custom_rule_would_block",
+    "custom_rule_would_challenge",
+    "platform_rule_would_block",
+    "platform_rule_would_challenge",
     "sensitive_data_card",
     "sensitive_data_iban",
     "sensitive_data_private_key",
@@ -50,7 +55,12 @@
     "schema_missing_parameter",
     "schema_invalid_parameter",
     "schema_body_too_large",
-    "client_temporarily_blocked"
+    "schema_invalid_body",
+    "schema_unknown_field",
+    "jwt_invalid",
+    "client_temporarily_blocked",
+    "request_duration_exceeded",
+    "challenge_solved"
   ],
   "non_escalating": [
     "domain_quarantined",
@@ -64,6 +74,7 @@
     "incident_body_size",
     "challenge_required",
     "challenge_invalid",
+    "challenge_token_limited",
     "custom_rule_block",
     "custom_rule_challenge",
     "custom_rule_log",
@@ -75,6 +86,10 @@
     "platform_rule_challenge",
     "platform_rule_log",
     "platform_rule_rate_limited",
+    "custom_rule_would_block",
+    "custom_rule_would_challenge",
+    "platform_rule_would_block",
+    "platform_rule_would_challenge",
     "sensitive_data_card",
     "sensitive_data_iban",
     "sensitive_data_private_key",
@@ -83,6 +98,10 @@
     "schema_wrong_method",
     "schema_missing_parameter",
     "schema_invalid_parameter",
-    "schema_body_too_large"
+    "schema_body_too_large",
+    "schema_invalid_body",
+    "schema_unknown_field",
+    "jwt_invalid",
+    "challenge_solved"
   ]
 }

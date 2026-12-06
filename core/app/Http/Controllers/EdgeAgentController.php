@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CompleteOriginProbe;
 use App\Actions\PromoteReadyEdgePlacements;
 use App\Actions\RecordSecurityReport;
 use App\Jobs\AdvanceFleetRollout;
@@ -24,10 +25,14 @@ use App\Models\NameserverAddressProbe;
 use App\Models\Operation;
 use App\Models\TlsCertificate;
 use App\Support\ArtifactSigner;
+use App\Support\ChallengeKeys;
+use App\Support\ClientReputation;
 use App\Support\ControlPlane;
 use App\Support\EdgeCertificateAuthority;
 use App\Support\EdgeKeyEnvelope;
 use App\Support\EdgeRejectionReasons;
+use App\Support\LongWindowRateLimits;
+use App\Support\OriginHealth;
 use App\Support\OriginPolicy;
 use App\Support\PlatformSettings;
 use App\Support\PowerDnsClient;
@@ -86,6 +91,9 @@ class EdgeAgentController extends Controller
         return response()->json(['data' => ['targets' => $targets, 'ports' => ['http' => 80, 'tls' => 443]]]);
     }
 
+    /** An unchanged probe result is rewritten at most this often, so its age stays honest without a write every round. */
+    private const PROBE_REFRESH_SECONDS = 60;
+
     public function probeResults(Request $request): JsonResponse
     {
         /** @var Edge $edge */
@@ -100,18 +108,33 @@ class EdgeAgentController extends Controller
         $known = EdgePoolEndpoint::query()->where('edge_id', '!=', $edge->id)->get(['edge_id', 'ipv4', 'ipv6'])
             ->flatMap(fn (EdgePoolEndpoint $endpoint): array => collect([$endpoint->ipv4, $endpoint->ipv6])->filter()->map(fn (string $address): string => $endpoint->edge_id.'|'.$address)->all())
             ->flip();
+        // One read of what this observer already reported, one batched write of what changed or went stale, and a publication
+        // evaluation only when a result flipped: a round in which nothing changed costs the same number of queries at any fleet size.
+        $existing = EdgeProbeResult::query()->where('observer_edge_id', $edge->id)->get(['target_edge_id', 'address', 'ok', 'checked_at'])
+            ->keyBy(fn (EdgeProbeResult $row): string => $row->target_edge_id.'|'.$row->address);
         $accepted = 0;
+        $rows = [];
+        $flipped = false;
         foreach ($data['results'] as $result) {
-            if (! $known->has($result['edge_id'].'|'.$result['address'])) {
+            $key = $result['edge_id'].'|'.$result['address'];
+            if (! $known->has($key)) {
                 continue;
             }
-            EdgeProbeResult::query()->updateOrCreate(
-                ['observer_edge_id' => $edge->id, 'target_edge_id' => $result['edge_id'], 'address' => $result['address']],
-                ['ok' => $result['ok'], 'detail' => $result['detail'] ?? null, 'checked_at' => now()],
-            );
             $accepted++;
+            $current = $existing->get($key);
+            $changed = $current === null || $current->ok !== (bool) $result['ok'];
+            if ($changed || $current->checked_at->lt(now()->subSeconds(self::PROBE_REFRESH_SECONDS))) {
+                $rows[$key] = ['observer_edge_id' => $edge->id, 'target_edge_id' => $result['edge_id'], 'address' => $result['address'],
+                    'ok' => (bool) $result['ok'], 'detail' => $result['detail'] ?? null, 'checked_at' => now()];
+            }
+            $flipped = $flipped || $changed;
         }
-        ReconcilePlatformDnsIdentity::dispatchForProbeChange();
+        if ($rows !== []) {
+            EdgeProbeResult::query()->upsert(array_values($rows), ['observer_edge_id', 'target_edge_id', 'address'], ['ok', 'detail', 'checked_at']);
+        }
+        if ($flipped) {
+            ReconcilePlatformDnsIdentity::dispatchForProbeChange();
+        }
 
         return response()->json(['data' => ['accepted' => $accepted]]);
     }
@@ -235,6 +258,10 @@ class EdgeAgentController extends Controller
         $edge = $request->attributes->get('edge');
         $data = $request->validate([
             'agent_version' => ['required', 'string', 'max:40'], 'listener_ready' => ['required', 'boolean'],
+            'origin_probe_worker' => ['sometimes', 'required', 'array:ready,ipv4,ipv6'],
+            'origin_probe_worker.ready' => ['required_with:origin_probe_worker', 'boolean'],
+            'origin_probe_worker.ipv4' => ['required_with:origin_probe_worker', 'boolean'],
+            'origin_probe_worker.ipv6' => ['required_with:origin_probe_worker', 'boolean'],
             'runtime_versions' => ['sometimes', 'required', 'array', 'size:4'],
             'runtime_versions.gateway' => ['required_with:runtime_versions', 'string', 'max:255'],
             'runtime_versions.agent' => ['required_with:runtime_versions', 'string', 'max:255'],
@@ -261,7 +288,7 @@ class EdgeAgentController extends Controller
             'gateway.errors' => ['sometimes', 'integer', 'min:0'],
             'gateway.candidate_rejections' => ['sometimes', 'integer', 'min:0'],
             'cells.*.name' => ['required', 'regex:/^cell-(0[1-9]|[12][0-9]|3[0-2])$/', 'distinct'], 'cells.*.status' => ['required', 'in:ready,degraded,drained,stopped'],
-            'cells.*.capacity' => ['required', 'array', 'max:20'],
+            'cells.*.capacity' => ['required', 'array', 'max:24'],
             'noisy_domains' => ['sometimes', 'array'], 'passive_origins' => ['sometimes', 'array', 'max:100'],
         ]);
         // Liveness comes from the authenticated request alone. The two event lists are advisory:
@@ -289,9 +316,21 @@ class EdgeAgentController extends Controller
             'last_status' => ['required', 'integer', 'between:0,599'],
             'last_failed_at' => ['required', 'integer', 'min:0'],
         ], $advisoryDropped);
+        // Heavy keys of long-window shared rules, by cell. Advisory like the lists above: a malformed entry is skipped.
+        $longRate = is_array($request->input('long_rate')) ? array_slice(array_values($request->input('long_rate')), 0, 32 * LongWindowRateLimits::MAXIMUM_REPORTED_KEYS) : [];
+        // Clients with the most escalating events, by cell, for domains that opted in. Advisory too; the control plane drops the rest.
+        $offenders = is_array($request->input('client_offenders')) ? array_slice(array_values($request->input('client_offenders')), 0, 32 * ClientReputation::MAXIMUM_REPORTED_CLIENTS) : [];
         if ($advisoryDropped > 0) {
             Log::warning('edge heartbeat dropped invalid advisory entries', ['edge_id' => $edge->id, 'dropped' => $advisoryDropped]);
         }
+        // The commit report is checked on its own: nested rules would make validation drop every other capacity field.
+        $request->validate([
+            'cells.*.capacity.ruleset_versions' => ['sometimes', 'array', 'max:4'],
+            'cells.*.capacity.ruleset_versions.crs' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/'],
+            'cells.*.capacity.ruleset_versions.modsecurity' => ['nullable', 'string', 'regex:/^[a-f0-9]{40}$/'],
+            'cells.*.capacity.dataset_versions' => ['sometimes', 'array:ip_lists', 'required_array_keys:ip_lists', 'max:1'],
+            'cells.*.capacity.dataset_versions.ip_lists' => ['sometimes', 'string', 'regex:/^[a-f0-9]{64}$/'],
+        ]);
         $knownCells = $edge->cells()->pluck('id', 'name');
         if (isset($data['runtime_versions'])) {
             RuntimeVersions::validate($data['runtime_versions']);
@@ -317,10 +356,23 @@ class EdgeAgentController extends Controller
         $reportedNames = collect($data['cells'])->pluck('name');
         $edge->cells()->whereNotIn('name', $reportedNames)->whereNotNull('edge_pool_id')->update(['status' => 'degraded', 'capacity' => null]);
         $edge->cells()->whereNotIn('name', $reportedNames)->whereNull('edge_pool_id')->update(['status' => 'stopped', 'capacity' => null]);
+        foreach (collect($longRate)->filter(fn ($entry): bool => is_array($entry) && is_string($entry['cell'] ?? null) && $knownCells->has($entry['cell']))->groupBy('cell') as $cellName => $entries) {
+            LongWindowRateLimits::record($edge->id, (string) $cellName, $entries->all());
+        }
+        foreach (collect($offenders)->filter(fn ($entry): bool => is_array($entry) && is_string($entry['cell'] ?? null) && $knownCells->has($entry['cell']))->groupBy('cell') as $cellName => $entries) {
+            ClientReputation::record($edge->id, (string) $cellName, $entries->all());
+        }
         $computedReady = $edge->cells()->whereNotNull('edge_pool_id')->where('drained', false)->where('status', 'ready')->exists();
         $listenerReady = $data['listener_ready'] && $computedReady;
+        $worker = $data['origin_probe_worker'] ?? null;
         $edge->update([
             'last_heartbeat_at' => now(), 'agent_version' => $data['agent_version'],
+            ...(is_array($worker) ? [
+                'origin_probe_worker_ready' => (bool) $worker['ready'],
+                'origin_probe_ipv4' => (bool) $worker['ready'] && (bool) $worker['ipv4'],
+                'origin_probe_ipv6' => (bool) $worker['ready'] && (bool) $worker['ipv6'],
+                'origin_probe_reported_at' => now(),
+            ] : []),
             ...(isset($data['identity_expires_at']) ? ['reported_identity_expires_at' => CarbonImmutable::createFromTimestamp($data['identity_expires_at'])] : []),
             // Evaluate against the durable row, not the middleware's stale model.
             'active_sequence' => DB::raw('CASE WHEN active_sequence < '.(int) $data['active_sequence'].' THEN '.(int) $data['active_sequence'].' ELSE active_sequence END'),
@@ -335,6 +387,7 @@ class EdgeAgentController extends Controller
             ]),
             ...(isset($data['runtime_versions']) ? ['runtime_versions' => $data['runtime_versions'], 'runtime_versions_reported_at' => now()] : []),
         ]);
+        $this->clearResolvedRejection($edge, (int) $edge->refresh()->active_sequence);
         $edge->refresh();
         $endpointRoutingChanged = false;
         if (isset($data['gateway'])) {
@@ -368,14 +421,20 @@ class EdgeAgentController extends Controller
             ReconcilePlatformDnsIdentity::dispatchForProbeChange();
         }
         foreach ($data['passive_origins'] as $failure) {
-            DnsRecord::query()->where('name', $failure['hostname'])->whereHas('domain', fn ($query) => $query->where('name', $failure['domain'])->where('lifecycle_state', 'active')
-                ->whereHas('edgeCells', fn ($cells) => $cells->where('edge_id', $edge->id)
-                    ->where(fn ($assigned) => $assigned->whereNotNull('active_cell_id')->orWhereNotNull('target_cell_id'))))
-                ->where('mode', 'proxied')->limit(1)->update(['origin_health' => [
-                    'status' => 'unhealthy', 'source' => 'passive', 'edge_id' => $edge->id,
-                    'failure_count' => $failure['failure_count'], 'http_status' => $failure['last_status'] ?: null,
-                    'reported_at' => now()->toIso8601String(),
-                ]]);
+            DB::transaction(function () use ($failure, $edge): void {
+                $record = DnsRecord::query()->where('name', $failure['hostname'])->whereHas('domain', fn ($query) => $query->where('name', $failure['domain'])->where('lifecycle_state', 'active')
+                    ->whereHas('edgeCells', fn ($cells) => $cells->where('edge_id', $edge->id)
+                        ->where(fn ($assigned) => $assigned->whereNotNull('active_cell_id')->orWhereNotNull('target_cell_id'))))
+                    ->where('mode', 'proxied')->lockForUpdate()->first();
+                // A failure from before the last origin edit describes the old configuration.
+                if ($record === null || $failure['last_failed_at'] < $record->updated_at->getTimestamp()) {
+                    return;
+                }
+                OriginHealth::record($record, 'primary', 'passive', [
+                    'status' => 'unhealthy', 'observer' => $edge->id, 'failure_count' => $failure['failure_count'],
+                    'http_status' => $failure['last_status'] ?: null, 'at' => now()->toIso8601String(),
+                ]);
+            });
         }
         foreach ($data['noisy_domains'] as $event) {
             RecordSecurityReport::execute($edge, $event);
@@ -508,6 +567,31 @@ class EdgeAgentController extends Controller
         return response()->json(['data' => EdgeKeyEnvelope::seal($record->private_key_ciphertext, $edge->identity_certificate, $edge->id, $record->id)]);
     }
 
+    /**
+     * The platform's challenge keys, sealed to this edge's identity key. The version lets the agent skip a fetch that changed
+     * nothing; the sealed keys carry each key's secret, whether it signs, and when a verifying-only key ends.
+     */
+    public function challengeKeys(Request $request): JsonResponse
+    {
+        /** @var Edge $edge */
+        $edge = $request->attributes->get('edge');
+        abort_unless(filled($edge->identity_certificate), 404, 'This edge cannot receive challenge keys.');
+        $delivery = ChallengeKeys::delivery();
+
+        return response()->json(['data' => [
+            'version' => $delivery['version'],
+            'keys' => EdgeKeyEnvelope::seal(json_encode($delivery['keys'], JSON_THROW_ON_ERROR), $edge->identity_certificate, $edge->id, 'challenge-keys'),
+        ]]);
+    }
+
+    /** The long-window rate mitigations of the domains this edge serves; the agent gives them to its cells. They name no client value, only a hash. */
+    public function rateMitigations(Request $request): JsonResponse
+    {
+        $edge = $request->attributes->get('edge');
+
+        return response()->json(['data' => LongWindowRateLimits::delivery($edge->id)]);
+    }
+
     public function full(Request $request): JsonResponse
     {
         $edge = $request->attributes->get('edge');
@@ -548,24 +632,35 @@ class EdgeAgentController extends Controller
         return response()->json(['data' => ['accepted' => true]]);
     }
 
-    /**
-     * A rejection describes one domain. It stays on the edge until that domain
-     * has a newer artifact that the edge acknowledged.
-     */
+    /** A later cursor for another domain is not proof this domain recovered. */
+    private function rejectionResolution(Edge $edge, array $rejection, int $appliedSequence): ?string
+    {
+        if (! isset($rejection['domain_id'], $rejection['sequence'])) {
+            return null;
+        }
+        if (! Domain::withTrashed()->whereKey($rejection['domain_id'])->exists()) {
+            return 'domain_removed';
+        }
+
+        return $edge->artifacts()->where('domain_id', $rejection['domain_id'])
+            ->where('sequence', '>', $rejection['sequence'])->where('sequence', '<=', $appliedSequence)->exists()
+            ? 'superseded' : null;
+    }
+
     private function clearResolvedRejection(Edge $edge, int $appliedSequence): void
     {
-        $fresh = Edge::query()->findOrFail($edge->id);
-        $rejection = ($fresh->capacity ?? [])['last_rejection'] ?? null;
-        if (! is_array($rejection) || ! isset($rejection['domain_id'], $rejection['sequence'])) {
-            return;
-        }
-        $resolved = $edge->artifacts()->where('domain_id', $rejection['domain_id'])
-            ->where('sequence', '>', $rejection['sequence'])->where('sequence', '<=', $appliedSequence)->exists();
-        if ($resolved) {
+        DB::transaction(function () use ($edge, $appliedSequence): void {
+            $fresh = Edge::query()->lockForUpdate()->findOrFail($edge->id);
             $capacity = $fresh->capacity ?? [];
+            $rejection = $capacity['last_rejection'] ?? null;
+            $resolution = is_array($rejection) ? $this->rejectionResolution($fresh, $rejection, $appliedSequence) : null;
+            if ($resolution === null) {
+                return;
+            }
+            $capacity['last_resolved_rejection'] = [...$rejection, 'resolution' => $resolution, 'resolved_at' => now()->toIso8601String()];
             unset($capacity['last_rejection']);
             $fresh->update(['capacity' => $capacity]);
-        }
+        });
     }
 
     public function rejected(Request $request): JsonResponse
@@ -578,23 +673,37 @@ class EdgeAgentController extends Controller
             'reason' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,63}$/'],
             'details' => ['nullable', 'string', 'max:4000'],
         ]);
-        $artifact = $edge->artifacts()->where('sequence', $data['sequence'])->firstOrFail();
-        $edge->update(['capacity' => array_merge($edge->capacity ?? [], ['last_rejection' => [
-            ...$data, 'domain_id' => $artifact->domain_id, 'known_reason' => in_array($data['reason'], EdgeRejectionReasons::all(), true),
-            'reported_at' => now()->toIso8601String(),
-        ]])]);
-        if ($artifact->domain_id !== null) {
-            $message = $data['reason'].(filled($data['details'] ?? null) ? ': '.$data['details'] : '');
-            DomainEdgePlacement::query()->where('domain_id', $artifact->domain_id)
-                ->where('desired_revision', $artifact->revision)->whereNotNull('target_pool_id')
-                ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
-            DomainEdgeCell::query()->where('domain_id', $artifact->domain_id)->where('edge_id', $edge->id)
-                ->where('desired_revision', $artifact->revision)->whereNotNull('target_cell_id')
-                ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
-            Operation::query()->where('type', 'edge.domain_reconcile')->whereIn('status', ['pending', 'running'])
-                ->where('input->domain_id', $artifact->domain_id)
-                ->update(['status' => 'failed', 'error' => mb_substr($message, 0, 4000), 'finished_at' => now()]);
-        }
+        DB::transaction(function () use ($edge, $data): void {
+            $edge = Edge::query()->lockForUpdate()->findOrFail($edge->id);
+            $artifact = EdgeArtifact::query()->where('edge_id', $edge->id)->where('sequence', $data['sequence'])->firstOrFail();
+            $rejection = [...$data, 'domain_id' => $artifact->domain_id,
+                'known_reason' => in_array($data['reason'], EdgeRejectionReasons::all(), true),
+                'reported_at' => now()->toIso8601String()];
+            $resolution = $this->rejectionResolution($edge, $rejection, (int) $edge->active_sequence);
+            if ($resolution !== null) {
+                $edge->update(['capacity' => [...($edge->capacity ?? []), 'last_resolved_rejection' => [
+                    ...$rejection, 'resolution' => $resolution, 'resolved_at' => now()->toIso8601String(),
+                ]]]);
+
+                return;
+            }
+            $edge->update(['capacity' => [...($edge->capacity ?? []), 'last_rejection' => $rejection]]);
+            if ($artifact->domain_id !== null) {
+                $message = $data['reason'].(filled($data['details'] ?? null) ? ': '.$data['details'] : '');
+                DomainEdgePlacement::query()->where('domain_id', $artifact->domain_id)
+                    ->where('desired_revision', $artifact->revision)->whereNotNull('target_pool_id')
+                    ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
+                DomainEdgeCell::query()->where('domain_id', $artifact->domain_id)->where('edge_id', $edge->id)
+                    ->where('desired_revision', $artifact->revision)->whereNotNull('target_cell_id')
+                    ->update(['state' => 'failed', 'last_error' => mb_substr($message, 0, 4000)]);
+                if (Domain::query()->whereKey($artifact->domain_id)->where('revision', $artifact->revision)->exists()) {
+                    Operation::query()->where('type', 'edge.domain_reconcile')->whereIn('status', ['pending', 'running'])
+                        ->where('input->domain_id', $artifact->domain_id)
+                        ->update(['status' => 'failed', 'error' => mb_substr($message, 0, 4000), 'finished_at' => now()]);
+                }
+            }
+
+        });
 
         return response()->json(['data' => ['accepted' => true]]);
     }
@@ -613,14 +722,26 @@ class EdgeAgentController extends Controller
                 return DB::transaction(function () use ($task, $edge): bool {
                     Operation::query()->lockForUpdate()->find($task->payload['operation_id'] ?? null);
                     $current = $edge->tasks()->lockForUpdate()->find($task->id);
-                    if ($current === null || $current->status !== 'pending') {
+                    if ($current === null || $current->status !== 'pending' || $current->available_at?->isFuture()) {
                         return false;
                     }
-                    if ($current->currentOriginRecord() !== null) {
+                    $expiresAt = min((int) ($current->payload['probe_expires_at'] ?? 0), now()->addMinute()->timestamp);
+                    if ($current->available_at === null && $expiresAt > now()->timestamp && $current->currentOriginRecord() !== null) {
+                        $encoded = ArtifactSigner::encode(['id' => $current->id, 'edge_id' => $edge->id, 'type' => 'origin_test', 'payload' => $current->payload]);
+                        $checksum = hash('sha256', $encoded);
+                        // The same task is never issued twice. An unanswered lease expires into
+                        // a worker failure; confirmation uses a fresh task on another worker.
+                        $current->update(['available_at' => now()->setTimestamp($expiresAt)]);
+                        $task->setAttribute('probe_lease', [
+                            'encoded_payload' => base64_encode($encoded), 'checksum' => $checksum,
+                            'signature' => ArtifactSigner::sign($checksum), 'expires_at' => $expiresAt,
+                            'delivery_signature' => ArtifactSigner::signDelivery('origin-probe:'.$edge->id.':'.$task->id, $checksum, 0, $expiresAt),
+                        ]);
+
                         return true;
                     }
                     $cancel = Request::create('/edge/v1/tasks/'.$task->id.'/result', 'POST', [
-                        'status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'task_cancelled'],
+                        'status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => $current->available_at !== null ? 'worker_unavailable' : 'task_cancelled'],
                     ]);
                     $this->applyTaskResult($cancel, $edge, $current);
 
@@ -661,12 +782,15 @@ class EdgeAgentController extends Controller
             'result.status' => ['required', 'in:healthy,unhealthy'], 'result.latency_ms' => ['nullable', 'integer', 'between:0,60000'],
             'result.resolved_address' => ['nullable', 'ip'], 'result.tls_result' => ['nullable'],
             'result.http_status' => ['nullable', 'integer', 'between:100,599'],
-            'result.failure_reason' => ['nullable', 'in:dns_resolution_failed,blocked_destination,connect_timeout,connect_failed,tls_verification_failed,tls_handshake_failed,response_timeout,invalid_response,http_status_unhealthy,task_cancelled'],
+            'result.failure_reason' => ['nullable', 'in:dns_resolution_failed,blocked_destination,connect_timeout,connect_failed,tls_verification_failed,tls_handshake_failed,response_timeout,invalid_response,http_status_unhealthy,task_cancelled,task_expired,task_replayed,worker_unavailable,worker_busy'],
         ] : [
             'result.status' => ['required', 'in:completed,failed'],
             'result.failure_reason' => ['nullable', 'string', 'max:100'],
         ];
         $data = $request->validate($rules);
+        if ($row->type === 'origin_test' && $row->available_at?->isPast()) {
+            $data = ['status' => 'failed', 'result' => ['status' => 'unhealthy', 'failure_reason' => 'worker_unavailable']];
+        }
         $result = array_merge($data['result'], [
             'edge_id' => $edge->id,
             ...($row->type === 'origin_test' ? ['origin_role' => $row->payload['origin_role'] ?? 'primary'] : []),
@@ -701,22 +825,7 @@ class EdgeAgentController extends Controller
             }
         }
         if ($row->type === 'origin_test' && isset($row->payload['record_id'])) {
-            $record = $row->currentOriginRecord(lock: true);
-            if ($record !== null) {
-                $record->update(['origin_health' => $result]);
-            }
-            $operation = Operation::query()->find($row->payload['operation_id'] ?? null);
-            if ($operation !== null && in_array($operation->status, ['pending', 'running'], true)) {
-                $tasks = EdgeTask::query()->where('type', 'origin_test')->where('payload->operation_id', $operation->id)->get();
-                $completed = $tasks->whereIn('status', ['succeeded', 'failed']);
-                $terminal = $tasks->isNotEmpty() && $completed->count() === $tasks->count();
-                $operation->update([
-                    'status' => $terminal ? ($tasks->contains('status', 'failed') ? 'failed' : 'succeeded') : 'running',
-                    'result' => ['tasks' => $tasks->count(), 'completed' => $completed->count(), 'edges' => $completed->map(fn (EdgeTask $task) => $task->result)->values()->all()],
-                    'error' => $terminal && $tasks->contains('status', 'failed') ? 'One or more edge origin tests failed.' : null,
-                    'finished_at' => $terminal ? now() : null,
-                ]);
-            }
+            CompleteOriginProbe::apply($row->refresh());
         }
         if ($row->type === 'cache_purge' && $row->cache_purge_id !== null) {
             $purge = CachePurge::query()->find($row->cache_purge_id);

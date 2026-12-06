@@ -75,7 +75,20 @@ class Lab:
                         "--non-interactive", "--yes", *arguments, check=check)
 
     def control(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return self.fleet("control", *arguments, "--ssh-command", f"{sys.executable} {SHELL}", check=check)
+        # This lab replaces SSH with local node directories. Use the same HA
+        # actions directly; the public CLI requires real pinned vault logins.
+        harness = (
+            "import json,sys; from pathlib import Path; "
+            "sys.path.insert(0,'scripts'); "
+            "from cdnfoundry_fleet.cli import parser; "
+            "from cdnfoundry_fleet.control_cli import execute; "
+            "from cdnfoundry_fleet.state import FleetState; "
+            "args=parser().parse_args(sys.argv[1:]); "
+            "print(json.dumps(execute(args,FleetState(Path(args.state_dir)),Path(args.output_dir))))"
+        )
+        return self.run(sys.executable, "-c", harness, "--state-dir", str(self.state),
+                        "--output-dir", str(self.bundles), "--repo-root", str(ROOT),
+                        "control", *arguments, "--ssh-command", f"{sys.executable} {SHELL}", check=check)
 
     def on(self, node: str, command: str, check: bool = True, timeout: int = 1800) -> subprocess.CompletedProcess[str]:
         return self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", f"cd /opt/cdnfoundry && {command}", check=check, timeout=timeout)
@@ -218,11 +231,28 @@ class Lab:
         if self.status_server:
             self.status_server.shutdown()
         for node in ADDRESS:
-            self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", "cd /opt/cdnfoundry 2>/dev/null && docker compose --env-file .env.prod down --remove-orphans", check=False)
+            self.run(sys.executable, str(SHELL), f"root@{ADDRESS[node]}", "cd /opt/cdnfoundry 2>/dev/null && docker compose --env-file .env.prod --profile control down --remove-orphans", check=False)
         for address in ADDRESS.values():
             self.run("ip", "addr", "del", f"{address}/32", "dev", "lo", check=False)
         for address in ADDRESS6.values():
             self.run("ip", "-6", "addr", "del", f"{address}/128", "dev", "lo", check=False)
+
+    def capture_failure(self) -> None:
+        directory = self.directory / 'failure'
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for node in ADDRESS:
+            containers = self.run('docker', 'ps', '-aq', '--filter',
+                                  f'label=com.docker.compose.project={self.project}-{node}', check=False).stdout.split()
+            for identifier in containers:
+                service = self.run('docker', 'inspect', '--format',
+                                   '{{ index .Config.Labels "com.docker.compose.service" }}', identifier, check=False).stdout.strip()
+                for suffix, arguments in [('state.json', ('inspect', '--format', '{{json .State}}')),
+                                          ('log', ('logs', '--tail', '100'))]:
+                    result = self.run('docker', *arguments, identifier, check=False)
+                    target = directory / f'{node}-{service}.{suffix}'
+                    target.touch(mode=0o600)
+                    target.write_text(result.stdout + result.stderr)
+        print(f'HA failure diagnostics: {directory}', flush=True)
 
 
 def image_environment() -> list[str]:
@@ -244,10 +274,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--family", type=int, choices=(4, 6), default=4, help="address family of the control addresses the edge dials (default 4)")
     parser.add_argument("--keep", action="store_true", help="leave the lab running for inspection")
+    parser.add_argument("--build-images", action="store_true", help="build the lab images from this checkout")
     parser.add_argument("--directory", type=pathlib.Path, help="lab directory (default: a new temporary directory)")
     parser.add_argument("--resume-after-standby", metavar="PROJECT", help="continue a kept lab whose standby is already ready (its Compose project prefix)")
     parser.add_argument("--from-step", default="refuse", choices=[name for name, _ in STEPS], help="with --resume-after-standby, the first scenario step to run")
     arguments = parser.parse_args()
+    if arguments.build_images:
+        from production_observability import build_images
+        build_images(RELEASE)
     global FAMILY
     FAMILY = arguments.family
     lab = Lab(arguments.directory or pathlib.Path(tempfile.mkdtemp(prefix="cdnf-ha-")))
@@ -257,6 +291,12 @@ def main() -> int:
         lab.edge_id = ""
     try:
         run_scenario(lab, resume=bool(arguments.resume_after_standby), start=arguments.from_step)
+    except BaseException:
+        try:
+            lab.capture_failure()
+        except Exception as error:
+            print(f'HA diagnostic capture failed: {type(error).__name__}', flush=True)
+        raise
     finally:
         if not arguments.keep:
             lab.cleanup()
@@ -359,9 +399,16 @@ def step_old_node_returns(lab: Lab) -> None:
     guard = lab.on("control-a", "docker compose --env-file .env.prod run --rm --no-deps -T core php artisan cdnf:control:guard", check=False)
     assert guard.returncode != 0 and "superseded_by_higher_epoch" in guard.stderr + guard.stdout, guard.stdout + guard.stderr
     for service in ("horizon", "scheduler"):
-        running = lab.on("control-a", f"docker compose --env-file .env.prod ps --services --status running {service}").stdout.split()
+        container = lab.on("control-a", f"docker compose --env-file .env.prod ps -a -q {service}").stdout.strip()
+        def exited_fenced() -> bool:
+            state = json.loads(lab.run("docker", "inspect", "--format", "{{json .State}}", container).stdout)
+            return state["Status"] in {"restarting", "exited"} and state["ExitCode"] != 0
+
+        # Restart policy may briefly mark a new bootstrap process as running;
+        # prove the fenced process actually exits, rather than sampling that race.
+        lab.wait(f"the fenced {service} process exits", 120, exited_fenced)
         logs = lab.on("control-a", f"docker compose --env-file .env.prod logs --no-color --tail 20 {service}").stdout
-        assert service not in running and "fenced" in logs, (service, running, logs[-400:])
+        assert "fenced" in logs, (service, logs[-400:])
     # Its own edge-control may answer, but with the old epoch: the agent never talked to it after accepting the new one.
     before = lab.sql("control-a", "select coalesce(max(last_heartbeat_at)::text, 'none') from edges")
     time.sleep(35)

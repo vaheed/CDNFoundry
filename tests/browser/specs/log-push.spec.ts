@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, settle, signIn, userPassword } from './helpers';
+import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
 
 // The Log push tab on a domain page: its destinations, their state, the add form, and the frontend rules.
 
@@ -47,4 +47,48 @@ test('the add form has an example in every input and a tooltip on the complex fi
 test('the tab matches its snapshot', async ({ page }) => {
     await openLogPush(page);
     await expect(page).toHaveScreenshot('log-push-tab.png', { fullPage: true });
+});
+
+test('administrators can find disabled Log push and enable it from settings', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/platform-settings#settings-log-push');
+    await settle(page);
+    const permission = page.getByRole('switch', { name: /Domain users can push logs to their own endpoint/ });
+    const save = page.getByTestId('settings-save-button');
+    if (await permission.getAttribute('aria-checked') === 'false') {
+        await permission.click();
+        await save.click();
+        await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+        await page.reload();
+        await settle(page);
+    }
+    await expect(permission).toHaveAttribute('aria-checked', 'true');
+    await expect(save).toBeDisabled();
+    await permission.click();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+
+    await page.goto('/admin/domains/3?relation=log-push');
+    await settle(page);
+    await expect(page.getByRole('tab', { name: /^Log push(?: |$)/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('No log push destinations', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add destination', exact: true })).toHaveCount(0);
+    await expectAccessible(page);
+    await expect(page).toHaveScreenshot('admin-disabled-log-push.png', { fullPage: true });
+    await page.getByTestId('log-push-settings-action').click();
+    await settle(page);
+    await expect(permission).toHaveAttribute('aria-checked', 'false');
+    await permission.focus();
+    await page.keyboard.press('Space');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByText('Platform settings saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await settle(page);
+    await expect(permission).toHaveAttribute('aria-checked', 'true');
+    await expect(save).toBeDisabled();
+    await page.goto('/admin/domains/3?relation=log-push');
+    await settle(page);
+    await expect(page.getByRole('button', { name: 'Add destination', exact: true })).toBeVisible();
 });

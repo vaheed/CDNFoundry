@@ -33,7 +33,7 @@ Add a host to the plan.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`; required) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`; required) |
 | `--region` `REGION` | Region label (required) |
 | `--location` `LOCATION` | Location label (required) |
 | `--hostname` `HOSTNAME` | Public host name of the node |
@@ -57,7 +57,7 @@ Import the credentials of an existing host.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`; required) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`; required) |
 | `--env-file` `ENV_FILE` | Existing .env file to adopt (required) |
 | `--region` `REGION` | Region label (required) |
 | `--location` `LOCATION` | Location label (required) |
@@ -115,6 +115,22 @@ Set up backup settings.
 | `--repository` `REPOSITORY` | Backup repository location |
 | `--region` `REGION` | Region label |
 
+## configure-database
+
+Choose where the control database or the usage database runs: in the fleet, or on a PostgreSQL server you operate.
+
+| Option | Meaning |
+| --- | --- |
+| `--target` `TARGET` | control or usage (one of `control`, `usage`; required) |
+| `--mode` `MODE` | control: embedded or remote. usage: auto, colocated, node or remote (required) |
+| `--host` `HOST` | Remote server host name or address |
+| `--port` `PORT` | Remote server port (default 5432) |
+| `--database` `DATABASE` | Remote database name |
+| `--username` `USERNAME` | Remote database user |
+| `--sslmode` `SSLMODE` | verify-full (default) or verify-ca |
+| `--ca-file` `CA_FILE` | PEM file with the CA certificates that sign the server certificate; without it the system roots are used |
+| `--clear-ca` | Stop using a stored CA file and use the system roots |
+
 ## configure-edge-registration
 
 Store a control-plane-created edge UUID and one-time bootstrap token.
@@ -144,6 +160,14 @@ Set up monitoring.
 | --- | --- |
 | `--mode` `MODE` | How the feature is set up (one of `colocated`, `dedicated`, `disabled`; required) |
 | `--host` `HOST` | Host name or address |
+
+## configure-origin-probe
+
+Run the origin health-check worker on every edge host.
+
+| Option | Meaning |
+| --- | --- |
+| `--mode` `MODE` | enabled starts one worker container beside each edge agent; disabled removes it (one of `disabled`, `enabled`; required) |
 
 ## control
 
@@ -337,6 +361,20 @@ Certificates for the control, grafana, and telemetry names.
 | `--cert-file` `CERT_FILE` | PEM certificate chain, your certificate first (set) |
 | `--key-file` `KEY_FILE` | PEM private key without a password (set) |
 
+## move-control-database
+
+Move the control database from the embedded PostgreSQL to a server you operate, through a verified backup and restore.
+
+| Option | Meaning |
+| --- | --- |
+| `--host` `HOST` | Remote server host name or address (required) |
+| `--port` `PORT` | Remote server port (default 5432) |
+| `--database` `DATABASE` | Remote database name (it must be empty) |
+| `--username` `USERNAME` | Remote database user |
+| `--sslmode` `SSLMODE` | verify-full (default) or verify-ca |
+| `--ca-file` `CA_FILE` | PEM file with the CA certificates that sign the server certificate |
+| `--confirm` `CONFIRM` | type MOVE CONTROL DATABASE to proceed |
+
 ## node-ssh
 
 Record how to reach a node over SSH and pin its host key (the node must already authorise the Fleet public key).
@@ -351,6 +389,12 @@ Record how to reach a node over SSH and pin its host key (the node must already 
 ## public-key
 
 Print the Fleet SSH public key; add it to root's authorized_keys on every node.
+
+No options beyond the shared ones.
+
+## reconcile-origin-probe
+
+Start or stop only origin probe workers to match platform policy.
 
 No options beyond the shared ones.
 
@@ -501,7 +545,7 @@ Change a host in the plan.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | Node name (required) |
-| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`) |
+| `--role` `ROLE` | Node role (one of `control`, `dns`, `dns-edge`, `edge`, `monitoring`, `usage`) |
 | `--region` `REGION` | Region label |
 | `--location` `LOCATION` | Location label |
 | `--hostname` `HOSTNAME` | Public host name of the node |

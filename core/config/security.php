@@ -3,12 +3,17 @@
 return [
     // Space- or comma-separated CIDRs allowed to reach the panels, the API, Horizon, and the status page. Empty means no restriction.
     'management_networks' => env('MANAGEMENT_NETWORKS', ''),
+    // A file that holds the same list. Fleet writes it and updates it in place, so a change needs no container restart.
+    'management_networks_file' => env('MANAGEMENT_NETWORKS_FILE'),
     // enforce, report-only, or off. The panels and the API send one Content-Security-Policy.
     'content_security_policy' => env('CONTENT_SECURITY_POLICY', 'enforce'),
     'waf' => [
         'ruleset' => env('WAF_RULESET_VERSION', 'owasp-crs/4.30.0-modsecurity/3.0.17'),
     ],
     'maximum_rules_per_domain' => 1000,
+    // Named IP lists: entries per list, lists per domain, and the most entries one request may add or remove. Cells hold the compiled ranges
+    // of every list in memory in each worker, so these are the admission limits the cell memory budget was measured against.
+    'ip_lists' => ['maximum_entries' => 10000, 'maximum_lists_per_domain' => 5, 'maximum_change_entries' => 1000],
     'maximum_import_rules' => 500,
     // Platform rulesets: how many exist, how many rules each holds, and how many domains a ruleset may list.
     'maximum_platform_rulesets' => 10,

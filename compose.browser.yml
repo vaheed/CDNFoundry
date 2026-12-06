@@ -33,8 +33,8 @@ services:
     volumes: !override
       - ./core:/app
       - ./tests:/tests:ro
-      - core-vendor:/app/vendor:ro
     tmpfs:
+      - /app/vendor:rw,nosuid,size=512m,mode=0755
       - /tmp:rw,nosuid,size=128m,mode=1777
       - /app/storage:rw,nosuid,size=128m,mode=1777
       - /app/bootstrap/cache:rw,nosuid,size=16m,mode=1777
@@ -45,8 +45,10 @@ services:
       - sh
       - -ec
       - |
+        cp -a /opt/cdnf-vendor/. /app/vendor/
         mkdir -p /app/storage/framework/views /app/storage/framework/cache /app/storage/framework/sessions /app/storage/logs
+        php artisan filament:assets --no-interaction
         php artisan migrate --force --no-interaction
         php artisan tinker --execute="require '/tests/browser/seed.php';"
-        php -S 127.0.0.1:8123 /tests/browser/clickhouse-fixture.php >/dev/null 2>&1 &
+        php -S 127.0.0.1:8123 /tests/browser/clickhouse-stub.php >/dev/null 2>&1 &
         exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload

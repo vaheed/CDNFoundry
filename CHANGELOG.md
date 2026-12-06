@@ -7,6 +7,184 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-05
+
+Qualified locally (unit, feature, real-runtime and browser tests on a development host). Not yet run on the staging fleet; see
+the [release notes](docs/operations/releases/v2.3.0.md).
+
+### Added
+
+- A dedicated usage database. Set `USAGE_DB_HOST`, or give a Fleet node the new `usage` role, and the usage tables
+  (`usage_rollups`, `usage_coverage`, `usage_counter_producers`, `usage_counter_unattributed`) live on their own PostgreSQL
+  server. Nothing changes unless it is set. Panels, the API, health and metrics show a bounded "unavailable" state while that
+  server is down. It has its own backup and restore, and `cdnf:usage:copy` moves existing history with equal counts verified.
+  Grafana's usage panels read it through a read-only role.
+- Remote PostgreSQL for the control or usage database: `configure-database` chooses embedded, remote, node or colocated
+  placement, the control plane connects over verified TLS, and `move-control-database` moves the control database to a remote
+  server through a verified backup.
+- Operations that never finish are closed after 3 days as failed (`operation_stale`), and failed operations are deleted 14 days
+  after they finished, acknowledged or not.
+- Grafana browser coverage of panel row counts and query cost budgets, and a feature matrix generated from the source tree.
+
+### Fixed
+
+- The administrator telemetry page answered 500 after the log row change; the rows compile again.
+- Log rows show what an error event says (its edge, kind of event and reason, and `No response` for status 0) instead of its
+  empty fields.
+- Grafana log panels return at most 200 lines; one returned 5 MB.
+- A WebSocket upgrade through a cell is switched to the origin's protocol (the `Upgrade` header is kept on an admitted request).
+- A client contained by the cell gets `Retry-After` with the seconds left on its block.
+- `request_duration_exceeded` is accepted in the security event reasons contract, so a heartbeat that carries it is accepted.
+- `TelemetryEventsRejected` counts only lines that failed the node proof. Lines cut short or with empty fields are dropped by
+  `framed_edge_syslog`, which the alert does not read.
+- A request refused for its method, size or a quarantine is recorded with its country, network and client address.
+
+### Fixed
+
+- Requests refused by a cell's per-client request or connection limiter (`503`) are now recorded with their domain as blocked
+  requests (`client_rate_exceeded`, `client_connections_exceeded`) and counted as mitigations in usage. They were dropped
+  before, so a flooding client showed far fewer requests than it sent.
+- The profile's maximum request duration is enforced: a request body not complete within the limit is refused with `408`
+  (`request_duration_exceeded`). The limit was stored and shown but not applied.
+- Fleet restarts the log collector after an activation recreates containers, so it stops following removed ones and
+  `TelemetryDeliveryFailures` clears.
+
+### Changed
+
+- Log push deliveries are plain NDJSON with no compression: S3 objects end in `.ndjson` instead of `.ndjson.gz` and open directly,
+  and HTTPS deliveries no longer send `Content-Encoding: gzip`. The rows, fields, signature (now over the plain body), cursor and
+  retry behavior are unchanged. Receivers that decompress the body must stop doing so.
+- A domain is shown and stored by its hostname wherever people or outside systems see it, never by its numeric key. S3 log push
+  objects are written under `folder/<hostname>/dataset/...` instead of `folder/<number>/...` (existing objects stay where they are;
+  new batches go to the hostname folder). The operation list gains a **Domain** column, the operations panel of the operations
+  dashboard and the telemetry log rows name the domain, the managed-TLS failure notice names the domain, and the usage CSV
+  exports carry a `domain` column (the hostname) in place of `domain_id` and are named `usage-<hostname>.csv`. The JSON
+  API keeps `domain_id` for programs.
+
+## [2.2.2] - 2026-12-04
+
+### Security
+
+- The Docker socket proxy that feeds the log collector now runs a strict, GET-only allowlist: ping, version, the container list, container metadata by ID, logs and events. Archive, export, statistics, process list, changes, attach, inspect-style environment access and every mutating call return 403. A log or event stream no longer has a server timeout, so a quiet container's stream is no longer cut every ten minutes, which Vector counted as a delivery error. Fleet treats a changed proxy template as a proxy restart.
+
+### Fixed
+
+- An origin configured without a backup raised a Lua error in the cell's log phase on every failed upstream request, because an unset `backup` and `failover` are stored as JSON null and decoded to a truthy value. Passive failure accounting now completes; the e2e fixture stores explicit nulls and fails if the log phase raises.
+- Alertmanager could not read the metrics bearer token (`permission denied`), so no notification reached the control plane. It now joins the token's group, the same way Prometheus does, and a contract test covers both services.
+- Scheduled health and the administrator dashboard failed on PostgreSQL because origin test classification read a JSON path with `pluck`. Failed origin tests that never dispatched are now counted with a plain query. This is what made the "Operational health could not be evaluated" panel and the `ControlPlaneMetricsUnavailable` alert fire.
+- The Horizon dashboard at `/horizon` showed a blank page. Horizon writes its script and styles inline, and the panels' nonce-only Content-Security-Policy blocked them. The policy middleware now hands its nonce to Horizon. The dashboard stays limited to active administrators on the management networks, with a bare 403 for every other address.
+- The generated `start.sh` bounds its three remaining `docker compose up --wait` calls (control dependencies, PowerDNS database, ClickHouse). A service that never turns healthy now fails the attempt instead of hanging activation, and the production observability step in CI is bounded to 10 minutes so a hang prints its log.
+- Fleet waits as long for the origin-probe gate as a real node restart takes, instead of failing an apply during one.
+- The attack episodes table counted only blocked requests that had a rule, so most of an episode could be missing from its Top rules column with no sign of it (issue #81). Each column now also shows the blocked requests with no value ("No rule recorded") and the named values below the five listed ("Other paths"), and the API adds `unattributed` and `beyond_top` per episode, so every column adds up to the Blocked total.
+- Raised the `cryptography` dependency past three flagged advisories.
+
+### Tests
+
+- A new end-to-end check runs the real health publisher on a disposable PostgreSQL with both kinds of failed origin test. It reproduces the 2.2.1 crash exactly and passes on this release, which the SQLite suite could not do.
+
+### Changed
+
+- Dependabot patch, minor and security updates merge automatically into `dev` once CI passes. Nothing merges automatically into `main`.
+
+### Documentation
+
+- Brought the architecture pages in line with the running stack: every Compose service is named, the origin probe profile and volume are listed, and the data flows now cover usage counters, active origin checks, and alerts and notifications.
+- Described the Docker socket proxy allowlist and how to verify it, and admitted the release validation programme into the roadmap.
+
+## [2.2.1] - 2026-12-04
+
+### Fixed
+
+- A scheduled origin test that failed before any edge task existed (no fresh compatible worker, no approved address family, or the probe budget used up) degraded the whole platform's health. It is now counted with every other origin test failure as the domain's own health, never the platform's.
+- Fleet's `doctor` check read the Watchdog alert with a direct host `curl` to Prometheus, which publishes no host port in production and so could never succeed. It now reads it through `docker compose exec`, like the existing reload checks.
+- A transient restart of the control node's own `core` container during its own upgrade step could fail Fleet's origin-probe-policy read and block any pending config apply, including ones for unrelated edge hosts. It now retries before giving up.
+
+### Documentation
+
+- Recorded the 4 December staging check: the already-applied 2.2.0 upgrade (migration counts, image digests, rollback bundles, serving continuity), a storage-shape audit against the control/usage/ClickHouse model, and that the current staging fleet carries real domains, which blocks load and failure injection without a maintenance window.
+- Added roadmap Part B: move usage and reporting storage to its own optional Fleet node role, the same way monitoring already can be, now that the control database's existing summaries (operations, audit log, security events, usage rollups) were confirmed already bounded by retention and compaction that was already in place.
+
+## [2.2.0] - 2026-12-03
+
+### Added
+
+- Counter-backed usage. Each cell counts requests, request bytes, bytes sent, cache hits and bytes, origin requests and mitigations per domain in fixed shared-dictionary keys and closes UTC-aligned five-minute buckets. The edge agent keeps them in a durable journal (at most 2,000 reports and 10 MB) and sends them to `POST /edge/v1/usage/reports` until the control plane answers; a bucket it never saw is sent as an explicit lost marker. The control plane keeps one ledger row per producer generation (`usage_counter_producers`), adds the counts into the `counted_*` columns of `usage_rollups`, and keeps counts it cannot attribute in `usage_counter_unattributed`. Reports are idempotent: a duplicate changes nothing, a late report fills its gap, and a restart is a new generation. `cdnf:usage:reconcile` (hourly at minute 35) marks an hour `complete` or `partial` and compares the two paths: agreement within 1 percent makes the row `reconciled`, a difference is recorded and never resolved silently, and counters that cover an hour the analytics path missed supply its values. Apply the migration `2026_12_03_000100_add_usage_counter_ledger`. Usage stays an operational measure, not an invoice-grade record; DNS usage is not counter-backed.
+- Both usage cards in the panels show a **Cell counters** strip and one state word per interval: Finalized, Reconciled, Differs, Counted or Corrected.
+- `EDGE_USAGE_COUNTERS_DISABLED=true` stops counting on a cell. The cell keeps serving and reports no generation.
+- Alerts `TelemetryBufferFull` and `UsageCountersDisagree`, and the gauges `cdnfoundry_usage_counter_open_gaps` and `cdnfoundry_usage_counter_disagreeing_rows`.
+- Fleet `reconcile-origin-probe` starts or stops only the origin probe worker to match the platform policy.
+- A test that fails when a migrated table has no dataset class in the data model, and a recorded growth audit of the other tables.
+
+### Changed
+
+- `TelemetryBufferNearLimit` and `OperationalLogBufferNearLimit` divide by the capacity a Vector disk buffer can use (its maximum minus one 128 MiB data file) instead of its maximum. A full buffer drops new events without a discard metric, so `TelemetryEventsDropped` cannot see that loss.
+- The administrator Telemetry page isolates a failing analytics section instead of failing the page, and both panels keep stored usage and the domain list while ClickHouse is down.
+
+### Fixed
+
+- A placement row that never had an active cell violated `domain_edge_cells_target_check` when an edge had no cell in the target pool, which failed the reconcile job and produced no artifact. Such a row is now dropped.
+- The Telemetry usage table coloured a reconciled interval as a warning.
+
+
+### Added
+
+- Cell heartbeats report the SHA-256 fingerprint of their active named IP lists, without list contents or client addresses. Invalid version reports preserve the last valid report.
+- A failed scheduled origin check is confirmed by one other edge before it counts. The result separates a worker failure (unknown), a regional failure and an unconfirmed failure (degraded), and a confirmed origin failure (unhealthy), and lists groups nobody could probe as not monitored.
+- Origin checks use one representative edge from each of a few reachability groups (an optional edge Probe group label, else the continent) instead of every edge: a scheduled check uses at most the configured number of groups, a manual test uses one edge, and a group with no usable edge is reported as not monitored.
+- A platform switch for active origin monitoring (`origin_monitoring`): off for new installations, on after an upgrade only where a scheduled check already existed. Off stops scheduling, cancels queued checks, refuses manual tests unless allowed, and shows each origin's active signal as disabled; passive detection and failover are unchanged. The group also holds the shortest interval, the representatives per origin and the probes per account per minute.
+- Diagnostic headers have a per-domain choice (Inherit, On, Off) and a platform force-off override. The effective decision travels in the signed snapshot, and a rollback restores the domain's choice. Diagnostics add `cdnf-diag-origin-status`; the origin role, transitions, errors and the security reason are no longer sent in any response header.
+- Public response headers: a platform setting group (`public_headers`) for a configurable prefix, a PoP label and an on/off switch. Every proxied response carries a per-request reference equal to the logged `request_id`, the cache decision, the PoP label, and a mitigation marker on edge refusals. The edge removes headers under the prefix that a client, an origin or a response rule supplies, and a response rule cannot name one. The prefix travels in the signed snapshot and applies without a restart.
+- Possible false positives: the domain security tab and `GET /api/domains/{domain}/security/false-positive-candidates` list client keys that a rule blocked and that then solved a challenge. Cells now log a solved challenge as an allowed request with reason `challenge_solved` and the client key of the challenged request.
+
+### Changed
+
+- Responses the edge writes itself (blocks, refusals, malformed or oversized requests, an unknown host, origin failures) use one neutral page with a reference, JSON for non-browser clients, no body for HEAD, and no product or runtime name. An origin timeout is a 504 and any other origin failure a 502. The `Server` header is no longer sent. The challenge cookie is `_chk`, its path `/.chk/verify`, and its element and script names are neutral; the previous cookie and path are still accepted.
+- Fleet `apply-config` activates a host narrowly when its change is only the firewall rules (the firewall step alone, no container or migration) or only documentation and scripts (a directory swap). Every other change keeps the full activation.
+- Fleet shows a service-level plan for `apply-config`: for each changed host, the services and the minimum safe action (none, firewall, file, reload, restart, recreate, node-wide), computed from digests of the files, environment keys and Compose service hashes the host last ran. It prints no value. Execution still activates a changed host as a whole.
+- The generated `firewall.sh` rebuilds its chains in an alternate chain and swaps the jump, so the filter is never empty during an update. Rerun `start.sh` or `firewall.sh` on each host; the first run retires the old chain names.
+- Usage is stored sparsely with a coverage record per hour. An hour with edges and no telemetry is `incomplete` instead of a final zero, `cdnf:usage:finalize` catches up every missed hour, a rebuild that changes a finalized hour is recorded as a correction, and usage rows keep the domain name and owners from when they were written and are no longer deleted with the domain. `GET /api/domains/{id}/usage` returns `meta.coverage`. Apply the migration `2026_11_30_000400_add_usage_attribution_and_coverage`.
+- Origin health is one state per origin role (`healthy`, `unhealthy`, `degraded`, `pending`, `unknown`, `stale`, `disabled`) computed from separate scheduled, manual and passive signals, in the panel and in `origin_health` of the record and `GET .../origin/health` (`status` is kept, `state` and `roles` are new). A passive failure no longer replaces a test result, evidence expires, and an edited origin makes it stale. Apply the migration `2026_11_30_000200_add_origin_signals_to_dns_records`.
+- New origins default to **Verify origin TLS: off**, in the domain panel and the API (`verify_tls` may be omitted on create). HTTPS without verification encrypts but does not authenticate the origin. An explicit value is always kept, an omitted value on update keeps the stored one, and stored origins are unchanged.
+
+### Added
+
+- The security events list pages by cursor through the whole 24-hour window instead of stopping at 500 rows (`limit`, `cursor`, `meta.next_cursor`), and each event carries a decision trace: the stage, rule references, shadow rules, matched managed rule IDs and scores, with the signals the cell does not log named as unavailable. A **Trace** action opens it in the panel.
+- Cells log a keyed client hash (`client_key`) and the snapshot sequence on mitigated and shadow-matched requests (15 bytes a line, none on others); apply the ClickHouse migration `2026_11_27_edge_event_decision_trace.sql` and restart Vector before the cells. The events list filters by `client_key`.
+- Attack episodes: `GET /api/domains/{id}/security/episodes` and `/security/client-keys`, and an **Attack episodes** sheet on the Security events tab. The security alert now sends one notification per attack (it ends after 5 quiet minutes) instead of one per hour, and `cooldown_minutes` in `GET /security/alert` is replaced by `episode_quiet_minutes`.
+- Cells report the WAF engine and Core Rule Set commits they were built from. The Cells list shows whether they match the pinned versions, and the `CellRulesetDiffers` alert fires when they do not. The Service pools list shows the same state for each pool.
+
+- A WAF verification baseline: versioned CRS regression, evasion and 10,300-request clean corpora, a harness that replays them against a real cell at every protection and paranoia level, and a latency and CPU matrix. See [WAF verification baseline](docs/operations/waf-verification-baseline.md).
+- Blocked and scored requests list up to eight matched CRS rule ids in the new `waf_rule_ids` field, and `waf_rule_id` names a matched rule instead of the blocking evaluation `949110`. Apply the ClickHouse migration `2026_11_25_edge_event_waf_rule_ids.sql` before starting updated Vector instances.
+- Managed WAF rules and categories can be turned off only for a path prefix or a method (`tuning.scoped_exclusions`), in the domain WAF dialog and the API.
+
+- Custom and platform rules can run in shadow mode, recording `would_block` and `would_challenge` events without changing a response, and can carry an expiry that the cell enforces by its own clock. Rollback keeps both.
+- Rules show how many requests they matched in the last 24 hours, enforcing and shadow separately, from a new hourly ClickHouse rollup. `POST /api/domains/{id}/security/rules/estimate` estimates what a rule would have matched over the stored request fields and labels the result partial. Apply the ClickHouse migration `2026_11_26_edge_event_shadow_rule.sql` before starting updated Vector instances.
+- Named IP lists: up to 5 per domain with 10,000 addresses or networks each, managed in the panel and at `/api/domains/{id}/security/ip-lists`, and used from firewall rules with the field `client_ip_list`. Cells search compiled ranges in 1 to 3 µs at p99, and the agent refuses a corrupt or over-budget list while the previous one keeps matching.
+- Platform rulesets roll out in stages: `shadow`, then a chosen subset of domains, then all (`rollout_stage` and `enforced_domain_ids`).
+
+- Rate-limit rules count in sliding windows (`window`), by cookie value, query argument, ASN, country or a combination of two keys (`key_name`, `second_key`, `second_name`), over periods up to 24 hours, and can count only responses with chosen statuses (`count_statuses`) so failed logins are counted and successful ones never are. `scope: shared` divides the threshold by the number of cells serving the domain. A limited request answers 429 with `Retry-After`, and a JSON body for clients that do not ask for HTML. Shared 1-hour and 24-hour windows aggregate bounded heartbeat summaries into expiring client-key mitigations; propagation and counts remain approximate.
+
+- Shadow platform reputation: a domain can opt in (`PUT /api/domains/{id}/reputation-sharing`), cells report their heaviest offending clients, and the control plane keeps a decaying band per client for administrators (`GET /api/admin/client-reputation`). It changes no request. Migration `2026_11_29_000100_create_client_reputation_shadow_tables` is expand-only.
+
+- The API schema checks JSON request bodies (type, required, enum, string length, unknown fields, nested objects and arrays) and cookie parameters. The new violations are `invalid_body` and `unknown_field`, and the events `schema_invalid_body` and `schema_unknown_field`. The schema is bounded in depth, fields and enum values, and nothing is blocked unless a rule says so.
+
+- JWT validation at the edge for chosen paths: RS256 and ES256 public keys uploaded by the customer (no key fetching), expiry, not-before, issuer and audience checks, per-key end times, the rule field `jwt_valid`, the event `jwt_invalid` and the rate-limit key `jwt_subject`. Migration `2026_11_29_000200_add_jwt_validation_to_domains` is expand-only.
+
+### Fixed
+
+- Fleet control-plane startup waits up to 300 seconds for recovered upstreams to clear an existing unhealthy status, while stopped services, failed Docker queries and deadline expiry still fail activation.
+
+- Domains with no named IP lists now activate correctly when the control plane encodes the empty set as `[]`. Solved challenges are explicitly non-escalating telemetry.
+
+- Rate-limit rules that count responses now count: the pending count was lost when the request moved to the cache or proxy location, and a key whose mitigation marker found no room in the domain's share was not blocked before the request.
+
+- A cell with more than 100 noisy domains no longer reports the same first hundred forever. A cell lists up to 1000 domain and reason entries, and the agent sends 100 per heartbeat, the domains reported longest ago first, so 200 domains under sustained attack are all reported within two heartbeats.
+
+### Security
+
+- On cells with more domains than the 100-entry rate-limit floor can serve, domain shares shrink to an equal part instead of oversubscribing the shared dictionary, so one domain's keys cannot evict another's.
+- Rate-limit rules no longer let client keys through once a domain's counter share is exhausted: untracked keys share one bounded overflow counter per rule and window, held to the rule's threshold.
+
 ## [2.1.5] - 2026-11-25
 
 ### Added
@@ -16,6 +194,7 @@ single source of truth; `make version-check` enforces it.
 
 ### Changed
 
+- DNS deployment failures record a class and the time of the first failure (migration `2026_11_30_000100_classify_dns_deployment_failures`, expand-only). A PowerDNS `422` on a customer's zone content no longer degrades platform health and shows as `failure_class: customer_content` in the deployment API; platform failures degrade it after 2 minutes, a pending row after 10, and a surge of 20 rejections in 15 minutes counts as a platform fault. `cdnfoundry_dns_deployments_drifted` now counts platform faults only, and `cdnfoundry_dns_deployments_customer_rejected` is new. `cdnf:dns:repair-drift` checks platform failures first.
 - Fleet uses signed IPFire location data by default and refreshes country and ASN databases daily. Custom MMDB sources remain supported.
 - Cells reopen GeoIP database handles after an update without restarting.
 

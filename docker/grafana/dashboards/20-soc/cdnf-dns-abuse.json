@@ -156,7 +156,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Share of answers that are NXDOMAIN.",
+      "description": "Share of answers that are NXDOMAIN. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -169,13 +169,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -239,7 +239,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Truncated answers per second sent to limit a client.",
+      "description": "Truncated answers per second sent to limit a client. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -252,7 +252,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -333,7 +333,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Share of answers that are REFUSED.",
+      "description": "Share of answers that are REFUSED. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -346,13 +346,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -416,7 +416,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "NXDOMAIN answers per second; a random-subdomain flood is a steep rise.",
+      "description": "NXDOMAIN answers per second; a random-subdomain flood is a steep rise. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -442,7 +442,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -506,7 +506,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Truncated answers per second by PoP.",
+      "description": "Truncated answers per second by PoP. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -532,7 +532,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -596,7 +596,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Zones that receive the most queries.",
+      "description": "Zones that receive the most queries. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -608,14 +608,14 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
           "min": 0,
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -670,7 +670,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Zones where random names are asked most often.",
+      "description": "Zones where random names are asked most often. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -682,14 +682,14 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
           "min": 0,
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -748,7 +748,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Query types by volume. ANY, TXT, and DNSKEY are the ones used to amplify.",
+      "description": "Query types by volume. ANY, TXT, and DNSKEY are the ones used to amplify. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -760,14 +760,14 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
           "min": 0,
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -822,7 +822,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Client networks sending the most DNS queries in the last 7 days, as /24 or /48.",
+      "description": "Client networks sending the most DNS queries in the last 7 days, as /24 or /48. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -834,14 +834,14 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
           "min": 0,
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -896,7 +896,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "ANY, TXT, and DNSKEY queries per hour over the last 24 hours, whatever range the dashboard shows.",
+      "description": "ANY, TXT, and DNSKEY queries per hour over the last 24 hours, whatever range the dashboard shows. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -922,13 +922,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No matching records"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "No matching records",
           "thresholds": {
             "mode": "absolute",
             "steps": [

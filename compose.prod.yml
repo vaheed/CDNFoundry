@@ -20,10 +20,20 @@ x-core-env: &core-env
   DB_URL: ${DB_URL}
   DB_HOST: ${DB_HOST}
   DB_PORT: ${DB_PORT}
-  DB_DATABASE: cdnf
-  DB_USERNAME: cdnf
+  DB_DATABASE: ${DB_DATABASE:-cdnf}
+  DB_USERNAME: ${DB_USERNAME:-cdnf}
   DB_PASSWORD: ${CONTROL_DB_PASSWORD:?CONTROL_DB_PASSWORD is required}
   DB_SSLMODE: ${DB_SSLMODE}
+  # Set when the control database is a remote server whose certificate is signed by a private CA.
+  DB_SSLROOTCERT: ${DB_SSLROOTCERT:-}
+  # Optional dedicated usage database. Unset, usage stays on the control database.
+  USAGE_DB_HOST: ${USAGE_DB_HOST:-}
+  USAGE_DB_PORT: ${USAGE_DB_PORT:-5432}
+  USAGE_DB_DATABASE: ${USAGE_DB_DATABASE:-cdnfoundry_usage}
+  USAGE_DB_USERNAME: ${USAGE_DB_USERNAME:-cdnfoundry_usage}
+  USAGE_DB_PASSWORD: ${USAGE_DB_PASSWORD:-}
+  USAGE_DB_SSLMODE: ${USAGE_DB_SSLMODE:-verify-full}
+  USAGE_DB_SSLROOTCERT: ${USAGE_DB_SSLROOTCERT:-/run/secrets/usage-db-ca.crt}
   CACHE_STORE: redis
   SESSION_DRIVER: redis
   QUEUE_CONNECTION: redis
@@ -83,7 +93,7 @@ x-core-env: &core-env
   REDIS_CACHE_PORT: ${REDIS_CACHE_PORT}
   REDIS_CACHE_URL: ${REDIS_CACHE_URL}
   # Optional two-node control plane. Empty on a single node.
-  MANAGEMENT_NETWORKS: ${MANAGEMENT_NETWORKS}
+  MANAGEMENT_NETWORKS_FILE: /run/allowlists/management-networks.txt
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
   CONTENT_SECURITY_POLICY: ${CONTENT_SECURITY_POLICY:-enforce}
   CONTROL_NODE_NAME: ${CONTROL_NODE_NAME}
@@ -153,7 +163,11 @@ x-core: &core
       volume:
         nocopy: true
     - mmdb:/mmdb:ro
+    - ./generated/allowlists:/run/allowlists:ro
     - ${EDGE_IDENTITY_CA_CERTIFICATE:?EDGE_IDENTITY_CA_CERTIFICATE is required}:/run/secrets/edge-identity-ca.crt:ro
+    - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
+    # The fleet CA that signed the usage database's server certificate, used when USAGE_DB_HOST names a dedicated usage database.
+    - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
     - ${EDGE_IDENTITY_CA_PRIVATE_KEY:?EDGE_IDENTITY_CA_PRIVATE_KEY is required}:/run/secrets/edge-identity-ca.key:ro
     - ${EDGE_PROXY_SECRET_FILE:?EDGE_PROXY_SECRET_FILE is required}:/run/secrets/edge-proxy-secret.conf:ro
     - ${METRICS_TOKEN_FILE:?METRICS_TOKEN_FILE is required}:/run/secrets/metrics-token:ro
@@ -173,17 +187,10 @@ services:
       CONTROL_HOSTNAME: ${CONTROL_HOSTNAME:?CONTROL_HOSTNAME is required}
       TELEMETRY_HOSTNAME: ${TELEMETRY_HOSTNAME:?TELEMETRY_HOSTNAME is required}
       GRAFANA_HOSTNAME: ${GRAFANA_HOSTNAME:?GRAFANA_HOSTNAME is required}
-      MANAGEMENT_NETWORKS: ${MANAGEMENT_NETWORKS:-0.0.0.0/0 ::/0}
       ACME_CONTACT_EMAIL: ${ACME_CONTACT_EMAIL:?ACME_CONTACT_EMAIL is required}
-      EDGE_PUBLIC_IPV4_ALLOWLIST: ${EDGE_PUBLIC_IPV4_ALLOWLIST}
-      EDGE_PUBLIC_IPV6_ALLOWLIST: ${EDGE_PUBLIC_IPV6_ALLOWLIST}
-      CONTROL_PUBLIC_IPV4_ALLOWLIST: ${CONTROL_PUBLIC_IPV4_ALLOWLIST}
-      CONTROL_PUBLIC_IPV6_ALLOWLIST: ${CONTROL_PUBLIC_IPV6_ALLOWLIST}
-      LOG_SOURCE_IPV4_ALLOWLIST: ${LOG_SOURCE_IPV4_ALLOWLIST}
-      LOG_SOURCE_IPV6_ALLOWLIST: ${LOG_SOURCE_IPV6_ALLOWLIST}
       LOG_AUTH_TOKEN: ${LOG_AUTH_TOKEN:?LOG_AUTH_TOKEN is required}
     ports: ["${HOST_BIND_IPV4}:80:80/tcp", "${HOST_BIND_IPV4}:443:443/tcp", "${HOST_BIND_IPV4}:443:443/udp", "${HOST_BIND_IPV4}:8444:8444/tcp"]
-    volumes: [./deploy/production/Caddyfile:/etc/caddy/Caddyfile:ro, caddy-data:/data, caddy-config:/config]
+    volumes: [./deploy/production/Caddyfile:/etc/caddy/Caddyfile:ro, ./generated/allowlists:/etc/caddy/allowlists:ro, caddy-data:/data, caddy-config:/config]
     depends_on: { web: { condition: service_healthy } }
     networks: [ingress, telemetry]
     restart: unless-stopped
@@ -203,17 +210,10 @@ services:
       XDG_DATA_HOME: /data
       TELEMETRY_HOSTNAME: ${TELEMETRY_HOSTNAME:?TELEMETRY_HOSTNAME is required}
       GRAFANA_HOSTNAME: ${GRAFANA_HOSTNAME:?GRAFANA_HOSTNAME is required}
-      MANAGEMENT_NETWORKS: ${MANAGEMENT_NETWORKS:-0.0.0.0/0 ::/0}
       ACME_CONTACT_EMAIL: ${ACME_CONTACT_EMAIL:?ACME_CONTACT_EMAIL is required}
-      EDGE_PUBLIC_IPV4_ALLOWLIST: ${EDGE_PUBLIC_IPV4_ALLOWLIST}
-      EDGE_PUBLIC_IPV6_ALLOWLIST: ${EDGE_PUBLIC_IPV6_ALLOWLIST}
-      CONTROL_PUBLIC_IPV4_ALLOWLIST: ${CONTROL_PUBLIC_IPV4_ALLOWLIST}
-      CONTROL_PUBLIC_IPV6_ALLOWLIST: ${CONTROL_PUBLIC_IPV6_ALLOWLIST}
-      LOG_SOURCE_IPV4_ALLOWLIST: ${LOG_SOURCE_IPV4_ALLOWLIST}
-      LOG_SOURCE_IPV6_ALLOWLIST: ${LOG_SOURCE_IPV6_ALLOWLIST}
       LOG_AUTH_TOKEN: ${LOG_AUTH_TOKEN:?LOG_AUTH_TOKEN is required}
     ports: ["${HOST_BIND_IPV4}:80:80/tcp", "${HOST_BIND_IPV4}:443:443/tcp", "${HOST_BIND_IPV4}:8444:8444/tcp"]
-    volumes: [./deploy/production/Caddyfile.telemetry:/etc/caddy/Caddyfile:ro, telemetry-caddy-data:/data, telemetry-caddy-config:/config]
+    volumes: [./deploy/production/Caddyfile.telemetry:/etc/caddy/Caddyfile:ro, ./generated/allowlists:/etc/caddy/allowlists:ro, telemetry-caddy-data:/data, telemetry-caddy-config:/config]
     depends_on: { clickhouse: { condition: service_healthy }, loki: { condition: service_started }, grafana: { condition: service_healthy } }
     # The gateway must be dual-homed: ingress receives public HTTPS and
     # telemetry keeps ClickHouse, Loki, and Grafana private.
@@ -355,7 +355,8 @@ services:
     logging: *bounded-logging
     <<: *core
     profiles: [tools]
-    command: [php, artisan, migrate, --force]
+    # The usage step does nothing unless USAGE_DB_HOST names a dedicated usage database.
+    command: [sh, -ec, "php artisan migrate --force && php artisan cdnf:usage:migrate"]
     # The deployment workflow starts and health-checks control-db and redis
     # explicitly before this one-shot tool. A cross-profile depends_on makes
     # the tools profile invalid on DNS-only hosts.
@@ -378,6 +379,28 @@ services:
     restart: unless-stopped
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U cdnf -d cdnf"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # The dedicated usage database of the `usage` role. TLS, the access rules and the published listener are added by the
+  # Fleet renderer, which knows the node's certificate and the addresses of the control nodes.
+  usage-db:
+    logging: *bounded-logging
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 2g
+    image: postgres:18.6-alpine3.24@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd
+    profiles: [usage]
+    environment:
+      POSTGRES_DB: cdnfoundry_usage
+      POSTGRES_USER: cdnfoundry_usage
+      POSTGRES_PASSWORD: ${USAGE_DB_PASSWORD:?USAGE_DB_PASSWORD is required}
+    volumes: [usage-db:/var/lib/postgresql]
+    networks: [egress]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U cdnfoundry_usage -d cdnfoundry_usage"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -691,6 +714,7 @@ services:
       VOLUMES: "0"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker/docker-socket-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     networks: [docker-api]
     restart: unless-stopped
     tmpfs: [/run]
@@ -804,13 +828,24 @@ services:
     environment:
       PGHOST: ${GRAFANA_POSTGRES_PROVISION_HOST}
       PGPORT: ${GRAFANA_POSTGRES_PROVISION_PORT}
-      PGDATABASE: cdnf
-      PGUSER: cdnf
+      PGDATABASE: ${DB_DATABASE:-cdnf}
+      PGUSER: ${DB_USERNAME:-cdnf}
       PGPASSWORD: ${CONTROL_DB_PASSWORD:?CONTROL_DB_PASSWORD is required}
       PGSSLMODE: ${DB_SSLMODE}
+      GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
+      # A dedicated usage database gets its own read-only role. Empty means usage is in the control database, which the first run covers.
+      GRAFANA_USAGE_PROVISION_HOST: ${GRAFANA_USAGE_PROVISION_HOST:-}
+      GRAFANA_USAGE_PROVISION_PORT: ${GRAFANA_USAGE_PROVISION_PORT:-5432}
+      GRAFANA_USAGE_PROVISION_DATABASE: ${GRAFANA_USAGE_PROVISION_DATABASE:-}
+      GRAFANA_USAGE_PROVISION_USER: ${GRAFANA_USAGE_PROVISION_USER:-}
+      GRAFANA_USAGE_PROVISION_PASSWORD: ${GRAFANA_USAGE_PROVISION_PASSWORD:-}
+      GRAFANA_USAGE_PROVISION_SSLMODE: ${GRAFANA_USAGE_PROVISION_SSLMODE:-verify-full}
+      GRAFANA_USAGE_POSTGRES_SSLROOTCERT: ${GRAFANA_USAGE_POSTGRES_SSLROOTCERT:-}
     volumes:
       - ./docker/grafana/postgres:/provision:ro
+      - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
+      - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
     command: [sh, /provision/provision.sh]
     networks: [control, egress]
     restart: "no"
@@ -852,8 +887,16 @@ services:
       GRAFANA_POSTGRES_USER: ${GRAFANA_POSTGRES_USER}
       GRAFANA_POSTGRES_PASSWORD: ${GRAFANA_POSTGRES_PASSWORD:?GRAFANA_POSTGRES_PASSWORD is required}
       GRAFANA_POSTGRES_SSLMODE: ${GRAFANA_POSTGRES_SSLMODE}
+      GRAFANA_POSTGRES_SSLROOTCERT: ${GRAFANA_POSTGRES_SSLROOTCERT:-}
+      GRAFANA_USAGE_POSTGRES_HOST: ${GRAFANA_USAGE_POSTGRES_HOST}
+      GRAFANA_USAGE_POSTGRES_PORT: ${GRAFANA_USAGE_POSTGRES_PORT}
+      GRAFANA_USAGE_POSTGRES_DATABASE: ${GRAFANA_USAGE_POSTGRES_DATABASE}
+      GRAFANA_USAGE_POSTGRES_SSLMODE: ${GRAFANA_USAGE_POSTGRES_SSLMODE}
+      GRAFANA_USAGE_POSTGRES_SSLROOTCERT: ${GRAFANA_USAGE_POSTGRES_SSLROOTCERT:-}
     volumes:
       - grafana-data:/var/lib/grafana
+      - ${DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/control-db-ca.crt:ro
+      - ${USAGE_DB_CA_FILE:-./pki/edge-server-ca.crt}:/run/secrets/usage-db-ca.crt:ro
       - grafana-plugins:/var/lib/grafana/plugins:ro
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -957,6 +1000,9 @@ services:
     image: prom/alertmanager:v0.34.1@sha256:e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a
     profiles: [telemetry]
     entrypoint: [/bin/sh, /usr/local/bin/alertmanager-start]
+    # The webhook bearer token is root:82 mode 0640, the same group Prometheus joins to read it. Without the group every
+    # notification fails with "permission denied" and no alert reaches the control plane.
+    group_add: ["82"]
     volumes:
       - ./docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./docker/alertmanager/start.sh:/usr/local/bin/alertmanager-start:ro
@@ -1065,7 +1111,10 @@ services:
       # Set only on a PoP that also runs a DNS node: the agent drives that node's local PowerDNS API.
       EDGE_DNS_API_URL: ${EDGE_DNS_API_URL}
       EDGE_DNS_API_KEY: ${EDGE_DNS_API_KEY}
+      # Keep the socket path stable while Fleet starts and stops the optional probe worker.
+      EDGE_PROBE_SOCKET: ${EDGE_PROBE_SOCKET}
     volumes:
+      - origin-probe-socket:/run/probe
       - edge-agent-state:/var/lib/cdnfoundry/agent
       - edge-runtime-memory:/var/lib/cdnfoundry/runtime
       - ${EDGE_STATE_ENCRYPTION_KEY_FILE:?EDGE_STATE_ENCRYPTION_KEY_FILE is required}:/run/secrets/edge-state-encryption.key:ro
@@ -1095,6 +1144,42 @@ services:
           memory: 256m
           cpus: "0.25"
           pids: 64
+
+  # The optional origin health-check worker: one per edge host, started only when active origin monitoring is on (Fleet adds the
+  # origin-probe profile). It has no inbound network, no datastore and no secret. The agent hands it a task over a unix socket on a
+  # volume only the two share, and it joins the egress network alone, so it cannot reach a cell, the gateway or any private service.
+  origin-probe:
+    logging: *bounded-logging
+    <<: *hardened
+    image: ${CDNF_EDGE_AGENT_IMAGE:?CDNF_EDGE_AGENT_IMAGE must be an immutable image reference}
+    profiles: [origin-probe]
+    command: ["--origin-probe-worker"]
+    environment:
+      EDGE_PROBE_SOCKET: /run/probe/probe.sock
+    volumes:
+      - origin-probe-socket:/run/probe
+    networks:
+      egress: {}
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /usr/local/bin/edge-agent, --origin-probe-worker-healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 15s
+    read_only: true
+    tmpfs: [/tmp:size=8m]
+    mem_limit: 128m
+    cpus: 0.25
+    cpu_shares: 128
+    pids_limit: 128
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.25"
+          pids: 128
 
   edge-gateway:
     logging: *bounded-logging
@@ -1211,6 +1296,7 @@ volumes:
   telemetry-caddy-config: {}
   core-storage: {}
   control-db: {}
+  usage-db: {}
   redis: {}
   pdns-db: {}
   pdns-node: {}
@@ -1228,6 +1314,7 @@ volumes:
       device: tmpfs
       o: size=512m,uid=10101,gid=10101,mode=0700,nosuid,nodev,noexec
   edge-agent-state: {}
+  origin-probe-socket: {}
   edge-gateway-state: {}
   mmdb: {}
   cell-01-cache: {}

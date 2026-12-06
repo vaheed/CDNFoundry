@@ -29,6 +29,24 @@ All cell ports are published on loopback for diagnostics only. Customer traffic 
 
 Each cell container has its own tmpfs cache, request-temporary storage, and logs. It runs read-only with limits of 512 MiB memory, 0.5 CPU, 128 processes, and 32,768 open files. The agent has smaller limits and no Docker socket.
 
+## Rule set version
+
+Each cell reports the commit of the WAF engine (ModSecurity) and of the OWASP Core Rule Set it was built from. The image records them at build time from its own checkouts, and each heartbeat carries them. The **Cells** list shows **Pinned** when both equal the versions pinned by this release, **Different** when either does not, and **Not reported** for a cell running an image that predates version reporting. Hover the badge for the first 12 characters of each commit. The **Service pools** list has the same **Rule set** column for the whole pool: **Pinned** when every running cell is, **Different** when any running cell is, **Not reported** when none differs but one has not reported, and **No cells** for a pool without a running cell. Hover it for the counts. A stopped cell serves nothing and is not counted. The control plane records a cell's commits from its first heartbeat after the cell starts, which is within a few seconds. The `CellRulesetDiffers` alert fires after the mismatch has lasted 2 minutes, so that a cell that is replaced during a rollout does not page anyone. A different cell keeps serving with its own rule set, so the fix is to update its image through a Fleet release.
+
+## Named-list versions
+
+The **IP lists** column shows the first 12 characters of the active named-list
+fingerprint last reported by the cell; its tooltip carries the full SHA-256 value. **Not reported** means
+the cell has not supplied a valid fingerprint, not that its lists are empty or
+current. An activated empty set has a fingerprint of its own.
+
+On **Service pools**, the same column shows up to three distinct fingerprints
+and how many non-stopped cells reported. The sample is deterministic and bounded
+regardless of pool size. A pool without such cells shows **No cells**. Different
+assignments can legitimately have different fingerprints, so this is reporting
+coverage, not a comparison against a globally pinned dataset. The existing rule
+set mismatch alert still compares release-pinned WAF commits.
+
 ## Assign a service pool to a slot
 
 A slot serves nothing until it belongs to a service pool. Creating an edge or a pool in the panel or API assigns no slot. A PoP enrolled with the Fleet tool is the exception: `cdnf:edges:enroll` puts all its slots in the default shared pool.

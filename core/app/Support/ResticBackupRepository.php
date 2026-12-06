@@ -59,6 +59,24 @@ class ResticBackupRepository
         return is_array($rows) && $rows !== [];
     }
 
+    /** Whether the dedicated usage database has a snapshot of its own. */
+    public function usageSnapshotExists(): bool
+    {
+        $rows = json_decode($this->run(['restic', 'snapshots', '--tag', 'cdnfoundry-usage', '--latest', '1', '--json']), true);
+
+        return is_array($rows) && $rows !== [];
+    }
+
+    /** Restore the usage database from its own snapshot, the newest unless one is named. It reads only the usage connection and never the control database. */
+    public function restoreUsage(string $snapshotId = 'latest'): string
+    {
+        if ($snapshotId !== 'latest') {
+            $this->assertSnapshot($snapshotId);
+        }
+
+        return $this->run(['/usr/local/bin/cdnf-backup-restore-usage', $snapshotId], 7200);
+    }
+
     /** Verify the repository structure, so corruption is found before a restore needs the data. */
     public function check(): void
     {
@@ -76,7 +94,7 @@ class ResticBackupRepository
         if (! $this->configured()) {
             throw new RuntimeException('Encrypted off-host backup repository is not configured.');
         }
-        $process = new Process($command, null, [
+        $environment = [
             'RESTIC_REPOSITORY' => config('services.backups.repository'),
             'RESTIC_PASSWORD_FILE' => config('services.backups.password_file'),
             'AWS_ACCESS_KEY_ID' => config('services.backups.access_key'),
@@ -87,7 +105,13 @@ class ResticBackupRepository
             'PGDATABASE' => config('database.connections.pgsql.database'),
             'PGUSER' => config('database.connections.pgsql.username'),
             'PGPASSWORD' => config('database.connections.pgsql.password'),
-        ]);
+            // A remote control database is reached over verified TLS, so the dump and the restore use the application's TLS settings.
+            'PGSSLMODE' => (string) config('database.connections.pgsql.sslmode'),
+        ];
+        if (config('database.connections.pgsql.sslrootcert')) {
+            $environment['PGSSLROOTCERT'] = (string) config('database.connections.pgsql.sslrootcert');
+        }
+        $process = new Process($command, null, $environment);
         $process->setTimeout($timeout)->mustRun();
 
         return $process->getOutput();

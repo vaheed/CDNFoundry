@@ -6,7 +6,7 @@ description: Qualification evidence and completion gates for request and respons
 # Request rules qualification
 
 Recorded on **21 November 2026** on `dev`. This qualifies the request and response rules admitted in
-[Phase 12](../roadmap.md#phase-12-request-and-response-rules). It does not close the separate multi-PoP WAF staging gate.
+Phase 12 of the previous roadmap (removed from the tree; see git history). It does not close the separate multi-PoP WAF staging gate.
 
 Qualification is in progress: final browser checks and visual review are pending.
 

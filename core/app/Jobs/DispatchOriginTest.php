@@ -9,6 +9,9 @@ use App\Models\Edge;
 use App\Models\EdgeTask;
 use App\Models\Operation;
 use App\Support\ArtifactSigner;
+use App\Support\OriginHealth;
+use App\Support\OriginMonitoring;
+use App\Support\OriginProbePlanner;
 use App\Support\PlatformSettings;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -39,6 +42,11 @@ class DispatchOriginTest implements ShouldQueue
         if (! in_array($operation->status, ['pending', 'running'], true)) {
             return;
         }
+        if (($operation->input['scheduled'] ?? false) === true && ! OriginMonitoring::enabled()) {
+            $operation->update(['status' => 'failed', 'error' => 'Active origin monitoring is off.', 'finished_at' => now()]);
+
+            return;
+        }
         $domain = Domain::query()->lockForUpdate()->find($operation->input['domain_id'] ?? null);
         $actor = $operation->actor;
         $authorized = $actor !== null
@@ -65,20 +73,84 @@ class DispatchOriginTest implements ShouldQueue
         // this operation as edge availability changes.
         if ($tasks->isEmpty()) {
             $selected = collect($operation->input['edge_ids'] ?? []);
-            $edges = Edge::query()->where('enabled', true)->where('drained', false)->whereNull('identity_revoked_at')
-                ->whereNotNull('registered_at')->where('last_heartbeat_at', '>=', now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds')))
-                ->whereIn('id', Domain::query()->findOrFail($record->domain_id)->placementEdgeIds())
-                ->when($selected->isNotEmpty(), fn ($query) => $query->whereIn('id', $selected))
-                ->orderBy('id')->limit(20)->get();
+            $placement = Edge::query()->whereIn('id', Domain::query()->findOrFail($record->domain_id)->placementEdgeIds())->orderBy('id')->get();
+            $usable = $placement->filter(fn (Edge $edge): bool => $edge->enabled && ! $edge->drained && $edge->identity_revoked_at === null && $edge->registered_at !== null
+                && $edge->last_heartbeat_at !== null && $edge->last_heartbeat_at >= now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds')));
+            $reportedAfter = now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'));
+            $scheduled = ($operation->input['scheduled'] ?? false) === true;
+            $cursor = $role === 'backup' ? 'origin_probe_backup_family' : 'origin_probe_primary_family';
+            $addresses = $operation->input['addresses'] ?? [];
+            $family = OriginProbePlanner::nextFamily($addresses, $scheduled ? $record->getAttribute($cursor) : null);
+            if (! $scheduled) {
+                $manualCandidates = $selected->isEmpty() ? $usable : $usable->whereIn('id', $selected->all());
+                $family = collect(OriginProbePlanner::families($addresses))->first(
+                    fn (int $candidate): bool => $manualCandidates->contains(fn (Edge $edge): bool => OriginProbePlanner::supports($edge, $candidate, $reportedAfter))) ?? $family;
+            }
+            if ($family === null) {
+                $operation->update(['status' => 'failed', 'error' => 'No approved origin address family is available; request a fresh test.', 'finished_at' => now()]);
+
+                return;
+            }
+            if ($scheduled) {
+                // The row lock advances one durable cursor per origin role, including intervals with no compatible worker.
+                // A committed task fixes its family; the tasks-is-empty guard prevents retries advancing it twice.
+                $record->forceFill([$cursor => $family])->save();
+            }
+            $operation->input = [...$operation->input, 'address_family' => $family];
+            $usable = $usable->filter(fn (Edge $edge): bool => OriginProbePlanner::supports($edge, $family, $reportedAfter));
+            if ($selected->isNotEmpty()) {
+                // The person who asked chose the edges, from the domain's placement only.
+                $edges = $usable->whereIn('id', $selected->all())->sortBy('id')->take(20)->values();
+            } else {
+                // The control plane schedules; it never probes the fleet. A scheduled check uses one representative from each of a few
+                // reachability groups, and a manual test uses the single best-ranked one, so the count does not grow with the edges.
+                $maximum = ($operation->input['scheduled'] ?? false) === true ? app(PlatformSettings::class)->integer('origin_monitoring', 'max_representatives') : 1;
+                $destination = strtolower($origin['host']).':'.((int) ($origin['port'] ?? 0));
+                // A worker that has used its probe-time budget for the minute is skipped, so another worker of its group takes the probe.
+                $capable = $usable->filter(fn (Edge $edge): bool => OriginMonitoring::workerHasCapacity($edge->id));
+                $plan = OriginProbePlanner::plan($placement, $capable, $destination, $maximum, $family, $reportedAfter);
+                $edges = collect($plan['representatives']);
+                $operation->input = [...$operation->input, 'groups' => $plan['groups']];
+                if (($operation->input['scheduled'] ?? false) === true) {
+                    // Probes that test the same thing from the same groups are one probe: copy the newest result to this record.
+                    $fingerprint = OriginMonitoring::fingerprint($origin, $plan['groups'], $family);
+                    $shared = OriginMonitoring::sharedSignal($fingerprint, (int) $record->id, $role);
+                    if ($shared !== null) {
+                        OriginHealth::record($record, $role, 'active', [...$shared, 'observer' => null, 'shared' => true, 'fingerprint' => $fingerprint]);
+                        $operation->update(['status' => 'succeeded', 'started_at' => now(), 'finished_at' => now(), 'input' => $operation->input,
+                            'result' => ['tasks' => 0, 'completed' => 0, 'edges' => [], 'shared' => true]]);
+
+                        return;
+                    }
+                }
+            }
+            if ($edges->isNotEmpty()) {
+                // The budgets are charged before a task exists: a destination receives at most a fixed number of probes a minute.
+                $destination = OriginMonitoring::destination($origin);
+                $allowed = OriginMonitoring::allowance($destination, (int) $record->domain_id, $edges->count());
+                if ($allowed === 0) {
+                    $operation->update(['status' => 'failed', 'error' => 'The probe budget of this origin or domain is used up for now; the check runs again on a later pass.', 'finished_at' => now()]);
+
+                    return;
+                }
+                $edges = $edges->take($allowed)->values();
+            }
             if ($edges->isEmpty()) {
-                $operation->update(['status' => 'failed', 'error' => 'No selected edge is registered, enabled, and heartbeat-fresh.', 'finished_at' => now()]);
+                if ($scheduled) {
+                    OriginHealth::record($record, $role, 'active', ['status' => 'unhealthy', 'scope' => 'worker', 'failure_reason' => 'no_compatible_worker',
+                        'address_family' => $family, 'not_monitored' => implode(',', array_column($operation->input['groups'] ?? [], 'group')),
+                        'regions' => array_map(fn (array $group): array => ['group' => $group['group'], 'state' => 'unknown', 'address_family' => $family], $operation->input['groups'] ?? [])]);
+                }
+                $operation->update(['status' => 'failed', 'input' => $operation->input, 'error' => 'No selected worker has fresh compatible egress and available capacity.', 'finished_at' => now()]);
 
                 return;
             }
             foreach ($edges as $edge) {
                 EdgeTask::query()->create(['id' => (string) Str::uuid(), 'edge_id' => $edge->id, 'type' => 'origin_test', 'status' => 'pending', 'payload' => [
-                    'operation_id' => $operation->id, 'domain_id' => $record->domain_id, 'record_id' => $record->id,
+                    'operation_id' => $operation->id, 'domain_id' => $record->domain_id, 'record_id' => $record->id, 'destination' => OriginMonitoring::destination($origin), 'probe_expires_at' => OriginMonitoring::taskExpiry(($operation->input['scheduled'] ?? false) === true),
                     'origin_role' => $role, 'origin' => $origin, 'addresses' => $operation->input['addresses'],
+                    'origin_checksum' => OriginHealth::checksum($origin), 'probe_signal' => $scheduled ? 'active' : 'manual',
+                    'address_family' => $family, 'probe_group' => OriginProbePlanner::group($edge),
                     'private_allowlist' => app(PlatformSettings::class)->get('origin_safety', 'private_origin_allowlist'),
                     'blocked_networks' => app(PlatformSettings::class)->get('origin_safety', 'blocked_origin_networks'),
                 ]]);

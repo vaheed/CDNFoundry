@@ -5,7 +5,7 @@ description: Follow a DNS query, an HTTP request, a configuration change, an edg
 
 # Architecture data flows
 
-This page follows seven flows from start to end. Read it to learn which service
+This page follows ten flows from start to end. Read it to learn which service
 handles each step, and which flows never touch the control plane (the Laravel
 application and its PostgreSQL database). Terms are in the
 [glossary](../reference/glossary.md).
@@ -198,6 +198,40 @@ The analytics API accepts a raw-log range of at most 24 hours and an aggregate r
 Telemetry is downstream of serving. Bounded buffers may sacrifice telemetry
 when exhausted, but telemetry backpressure must never enter DNS or HTTP paths.
 :::
+
+## Usage counters
+
+The analytics path above can lose events when a buffer is full. A second, much smaller path counts requests without
+ClickHouse and adds no network call to a request.
+
+1. Each cell counts requests per domain in fixed keys and closes UTC-aligned five-minute buckets.
+2. The edge agent pulls the closed buckets from every cell and keeps them in a durable journal.
+3. The agent reports them to the control plane over the same outbound mutual-TLS channel it already uses.
+4. The control plane keeps one ledger row per cell generation and adds each bucket into the hourly usage row's `counted_*` columns. A report that arrives twice changes nothing, a late one fills its gap, and a bucket the agent never received is recorded as an explicit lost marker.
+5. `cdnf:usage:reconcile` compares the counters with the analytics values for each ended hour and records the result on the row.
+
+Cells and agents keep counting when the control plane is down. See [Two measurements of one hour](../guides/analytics.md#two-measurements-of-one-hour) for the states and the limits of this path.
+
+## Origin checks
+
+Active origin monitoring is optional. A domain's origin is checked by a few representative edges, never by every edge.
+
+1. The scheduler creates an `edge.origin_test` operation for a domain and chooses representative edges from its placement.
+2. Each chosen edge receives a signed task through its normal poll, with a lease of at most 60 seconds.
+3. The edge agent re-resolves the hostname, validates every address against the approved set, and hands the probe to the `origin-probe` worker over a local Unix socket.
+4. The worker connects once, never follows a redirect, and returns a bounded result. The agent returns it as a receipt.
+5. The control plane records the result as the origin's health. A failed check is confirmed by one other edge before the origin is shown as degraded, and an unavailable worker never establishes an origin failure.
+
+The agent pauses probes when a cell reaches 80 percent of its CPU quota or connection limit, so checks never take serving headroom.
+
+## Alerts and notifications
+
+1. Prometheus evaluates the alert rules and sends firing and resolved alerts to Alertmanager.
+2. Alertmanager groups them and posts each group to a private receiver in the control plane, authenticated with the monitoring token. The receiver reads and writes no database rows. It queues one message for the platform channels.
+3. The always-firing `Watchdog` alert is recorded as a heartbeat and never sent.
+4. The `notifier` worker is the only sender to Telegram, Discord, Slack and webhooks. A slow or failing provider never delays another lane.
+
+Domain events (for example an origin failure) use the same `notifier` lane, addressed to the domain's own channels. See [Notifications](../guides/notifications.md).
 
 ## Operator observability
 

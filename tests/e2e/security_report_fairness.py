@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A cell's security report must give every active domain a slot before any domain a second one.
 
-One domain causes hundreds of events while more than a hundred others cause one each. The report is bounded to 100 entries, so the
-noisy domain must take one of them, not all, every other entry must be a different domain, and the cell must say how many
-active domains did not fit.
+One domain causes hundreds of events while more than a hundred others cause one each. The cell's report holds up to 1000 entries,
+so every active domain must be in it exactly once (the noisy one too, not many times), and the cell must say how many active
+domains did not fit. The agent then sends 100 of them per heartbeat, the domains reported longest ago first; that rotation is
+tested in the agent's unit tests.
 """
 
 import http.client
@@ -14,11 +15,11 @@ import tempfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from managed_waf import IMAGE, NETWORK, host, run  # noqa: E402
+from managed_waf import IMAGE, NETWORK, ROOT, host, run  # noqa: E402
 
 CELL = "cdnf-e2e-report-fairness"
 ORIGIN = "cdnf-e2e-report-origin"
-DOMAINS = 130
+DOMAINS = 200
 NOISY = 1
 
 
@@ -78,22 +79,35 @@ def main() -> None:
                 raise AssertionError(run("docker", "logs", CELL, check=False).stderr)
 
             # Every domain has one refused request, then the first domain goes on to cause hundreds more, last of all.
+            # Nginx allows one client 100 requests a second with a burst of 200 and answers the rest with a plain 503 that is not a security
+            # event, so a tight loop would count however many requests fit in that budget, which depends on the speed of the machine. Pace
+            # the requests below the limit instead.
             for index in range(2, DOMAINS + 1):
                 assert refused_method(ip, f"d{index}.fair.test") == 405
+                time.sleep(0.015)
             for _ in range(300):
-                refused_method(ip, "d1.fair.test")
+                assert refused_method(ip, "d1.fair.test") == 405
+                time.sleep(0.015)
 
             payload = report()
             entries = payload["security"]
             domains = [entry["domain_id"] for entry in entries]
-            assert len(entries) == 100, f"the report is bounded to 100 entries, got {len(entries)}"
-            assert len(set(domains)) == 100, "a domain took more than one slot while others were left out"
+            assert len(entries) == DOMAINS, f"every active domain has an entry, got {len(entries)} of {DOMAINS}"
+            assert len(set(domains)) == DOMAINS, "a domain took more than one slot while others were left out"
             assert 501 in domains, "the domain with the most events is in the report once"
-            assert next(entry for entry in entries if entry["domain_id"] == 501)["count"] >= 50
+            noisy = next(entry for entry in entries if entry["domain_id"] == 501)
+            assert noisy["count"] >= 50, noisy
             # The agent's own status request is not a client connection, so an idle cell reports none.
             assert payload["cell"]["capacity"]["active_connections"] == 0, payload["cell"]["capacity"]["active_connections"]
+            report_file = temporary / "cell-report.json"
+            report_file.write_text(json.dumps(payload))
+            report_file.chmod(0o644)
+            # The agent's own selection, fed the real cell's report, must send all 200 domains within two heartbeats.
+            agent = run("docker", "run", "--rm", "-v", f"{ROOT / 'edge-agent'}:/src:ro", "-v", f"{report_file}:/report.json:ro", "-e", "CDNF_CELL_REPORT=/report.json",
+                        "-e", "GOFLAGS=-mod=mod", "-w", "/src", "golang:1.25", "go", "test", "-run", "TestARealCellReportOf200DomainsIsSentInTwoHeartbeats", "-count=1", "-v", "./...")
+            assert "--- PASS: TestARealCellReportOf200DomainsIsSentInTwoHeartbeats" in agent.stdout, agent.stdout + agent.stderr
             dropped = payload["cell"]["capacity"]["security_domains_dropped"]
-            assert dropped == DOMAINS - 100, f"the cell must say how many active domains did not fit, got {dropped}"
+            assert dropped == 0, f"every active domain fits in the cell's report, got {dropped} dropped"
         finally:
             run("docker", "rm", "-f", ORIGIN, CELL, check=False)
     print("e2e security report fairness passed")

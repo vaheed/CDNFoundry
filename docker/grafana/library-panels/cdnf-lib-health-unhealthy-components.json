@@ -4,7 +4,7 @@
       "type": "prometheus",
       "uid": "prometheus"
     },
-    "description": "Control-plane components reporting degraded or unavailable.",
+    "description": "Control-plane components reporting degraded or unavailable. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
     "fieldConfig": {
       "defaults": {
         "color": {
@@ -22,13 +22,13 @@
               "match": "null+nan",
               "result": {
                 "color": "text",
-                "text": "No data yet"
+                "text": "Not reporting"
               }
             },
             "type": "special"
           }
         ],
-        "noValue": "No traffic",
+        "noValue": "Not reporting",
         "thresholds": {
           "mode": "absolute",
           "steps": [
@@ -66,7 +66,7 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "expr": "count(cdnfoundry_component_health == 0) or vector(0)",
+        "expr": "count(cdnfoundry_component_health == 0) or (0 * max(cdnfoundry_component_health))",
         "instant": true,
         "legendFormat": "unhealthy",
         "range": false,

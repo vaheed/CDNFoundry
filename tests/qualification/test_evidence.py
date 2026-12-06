@@ -16,10 +16,10 @@ SPEC.loader.exec_module(runner)
 
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
-        self.check = next(c for c in runner.CHECKS if c.identifier == 'browser')
+        self.check = next(c for c in runner.CHECKS if c.identifier == 'external-ip')
         self.context = {'commit': 'a' * 40, 'source_sha256': 'b' * 64, 'environment_id': 'isolated-starter-01'}
         self.document = {
-            'schema': 1, 'check_id': 'browser', **self.context,
+            'schema': 1, 'check_id': 'external-ip', **self.context,
             'kind': 'operator_attestation', 'operator': 'qualification-owner',
             'topology': 'control plus two DNS/edge hosts',
             'recorded_at': '2026-01-01T00:00:00Z', 'outcome': 'passed',
@@ -31,7 +31,7 @@ class EvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'evidence.json'
             path.write_text(contents)
-            with patch.dict(os.environ, {'CDNF_QUALIFY_BROWSER_EVIDENCE': str(path)}):
+            with patch.dict(os.environ, {'CDNF_QUALIFY_EXTERNAL_IP_EVIDENCE': str(path)}):
                 return runner.owner_result(self.check, self.context)
 
     def test_arbitrary_nonempty_file_never_passes(self):
@@ -46,7 +46,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('not executed by this runner', result.reason)
 
     def test_wrong_source_environment_or_outcome_cannot_pass(self):
-        mutations = {'schema': 2, 'check_id': 'external-ip', 'commit': 'd' * 40,
+        mutations = {'schema': 2, 'check_id': 'browser', 'commit': 'd' * 40,
                      'source_sha256': 'e' * 64, 'environment_id': 'other',
                      'kind': 'file', 'operator': '', 'topology': '',
                      'recorded_at': '2999-01-01T00:00:00Z', 'steps': [],

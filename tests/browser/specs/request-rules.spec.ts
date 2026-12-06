@@ -65,7 +65,7 @@ test('a redirect added in the sheet appears in the list', async ({ page }) => {
     const sheet = page.locator('.fi-modal-window:visible');
     await sheet.getByRole('combobox', { name: /^Field/ }).selectOption('path');
     await settle(page);
-    await sheet.getByRole('textbox', { name: 'Value*' }).fill('/browser-old');
+    await sheet.getByRole('textbox', { name: 'Value', exact: true }).fill('/browser-old');
     await sheet.getByRole('textbox', { name: /^URL/ }).fill('/browser-new');
     await sheet.getByRole('button', { name: 'Add redirect' }).click();
     await settle(page);
@@ -176,9 +176,11 @@ test('the header list reads each change, and the security header dialog names ev
     expect(await dialog.locator('[x-tooltip]').count()).toBeGreaterThanOrEqual(2);
     await expectAccessible(page);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
 
     await page.getByRole('button', { name: 'Add header rule' }).click();
     const sheet = page.locator('.fi-modal-window:visible');
+    await expect(sheet.getByRole('heading', { name: 'Add header rule', exact: true })).toBeVisible();
     await sheet.getByRole('button', { name: 'Add header' }).first().click();
     await settle(page);
     await expect(sheet.getByRole('textbox', { name: /^Header/ }).first()).toHaveAttribute('placeholder', 'X-Frame-Options');

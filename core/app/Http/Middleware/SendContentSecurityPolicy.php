@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
+use Laravel\Horizon\Horizon;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,6 +24,8 @@ class SendContentSecurityPolicy
         }
         $nonce = Str::random(24);
         Vite::useCspNonce($nonce);
+        // Horizon inlines its script and styles into the page, and a nonce-only policy blocks them unless they carry the nonce.
+        Horizon::cspNonce($nonce);
         $response = $next($request);
         $response->headers->set($mode === 'report-only' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy', self::policy($nonce));
 

@@ -54,6 +54,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Laravel loads the schema dump and writes it through the psql client, and hands that client the TLS mode but not the root
+        // certificate. A control database reached over verified TLS needs it there, or the first migration of a fresh database fails.
+        if (is_string($root = config('database.connections.pgsql.sslrootcert')) && $root !== '') {
+            // Symfony Process builds the child environment from $_SERVER and $_ENV, so putenv() alone does not reach it.
+            putenv('PGSSLROOTCERT='.$root);
+            $_ENV['PGSSLROOTCERT'] = $_SERVER['PGSSLROOTCERT'] = $root;
+        }
         Sanctum::usePersonalAccessTokenModel(ApiToken::class);
         // An empty cell in a clickable row would be a link with no name, so every empty value shows a dash.
         // A switched-off flag is not a failure: it shows a grey dash, never a red cross.

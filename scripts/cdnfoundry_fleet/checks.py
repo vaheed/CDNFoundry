@@ -195,7 +195,9 @@ def control_components(transport: Any, target: Target) -> list[Check]:
 
 
 def monitoring_checks(transport: Any, target: Target) -> list[Check]:
-    r = transport.run(target, "curl -fsS -m 5 'http://127.0.0.1:9090/api/v1/query?query=ALERTS%7Balertname%3D%22Watchdog%22%7D'")
+    # Prometheus publishes no host port (telemetry stays private), so the query runs inside the container's own network namespace, as the reload checks already do.
+    r = transport.run(target, f"cd {REMOTE} && docker compose --env-file .env.prod exec -T prometheus wget -qO- "
+                               "'http://127.0.0.1:9090/api/v1/query?query=ALERTS%7Balertname%3D%22Watchdog%22%7D'")
     firing = r.ok and '"alertname":"Watchdog"' in r.stdout.replace(" ", "")
     return [Check(target.name, "Watchdog alert firing", firing, "" if firing else "Prometheus does not report Watchdog")]
 

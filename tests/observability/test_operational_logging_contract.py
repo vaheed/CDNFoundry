@@ -60,6 +60,10 @@ class OperationalLoggingContractTest(unittest.TestCase):
         proxy = self.production["services"]["docker-socket-proxy"]
         socket = next(volume for volume in proxy["volumes"] if volume.get("target") == "/var/run/docker.sock")
         self.assertTrue(socket["read_only"])
+        allowlist = next((v for v in proxy["volumes"] if v.get("target") == "/usr/local/etc/haproxy/haproxy.cfg.template"), None)
+        self.assertIsNotNone(allowlist, "the proxy must run the repository allowlist, not the upstream default")
+        self.assertTrue(allowlist["read_only"])
+        self.assertTrue(allowlist["source"].endswith("docker/docker-socket-proxy/haproxy.cfg.template"))
         self.assertEqual("2147483648", service["environment"]["LOG_BUFFER_BYTES"])
         self.assertIn("when_full: drop_newest", self.vector)
         self.assertIn("retry_attempts: 10", self.vector)
@@ -71,7 +75,8 @@ class OperationalLoggingContractTest(unittest.TestCase):
         generator = (ROOT / "scripts/generate-production-env.sh").read_text()
         self.assertIn("path /loki/api/v1/push", caddy)
         self.assertIn("reverse_proxy loki:3100", caddy)
-        self.assertIn("LOG_SOURCE_IPV4_ALLOWLIST", overlay)
+        self.assertIn("/etc/caddy/allowlists/log-sources.caddy", caddy)
+        self.assertIn("./generated/allowlists:/etc/caddy/allowlists:ro", overlay)
         for variable in (
             "CLICKHOUSE_URL", "GRAFANA_ADMIN_PASSWORD", "GRAFANA_CLICKHOUSE_PASSWORD",
             "GRAFANA_POSTGRES_PASSWORD", "LOG_ROLE", "LOG_HOST", "LOG_COLLECTOR_ID",

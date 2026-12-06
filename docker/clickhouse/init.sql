@@ -32,12 +32,16 @@ CREATE TABLE IF NOT EXISTS cdnf.edge_events
     compression_fallback LowCardinality(String) DEFAULT 'none',
     waf_profile LowCardinality(String) DEFAULT 'off',
     waf_rule_id UInt32 DEFAULT 0,
+    waf_rule_ids String DEFAULT '',
     waf_score UInt16 DEFAULT 0,
     waf_action LowCardinality(String) DEFAULT 'off',
     waf_processing_us UInt32 DEFAULT 0,
     waf_body_limit LowCardinality(String) DEFAULT 'none',
     waf_exclusion_id UInt64 DEFAULT 0,
     security_rule LowCardinality(String) DEFAULT '',
+    shadow_rule String DEFAULT '',
+    client_key String DEFAULT '',
+    snapshot_sequence UInt64 DEFAULT 0,
     request_rule LowCardinality(String) DEFAULT '',
     client_report String DEFAULT '',
     attack_score UInt8 DEFAULT 0,
@@ -137,6 +141,28 @@ SELECT toStartOfHour(occurred_at) AS interval_start, domain_id,
 FROM cdnf.edge_events
 WHERE event_type = 'request'
 GROUP BY interval_start, domain_id, attack_band, action, reason, country, asn;
+
+CREATE TABLE IF NOT EXISTS cdnf.rule_matches_hourly
+(
+    interval_start DateTime('UTC'), domain_id UInt64, rule_ref LowCardinality(String),
+    mode LowCardinality(String), requests UInt64
+)
+ENGINE = SummingMergeTree
+PARTITION BY toYYYYMM(interval_start)
+ORDER BY (domain_id, interval_start, rule_ref, mode)
+TTL interval_start + INTERVAL 400 DAY DELETE;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS cdnf.rule_matches_enforced_mv TO cdnf.rule_matches_hourly DEFINER = cdnf SQL SECURITY DEFINER AS
+SELECT toStartOfHour(occurred_at) AS interval_start, domain_id, security_rule AS rule_ref, 'enforce' AS mode, count() AS requests
+FROM cdnf.edge_events
+WHERE event_type = 'request' AND security_rule != '' AND security_rule != 'waf'
+GROUP BY interval_start, domain_id, rule_ref;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS cdnf.rule_matches_shadow_mv TO cdnf.rule_matches_hourly DEFINER = cdnf SQL SECURITY DEFINER AS
+SELECT toStartOfHour(occurred_at) AS interval_start, domain_id, arrayJoin(splitByChar(',', shadow_rule)) AS rule_ref, 'shadow' AS mode, count() AS requests
+FROM cdnf.edge_events
+WHERE event_type = 'request' AND shadow_rule != ''
+GROUP BY interval_start, domain_id, rule_ref;
 
 CREATE TABLE IF NOT EXISTS cdnf.dns_hourly
 (
@@ -509,3 +535,27 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS cdnf.dns_traffic_1m_mv TO cdnf.dns_traffi
 SELECT toStartOfMinute(occurred_at) AS interval_start, pop, region, qtype, rcode, outcome, count() AS queries
 FROM cdnf.dns_events
 GROUP BY interval_start, pop, region, qtype, rcode, outcome;
+
+CREATE TABLE IF NOT EXISTS cdnf.origin_probe_observations
+(
+    observed_at DateTime64(3, 'UTC'),
+    observation_version UInt64,
+    probe_expires_at DateTime('UTC'),
+    domain_id UInt64,
+    record_id UInt64,
+    probe_id UUID,
+    edge_id UUID,
+    origin_role LowCardinality(String),
+    signal LowCardinality(String),
+    probe_group LowCardinality(String),
+    origin_checksum FixedString(64),
+    address_family UInt8,
+    status LowCardinality(String),
+    failure_reason LowCardinality(String),
+    latency_ms Nullable(UInt32),
+    http_status Nullable(UInt16)
+)
+ENGINE = ReplacingMergeTree(observation_version)
+PARTITION BY toYYYYMM(probe_expires_at)
+ORDER BY (domain_id, probe_id)
+TTL observed_at + INTERVAL 7 DAY DELETE;

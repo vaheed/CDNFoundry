@@ -7,6 +7,7 @@ written JSON, so a rule broken here fails CI.
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
@@ -14,6 +15,8 @@ DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
 PROM = {"type": "prometheus", "uid": "prometheus"}
 CH = {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"}
 PG = {"type": "postgres", "uid": "control-db"}
+# Usage history lives on its own database when the fleet has a dedicated usage store; the datasource follows that choice.
+USAGE_PG = {"type": "postgres", "uid": "usage-db"}
 LOKI = {"type": "loki", "uid": "loki"}
 
 # One shared set of thresholds. A panel names the set it uses; the JSON carries the steps.
@@ -123,14 +126,18 @@ def ch(sql: str, *, table: bool = False, ref: str = "A") -> dict[str, Any]:
     return target
 
 
-def pg(sql: str, *, table: bool = True, ref: str = "A") -> dict[str, Any]:
-    return {"datasource": PG, "editorMode": "code", "format": "table" if table else "time_series", "rawQuery": True, "rawSql": sql, "refId": ref}
+def pg(sql: str, *, table: bool = True, ref: str = "A", usage: bool = False) -> dict[str, Any]:
+    return {"datasource": USAGE_PG if usage else PG, "editorMode": "code", "format": "table" if table else "time_series", "rawQuery": True, "rawSql": sql, "refId": ref}
 
 
 def loki(expr: str, *, ref: str = "A", instant: bool = False, legend: str | None = None) -> dict[str, Any]:
     target = {"datasource": LOKI, "expr": expr, "queryType": "instant" if instant else "range", "refId": ref}
     if legend:
         target["legendFormat"] = legend
+    # A log query returns lines, so it is bounded: 200 lines, not Loki's default of 1,000 long lines per panel. A metric query
+    # (a function call over a selector) returns series and needs no bound.
+    if not instant and not re.match(r"\s*\w+(\s+by\s*\([^)]*\))?\s*\(", expr):
+        target["maxLines"] = 200
     return target
 
 
@@ -148,13 +155,34 @@ def _source(targets: list[dict[str, Any]]) -> dict[str, Any]:
     return copy.deepcopy(PROM) if uids == {"prometheus"} else (copy.deepcopy(next(t for t in targets)["datasource"]) if len(uids) == 1 else {"type": "datasource", "uid": "-- Mixed --"})
 
 
-def _defaults(unit: str, threshold: str, decimals: int | None, min_value: float | None = None, max_value: float | None = None) -> dict[str, Any]:
+# Only a request, byte or bit rate can honestly mean "no traffic"; a count of alerts or components cannot.
+TRAFFIC_UNITS = {"reqps", "Bps", "bps"}
+
+
+def empty_text(unit: str, targets: list[dict[str, Any]] | None) -> str:
+    """What a panel says when its query succeeded and returned nothing. A failed query is shown by Grafana as an error, never as this text.
+
+    A request, byte or bit rate means no traffic. A Prometheus series that is absent means the exporter is not reporting (an actual zero is
+    a value and is shown as 0). A table or time series of stored records means nothing matched. A log query means no line matched.
+    """
+    if unit in TRAFFIC_UNITS:
+        return "No traffic"
+    uids = {target["datasource"]["uid"] for target in targets or []}
+    if uids == {PROM["uid"]}:
+        return "Not reporting"
+    if uids == {LOKI["uid"]}:
+        return "No matching log lines"
+    return "No matching records"
+
+
+def _defaults(unit: str, threshold: str, decimals: int | None, min_value: float | None = None, max_value: float | None = None, targets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    empty = empty_text(unit, targets)
     defaults: dict[str, Any] = {
         "unit": unit,
         "color": {"mode": "thresholds"},
         "thresholds": {"mode": "absolute", "steps": copy.deepcopy(THRESHOLDS[threshold])},
-        "noValue": "No traffic" if unit in {"reqps", "Bps", "bps", "short", "none"} else "–",
-        "mappings": [{"type": "special", "options": {"match": "null+nan", "result": {"text": "No data yet", "color": NEUTRAL}}}],
+        "noValue": empty,
+        "mappings": [{"type": "special", "options": {"match": "null+nan", "result": {"text": empty, "color": NEUTRAL}}}],
     }
     if decimals is not None:
         defaults["decimals"] = decimals
@@ -170,7 +198,7 @@ def stat(title: str, description: str, targets: list[dict[str, Any]], unit: str 
     panel = {
         "type": "stat", "title": title, "description": description, "datasource": _source(targets), "targets": refs(targets),
         "gridPos": {"w": w, "h": h, "x": 0, "y": 0},
-        "fieldConfig": {"defaults": _defaults(unit, threshold, decimals), "overrides": []},
+        "fieldConfig": {"defaults": _defaults(unit, threshold, decimals, targets=targets), "overrides": []},
         "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "center", "textMode": "value", "wideLayout": True,
                     "reduceOptions": {"calcs": ["lastNotNull"], "fields": "/^[^_]/" if text else "", "values": False}},
     }
@@ -183,7 +211,7 @@ def stat(title: str, description: str, targets: list[dict[str, Any]], unit: str 
 
 
 def timeseries(title: str, description: str, targets: list[dict[str, Any]], unit: str = "short", *, w: int = 12, h: int = 8, stack: bool = False, threshold: str = "neutral", decimals: int | None = None, fill: int = 12, min_value: float | None = None, max_value: float | None = None) -> dict[str, Any]:
-    defaults = _defaults(unit, threshold, decimals, min_value, max_value)
+    defaults = _defaults(unit, threshold, decimals, min_value, max_value, targets)
     labels = [target["_series"] for target in targets if "_series" in target]
     if len(targets) == 1 and labels:
         # A rollup split arrives as "<measure> <value>"; the value alone is the series name.
@@ -203,8 +231,8 @@ IDENTIFIER_COLUMNS = {"matcher": {"id": "byRegexp", "options": "^(.*_id|rule|dom
 
 
 def table(title: str, description: str, targets: list[dict[str, Any]], unit: str = "short", *, w: int = 12, h: int = 8, overrides: list[dict[str, Any]] | None = None, transformations: list[dict[str, Any]] | None = None, sort: str | None = None) -> dict[str, Any]:
-    defaults = _defaults(unit, "neutral", None)
-    defaults["noValue"] = "–"
+    defaults = _defaults(unit, "neutral", None, targets=targets)
+    defaults["noValue"] = "–"  # a cell the row does not have; the panel's own empty state is the "No data" message of the table
     # An empty cell is a value the row does not have (an alert without a PoP), not data still to come.
     defaults["mappings"] = []
     defaults["custom"] = {"align": "auto", "cellOptions": {"type": "auto"}, "inspect": False}
@@ -224,13 +252,13 @@ def bargauge(title: str, description: str, targets: list[dict[str, Any]], unit: 
     return {
         "type": "bargauge", "title": title, "description": description, "datasource": _source(targets), "targets": refs(targets),
         "gridPos": {"w": w, "h": h, "x": 0, "y": 0},
-        "fieldConfig": {"defaults": {**_defaults(unit, threshold, decimals, 0, max_value), "color": {"mode": "continuous-BlPu" if threshold == "neutral" else "thresholds"}}, "overrides": []},
+        "fieldConfig": {"defaults": {**_defaults(unit, threshold, decimals, 0, max_value, targets), "color": {"mode": "continuous-BlPu" if threshold == "neutral" else "thresholds"}}, "overrides": []},
         "options": {"displayMode": "gradient", "orientation": "horizontal", "showUnfilled": True, "namePlacement": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": True}},
     }
 
 
 def piechart(title: str, description: str, targets: list[dict[str, Any]], unit: str = "short", *, w: int = 8, h: int = 8) -> dict[str, Any]:
-    defaults = _defaults(unit, "neutral", None)
+    defaults = _defaults(unit, "neutral", None, targets=targets)
     defaults["color"] = {"mode": "palette-classic"}
     return {
         "type": "piechart", "title": title, "description": description, "datasource": _source(targets), "targets": refs(targets),
@@ -273,7 +301,7 @@ def shared(uid: str, panel: dict[str, Any], *, w: int | None = None, h: int | No
     The model is written to library-panels/<uid>.json and created by the bootstrap job. A dashboard keeps only
     the reference, a title for the layout, and where the panel sits.
     """
-    model = copy.deepcopy(panel)
+    model = state_scope(state_window(copy.deepcopy(panel)))
     model.pop("gridPos", None)
     model.pop("id", None)
     if uid in LIBRARY and LIBRARY[uid] != model:
@@ -359,6 +387,52 @@ def fit_titles(row_panels: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return panels
 
 
+_LOOK_BACK = re.compile(r"INTERVAL (\d+) (DAY|HOUR|MONTH)")
+_OVERRIDE = re.compile(r"^(\d+)([hdw])$")
+_STATED = re.compile(r"\d+ (hour|day|week|month)s?|last \d+|always", re.IGNORECASE)
+
+
+def state_window(panel: dict[str, Any]) -> dict[str, Any]:
+    """A panel that ignores the dashboard range (its own time override or a fixed look-back in its query) says which window it shows."""
+    if panel.get("type") in ("row", "text"):
+        return panel
+    queries = " ".join(str(target.get("expr") or target.get("rawSql") or target.get("query") or "") for target in panel.get("targets", []))
+    if "$__timeFilter" in queries or _STATED.search(panel.get("description", "")):
+        return panel
+    window = None
+    override = _OVERRIDE.match(str(panel.get("timeFrom", "")))
+    if override:
+        unit = {"h": "hour", "d": "day", "w": "week"}[override.group(2)]
+        window = f"{override.group(1)} {unit}"
+    look_back = _LOOK_BACK.search(queries)
+    if window is None and look_back:
+        window = f"{look_back.group(1)} {look_back.group(2).lower()}"
+    if window is not None:
+        count = int(window.split()[0])
+        panel["description"] = f"{panel.get('description', '').rstrip()} Looks back {window}{'s' if count != 1 else ''}, whatever the dashboard range.".strip()
+    return panel
+
+
+_FILTERS = ("region", "pop", "edge", "pool", "domain", "hostname")
+_FILTER_USED = {name: re.compile(r"[\$\{]\{?" + name + r"\b") for name in _FILTERS}
+
+
+def state_scope(panel: dict[str, Any]) -> dict[str, Any]:
+    """A panel whose queries follow none of the dashboard's region, PoP, edge, pool, domain or hostname filters says it is fleet-wide."""
+    if panel.get("type") in ("row", "text") or "fleet-wide" in panel.get("description", "").lower():
+        return panel
+    queries = " ".join(str(target.get("expr") or target.get("rawSql") or target.get("query") or "") for target in panel.get("targets", []))
+    if not queries:
+        return panel
+    followed = [name for name, pattern in _FILTER_USED.items() if pattern.search(queries)]
+    if not followed:
+        panel["description"] = f"{panel.get('description', '').rstrip()} Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.".strip()
+    elif len(followed) < len(_FILTERS) and "does not follow" not in panel.get("description", "").lower():
+        ignored = [name for name in _FILTERS if name not in followed]
+        panel["description"] = f"{panel.get('description', '').rstrip()} Follows the {', '.join(followed)} filter{'s' if len(followed) > 1 else ''}; does not follow {', '.join(ignored)}.".strip()
+    return panel
+
+
 def layout(rows: list[Any]) -> list[dict[str, Any]]:
     """Lay panels out left to right. A list is one row of panels sharing the 24 columns; a dict is a section header."""
     panels: list[dict[str, Any]] = []
@@ -377,7 +451,7 @@ def layout(rows: list[Any]) -> list[dict[str, Any]]:
             raise ValueError(f"panels in a row must fill 24 columns, got {used}: {[p['title'] for p in item]}")
         x = 0
         for panel in item:
-            panel = copy.deepcopy(panel)
+            panel = state_scope(state_window(copy.deepcopy(panel)))
             panel["gridPos"].update({"x": x, "y": y, "h": height})
             x += panel["gridPos"]["w"]
             panels.append(panel)

@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 77 alerts.
+There are 86 alerts.
 
 ## Team: noc
 
@@ -38,6 +38,7 @@ There are 77 alerts.
 | `SLOBurnEdgeAvailabilityFast` | critical | 2m | Edge availability is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencyFast` | critical | 2m | Edge latency (95 percent under 500 ms) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
 | `AcmeIssuanceFailing` | warning | 15m | Managed certificate orders are failing as often as they succeed | [Runbook](../operations/runbooks.md#acme-failure) | TLS posture |
+| `CellRulesetDiffers` | warning | 2m | A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it | [Runbook](../operations/runbooks.md#cell-ruleset-differs) | Config & purge propagation |
 | `DnsSerialPropagationSlow` | warning | 2m | A DNS deployment has waited over five minutes to reach its desired serial | [Runbook](../operations/runbooks.md#dns-cluster-failure) | DNS authoritative |
 | `EdgeCacheHitCollapse` | warning | 15m | The cache hit ratio fell below half of its value at the same time yesterday | [Runbook](../operations/runbooks.md#cache-hit-collapse) | Cache |
 | `EdgeCellCapacityPressure` | warning | 5m | A bounded edge-cell resource is nearing its limit | [Runbook](../operations/runbooks.md#cell-cache-or-compression-pressure) | PoP detail |
@@ -51,11 +52,13 @@ There are 77 alerts.
 | `SLOBurnEdge5xxSlow` | warning | 15m | Edge 5xx ratio is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-5xx-burn) | SLOs |
 | `SLOBurnEdgeAvailabilitySlow` | warning | 15m | Edge availability is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencySlow` | warning | 15m | Edge latency (95 percent under 500 ms) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
+| `WafScoringFailing` | warning | 5m | The managed WAF could not score requests, so inline inspection with unadjusted rules decided them | [Runbook](../operations/runbooks.md#waf-scoring-failing) | WAF |
 
 ## Team: platform
 
 | Alert | Severity | Fires after | What it means | Runbook | Dashboard |
 | --- | --- | --- | --- | --- | --- |
+| `CDNFoundryServingDimensionUnhealthy` | critical | 5m | The serving components of the platform are unhealthy | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `ControlBackupStale` | critical | 30m | No recent verified control backup, or the backup repository failed its integrity check | [Runbook](../operations/runbooks.md#backup-stale) | Backups and recovery |
 | `ControlNodeUnreachable` | critical | 2m | A control node is unreachable from the node that watches it | [Runbook](../operations/runbooks.md#control-node-lost) | Control plane |
 | `ControlPlaneMetricsUnavailable` | critical | 2m | CDNFoundry operational metrics are unavailable | [Runbook](../operations/runbooks.md#control-plane-metrics-unavailable) | Control plane |
@@ -68,7 +71,9 @@ There are 77 alerts.
 | `SLOBurnConfigPropagationFast` | critical | 2m | Config propagation (applied within 120 s) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnPurgePropagationFast` | critical | 2m | Purge propagation (applied within 30 s) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnTelemetryDeliveryFast` | critical | 2m | Telemetry delivery is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#telemetry-delivery-burn) | SLOs |
+| `TelemetryBufferFull` | critical | 30s | A Vector telemetry buffer is full and is discarding new events without counting them | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `CDNFoundryComponentUnhealthy` | warning | 5m | A CDNFoundry dependency or reconciliation component is degraded | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
+| `CDNFoundryDnsDeploymentsDrifted` | warning | 10m | DNS deployments are failing for platform reasons, not because of a customer's records | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `CDNFoundryFailedOperations` | warning | 1m | CDNFoundry has failed operations requiring inspection | [Runbook](../operations/runbooks.md#failed-operations) | Control plane |
 | `CDNFoundryQueueBacklog` | warning | 5m | A bounded CDNFoundry worker lane has excessive depth or age | [Runbook](../operations/runbooks.md#queue-backlog) | Control plane |
 | `ConfigPropagationSlow` | warning | 2m | A published edge configuration has waited over five minutes to be applied by a PoP | [Runbook](../operations/runbooks.md#stale-edge-map-or-endpoint-mismatch) | Config & purge propagation |
@@ -84,18 +89,22 @@ There are 77 alerts.
 | `LokiUnavailable` | warning | 2m | Loki operational-log storage is unavailable; traffic serving remains independent | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalCriticalServiceSilent` | warning | 10m | A previously active critical service has stopped emitting operational logs | [Runbook](../operations/runbooks.md#operational-error-logs) | Logs explorer |
 | `OperationalErrorLogSpike` | warning | 2m | A service emitted more than 20 error logs in five minutes | [Runbook](../operations/runbooks.md#operational-error-logs) | Logs explorer |
-| `OperationalLogBufferNearLimit` | warning | 5m | An operational-log disk buffer is above 80 percent | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
+| `OperationalLogBufferNearLimit` | warning | 1m | An operational-log disk buffer is above 80 percent of the capacity it can use | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogCollectorUnavailable` | warning | 2m | Prometheus cannot scrape an operational-log collector | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogDeliveryFailures` | warning | 2m | An operational-log collector cannot deliver to Loki | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
 | `OperationalLogsDropped` | warning | 1m | An operational-log collector dropped events after reaching a bound | [Runbook](../operations/runbooks.md#loki-or-operational-log-collector-outage) | Telemetry pipeline |
+| `OriginProbesBacklogged` | warning | 5m | Origin probe tasks are waiting for an edge and active origin health is going stale | [Runbook](../operations/runbooks.md#origin-probes-backlogged) | Origin health |
 | `PurgePropagationSlow` | warning | 2m | A cache purge has not been applied on every PoP for over a minute | [Runbook](../operations/runbooks.md#cache-purge-failure) | Config & purge propagation |
 | `SLOBurnConfigPropagationSlow` | warning | 15m | Config propagation (applied within 120 s) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnPurgePropagationSlow` | warning | 15m | Purge propagation (applied within 30 s) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnTelemetryDeliverySlow` | warning | 15m | Telemetry delivery is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#telemetry-delivery-burn) | SLOs |
-| `TelemetryBufferNearLimit` | warning | 5m | A Vector telemetry buffer is above 80 percent of its 1 GiB limit | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `TelemetryBufferNearLimit` | warning | 1m | A Vector telemetry buffer is above 80 percent of the capacity it can use | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryCollectorUnavailable` | warning | 2m | Prometheus cannot scrape the Vector telemetry collector | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryDeliveryFailures` | warning | 2m | Vector is failing to deliver telemetry | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryEventsDropped` | warning | 1m | Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert) | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `UsageCountersDisagree` | warning | 2h | The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure | [Runbook](../operations/runbooks.md#usage-counters) | Telemetry pipeline |
+| `UsageCoverageIncomplete` | warning | 6h | Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero | [Runbook](../operations/runbooks.md#usage-coverage) | Telemetry pipeline |
+| `UsageFinalizationStale` | warning | 30m | Usage finalization is behind by more than three hours | [Runbook](../operations/runbooks.md#usage-coverage) | Control plane |
 | `Watchdog` | none | Immediately | Alerting pipeline heartbeat; it must always be firing | [Runbook](../operations/runbooks.md#alerting-heartbeat) | Now |
 
 ## Team: soc

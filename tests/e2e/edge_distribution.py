@@ -17,16 +17,22 @@ import uuid
 
 BASE = os.environ.get("CDNF_BASE_URL", "http://localhost:8080").rstrip("/")
 COMPOSE = os.environ.get("CDNF_COMPOSE_FILE", "compose.dev.yml")
+COMPOSE_PROJECT = os.environ.get("COMPOSE_PROJECT_NAME", "cdnfoundry-dev")
+DNS_PORT = os.environ.get("CDNF_DNS_PORT", "1053")
+DNS_TRANSFER_ENDPOINT = os.environ.get("CDNF_DNS_TRANSFER_ENDPOINT", "172.28.30.10:5300")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = f"{int(time.time())}-{secrets.token_hex(3)}"
 EMAIL = f"e2e-{RUN}@example.test"
 PASSWORD = f"e2e-{secrets.token_urlsafe(20)}"
 ZONE = f"e2e-{RUN}.test"
 EDGE_NAMES = [f"e2e-edge-a-{RUN}", f"e2e-edge-b-{RUN}"]
+SERVING_POOL = f"e2e-serving-{RUN}"
+QUARANTINE_POOL = f"e2e-quarantine-{RUN}"
+ANYCAST_POOL = f"anycast-{RUN}"
 EDGE_CONTROL_NAME = f"cdnf-e2e-control-{RUN}"
 CONTROL_NETWORK = os.environ.get(
     "CDNF_CONTROL_NETWORK",
-    f"{os.environ.get('COMPOSE_PROJECT_NAME', 'cdnfoundry-dev')}_control",
+    f"{COMPOSE_PROJECT}_control",
 )
 
 
@@ -175,7 +181,7 @@ def wait_operation(token: str, operation_id: str, timeout: int = 60) -> dict:
 
 def dig(owner: str, record_type: str) -> list[str]:
     result = subprocess.run(
-        ["dig", "@127.0.0.1", "-p", "1053", owner, record_type, "+short"],
+        ["dig", "@127.0.0.1", "-p", DNS_PORT, owner, record_type, "+short"],
         cwd=ROOT,
         check=True,
         text=True,
@@ -245,7 +251,7 @@ def ensure_cluster(token: str) -> dict:
             "name": f"e2e-pdns-{RUN}",
             "location": "local-compose",
             "api_url": "http://pdns-primary:8081",
-                "transfer_endpoint": "172.28.30.10:5300",
+            "transfer_endpoint": DNS_TRANSFER_ENDPOINT,
             "api_key": "pdns-dev-api-key",
             "server_id": "localhost",
             "nameservers": [{"hostname": "ns1.cdnf.test"}, {"hostname": "ns2.cdnf.test"}],
@@ -304,7 +310,7 @@ def start_edge_control(directory: pathlib.Path) -> pathlib.Path:
     # The control plane checks the shared proxy secret that the development stack generated, so this
     # standalone edge-control takes the same file from the stack's PKI volume instead of inventing one.
     volume = subprocess.run(
-        ["docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=cdnfoundry-dev",
+        ["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={COMPOSE_PROJECT}",
          "--filter", "label=com.docker.compose.volume=dev-pki"],
         check=True, capture_output=True, text=True, timeout=20,
     ).stdout.split()[0]
@@ -327,8 +333,7 @@ def start_edge_control(directory: pathlib.Path) -> pathlib.Path:
         "nginx:1.30.3-alpine",
     ], cwd=ROOT, check=True, capture_output=True, text=True, timeout=30)
     # PHP-FPM listens only on its own private network, which this nginx must also join to reach the control plane.
-    project = os.environ.get("COMPOSE_PROJECT_NAME", "cdnfoundry-dev")
-    subprocess.run(["docker", "network", "connect", f"{project}_fpm", EDGE_CONTROL_NAME],
+    subprocess.run(["docker", "network", "connect", f"{COMPOSE_PROJECT}_fpm", EDGE_CONTROL_NAME],
                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30)
     time.sleep(0.5)
     running = subprocess.run(
@@ -482,7 +487,7 @@ def converge_placement_artifacts(
             acknowledge(
                 edge,
                 sequence,
-                quarantine_ready="quarantine-default" in expected_pools,
+                quarantine_ready=QUARANTINE_POOL in expected_pools,
             )
             applied_revisions[edge_id] = revision
             errors.pop(edge_id, None)
@@ -495,7 +500,7 @@ def converge_placement_artifacts(
             heartbeat(
                 edge,
                 sequences[edge["id"]],
-                quarantine_ready="quarantine-default" in expected_pools,
+                quarantine_ready=QUARANTINE_POOL in expected_pools,
             )
 
         _, response = call("GET", f"/api/admin/domains/{domain_id}/isolation", token=token)
@@ -557,7 +562,7 @@ def exercise_cache(token: str, domain_id: int, edges: list[dict], sequences: dic
     _, placement = call("GET", f"/api/admin/domains/{domain_id}/isolation", token=token)
     converge_placement_artifacts(
         token, domain_id, edges, sequences, int(placement["data"]["desired_revision"]),
-        "active", {"shared-default"}, drain_scheduled=False, payload_check=check_changed_cache,
+        "active", {SERVING_POOL}, drain_scheduled=False, payload_check=check_changed_cache,
     )
 
     call("POST", f"/api/domains/{domain_id}/rollback", {"revision": baseline_revision}, token)
@@ -570,7 +575,7 @@ def exercise_cache(token: str, domain_id: int, edges: list[dict], sequences: dic
     _, placement = call("GET", f"/api/admin/domains/{domain_id}/isolation", token=token)
     converge_placement_artifacts(
         token, domain_id, edges, sequences, int(placement["data"]["desired_revision"]),
-        "active", {"shared-default"}, drain_scheduled=False, payload_check=check_rollback_cache,
+        "active", {SERVING_POOL}, drain_scheduled=False, payload_check=check_rollback_cache,
     )
     assert len(rollback_epochs) == 1, rollback_epochs
 
@@ -600,7 +605,7 @@ def exercise_cache(token: str, domain_id: int, edges: list[dict], sequences: dic
     _, placement = call("GET", f"/api/admin/domains/{domain_id}/isolation", token=token)
     converge_placement_artifacts(
         token, domain_id, edges, sequences, int(placement["data"]["desired_revision"]),
-        "active", {"shared-default"}, drain_scheduled=False, payload_check=check_purged_cache,
+        "active", {SERVING_POOL}, drain_scheduled=False, payload_check=check_purged_cache,
     )
 
     status, url_purge = call("POST", f"/api/domains/{domain_id}/cache/purge", {
@@ -641,7 +646,7 @@ def exercise_advisory_heartbeat(edge: dict) -> None:
 
 def exercise_simple_anycast(token: str, edges: list[dict]) -> None:
     _, created = call("POST", "/api/admin/edge-pools", {
-        "name": f"anycast-{RUN}", "kind": "reserved", "routing_mode": "simple_anycast",
+        "name": ANYCAST_POOL, "kind": "reserved", "routing_mode": "simple_anycast",
         "anycast_ipv4": "208.67.222.222", "anycast_ipv6": "2620:119:35::35",
         "minimum_ready_cells": 1, "replicas_per_edge": 1, "maximum_domains_per_cell": 20000,
     }, token)
@@ -692,9 +697,9 @@ def main() -> None:
     PROBE_RESTORE.append((token, next(field["value"] for field in group["data"]["fields"] if field["key"] == "probe_min_vantage_points")))
     call("PATCH", "/api/admin/system/settings", {"group": "edge_runtime", "values": {"probe_min_vantage_points": 20}}, token)
     cluster = ensure_cluster(token)
-    apply_platform_identity(token)
     if not cluster["enabled"]:
         call("POST", f"/api/admin/dns/clusters/{cluster['id']}/enable", {}, token)
+    apply_platform_identity(token)
 
     with tempfile.TemporaryDirectory(prefix="cdnf-e2e-control-") as directory:
         temporary = pathlib.Path(directory)
@@ -708,10 +713,12 @@ def main() -> None:
         exercise_advisory_heartbeat(edges[1])
         wait_platform_deployment(token)
 
-        _, pools_response = call("GET", "/api/admin/edge-pools", token=token)
-        pools = pools_response["data"]["data"]
-        shared = next(pool for pool in pools if pool["name"] == "shared-default")
-        quarantine = next(pool for pool in pools if pool["name"] == "quarantine-default")
+        # The pool selected explicitly for this domain uses only this run's
+        # endpoints. Reserved pools are excluded from automatic shared placement.
+        _, created = call("POST", "/api/admin/edge-pools", {"name": SERVING_POOL, "kind": "reserved"}, token)
+        shared = created["data"]
+        _, created = call("POST", "/api/admin/edge-pools", {"name": QUARANTINE_POOL, "kind": "quarantine"}, token)
+        quarantine = created["data"]
         service_addresses = [
             ("9.9.9.9", "2620:fe::fe"),
             ("149.112.112.112", "2620:fe::9"),
@@ -734,12 +741,26 @@ def main() -> None:
             }, token)
             heartbeat(edge, 0)
             heartbeat(edge, 0)
+        call("POST", f"/api/admin/edge-pools/{shared['id']}/enable", {}, token)
+        for edge in edges:
+            heartbeat(edge, 0)
             _, candidate = call("GET", "/edge/v1/gateway/config", context=edge["context"])
-            bindings = candidate["data"]["bindings"]
+            bindings = [binding for binding in candidate["data"]["bindings"] if binding["pool"] == SERVING_POOL]
             assert len(bindings) == 2 and all(len(binding["cells"]) >= 1 for binding in bindings), candidate
         shared_global = f"pool-{shared['id']}.global.all.proxy.cdnf.test"
-        wait_answers(shared_global, "A", {"9.9.9.9", "149.112.112.112"})
-        wait_answers(shared_global, "AAAA", {"2620:fe::fe", "2620:fe::9"})
+        try:
+            reconcile_until_answers(shared_global, {
+                "A": {"9.9.9.9", "149.112.112.112"},
+                "AAAA": {"2620:fe::fe", "2620:fe::9"},
+            })
+        except AssertionError:
+            endpoints = sql_value(
+                "SELECT json_agg(json_build_object('dns_reason', dns_reason, 'published', dns_published, "
+                "'revision', revision, 'gateway_revision', gateway_revision)) FROM edge_pool_endpoints "
+                f"WHERE edge_pool_id={int(shared['id'])}"
+            )
+            print(f"serving_pool_endpoint_publication={endpoints}", flush=True)
+            raise
         exercise_simple_anycast(token, edges)
 
         call("POST", f"/api/admin/edges/{edges[0]['id']}/drain", {}, token)
@@ -801,7 +822,7 @@ def main() -> None:
             sequences,
             1,
             "active",
-            {"shared-default"},
+            {SERVING_POOL},
             drain_scheduled=False,
         )
         baseline_revision: int | None = max(baseline_revisions.values())
@@ -825,6 +846,7 @@ def main() -> None:
             }, token)
             heartbeat(edge, sequences[edge["id"]], quarantine_ready=True)
             heartbeat(edge, sequences[edge["id"]], quarantine_ready=True)
+        call("POST", f"/api/admin/edge-pools/{quarantine['id']}/enable", {}, token)
 
         _, moved = call("POST", f"/api/admin/domains/{domain_id}/move", {"pool_id": quarantine["id"]}, token)
         move_operation = moved["data"]["operation_id"]
@@ -837,14 +859,14 @@ def main() -> None:
             sequences,
             move_revision,
             "draining",
-            {"shared-default", "quarantine-default"},
+            {SERVING_POOL, QUARANTINE_POOL},
             drain_scheduled=True,
         )
         assert placement["active_pool_id"] == shared["id"] and placement["target_pool_id"] == quarantine["id"]
         obsolete_target_artifacts = sql_value(
             "SELECT COUNT(*) FROM edge_artifacts "
             f"WHERE domain_id={domain_id} AND revision<{move_revision} "
-            "AND payload->'pools' @> '[\"quarantine-default\"]'::jsonb"
+            f"AND payload->'pools' @> {quote(json.dumps([QUARANTINE_POOL]))}::jsonb"
         )
         assert obsolete_target_artifacts == "0", obsolete_target_artifacts
         _, moving_operation = call("GET", f"/api/operations/{move_operation}", token=token)
@@ -883,7 +905,7 @@ def main() -> None:
             sequences,
             move_revision + 1,
             "active",
-            {"quarantine-default"},
+            {QUARANTINE_POOL},
             drain_scheduled=False,
         )
         assert final["active_pool_id"] == quarantine["id"] and final["target_pool_id"] is None
@@ -915,8 +937,7 @@ if __name__ == "__main__":
                 "foreach(App\\Models\\DnsCluster::all() as $c){try{app(App\\Support\\PowerDnsClient::class)->deleteZone($c,$d->name);}catch(Throwable $e){}}"
                 "$d->forceDelete();}"
                 "App\\Models\\Edge::query()->whereIn('name',[" + ",".join(quote(name) for name in EDGE_NAMES) + "])->delete();"
-                "$p=App\\Models\\EdgePool::query()->where('name'," + quote(f"anycast-{RUN}") + ")->first();"
-                "if($p){App\\Models\\EdgeCell::query()->where('edge_pool_id',$p->id)->update(['edge_pool_id'=>null,'status'=>'unassigned']);$p->delete();}"
+                "App\\Models\\EdgePool::query()->whereIn('name',[" + ",".join(quote(name) for name in (SERVING_POOL, QUARANTINE_POOL, ANYCAST_POOL)) + "])->delete();"
                 "App\\Models\\User::query()->where('email'," + quote(EMAIL) + ")->delete();"
                 "App\\Jobs\\ReconcilePlatformDnsIdentity::dispatch();"
             )

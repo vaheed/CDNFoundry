@@ -4,6 +4,7 @@ from __future__ import annotations
 from dashboard_lib import *  # noqa: F403
 from dashboards_common import *  # noqa: F403
 from dashboards_noc import ALERT_TABLE_EXPR, ALERT_TRANSFORMS, firing_alerts
+from log_templates import FIELDS, TEMPLATES, template_logql
 
 SLOS = {
     "edge_availability": "Edge availability", "edge_5xx": "Edge 5xx ratio", "edge_latency": "Edge latency", "purge_propagation": "Purge propagation",
@@ -29,6 +30,7 @@ def first_to_run_out(panel: dict) -> dict:
 def over(panel: dict, span: str) -> dict:
     """A panel that always shows `span`, whatever range the dashboard shows: monthly and daily series have no point inside six hours."""
     panel["timeFrom"] = span
+    panel["description"] = f"{panel.get('description', '').rstrip()} Always the last {span}, whatever range the dashboard shows.".strip()
     # The title already says so in the description; the override label would cut a narrow panel's title short.
     panel["hideTimeOverride"] = True
     return panel
@@ -47,7 +49,7 @@ def control_plane() -> dict:
                  transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True}, "renameByName": {"route": "Route", "Value": "p95"}}}],
                  overrides=[{"matcher": {"id": "byName", "options": "p95"}, "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}]}])
     rows = [
-        [stat("Unhealthy", "Components reporting degraded or unavailable.", [prom("count(cdnfoundry_component_health == 0) or vector(0)", "unhealthy", instant=True)], "short", "zero_good", w=4),
+        [stat("Unhealthy", "Components reporting degraded or unavailable.", [prom("count(cdnfoundry_component_health == 0) or (0 * max(cdnfoundry_component_health))", "unhealthy", instant=True)], "short", "zero_good", w=4),
          stat("Failed ops", "Operations that failed in the failed-operations window.", [prom("cdnfoundry_operations_failed_recent", "failed", instant=True)], "short", "zero_warn", w=4),
          stat("Bad jobs", "Queue jobs that failed in the same window.", [prom("cdnfoundry_failed_jobs_recent", "jobs", instant=True)], "short", "zero_warn", w=4),
          stat("API p95", "95th percentile API request time over the last 5 minutes.", [prom('histogram_quantile(0.95, sum by (le) (cdnf:http_latency_bucket:rate5m{route=~"/api/.*"}))', "p95", instant=True)], "s", "latency_s", w=4, decimals=3, idle="No API requests"),
@@ -93,7 +95,7 @@ def data_stores() -> dict:
     rows = [
         [stat("Control database size", "Size of the control database.", [pg("SELECT pg_database_size(current_database()) AS size")], "bytes", w=6),
          stat("Connections", "Sessions connected to the control database.", [pg("SELECT count(*) AS connections FROM pg_stat_activity WHERE datname = current_database()")], "short", w=6),
-         stat("Replication lag", "How far the standby is behind the active control database. Shown only with a standby.", [prom("max(cdnfoundry_control_replication_lag_seconds) or vector(0)", "lag", instant=True)], "s", "age_seconds", w=6),
+         stat("Replication lag", "How far the standby is behind the active control database. Shown only with a standby.", [prom("max(cdnfoundry_control_replication_lag_seconds)", "lag", instant=True)], "s", "age_seconds", w=6),
          stat("Parts per partition", "Most data parts in one ClickHouse partition. High numbers slow queries.", [prom("max(ClickHouseAsyncMetrics_MaxPartCountForPartition)", "parts", instant=True)], "short", "utilization", w=6)],
         [timeseries("ClickHouse insert rate", "Rows inserted per second.", [prom("rate(ClickHouseProfileEvents_InsertedRows[5m])", "rows")], "ops"),
          timeseries("ClickHouse merges and queries", "Background merges and running queries.", [prom("ClickHouseMetrics_BackgroundMergesAndMutationsPoolTask", "merges"), prom("ClickHouseMetrics_Query", "queries")], "short")],
@@ -109,14 +111,14 @@ def data_stores() -> dict:
 def telemetry_pipeline() -> dict:
     rows = [
         [stat("Events delivered", "Events per second Vector delivers to ClickHouse.", [prom('sum(rate(vector_component_sent_events_total{component_id=~"clickhouse_.*"}[5m]))', "delivered", instant=True)], "ops", w=6, decimals=1),
-         stat("Dropped (5m)", "Events dropped by a full buffer in the last 5 minutes.", [prom('sum(increase(vector_component_discarded_events_total{intentional!="true"}[5m])) or vector(0)', "dropped", instant=True)], "short", "zero_warn", w=6),
-         stat("Sink errors (5m)", "Delivery errors in the last 5 minutes.", [prom("sum(increase(vector_component_errors_total[5m])) or vector(0)", "errors", instant=True)], "short", "zero_warn", w=6),
-         stat("Slowest PoP delay", "Largest delay between an event and its arrival in ClickHouse, over PoPs.", [ch("SELECT max(delay) AS delay FROM (SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop)", table=True)], "s", "age_seconds", w=6)],
+         stat("Dropped (5m)", "Events dropped by a full buffer in the last 5 minutes.", [prom('sum(increase(vector_component_discarded_events_total{intentional!="true"}[5m])) or (0 * max(up{job=~`vector.*`}))', "dropped", instant=True)], "short", "zero_warn", w=6),
+         stat("Sink errors (5m)", "Delivery errors in the last 5 minutes.", [prom("sum(increase(vector_component_errors_total[5m])) or (0 * max(up{job=~`vector.*`}))", "errors", instant=True)], "short", "zero_warn", w=6),
+         stat("Slowest PoP delay", "Largest delay between an event and its arrival in ClickHouse, over PoPs. Looks back 1 day, whatever the dashboard range.", [ch("SELECT max(delay) AS delay FROM (SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop)", table=True)], "s", "age_seconds", w=6)],
         [timeseries("Events sent by collector", "Events per second each Vector component delivered.", [prom('sum by (instance, component_id) (rate(vector_component_sent_events_total{component_id=~"clickhouse_.*"}[5m]))', "{{instance}} {{component_id}}")], "ops"),
          timeseries("Buffer size", "Bytes waiting in each disk buffer.", [prom("sum by (instance, component_id) (vector_buffer_size_bytes)", "{{instance}} {{component_id}}")], "bytes")],
         [timeseries("Dropped events", "Events dropped per second by component.", [prom('sum by (component_id) (rate(vector_component_discarded_events_total{intentional!="true"}[5m]))', "{{component_id}}")], "ops", threshold="zero_warn"),
          timeseries("Sink errors", "Delivery errors per second by component.", [prom("sum by (component_id) (rate(vector_component_errors_total[5m]))", "{{component_id}}")], "ops", threshold="zero_warn")],
-        [table("Ingest delay by PoP", "Seconds between now and the newest event each PoP delivered.", [ch("SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay_seconds FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop ORDER BY delay_seconds DESC", table=True)], w=24, h=6,
+        [table("Ingest delay by PoP", "Seconds between now and the newest event each PoP delivered, looking back 1 day at most (not the dashboard range).", [ch("SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay_seconds FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop ORDER BY delay_seconds DESC", table=True)], w=24, h=6,
                overrides=[{"matcher": {"id": "byName", "options": "delay_seconds"}, "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}]}])],
     ]
     return dashboard("cdnf-telemetry-pipeline", "Telemetry pipeline", "cdnf-platform", "Vector per role, buffers, drops, sink errors, and ingest delay from edge to ClickHouse.", rows, runbook="clickhouse-or-vector-outage")
@@ -140,8 +142,8 @@ def hosts_containers() -> dict:
     n = 'node=~".*"'
     rows = [
         [stat("Hosts up", "Hosts whose exporter answers.", [prom('count(up{job="node"} == 1)', "up", instant=True)], "short", w=6),
-         stat("Hosts down", "Hosts whose exporter does not answer.", [prom('count(up{job="node"} == 0) or vector(0)', "down", instant=True)], "short", "zero_good", w=6),
-         stat("OOM kills (24h)", "Processes the kernel killed for memory in the last day.", [prom("sum(increase(node_vmstat_oom_kill[24h])) or vector(0)", "oom", instant=True)], "short", "zero_warn", w=6),
+         stat("Hosts down", "Hosts whose exporter does not answer.", [prom('count(up{job="node"} == 0) or (0 * max(up{job="node"}))', "down", instant=True)], "short", "zero_good", w=6),
+         stat("OOM kills (24h)", "Processes the kernel killed for memory in the last day.", [prom("sum(increase(node_vmstat_oom_kill[24h])) or (0 * max(node_vmstat_oom_kill))", "oom", instant=True)], "short", "zero_warn", w=6),
          stat("Clock offset", "Largest clock offset on any host.", [prom("max(abs(node_timex_offset_seconds))", "offset", instant=True)], "s", "latency_s", w=6, decimals=1)],
         [timeseries("CPU", "Share of CPU in use per host.", [prom('100 * (1 - avg by (node) (rate(node_cpu_seconds_total{mode="idle"}[5m])))', "{{node}}")], "percent", max_value=100),
          timeseries("Memory", "Share of memory in use per host.", [prom("100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)", "{{node}}")], "percent", max_value=100)],
@@ -204,7 +206,7 @@ ALL_CHECKS = " or ".join(_check_state(*check) for check in CHECKS)
 
 
 def daily_checks() -> dict:
-    count = lambda state: f"count(({ALL_CHECKS}) == {state}) or vector(0)"
+    count = lambda state: f"count(({ALL_CHECKS}) == {state}) or (0 * max(({ALL_CHECKS})))"
     failing = stat("Failing", "Checks that fail now. Each one is listed first in the table below with what to do.", [prom(count(STATE_FAIL), "failing", instant=True)], "short", "zero_good", w=8, h=4)
     unknown = stat("Not reported", "Checks whose metric is not reported, usually because the part is not installed (a second control node) or has not reported yet.", [prom(count(STATE_UNKNOWN), "not reported", instant=True)], "short", "neutral", w=8, h=4)
     passing = stat("Passing", "Checks that pass now.", [prom(count(STATE_PASS), "passing", instant=True)], "short", "neutral", w=8, h=4)
@@ -269,19 +271,30 @@ def logs_explorer() -> dict:
     saved = ("**Saved queries.** Each runs in the panels below.\n\n"
              "| Service | LogQL |\n|---|---|\n"
              + "\n".join(f"| {name} | `{{service=\"{name}\"}}` |" for name in ("core", "edge-agent", "edge-gateway", "dnsdist", "pdns-auth", "loki", "vector")) + "\n")
+    def textbox(name: str, label: str) -> dict:
+        return {"name": name, "label": label, "type": "textbox", "query": "", "current": {"text": "", "value": ""}, "hide": 0, "options": [{"selected": True, "text": "", "value": ""}], "skipUrlSync": False}
+
+    def label_var(name: str, label: str) -> dict:
+        return {"name": name, "label": label, "type": "query", "datasource": LOKI, "query": {"label": name, "refId": name, "stream": "", "type": 1}, "definition": f"label_values({name})", "includeAll": True, "multi": True, "allValue": ".+",
+                "current": {"selected": True, "text": ["All"], "value": ["$__all"]}, "refresh": 2, "hide": 0, "options": [], "sort": 1}
+
+    filters = [label_var("environment", "Environment"), label_var("host", "Host"), *[textbox(variable, label) for variable, _, label in FIELDS], textbox("free_text", "Free text")]
+    templates = [logs(title, f"{what} Narrow it with the filters above; identifiers are read from the structured line, not from labels.", [loki(template_logql(key))], w=12, h=9) for key, title, what, _service, _filter in TEMPLATES]
+    template_rows = [templates[i:i + 2] for i in range(0, len(templates), 2)]
     rows = [
         [text("Saved queries", "LogQL for each service. Pick a service and level above, or paste one of these into Explore.", saved, w=24, h=6)],
         [logs("Logs", "Operational logs for the selected services and levels. Use the Live button for a live tail.", [loki('{service=~"$service", level=~"$level"}')], h=12)],
+        *template_rows,
         [timeseries("Log volume by level", "Lines per second by level.", [loki('sum by (level) (count_over_time({service=~"$service"} [$__auto]))', legend="{{level}}")], "short", stack=True, w=12),
          timeseries("Error lines by service", "Error and critical lines per interval, by service.", [loki('sum by (service) (count_over_time({service=~"$service", level=~"error|critical"} [$__auto]))', legend="{{service}}")], "short", threshold="zero_warn", w=12)],
     ]
-    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level])
+    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level, *filters])
 
 
 def request_trace() -> dict:
     request = {"name": "request_id", "label": "Request ID", "type": "textbox", "query": "", "current": {"text": "", "value": ""}, "hide": 0, "options": [{"selected": True, "text": "", "value": ""}], "skipUrlSync": False}
     rows = [
-        [table("Edge log", "The edge log line for the request: PoP, edge, domain, status, timings, cache, and security result.", [ch(
+        [table("Edge log", "The edge log line for the request: PoP, edge, domain, status, timings, cache, and security result. Looks back 7 days.", [ch(
             "SELECT occurred_at AS time, pop, edge_id, hostname, method, path, status, cache_status, request_time_ms, upstream_header_ms, origin_latency_ms, origin_error, origin_role, security_action, security_class, server_protocol, ssl_protocol "
             "FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' AND occurred_at > now() - INTERVAL 7 DAY ORDER BY occurred_at LIMIT 20", table=True)], w=24, h=7)],
         [stat("Edge time", "Time the edge took to serve the request.", [ch("SELECT request_time_ms AS ms FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "ms", "latency_ms", w=6),
@@ -346,8 +359,8 @@ def usage_billing() -> dict:
         [text("Reports", "Where the monthly usage report is.", "The monthly usage report (CSV and PDF) is built from these rollups and listed in the administration panel under **Operations → Usage reports**. Its totals equal the tables below for the same range.", w=24, h=3)],
         [stat("Bandwidth this month", "Bytes sent to clients this month, headers included.", [ch("SELECT sum(bytes_sent) AS bytes FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now())", table=True)], "bytes", w=6),
          stat("p95 bandwidth", "Bits per second at the 95th percentile of 5-minute intervals this month, all domains together.", [ch("SELECT quantile(0.95)(bps) AS p95 FROM (SELECT interval_start, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now()) GROUP BY interval_start)", table=True)], "bps", w=6, decimals=1),
-         stat("Requests this month", "Requests served this month.", [pg("SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())")], "short", w=6),
-         stat("DNS this month", "Authoritative DNS queries this month.", [pg("SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())")], "short", w=6)],
+         stat("Requests this month", "Requests served this month.", [pg("SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6),
+         stat("DNS this month", "Authoritative DNS queries this month.", [pg("SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6)],
         [table("Usage by domain", "Bandwidth, 95th-percentile bandwidth, and requests per domain for the selected range.", [ch(
             "SELECT domain_id, sum(sent) AS bytes, quantile(0.95)(bps) AS p95_bps, sum(reqs) AS request_count FROM "
             "(SELECT domain_id, interval_start, sum(bytes_sent) AS sent, sum(requests) AS reqs, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE $__timeFilter(interval_start) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id, interval_start) "
@@ -357,7 +370,7 @@ def usage_billing() -> dict:
                overrides=[{"matcher": {"id": "byName", "options": "bytes"}, "properties": [{"id": "unit", "value": "bytes"}]}])],
         [label_by(timeseries("Bandwidth by PoP", "Bits per second sent, per PoP, at 5-minute resolution.", [ch("SELECT $__timeInterval(interval_start) AS time, pop, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE $__timeFilter(interval_start) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) GROUP BY time, pop ORDER BY time")], "bps", stack=True), "pop"),
          over(timeseries("Monthly bandwidth", "Bytes sent per month, over the last year.", [ch(f"SELECT {month} AS time, sum(bytes_sent) AS bytes FROM cdnf.edge_traffic_daily WHERE interval_start > now() - INTERVAL 12 MONTH AND " + SCOPE + " GROUP BY time ORDER BY time")], "bytes"), "1y")],
-        [table("Billing rollups", "Hourly usage rollups kept in the control database, which the monthly report uses.", [pg("SELECT date_trunc('day', interval_start) AS day, sum(requests) AS requests, sum(bytes_out) AS bytes_out, sum(cache_hits) AS cache_hits, sum(dns_queries) AS dns_queries FROM grafana_usage_rollups WHERE interval_start > now() - interval '62 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 62")], w=24,
+        [table("Billing rollups", "Hourly usage rollups kept in the usage database (the control database unless the fleet has a dedicated one), which the monthly report uses.", [pg("SELECT date_trunc('day', interval_start) AS day, sum(requests) AS requests, sum(bytes_out) AS bytes_out, sum(cache_hits) AS cache_hits, sum(dns_queries) AS dns_queries FROM grafana_usage_rollups WHERE interval_start > now() - interval '62 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 62", usage=True)], w=24,
                overrides=[{"matcher": {"id": "byName", "options": "bytes_out"}, "properties": [{"id": "unit", "value": "bytes"}]}])],
         row("Download and upload"),
         [bargauge("Download by edge", "Bytes sent to clients, headers included, per edge host. SQL: SELECT edge_id, sum(bytes_sent) FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) GROUP BY edge_id", [ch(volume("edge_id", "bytes_sent"), table=True)], "bytes", w=6),

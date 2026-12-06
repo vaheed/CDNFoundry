@@ -27,6 +27,12 @@ class OriginTestLifecycleTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->enableOriginMonitoring();
+    }
+
     public function test_queued_probe_does_not_combine_new_origin_with_old_addresses(): void
     {
         [$owner, $domain, $record] = $this->fixture();
@@ -80,7 +86,7 @@ class OriginTestLifecycleTest extends TestCase
         $task = EdgeTask::query()->where('payload->operation_id', $operation->id)->sole();
         $record->update(['origin' => $this->origin('1.1.1.1')]);
         $this->report($edge, $task);
-        $this->assertNull($record->refresh()->origin_health);
+        $this->assertNull($record->refresh()->origin_signals);
         $this->assertSame('succeeded', $task->refresh()->status);
     }
 
@@ -92,7 +98,7 @@ class OriginTestLifecycleTest extends TestCase
         (new DispatchOriginTest($operation->id))->handle();
         $task = EdgeTask::query()->where('payload->operation_id', $operation->id)->sole();
         $this->report($edge, $task);
-        $this->assertSame('healthy', $record->refresh()->origin_health['status']);
+        $this->assertSame('healthy', $record->refresh()->origin_signals['primary']['manual']['status']);
         $this->assertSame('succeeded', $operation->refresh()->status);
         $before = $operation->result;
         (new DispatchOriginTest($operation->id))->handle();
@@ -103,25 +109,87 @@ class OriginTestLifecycleTest extends TestCase
     {
         [$owner, $domain, $record, $edge] = $this->fixture();
         $secondEdge = Edge::query()->create(['name' => 'second-probe-edge', 'country_code' => 'IR', 'continent_code' => 'AS', 'enabled' => true,
-            'registered_at' => now(), 'last_heartbeat_at' => now()]);
+            'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
         $this->place($domain, $secondEdge);
         $operation = $this->operation($owner, $domain, $record);
+        // Both edges were chosen when the test was requested, so the dispatch fixes both as recipients.
+        $operation->update(['input' => [...$operation->input, 'edge_ids' => [$edge->id, $secondEdge->id]]]);
         (new DispatchOriginTest($operation->id))->handle();
         $request = Request::create('/edge/v1/tasks', 'GET');
         $request->attributes->set('edge', $edge);
         $response = app(EdgeAgentController::class)->tasks($request)->getData(true);
         $task = EdgeTask::query()->where('edge_id', $edge->id)->sole();
         $this->assertSame([$task->id], array_column($response['data'], 'id'));
+        $lease = $response['data'][0]['probe_lease'];
+        $payload = base64_decode($lease['encoded_payload'], true);
+        $this->assertIsString($payload);
+        $this->assertSame(hash('sha256', $payload), $lease['checksum']);
+        $this->assertTrue(sodium_crypto_sign_verify_detached(hex2bin($lease['signature']), $lease['checksum'], hex2bin(ArtifactSigner::publicKey())));
+        $scope = 'origin-probe:'.$edge->id.':'.$task->id;
+        $this->assertTrue(sodium_crypto_sign_verify_detached(hex2bin($lease['delivery_signature']), $scope.'|'.$lease['checksum'].'|0|'.$lease['expires_at'], hex2bin(ArtifactSigner::publicKey())));
+        $signed = json_decode($payload, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(ArtifactSigner::encode($task->payload), ArtifactSigner::encode($signed['payload']));
+        $this->assertSame($edge->id, $signed['edge_id']);
+        $this->assertSame([], app(EdgeAgentController::class)->tasks($request)->getData(true)['data'], 'An overlapping poll cannot claim a delivered task.');
         $this->report($edge, $task);
         $this->assertSame(1, $operation->refresh()->result['completed']);
         $edge->update(['enabled' => false]);
         $this->place($domain, Edge::query()->create(['name' => 'newly-available-edge', 'country_code' => 'IR', 'continent_code' => 'AS', 'enabled' => true,
-            'registered_at' => now(), 'last_heartbeat_at' => now()]));
+            'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]));
         (new DispatchOriginTest($operation->id))->handle();
         $this->assertSame(2, EdgeTask::query()->count());
         $this->assertSame(1, $operation->refresh()->result['completed']);
         $this->report($secondEdge, EdgeTask::query()->where('edge_id', $secondEdge->id)->sole());
         $this->assertSame('succeeded', $operation->refresh()->status);
+    }
+
+    public function test_an_unanswered_lease_expires_as_a_worker_failure_and_is_never_redelivered(): void
+    {
+        [$owner, $domain, $record, $edge] = $this->fixture();
+        $operation = $this->operation($owner, $domain, $record);
+        (new DispatchOriginTest($operation->id))->handle();
+        $request = Request::create('/edge/v1/tasks', 'GET');
+        $request->attributes->set('edge', $edge);
+        $first = app(EdgeAgentController::class)->tasks($request)->getData(true)['data'];
+        $this->assertCount(1, $first);
+        $this->travel(61)->seconds();
+        $this->assertSame([], app(EdgeAgentController::class)->tasks($request)->getData(true)['data']);
+        $task = EdgeTask::query()->findOrFail($first[0]['id']);
+        $this->assertSame('failed', $task->status);
+        $this->assertSame('worker_unavailable', $task->result['failure_reason']);
+        $this->assertSame(1, EdgeTask::query()->count());
+    }
+
+    public function test_a_result_after_lease_expiry_cannot_record_a_healthy_origin(): void
+    {
+        [$owner, $domain, $record, $edge] = $this->fixture();
+        $operation = $this->operation($owner, $domain, $record);
+        (new DispatchOriginTest($operation->id))->handle();
+        $request = Request::create('/edge/v1/tasks', 'GET');
+        $request->attributes->set('edge', $edge);
+        app(EdgeAgentController::class)->tasks($request);
+        $task = EdgeTask::query()->where('edge_id', $edge->id)->sole();
+        $this->travel(61)->seconds();
+        $this->report($edge, $task);
+        $this->assertSame('failed', $task->refresh()->status);
+        $this->assertSame('worker_unavailable', $task->result['failure_reason']);
+    }
+
+    public function test_scheduler_expires_a_lease_without_the_missing_worker_polling_again(): void
+    {
+        [$owner, $domain, $record, $edge] = $this->fixture();
+        $operation = $this->operation($owner, $domain, $record);
+        (new DispatchOriginTest($operation->id))->handle();
+        $request = Request::create('/edge/v1/tasks', 'GET');
+        $request->attributes->set('edge', $edge);
+        app(EdgeAgentController::class)->tasks($request);
+        $this->artisan('cdnf:edge:expire-origin-probes')->expectsOutput('Expired 0 origin probe lease(s).')->assertSuccessful();
+        $this->travel(61)->seconds();
+        $this->artisan('cdnf:edge:expire-origin-probes', ['--limit' => 1])->expectsOutput('Expired 1 origin probe lease(s).')->assertSuccessful();
+        $this->assertSame('failed', $operation->refresh()->status);
+        $this->assertSame('worker_unavailable', EdgeTask::query()->sole()->result['failure_reason']);
+        $this->assertArrayNotHasKey('manual', $record->refresh()->origin_signals['primary'] ?? [], 'Missing worker evidence is not an unhealthy origin.');
+        $this->artisan('cdnf:edge:expire-origin-probes')->expectsOutput('Expired 0 origin probe lease(s).')->assertSuccessful();
     }
 
     public function test_origin_edits_clear_health_and_cancellation_preserves_failed_operation(): void
@@ -186,6 +254,9 @@ class OriginTestLifecycleTest extends TestCase
             $target = $operation->input['origin_role'] === 'backup' ? $origin['backup'] : $origin;
             $this->assertSame(hash('sha256', ArtifactSigner::encode($target)), $operation->input['origin_checksum']);
         }
+        $this->enableOriginMonitoring(false);
+        $component()->assertTableActionDisabled('testOrigin', $record)->assertTableActionDisabled('testBackupOrigin', $record);
+        $this->enableOriginMonitoring();
         $domain->update(['lifecycle_state' => 'pending_verification']);
         $component()->assertTableActionDisabled('testOrigin', $record)->assertTableActionDisabled('testBackupOrigin', $record);
     }
@@ -217,7 +288,7 @@ class OriginTestLifecycleTest extends TestCase
         $record = $domain->dnsRecords()->create(['type' => 'A', 'mode' => 'proxied', 'name' => $domain->name, 'content' => '8.8.8.8',
             'content_hash' => hash('sha256', '8.8.8.8'), 'ttl' => 60, 'origin' => $this->origin('8.8.8.8')]);
         $edge = Edge::query()->create(['name' => 'probe-edge', 'country_code' => 'IR', 'continent_code' => 'AS', 'enabled' => true,
-            'registered_at' => now(), 'last_heartbeat_at' => now()]);
+            'registered_at' => now(), 'last_heartbeat_at' => now(), 'origin_probe_worker_ready' => true, 'origin_probe_ipv4' => true, 'origin_probe_ipv6' => true, 'origin_probe_reported_at' => now()]);
         $this->place($domain, $edge);
 
         return [$owner, $domain, $record, $edge];

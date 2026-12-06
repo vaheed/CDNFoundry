@@ -16,9 +16,11 @@ use App\Filament\Admin\Resources\Edges\Pages\ViewEdge;
 use App\Filament\Admin\Resources\Edges\RelationManagers\CellsRelationManager;
 use App\Filament\Admin\Resources\Operations\Pages\ListOperations;
 use App\Filament\Admin\Resources\Users\Pages\EditUser;
+use App\Filament\Domain\Resources\Domains\DomainResource;
 use App\Filament\Domain\Resources\Domains\Pages\CreateDomain;
 use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
+use App\Filament\Domain\Resources\Domains\RelationManagers\IpListsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\UsersRelationManager;
 use App\Filament\Shared\Pages\ApiTokens;
 use App\Jobs\AllocateNameserverPair;
@@ -41,6 +43,7 @@ use App\Models\Operation;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use Filament\Facades\Filament;
+use Filament\Resources\RelationManagers\RelationGroup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
@@ -49,6 +52,27 @@ use Tests\TestCase;
 class FilamentWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_firewall_groups_its_lists_and_domain_links_use_stable_tab_keys(): void
+    {
+        Queue::fake();
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $user = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'navigation.example', 'display_name' => 'Navigation', 'revision' => 1, 'lifecycle_state' => 'active', 'nameservers_verified_at' => now()]);
+        $domain->users()->attach($user);
+        $this->actingAs($user);
+
+        $relations = DomainResource::getRelations();
+        $this->assertInstanceOf(RelationGroup::class, $relations['firewall']);
+        $this->assertContains(IpListsRelationManager::class, $relations['firewall']->getManagers());
+        foreach (['firewall', 'scripts', 'log-push'] as $tab) {
+            Livewire::test(ViewDomain::class, ['record' => $domain->id, 'activeRelationManager' => $tab])
+                ->assertSet('activeRelationManager', $tab);
+        }
+        $domain->update(['nameservers_verified_at' => null]);
+        $page = Livewire::test(ViewDomain::class, ['record' => $domain->id]);
+        $this->assertSame(['dns', 'history'], array_keys($page->instance()->getRelationManagers()));
+    }
 
     public function test_dns_identity_review_lists_every_customer_nameserver_pair(): void
     {
@@ -562,14 +586,27 @@ class FilamentWorkflowTest extends TestCase
 
         $domain->refresh();
         $this->assertSame('balanced', $domain->waf_profile);
-        $this->assertSame(['paranoia_level' => 2, 'inbound_threshold' => 7, 'disabled_categories' => ['xss'], 'disabled_rules' => [942100], 'log_only_rules' => [913100]], $domain->waf_tuning);
+        $this->assertSame(['paranoia_level' => 2, 'inbound_threshold' => 7, 'disabled_categories' => ['xss'], 'disabled_rules' => [942100], 'log_only_rules' => [913100], 'scoped_exclusions' => []], $domain->waf_tuning);
         Queue::assertPushed(ReconcileEdgeDomain::class);
+
+        // An exclusion scoped to a path prefix and a method is saved with the other adjustments; one without a scope is refused.
+        Livewire::test(ViewDomain::class, ['record' => $domain->id])
+            ->mountAction('wafProfile')
+            ->fillForm(['scoped_exclusions' => [['categories' => ['xss'], 'rules' => [], 'path_prefix' => '/api/webhooks', 'methods' => ['POST']]]])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+        $this->assertSame([['rules' => [], 'categories' => ['xss'], 'path_prefix' => '/api/webhooks', 'methods' => ['POST']]], $domain->refresh()->waf_tuning['scoped_exclusions']);
+        Livewire::test(ViewDomain::class, ['record' => $domain->id])
+            ->mountAction('wafProfile')
+            ->fillForm(['scoped_exclusions' => [['categories' => ['xss'], 'rules' => [], 'path_prefix' => '', 'methods' => []]]])
+            ->callMountedAction();
+        $this->assertSame('/api/webhooks', $domain->refresh()->waf_tuning['scoped_exclusions'][0]['path_prefix'], 'an exclusion with no scope is refused and the saved one stays');
 
         // The dialog opens with the saved adjustments, and clearing every field clears the tuning.
         Livewire::test(ViewDomain::class, ['record' => $domain->id])
             ->mountAction('wafProfile')
             ->assertSet('mountedActions.0.data.disabled_rules', [942100])
-            ->fillForm(['paranoia_level' => null, 'inbound_threshold' => null, 'disabled_categories' => [], 'disabled_rules' => [], 'log_only_rules' => []])
+            ->fillForm(['paranoia_level' => null, 'inbound_threshold' => null, 'disabled_categories' => [], 'disabled_rules' => [], 'log_only_rules' => [], 'scoped_exclusions' => []])
             ->callMountedAction()
             ->assertHasNoActionErrors();
         $this->assertNull($domain->refresh()->waf_tuning);

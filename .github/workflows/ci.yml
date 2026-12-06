@@ -285,6 +285,8 @@ jobs:
           cat /tmp/cdnfoundry-dns-images.log
       - name: Qualify generated PowerDNS credentials and rotation
         run: sudo -E python3 tests/e2e/fleet_pdns.py
+      - name: Qualify Fleet migration failure and file rollback
+        run: python3 tests/e2e/fleet_migration_activation.py
       - name: Qualify patched monitoring scrape and alert APIs
         run: python3 tests/e2e/monitoring_images.py
       - name: Qualify patched PostgreSQL minor upgrade and entrypoint
@@ -314,7 +316,7 @@ jobs:
           exit 1
       - name: Qualify generated production observability topology
         run: |
-          if ! sudo -E python3 tests/e2e/production_observability.py --release ci > /tmp/cdnfoundry-production-observability.log 2>&1; then
+          if ! sudo -E timeout 600 python3 tests/e2e/production_observability.py --release ci > /tmp/cdnfoundry-production-observability.log 2>&1; then
             grep -Ei 'unhealthy|dependency failed|error response|permission denied|returned non-zero|failed to|invalid|timed out' /tmp/cdnfoundry-production-observability.log | tail -n 35 > /tmp/cdnfoundry-production-observability-tail.log || true
             tail -n 90 /tmp/cdnfoundry-production-observability.log >> /tmp/cdnfoundry-production-observability-tail.log
             cat /tmp/cdnfoundry-production-observability-tail.log
@@ -435,10 +437,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start bounded control-plane topology
-        run: make dev-scale-up
-      - name: Apply migrations explicitly
-        run: make dev-migrate
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_pgsql, intl
+          coverage: none
+      - name: Install host PHP dependencies
+        working-directory: core
+        run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
       - name: Run bounded scale qualification
         shell: bash
         run: |
@@ -457,15 +463,6 @@ jobs:
             echo "::error title=Scale qualification failed::${annotation}"
           fi
           exit "${status}"
-      - name: Capture service state
-        if: always()
-        run: docker compose -f compose.dev.yml ps
-      - name: Capture failure logs
-        if: failure()
-        run: docker compose -f compose.dev.yml logs --tail=300
-      - name: Stop qualification topology
-        if: always()
-        run: docker compose -f compose.dev.yml down
 
   go:
     name: Go test and build

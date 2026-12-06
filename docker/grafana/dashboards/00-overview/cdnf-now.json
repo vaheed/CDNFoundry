@@ -145,7 +145,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "One sentence that names what is wrong, or says everything reports in.",
+      "description": "One sentence that names what is wrong, or says everything reports in. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -157,13 +157,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -487,7 +487,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Each PoP with its traffic, 5xx ratio, and heartbeat age.",
+      "description": "Each PoP with its traffic, 5xx ratio, and heartbeat age. Follows the region, pop, edge filters; does not follow pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -708,7 +708,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Authoritative queries per second.",
+      "description": "Authoritative queries per second. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -727,7 +727,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -804,7 +804,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Queries per second by response code.",
+      "description": "Queries per second by response code. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -830,7 +830,7 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "No traffic"
                 }
               },
               "type": "special"
@@ -903,7 +903,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Telemetry events Vector dropped in the last 5 minutes.",
+      "description": "Telemetry events Vector dropped in the last 5 minutes. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -921,13 +921,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -972,7 +972,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(vector_component_discarded_events_total{intentional!=\"true\"}[5m])) or vector(0)",
+          "expr": "sum(increase(vector_component_discarded_events_total{intentional!=\"true\"}[5m])) or (0 * max(up{job=~`vector.*`}))",
           "instant": true,
           "legendFormat": "dropped",
           "range": false,
@@ -987,7 +987,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Telemetry delivery errors in the last 5 minutes.",
+      "description": "Telemetry delivery errors in the last 5 minutes. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -999,13 +999,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1050,7 +1050,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(vector_component_errors_total[5m])) or vector(0)",
+          "expr": "sum(increase(vector_component_errors_total[5m])) or (0 * max(up{job=~`vector.*`}))",
           "instant": true,
           "legendFormat": "errors",
           "range": false,
@@ -1065,7 +1065,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Events per second Vector delivered to ClickHouse.",
+      "description": "Events per second Vector delivered to ClickHouse. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1091,13 +1091,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No data yet"
+                  "text": "Not reporting"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "\u2013",
+          "noValue": "Not reporting",
           "thresholds": {
             "mode": "absolute",
             "steps": [

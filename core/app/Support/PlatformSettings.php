@@ -134,6 +134,7 @@ final class PlatformSettings
         foreach ($definition['fields'] as $key => $field) {
             $validated[$key] = match ($field['type']) {
                 'integer' => (int) $validated[$key],
+                'text' => (string) ($validated[$key] ?? ''),
                 'boolean' => (bool) $validated[$key],
                 'cidr_list', 'ip_list' => array_values(array_map(fn (string $value): string => strtolower(trim($value)), $validated[$key])),
                 'choice_list' => array_values($validated[$key]),
@@ -162,7 +163,7 @@ final class PlatformSettings
     public function update(string $group, array $input, ?User $actor = null, ?string $ipAddress = null): array
     {
         $this->definition($group);
-        $runtimeGroups = ['edge_runtime', 'origin_safety', 'proxy_defaults'];
+        $runtimeGroups = ['edge_runtime', 'origin_safety', 'proxy_defaults', 'public_headers'];
         $result = DB::transaction(function () use ($group, $input, $actor, $ipAddress, $runtimeGroups): array {
             $setting = SystemSetting::query()->lockForUpdate()->find($group)
                 ?? throw new RuntimeException("Platform setting group '{$group}' is missing. Run the database migrations.");
@@ -172,6 +173,10 @@ final class PlatformSettings
                 return ['setting' => $setting, 'operation' => null];
             }
             $setting->update(['values' => [...$setting->values, ...$values], 'revision' => $setting->revision + 1]);
+            if ($group === 'origin_monitoring' && ($current['enabled'] ?? false) === true && $values['enabled'] === false) {
+                // Turning monitoring off stops every queued or running check in the same transaction, so no probe leaves an edge afterwards.
+                OriginMonitoring::cancelPending();
+            }
             $operation = in_array($group, $runtimeGroups, true) ? Operation::query()->create([
                 'actor_id' => $actor?->getKey(), 'type' => 'system_settings.update', 'status' => 'pending',
                 'input' => ['group' => $group, 'revision' => $setting->revision],

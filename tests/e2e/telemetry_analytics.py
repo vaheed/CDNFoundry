@@ -320,7 +320,7 @@ def qualify_usage(domain_id: int, user: str, admin: str, interval_from: dt.datet
     assert usage["meta"]["contract_version"] == 1 and len(usage["data"]) == 1, usage
     assert int(usage["data"][0]["requests"]) >= 1 and int(usage["data"][0]["dns_queries"]) >= 1, usage
     _, csv = api("GET", f"/api/domains/{domain_id}/usage/export?{query}&format=csv", token=user, raw=True)
-    assert "contract_version,domain_id,interval_start" in csv and ",finalized" in csv, csv
+    assert "contract_version,domain,interval_start" in csv and ",finalized" in csv, csv
     _, admin_usage = api("GET", f"/api/admin/usage?{query}", token=admin)
     assert admin_usage["data"]["data"], admin_usage
     key = str(uuid.uuid4())
@@ -374,8 +374,18 @@ def qualify_scale(admin: str) -> None:
         "toUInt64(900000000+number), 'scale.e2e.test', 'GET', '/scale', 200, 0, 1, 'HIT', 0, '', '', '', '', "
         "'edge-scale', '192.0.2.1', 'ZZ', 'ZZ', '', '', 'request' FROM numbers(20000)"
     )
-    started = time.monotonic()
-    _, result = api("GET", "/api/admin/analytics/summary", token=admin)
+    # The analytics client remembers an outage for ten seconds, so a request right after the store restarted answers 503 at once.
+    # Wait that out, then measure the query itself: a store that stays unavailable still fails the run.
+    deadline = time.monotonic() + 45
+    while True:
+        started = time.monotonic()
+        try:
+            _, result = api("GET", "/api/admin/analytics/summary", token=admin)
+            break
+        except ApiError as error:
+            if error.status != 503 or time.monotonic() > deadline:
+                raise
+            time.sleep(2)
     elapsed = time.monotonic() - started
     assert "data" in result and elapsed < 10, (elapsed, result)
 

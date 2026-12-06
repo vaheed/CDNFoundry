@@ -17,8 +17,11 @@ use App\Models\Operation;
 use App\Models\PlatformRuleset;
 use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
+use App\Models\UsageCoverage;
+use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\DnsRecordData;
+use App\Support\OriginHealth;
 use App\Support\RequestRuleData;
 use App\Support\RequestRulePresets;
 use App\Support\SecurityRuleData;
@@ -67,12 +70,14 @@ $edges = [];
 foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
     $edge = Edge::query()->create([
         'name' => $edgeName, 'country_code' => $i < 2 ? 'IR' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
-        'registered_at' => now(), 'last_heartbeat_at' => $i === 3 ? now()->subDays(2) : now(),
+        'registered_at' => now(), 'last_heartbeat_at' => $i >= 2 ? now()->subDays(2) : now(),
     ]);
-    $edges[] = [$edge, $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $shared->id, 'status' => 'assigned'])];
+    $edges[] = [$edge, $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $shared->id, 'status' => 'assigned',
+        'capacity' => $i === 2 ? [] : ['dataset_versions' => ['ip_lists' => str_repeat($i === 1 ? 'b' : 'a', 64)]],
+    ])];
 }
-// The fourth edge has not reported for two days but the other PoPs still reach it: stale control link, serving edge.
-// The third edge is reached by nobody: fresh heartbeat, not serving.
+// Both German edges stay stale throughout long capture runs, keeping the inventory header stable.
+// Other PoPs still reach the fourth edge; the third remains unreachable.
 // Probe results count only while recent, and the suite runs for many minutes, so the fixture is dated ahead.
 foreach ([0, 1] as $observer) {
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[3][0]->id, 'address' => '192.0.2.44', 'ok' => true, 'checked_at' => now()->addYear()]);
@@ -99,6 +104,29 @@ foreach ($records as $record) {
     $showcase->dnsRecords()->create(DnsRecordData::validate(compact('type', 'name', 'content') + ['ttl' => 300] + ($priority === null ? [] : ['priority' => $priority]), $showcase->name));
 }
 $showcase->dnsRecords()->whereIn('name', ['@', 'www'])->whereIn('type', ['A', 'AAAA'])->update(['mode' => 'proxied']);
+
+$monitoring = SystemSetting::query()->findOrFail('origin_monitoring');
+$monitoring->update(['values' => [...$monitoring->values, 'enabled' => true]]);
+app()->forgetInstance(\App\Support\PlatformSettings::class);
+$healthDomain = $domains['tenant-30.example.net'];
+$healthOrigin = ['host' => '8.8.8.8', 'port' => 443, 'scheme' => 'https', 'host_header' => 'origin.example', 'sni' => 'origin.example', 'verify_tls' => true,
+    'connect_timeout_ms' => 1000, 'response_timeout_ms' => 5000, 'retry_count' => 0, 'websocket' => false,
+    'health_check' => ['enabled' => true, 'path' => '/', 'interval_seconds' => 3600]];
+foreach (['observed', 'pending', 'disabled'] as $healthName) {
+    $origin = $healthOrigin;
+    $origin['health_check']['enabled'] = $healthName !== 'disabled';
+    $healthRecord = $healthDomain->dnsRecords()->create(['type' => 'A', 'name' => $healthName.'.'.$healthDomain->name, 'content' => '8.8.8.8',
+        'content_hash' => hash('sha256', '8.8.8.8'), 'mode' => 'proxied', 'ttl' => 60, 'origin' => $origin]);
+    if ($healthName === 'observed') {
+        OriginHealth::record($healthRecord, 'primary', 'active', ['status' => 'unhealthy', 'scope' => 'regional', 'at' => now()->toIso8601String(),
+            'checksum' => OriginHealth::checksum($origin), 'regions' => [
+                ['group' => 'Frankfurt', 'state' => 'healthy', 'at' => now()->subSeconds(30)->toIso8601String(), 'address_family' => 4, 'latency_ms' => 0],
+                ['group' => 'Tehran', 'state' => 'unhealthy', 'at' => now()->subMinute()->toIso8601String(), 'address_family' => 6, 'latency_ms' => 5000],
+                ['group' => 'London', 'state' => 'healthy', 'at' => now()->subDay()->toIso8601String(), 'address_family' => 4, 'latency_ms' => 24],
+                ['group' => 'Singapore-with-a-long-probe-group-name-for-layout-testing', 'state' => 'unknown', 'address_family' => 6],
+            ]]);
+    }
+}
 
 $showcase->dnsRecords()->create(DnsRecordData::validate([
     'type' => 'A', 'name' => 'geo-routed', 'ttl' => 60, 'mode' => 'geo_dns',
@@ -179,6 +207,14 @@ foreach ([
 ] as [$name, $action, $priority, $conditions]) {
     $rulesDomain->securityRules()->create(['name' => $name, 'action' => $action, 'priority' => $priority, 'conditions' => $conditions, 'fingerprint' => SecurityRuleData::fingerprint($conditions, $action)]);
 }
+// Named IP lists on the same domain: a short one, and one with a long name, a long description, IPv4 and IPv6 networks.
+$rulesDomain->ipLists()->create(['name' => 'office', 'description' => 'Office networks', 'entries' => \App\Support\IpListData::normalize(['203.0.113.0/24', '198.51.100.9', '2001:db8:abcd::/48']), 'entry_count' => 3]);
+$partners = \App\Support\IpListData::normalize(array_map(fn (int $i): string => '192.0.2.'.$i, range(1, 200)));
+$rulesDomain->ipLists()->create(['name' => 'partner-networks-and-payment-providers-eu', 'description' => 'Networks of the payment providers and partner agencies that call the webhook endpoints from fixed addresses', 'entries' => $partners, 'entry_count' => count($partners)]);
+// A shadow rule that ends in three days: it records what it would block and acts on nothing.
+$shadowConditions = [['field' => 'path', 'operator' => 'equals', 'value' => '/signup'], ['field' => 'user_agent', 'operator' => 'contains', 'value' => 'python-requests']];
+$rulesDomain->securityRules()->create(['name' => 'Watch for scripted sign-ups', 'action' => 'block', 'priority' => 40, 'conditions' => $shadowConditions, 'mode' => 'shadow', 'expires_at' => now()->addDays(3),
+    'fingerprint' => SecurityRuleData::fingerprint($shadowConditions, 'block')]);
 
 // Redirects on the same domain: a preset, a long name, a prefix move, an IPv6 condition, and a disabled rule.
 foreach (RequestRulePresets::rules($rulesDomain, RequestRulePresets::WWW_TO_APEX, ['status_code' => 301]) as $rule) {
@@ -238,6 +274,7 @@ foreach ([
 ] as [$name, $action, $priority, $conditions, $rate]) {
     $provider->rules()->create(['name' => $name, 'action' => $action, 'priority' => $priority, 'conditions' => $conditions, 'rate_limit' => $rate, 'fingerprint' => SecurityRuleData::fingerprint($conditions, $action, $rate)]);
 }
+PlatformRuleset::query()->create(['name' => 'Staged scanner list', 'description' => 'Records first, then enforces on one site', 'enabled' => true, 'applies_to_all' => false, 'rollout_stage' => 'shadow', 'created_by' => $admin->id]);
 PlatformRuleset::query()->create(['name' => 'Disabled test ruleset', 'enabled' => false, 'applies_to_all' => true, 'created_by' => $admin->id]);
 
 // Log push: the switch is on, and the first assigned domain has a healthy destination and a failing one with a long error.
@@ -253,5 +290,50 @@ foreach ([
         'last_delivery_at' => now()->subMinutes($failures > 0 ? 40 : 1), 'next_run_at' => $failures > 0 ? now()->addMinutes(20) : null]);
     $destination->storeSecrets(['url' => 'https://example.invalid/never-used', 'auth' => 'bearer', 'bearer_token' => 'never-used-token']);
     $destination->save();
+}
+// Keep the original numeric rule references used by the telemetry fixture stable.
+$navigationReview = $domains['gamma-browser.example'];
+$navigationReview->update(['client_security' => ['maximum_reports_per_minute' => 120, 'baseline_minutes' => 60, 'enabled_at' => now()->subDay()->toIso8601String()]]);
+$navigationReview->clientScriptSightings()->create([
+    'kind' => 'script', 'page_path' => '/navigation', 'resource' => 'https://scripts.browser.invalid/navigation.js',
+    'first_seen_at' => now()->subMinutes(10), 'last_seen_at' => now(), 'source' => 'reported',
+]);
+$navigationListName = 'navigation-review-office-and-partner-networks';
+$navigationReview->ipLists()->create([
+    'name' => $navigationListName, 'description' => 'Browser navigation review fixture with IPv4 and IPv6 networks',
+    'entries' => ['192.0.2.0/24', '2001:db8:abcd::/48'], 'entry_count' => 2,
+]);
+$navigationConditions = [['field' => 'client_ip_list', 'operator' => 'equals', 'value' => $navigationListName]];
+$navigationReview->securityRules()->create([
+    'name' => 'Log requests from the navigation review networks', 'action' => 'log', 'priority' => 10,
+    'conditions' => $navigationConditions, 'fingerprint' => SecurityRuleData::fingerprint($navigationConditions, 'log'),
+]);
+$usageHour = now()->utc()->startOfHour()->subHours(2);
+UsageCoverage::query()->create([
+    'interval_start' => $usageHour,
+    'interval_end' => $usageHour->copy()->addHour(),
+    'status' => 'finalized',
+    'domains_with_traffic' => 0,
+    'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
+]);
+UsageCoverage::query()->create([
+    'interval_start' => $usageHour->copy()->subHour(),
+    'interval_end' => $usageHour,
+    'status' => 'incomplete',
+    'reason' => 'no_telemetry_for_interval',
+    'built_at' => $usageHour->copy()->addHour()->addMinutes(20),
+]);
+// One interval for each state the usage cards can show: reconciled, differing, counted from cells, partial counters, corrected and analytics only.
+foreach ([
+    [2, 'reconciled', 'complete', 'agreed', 1204], [3, 'finalized', 'complete', 'disagreed', 987], [4, 'finalized', 'partial', 'partial', 640],
+    [5, 'finalized', 'complete', 'counted', 412], [6, 'corrected', null, null, 233], [7, 'finalized', null, null, 58],
+] as [$hoursAgo, $usageStatus, $counterState, $reconciliationState, $usageRequests]) {
+    $usageStart = now()->utc()->startOfHour()->subHours($hoursAgo);
+    UsageRollup::query()->create([
+        'domain_id' => $navigationReview->id, 'interval_start' => $usageStart, 'interval_end' => $usageStart->copy()->addHour(), 'granularity' => 'hour',
+        'requests' => $usageRequests, 'bytes_in' => $usageRequests * 900, 'bytes_out' => $usageRequests * 52000, 'cache_hits' => intdiv($usageRequests * 3, 4),
+        'status' => $usageStatus, 'source_finalized_at' => $usageStart->copy()->addHour(), 'domain_name' => $navigationReview->name,
+        'counter_state' => $counterState, 'reconciliation' => $reconciliationState === null ? null : ['state' => $reconciliationState],
+    ]);
 }
 echo "browser seed complete\n";

@@ -29,6 +29,44 @@ API (`POST /api/domains/{domain}/security/rules`). A complete rule in the API lo
 `name`, `note`, `priority`, and `enabled` are optional in the panel: a new rule is placed after the existing ones and is
 enabled. In the API, `priority` is required (lower numbers run first).
 
+## Shadow mode and expiry
+
+Two optional fields on every custom rule and every platform ruleset rule control its life:
+
+```json
+{"mode": "shadow", "expires_at": "2026-12-01T00:00:00Z"}
+```
+
+- `mode` is `enforce` (the default) or `shadow`. A shadow rule is evaluated like any other, including its rate limit, but it never
+  changes a response: the request carries on as if the rule had not matched. The cell records what the rule would have done as the
+  events `custom_rule_would_block` and `custom_rule_would_challenge` (`platform_rule_would_*` for a platform rule). Only `block` and
+  `challenge` rules can be shadow rules; `log`, `allow` and `skip_managed` have no effect to preview. Those events never count
+  toward tightening a domain's automatic security state. A shadow rate-limit rule still counts requests and sets its mitigation
+  marker, so its would-have counts follow the real thresholds. To enforce a shadow rule, save it again with `mode` set to `enforce`;
+  this is one revision and one queued update like any other rule change.
+- `expires_at` is a time within the next year. The signed snapshot carries it as a Unix time and **the cell compares it with its own
+  clock** on every request, so a temporary rule ends on time even when the control plane or the agent is down. The rule stays in the
+  list, inert, until you delete it. A rollback restores a rule with its mode and its expiry, and does not restore a rule whose expiry
+  had passed at the revision.
+
+Measured on a development host with a cell and no control plane: a shadow block counted 60 would-have-blocked requests where the
+same rule enforcing blocked 60, with no response changed, and a rule with an expiry stopped acting 0.07 seconds after it.
+
+## Match counts and the impact estimate
+
+Every rule in the list shows how many requests it matched in the last 24 hours, separately for enforcing and shadow
+matches (`matches_last_24_hours` in `GET /api/domains/{id}/security/rules`). The counts come from an hourly ClickHouse rollup
+(`rule_matches_hourly`) of the request log lines: the rule that acted, or the shadow rules that matched (at most eight per request).
+If ClickHouse cannot answer, the field is `null`, never `0`.
+
+Before saving, `POST /api/domains/{id}/security/rules/estimate` takes the same body as the preview and returns what the rule would
+have matched in the last 24 hours. It counts over the request fields the log stores: hostname, path (without the query string),
+method, country, continent, ASN, user agent, whether a query string was present, and the attack scores. It is always labeled
+`partial`. A condition on a field the log does not store (headers, cookies, query values, the referer, TLS and body fields, the
+client address, detection results) is **unknown**, not assumed to match or not match: its field names are listed in `unknown_fields`,
+`matched` is `null`, and `matched_at_most` is the count over the conditions that can be checked, an upper bound. Without unknown
+fields `matched` is the count itself. The estimate reads the raw log (7 days) in one bounded query; it never replays a request.
+
 ## Operators
 
 | Operator (API) | Panel wording | Value | Works on |
@@ -120,6 +158,18 @@ Operators: `equals`, `not_equals`, `in_list`, `not_in_list`. "equals" with a net
 | Client IP equals 198.51.100.7 | `{"field": "client_ip", "operator": "equals", "value": "198.51.100.7"}` |
 | Client IP equals 203.0.113.0/24 | `{"field": "client_ip", "operator": "equals", "value": "203.0.113.0/24"}` |
 | Client IP is one of 203.0.113.0/24, 2001:db8:abcd::/48 | `{"field": "client_ip", "operator": "in_list", "value": ["203.0.113.0/24", "2001:db8:abcd::/48"]}` |
+
+#### `client_ip_list`
+
+The visitor's address against a named IP list of the domain (see [IP lists](../guides/security.md#ip-lists)). The value is the
+list's name. Operators: `equals` (the visitor is on the list) and `not_equals` (the visitor is not on it). A rule whose list does not
+exist is refused when it is saved; if the list is deleted afterwards, which needs the rule to be gone first, nothing matches it.
+Platform rulesets cannot use a domain's list.
+
+| Reads as | JSON |
+| --- | --- |
+| Client IP is on list office | `{"field": "client_ip_list", "operator": "equals", "value": "office"}` |
+| Client IP is not on list office | `{"field": "client_ip_list", "operator": "not_equals", "value": "office"}` |
 
 #### `country` and `continent`
 
@@ -313,6 +363,10 @@ no value and never match. Operators: `equals`, `not_equals`, `in_list`, `not_in_
 
 `allow` does not skip the managed WAF; add `skip_managed` for that. A solved challenge lasts one hour.
 
+**Challenge keys.** The control plane issues one pool-wide challenge key, so a token solved on one cell is accepted on every other cell that holds the key, in any PoP. Each edge agent fetches the keys over its identity-bound channel; they are sealed to that edge and never appear in a snapshot, a status report or a log. The active key signs. The scheduled `cdnf:challenge-keys:maintain` command replaces it after 30 days, and the old key keeps verifying for 2 hours (a token lives 1 hour), so a rotation re-challenges no client whose token is still valid. At most two keys are valid at once. An administrator can rotate or revoke a key with `POST /api/admin/challenge-keys/rotate` and `POST /api/admin/challenge-keys/{keyId}/revoke`; a revoked key stops working when the cell receives the next set, and a replaced key stops by the cell's own clock even when the control plane is unreachable. Until a cell holds platform keys it uses a key of its own, and its tokens mean nothing on other cells.
+
+**Token budget.** A token has its own request budget on each cell, 600 requests a minute by default (`EDGE_CHALLENGE_TOKEN_REQUESTS_PER_MINUTE`, 30 to 100000). A token shared by many machines is refused with 429, `Retry-After` and the reason `challenge_token_limited`; the budget is per cell, so it is not a global quota.
+
 ## Order
 
 1. Platform rulesets set by the administrator.
@@ -330,14 +384,29 @@ are counted; the action applies once one client goes over the limit.
 
 | Setting (API) | Panel | Values |
 | --- | --- | --- |
-| `key` | Count by | `client_ip` (Client IP), `client_ip_path` (Client IP and path), `header` (Header value) |
-| `header_name` | Header name | Required for `header`, such as `X-Api-Key`. Requests without the header are not counted |
-| `threshold` | Requests | 1 to 100,000 |
-| `period_seconds` | Per | `10`, `60`, or `600` |
+| `key` | Count by | `client_ip` (Client IP), `client_ip_path` (Client IP and path), `header` (Header value), `cookie` (Cookie value), `query_arg` (Query argument), `asn` (ASN), `country` (Country) |
+| `key_name` | Header, cookie or argument name | Required for `header`, `cookie` and `query_arg` (1 to 64 characters), such as `X-Api-Key`, `session` or `token`. `header_name` is still accepted for a header. Requests without it are not counted. Values are hashed |
+| `second_key`, `second_name` | And also by | Optional second part of the key: `header`, `cookie`, `query_arg`, `asn`, `country`, or `client_ip`. It differs from the first key (two headers with different names are allowed), and `client_ip_path` already contains the address. A request missing either part is not counted |
+| `threshold` | Requests | 1 to 100,000 (with `count_statuses`, the most counted responses) |
+| `period_seconds` | Per | `10`, `60`, `600`, `3600`, or `86400` |
+| `window` | Window | `fixed` (default) or `sliding` |
+| `scope` | Across cells | `per_cell` (default) or `shared` |
+| `count_statuses` | Count only responses | Up to 10 statuses from 100 to 599. Empty counts every matching request |
 | `duration_seconds` | Then for (seconds) | 10 to 86,400 |
 
-The action is `block` (429), `challenge`, or `log`. Counts are **per cell**, in fixed windows; they are not one count across
-locations. A rate-limit rule may have no conditions, and then counts every request of the domain. A domain has up to 20
+The action is `block` (429 with `Retry-After`, and a JSON body for a client that does not ask for HTML), `challenge`, or `log`.
+Counts are **per cell**: there is no exact count across locations. A fixed window can admit nearly twice the threshold around a
+boundary; a sliding window holds it within 10%. In `shared` scope each cell enforces the threshold divided by the number of
+cells serving the domain, rounded up. Rules of the `shared` scope with a period of 1 hour or 24 hours are also added up by the
+control plane: each cell reports the heaviest keys of its current window (a hash, at most 50 keys a cell, only keys at 5% of the
+threshold or more), the control plane adds the latest count of every cell, and a key whose total reaches the threshold is blocked
+on every cell serving the domain for the rule's duration. This only adds mitigations and never delays a request, and it corrects a
+stale cell count. It does not make the count exact: a key is caught about one heartbeat, one minute of aggregation and one
+delivery cycle (30 seconds) late, within 5 minutes, counts of a window that has ended are not carried into the next, a domain
+holds at most 100 such mitigations, and a key under 5% of the threshold on every cell is not reported. The hash is the MD5 of the
+client key, which for an IPv4 address is not secret; it keeps the address out of the report, not out of reach of someone who tries
+every address. [Security guide: rate-limit rules](../guides/security.md#rate-limit-rules) states each error bound with its
+measurement. A rate-limit rule may have no conditions, and then counts every request of the domain. A domain has up to 20
 rate-limit rules by default (never more than 50).
 
 ```json
@@ -353,6 +422,15 @@ rate-limit rules by default (never more than 50).
  "conditions": [{"field": "path", "operator": "starts_with", "value": "/api/"}],
  "rate_limit": {"key": "header", "header_name": "X-Api-Key", "threshold": 600, "period_seconds": 60, "duration_seconds": 60},
  "action": "block", "priority": 30}
+```
+
+```json
+{"name": "Stop credential stuffing",
+ "conditions": [{"field": "path", "operator": "equals", "value": "/login"},
+                {"field": "method", "operator": "equals", "value": "POST"}],
+ "rate_limit": {"key": "client_ip", "threshold": 5, "period_seconds": 600, "duration_seconds": 3600,
+                "window": "sliding", "count_statuses": [401, 403]},
+ "action": "block", "priority": 25}
 ```
 
 ```json
@@ -478,5 +556,7 @@ Each recipe is a complete rule. Paste the JSON into the API, or build the same c
 | One import | 500 rules | 422 |
 | The same conditions and action twice | refused | 422 |
 | A detection field without its detection | refused | 422 |
+| An IP list that does not exist | refused | 422 |
+| IP lists | 10,000 entries per list, 5 lists per domain | 422, 409 |
 
 `POST .../security/rules/preview` checks a rule, returns it normalized with the position it would take, and saves nothing.

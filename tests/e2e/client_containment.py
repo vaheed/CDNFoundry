@@ -4,11 +4,14 @@
 A cell runs the real image with deliberately tight per-client limits, so a client that sends requests quickly causes
 `client_rate_exceeded` events, which are escalating events. One client is contained after it crosses the per-client threshold,
 other clients and other domains are untouched, and the cell's report to the agent says how many distinct clients caused the
-events. The control plane's side of the rule (a domain tightens only when enough distinct clients take part) is covered by the
-Laravel tests; this proves the cell produces the evidence that rule reads.
+events. With --control-plane it also submits the real cell summaries through the deployed report action, checking that 1,000
+requests from one client leave the domain normal and 500 clients tighten it. The HTTP heartbeat transport is tested separately.
 """
 
+import argparse
+import base64
 import json
+import secrets
 import pathlib
 import socket
 import sys
@@ -18,13 +21,14 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from ipv6_rate_limit_keys import address, proxy_header  # noqa: E402
 from managed_waf import IMAGE, NETWORK, host, run  # noqa: E402
+from telemetry_analytics import artisan, php_string  # noqa: E402
 
 CELL = "cdnf-e2e-containment"
 ORIGIN = "cdnf-e2e-containment-origin"
 
 
-def fetch(cell_ip: str, hostname: str, source: str) -> tuple[int, str]:
-    """One request from `source`: its status and the security reason the cell gave."""
+def fetch(cell_ip: str, hostname: str, source: str, headers: dict | None = None) -> tuple[int, str]:
+    """One request from `source`: its status and the security reason the cell gave. Pass a dict to also receive the response headers."""
     request = f"GET / HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n".encode()
     with socket.create_connection((cell_ip, 8081), timeout=10) as connection:
         connection.sendall(proxy_header(source) + request)
@@ -36,6 +40,8 @@ def fetch(cell_ip: str, hostname: str, source: str) -> tuple[int, str]:
             data += chunk
     head = data.split(b"\r\n\r\n", 1)[0].decode("latin1")
     reason = next((line.split(":", 1)[1].strip() for line in head.split("\r\n") if line.lower().startswith("x-cdnf-security-reason:")), "")
+    if headers is not None:
+        headers.update({line.split(":", 1)[0].lower(): line.split(":", 1)[1].strip() for line in head.split("\r\n")[1:] if ":" in line})
     return int(head.split(" ", 2)[1]), reason
 
 
@@ -56,7 +62,44 @@ def flood(cell_ip: str, hostname: str, source: str, requests: int) -> list[tuple
     return [fetch(cell_ip, hostname, source) for _ in range(requests)]
 
 
+def control_fixture() -> dict:
+    zone = f"containment-{secrets.token_hex(8)}.test"
+    value = artisan(
+        "echo Illuminate\\Support\\Facades\\DB::transaction(function(){"
+        "$d=App\\Models\\Domain::query()->create(['name'=>" + php_string(zone)
+        + ",'display_name'=>'Containment fixture','lifecycle_state'=>'active','revision'=>1,"
+        + "'security_settings'=>['quarantine_policy'=>'automatic']+App\\Support\\SecurityConfig::defaults()]);"
+        + "$e=App\\Models\\Edge::query()->create(['name'=>" + php_string(zone) + ",'country_code'=>'DE','continent_code'=>'EU']);"
+        + "$c=$e->cells()->create(['slot'=>1,'status'=>'ready']);"
+        + "App\\Models\\DomainEdgeCell::query()->create(['domain_id'=>$d->id,'edge_id'=>$e->id,'replica'=>1,'active_cell_id'=>$c->id,'desired_revision'=>1,'state'=>'active']);"
+        + "$d->dnsRecords()->create(['name'=>'noisy.'.$d->name,'type'=>'A','content'=>'192.0.2.1','content_hash'=>hash('sha256','192.0.2.1'),'ttl'=>60,'mode'=>'proxied','origin'=>['host'=>'192.0.2.1','port'=>80,'scheme'=>'http']]);"
+        + "return json_encode(['domain_id'=>$d->id,'edge_id'=>$e->id,'zone'=>$d->name]);});"
+    )
+    return json.loads(value.splitlines()[-1])
+
+
+def submit_report(fixture: dict, events: list[dict], expected: set[str]) -> None:
+    encoded = base64.b64encode(json.dumps(events).encode()).decode()
+    state = artisan(
+        "$e=App\\Models\\Edge::query()->findOrFail(" + php_string(fixture['edge_id']) + ");"
+        + "foreach(json_decode(base64_decode('" + encoded + "'),true) as $event){App\\Actions\\RecordSecurityReport::execute($e,$event);}"
+        + "$d=App\\Models\\Domain::query()->findOrFail(" + str(fixture['domain_id']) + ");echo $d->automatic_security_state;"
+    ).splitlines()[-1]
+    assert state in expected, (state, expected)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--control-plane", action="store_true", help="qualify single-client versus 500-client escalation using generated control-plane state")
+    args = parser.parse_args()
+    global CELL, ORIGIN
+    if args.control_plane:
+        CELL += "-control"
+        ORIGIN += "-control"
+    fixture = control_fixture() if args.control_plane else None
+    identifier = fixture["domain_id"] if fixture else 401
+    noisy_hostname = "noisy." + fixture["zone"] if fixture else "noisy.contain.test"
+    quiet_hostname = "quiet." + fixture["zone"] if fixture else "quiet.contain.test"
     run("docker", "rm", "-f", ORIGIN, CELL, check=False)
     run("docker", "run", "-d", "--name", ORIGIN, "--network", NETWORK, "nginx:1.30.3-alpine")
     origin_ip = address(ORIGIN)
@@ -64,7 +107,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="cdnf-e2e-contain-") as directory:
         temporary = pathlib.Path(directory)
         temporary.chmod(0o755)
-        hosts = {"noisy.contain.test": domain("noisy.contain.test", 401, origin_ip), "quiet.contain.test": domain("quiet.contain.test", 402, origin_ip)}
+        hosts = {noisy_hostname: domain(noisy_hostname, identifier, origin_ip), quiet_hostname: domain(quiet_hostname, 402, origin_ip)}
         runtime = temporary / "runtime.json"
         runtime.write_text(json.dumps({"schema_version": 1, "sequence": 1, "generation_id": "e2e-contain-1", "certificates": {}, "hosts": hosts}))
         runtime.chmod(0o644)
@@ -83,7 +126,7 @@ def main() -> None:
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 try:
-                    if fetch(ip, "quiet.contain.test", "198.51.100.250")[0] == 200:
+                    if fetch(ip, quiet_hostname, "198.51.100.250")[0] == 200:
                         break
                 except OSError:
                     pass
@@ -93,43 +136,63 @@ def main() -> None:
             time.sleep(1.2)
 
             # One client sends far more than it may. It first meets the per-client limit, then is contained outright.
-            results = flood(ip, "noisy.contain.test", "203.0.113.10", 120)
+            started = time.monotonic()
+            results = flood(ip, noisy_hostname, "203.0.113.10", 120)
             reasons = [reason for _, reason in results]
             assert "client_rate_exceeded" in reasons, reasons
             assert reasons[-1] == "client_temporarily_blocked", f"the client was never contained: {set(reasons)}"
             contained_at = reasons.index("client_temporarily_blocked")
             assert all(reason == "client_temporarily_blocked" for reason in reasons[contained_at:]), "a contained client got through again"
             assert all(status == 429 for status, reason in results if reason)
+            assert time.monotonic() - started < 10, "single-client containment exceeded ten seconds"
+            # A contained client is told how long to wait: the time left on its block, a positive whole number of seconds.
+            contained_headers: dict = {}
+            assert fetch(ip, noisy_hostname, "203.0.113.10", contained_headers) == (429, "client_temporarily_blocked")
+            assert contained_headers.get("retry-after", "").isdigit() and int(contained_headers["retry-after"]) >= 1, contained_headers
+            if fixture:
+                for _ in range(880):
+                    time.sleep(0.015)
+                    assert fetch(ip, noisy_hostname, "203.0.113.10") == (429, "client_temporarily_blocked")
 
             # The containment is the client's alone: another client of the same domain is served, and so is this client elsewhere.
             time.sleep(1.2)
-            assert fetch(ip, "noisy.contain.test", "203.0.113.11") == (200, ""), "another client of the domain was affected"
+            assert fetch(ip, noisy_hostname, "203.0.113.11") == (200, ""), "another client of the domain was affected"
             time.sleep(1.2)
-            assert fetch(ip, "quiet.contain.test", "203.0.113.10") == (200, ""), "the ban followed the client to another domain"
+            assert fetch(ip, quiet_hostname, "203.0.113.10") == (200, ""), "the ban followed the client to another domain"
 
             # One client, however loud, is one client in the evidence the cell reports.
-            events = evidence(CELL, 401)
+            events = evidence(CELL, identifier)
             assert events and all(event["clients"] == 1 for event in events), events
             assert any(event["reason_code"] == "client_rate_exceeded" for event in events)
 
+            if fixture:
+                submit_report(fixture, events, {"normal"})
+
             # A client counts under its IPv6 prefix: its other addresses are contained with it, and another /64 is not.
-            flood(ip, "quiet.contain.test", "2001:db8:77:1::1", 120)
-            assert fetch(ip, "quiet.contain.test", "2001:db8:77:1:aaaa::2")[1] == "client_temporarily_blocked"
+            flood(ip, quiet_hostname, "2001:db8:77:1::1", 120)
+            assert fetch(ip, quiet_hostname, "2001:db8:77:1:aaaa::2")[1] == "client_temporarily_blocked"
             time.sleep(1.2)
-            assert fetch(ip, "quiet.contain.test", "2001:db8:77:2::1") == (200, "")
+            assert fetch(ip, quiet_hostname, "2001:db8:77:2::1") == (200, "")
 
             # Many clients each causing a few events is what the report must show as many distinct clients.
-            for index in range(12):
-                time.sleep(0.25)
-                source = f"198.51.100.{index + 20}"
+            for index in range(500 if fixture else 12):
+                time.sleep(0.08 if fixture else 0.25)
+                source = f"198.18.{index // 250}.{index % 250 + 1}"
                 for _ in range(6):
-                    fetch(ip, "noisy.contain.test", source)
-            events = evidence(CELL, 401)
+                    fetch(ip, noisy_hostname, source)
+            events = evidence(CELL, identifier)
             assert max(event["clients"] for event in events) >= 10, events
+            if fixture:
+                assert max(event["clients"] for event in events) == 16, events
+                submit_report(fixture, events, {"suspected", "restricted"})
             log = run("docker", "logs", CELL, check=False)
             assert "attempt to" not in log.stdout + log.stderr, log.stderr[-800:]
         finally:
             run("docker", "rm", "-f", ORIGIN, CELL, check=False)
+            if fixture:
+                artisan("App\\Models\\Domain::query()->whereKey(" + str(fixture["domain_id"]) + ")->delete();App\\Models\\Edge::query()->whereKey(" + php_string(fixture["edge_id"]) + ")->delete();")
+    if fixture:
+        print(json.dumps({"single_client_requests": 1000, "distributed_clients": 500, "reported_client_cap": 16, "control_report_action": "passed", "http_heartbeat_transport": "not_exercised_here"}))
     print("e2e client containment qualification passed")
 
 

@@ -4,7 +4,7 @@
       "type": "prometheus",
       "uid": "prometheus"
     },
-    "description": "Alerts firing now, not counting the heartbeat.",
+    "description": "Alerts firing now, not counting the heartbeat. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
     "fieldConfig": {
       "defaults": {
         "color": {
@@ -16,13 +16,13 @@
               "match": "null+nan",
               "result": {
                 "color": "text",
-                "text": "No data yet"
+                "text": "Not reporting"
               }
             },
             "type": "special"
           }
         ],
-        "noValue": "No traffic",
+        "noValue": "Not reporting",
         "thresholds": {
           "mode": "absolute",
           "steps": [
@@ -60,7 +60,7 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "expr": "count(ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}) or vector(0)",
+        "expr": "count(ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}) or (0 * max(up))",
         "instant": true,
         "legendFormat": "firing",
         "range": false,

@@ -54,9 +54,11 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:api:openapi --c
 
 | Command and syntax | Purpose and effects | Scheduled |
 | --- | --- | --- |
-| `cdnf:operations:prune {--batch=5000}` | Permanently deletes one bounded batch of finished operations older than `operation_retention_days`. Pending, running, and unacknowledged failed operations are kept. | Daily at 03:30 |
+| `cdnf:operations:prune {--batch=5000}` | First closes a bounded batch of operations still pending or running after 3 days as failed with the code `operation_stale`. Then permanently deletes one bounded batch of finished operations older than `operation_retention_days`, and failed operations 14 days after they finished, acknowledged or not. | Daily at 03:30 |
 | `cdnf:history:prune {--batch=5000}` | Permanently deletes one bounded batch each of finished edge tasks, finished cache purges, finished certificate orders (never the newest of a domain), and domain-name holds 30 days past their reclaim date. | Daily at 03:35 |
 | `cdnf:usage:compact {--periods=40}` | Sums hourly usage older than `usage_hourly_retention_days` into daily rows, and daily usage older than `usage_daily_retention_days` into monthly rows. Totals are unchanged and each period is one transaction. | Daily at 03:45 |
+| `cdnf:usage:copy {--verify} {--chunk=1000}` | Copies the usage tables from the control database to the dedicated usage database in chunks and verifies row counts and totals. With `--verify` it only compares both databases and changes nothing. Rerunning it is safe. | No |
+| `cdnf:usage:migrate` | Migrates the dedicated usage database when `USAGE_DB_HOST` is set; with usage on the control database it reports that there is nothing to migrate. | No |
 | `cdnf:security-events:prune {--batch=5000}` | Permanently deletes one bounded batch of security events older than `security_event_retention_days`. | Daily at 03:20 |
 | `cdnf:audit:prune {--batch=1000}` | Permanently deletes one bounded batch of audit events beyond configured retention. Increase the batch cautiously because deletion load grows with it. | Daily at 03:10 |
 
@@ -67,6 +69,7 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:api:openapi --c
 | `cdnf:backups:create {--wait}` | Creates backup and operation records, then queues an encrypted PostgreSQL Restic backup. `--wait` executes the job in the foreground and waits for repository acknowledgement. Fails if the repository is not configured. | Daily at 01:30 when configured |
 | `cdnf:backups:maintain {task}` | `prune` forgets snapshots beyond the retention window (14 daily, 8 weekly, 6 monthly by default) and reclaims their space; `check` runs `restic check` on the repository. Each queues an operation. Fails if the repository is not configured. | `prune` daily at 04:10, `check` Sundays at 05:00, when configured |
 | `cdnf:backups:restore {operation?} {--snapshot=}` | Restores a control backup. Give the UUID of a successful restore-preflight operation, or `--snapshot=<Restic snapshot ID>` to restore into an empty database on a fresh node (not both). Destructive. Refuses to run unless `BACKUP_RESTORE_ALLOWED=true` is set in that one container. Enters maintenance mode, runs migrations, queues reconciliation, and leaves maintenance mode active if recovery fails. | No |
+| `cdnf:backups:restore-usage {snapshot=latest}` | Restores the dedicated usage database from its own `cdnfoundry-usage` snapshot (a Restic snapshot ID, or the newest by default), then runs `cdnf:usage:migrate`. Refuses a database whose `usage_rollups` already holds rows and never connects to the control database. Destructive. Refuses to run unless `BACKUP_RESTORE_ALLOWED=true` is set in that one container. | No |
 
 ```sh
 docker compose --env-file .env.prod -f compose.prod.yml exec core php artisan cdnf:backups:create --wait
@@ -89,6 +92,12 @@ runs them through `cdnfoundry-fleet control ...` (see
 | `cdnf:control:fingerprints` | Prints a keyed fingerprint of each shared control secret as JSON. Never prints a value. | No |
 | `cdnf:control:manage {action}` | Changes high availability state in one transaction. `addresses --addresses=A,B` sets the ordered control addresses every edge dials (at most two); `record --name --role --address [--fingerprints --lag --valkey-linked]` records a node report (`--role` is `active` or `standby`); `promote --name` increments the epoch and records the node as active; `remove-standby` drops the standby and its address. | No |
 
+## Development review
+
+| Command | What it does | Schedule |
+| --- | --- | --- |
+| `cdnf:development:review {--user-id=} {--inspect} {--remove}` | Manages two labelled local-only review domains without DNS, routing or certificates. Use [the review fixture script](../development/review-fixtures.md) to refresh and clean synthetic telemetry too. Refuses environments other than local. | Manual, development only |
+
 ## DNS and domains
 
 | Command and syntax | Purpose and effects | Scheduled |
@@ -97,6 +106,9 @@ runs them through `cdnfoundry-fleet control ...` (see
 | `cdnf:dns:identity:seed {values}` | Stores the first platform DNS identity from a JSON object with every identity field, validates it, and queues its deployment. An identity that already exists is never changed. Fleet runs it after it installs the control node. | On control install |
 | `cdnf:dns:register-primary {--api-url=} {--transfer-endpoint=} {--nameserver=*} {--location=}` | Registers the private PowerDNS primary as a DNS cluster (API key from `PDNS_API_KEY`), queues its connection test, and enables it once healthy when no other primary is enabled. Running it again updates the key and endpoint and adds no second cluster. Fleet runs it after it installs the control node. | On control install |
 | `cdnf:dns:repair-drift` | Checks up to `--limit` (default 100, at most 1,000) DNS deployments, oldest check first. It compares the zone each DNS target serves with the deployed record sets, and the deployed record sets with the current desired state, and queues one coalesced reconcile for every difference or failed deployment. An unreachable target is not drift. | Every 5 minutes |
+| `cdnf:client-reputation:aggregate` | Adds up the offending-client reports of the last five minutes for domains that opted in, updates the shadow reputation bands with their hourly decay, and deletes reports older than an hour and bands older than seven days. It prints `clients_banded`. | Every minute |
+| `cdnf:rate-limits:aggregate` | Adds up the latest per-cell counts that edges reported for 1 hour and 24 hour `shared` rate rules, records a mitigation for each key at or over its rule's threshold (at most 100 per domain), and deletes reports older than 50 hours. It prints `mitigations_added`. | Every minute |
+| `cdnf:challenge-keys:maintain` | Creates the first challenge key when none exists, replaces the active key after 30 days (the old key keeps verifying for 2 hours), retires previous keys whose overlap is over, and deletes keys retired more than 90 days ago. It prints `rotated`, `retired` and `pruned`. | Every 5 minutes |
 | `cdnf:analytics:publish-zones` | Publishes the served zones (name and domain id of every active or pending-verification domain) to ClickHouse as one snapshot, so DNS telemetry rolls up by zone. It writes only when the list changed, and at least every 12 hours; `--force` writes anyway. It does nothing when `CLICKHOUSE_ZONES_PASSWORD` is unset. | Every minute |
 | `cdnf:domains:dispatch-nameserver-checks {--limit=100}` | Queues the due scheduled nameserver checks, at most `--limit` (default 100, at most 500) per run, oldest due first. A pending domain is checked on a backoff, an active domain every `active_check_hours`. A check that never finishes is queued again after 15 minutes. | Every minute |
 | `cdnf:domains:dispatch-registration-checks {--limit=50}` | Queues the due registration expiry lookups for verified domains, at most `--limit` (default 50, at most 200) per run, spread three seconds apart. | Every 5 minutes |
@@ -109,6 +121,7 @@ runs them through `cdnfoundry-fleet control ...` (see
 | --- | --- | --- |
 | `cdnf:edge:complete-placement-drains {--limit=100}` | Promotes ready target pools after DNS drain, advances desired revisions, records audit events, and queues edge reconciliation. Limit is clamped to 1–1,000. | Every minute |
 | `cdnf:edge:dispatch-origin-checks {--limit=100}` | Dispatches a jittered, bounded batch of explicitly enabled origin checks. Limit is clamped to 1–500 and at most five checks are selected per domain. | Every minute |
+| `cdnf:edge:expire-origin-probes {--limit=100}` | Expires unanswered origin probe leases as worker failures, preserving origin health as unknown. Limit is clamped to 1–500. | Every minute |
 | `cdnf:client-security:sync-scripts` | For each active domain with client-side security, reads the script and connection reports of the last 30 minutes from ClickHouse, records each page and origin once, approves what first appears inside the baseline window, and queues one `client_script.new` notification per domain for the rest. | Every minute |
 | `cdnf:notifications:security-mitigations` | For each active domain with a security alert, sums the blocked, challenged, and rate-limited requests the edges reported over the alert's period and queues one `security.mitigations_high` notification when the threshold is reached, then waits an hour for that domain. Reads stored security events only. | Every minute |
 | `cdnf:notifications:origin-errors` | Reads the one-minute traffic rollup and queues one `origin.errors_high` notification for each domain whose origin errors reach the platform threshold over five minutes, then waits an hour for that domain. Reads telemetry only; stores nothing. | Every five minutes |
@@ -159,7 +172,8 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:platform:settin
 
 | Command and syntax | Purpose and effects | Scheduled |
 | --- | --- | --- |
-| `cdnf:usage:finalize` | Dispatches an idempotent rebuild for the most recently finalized UTC usage hour. It does not wait for ClickHouse aggregation. | Hourly at minute 20 |
+| `cdnf:usage:finalize` | Dispatches idempotent builds for every UTC usage hour that has no coverage record, up to 48 hours per run, and retries incomplete hours of the last 24 hours. It does not wait for ClickHouse aggregation. | Hourly at minute 20 |
+| `cdnf:usage:reconcile {--hours=48}` | Judges ended usage hours twenty minutes after they end: records whether the cells' counters cover the hour, compares them with the analytics totals within 1 percent, marks agreeing rows `reconciled` and records disagreements, and prunes ledger rows older than `usage_hourly_retention_days`. It never fills a value from an incomplete hour. | Hourly at minute 35 |
 | `cdnf:reports:build {kind} [--period=]` | `kind` is `usage` or `operations`. `--period` is `YYYY-MM` for usage and `YYYY-Www` for operations. Builds the monthly usage report or weekly operations report from rollups as CSV and PDF, and records each file with its checksum. A period that has not finished is refused. | Usage on the 2nd at 03:40 UTC; operations Mondays at 06:00 UTC |
 
 ## Scheduler
@@ -171,6 +185,9 @@ or internal non-command work, which is intentionally not renamed here.
 | --- | --- | --- |
 | `cdnf:dns:deprovision-due` | Every minute | Queue due DNS removals |
 | `cdnf:dns:repair-drift` | Every 5 minutes | Repair DNS zones that differ from desired state |
+| `cdnf:client-reputation:aggregate` | Every minute | Update shadow client reputation bands |
+| `cdnf:rate-limits:aggregate` | Every minute | Add up long-window rate counts across cells |
+| `cdnf:challenge-keys:maintain` | Every 5 minutes | Rotate and retire the pool-wide challenge keys |
 | `cdnf:analytics:publish-zones` | Every minute | Keep the served-zone list that DNS rollups use current |
 | `cdnf:domains:expire-claims` | Every minute | Deprovision at most 500 expired unverified claims; preserve verified ownership. |
 | `cdnf:domains:finalize-deprovisioning` | Every minute | Finalize safe domain retirement |
@@ -178,6 +195,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:edge:promote-placements` | Every minute | Promote placements by quorum |
 | `cdnf:edge:reconcile-stale-placements` | Every minute | Retry stale placements |
 | `cdnf:edge:dispatch-origin-checks` | Every minute | Queue due opt-in origin checks |
+| `cdnf:edge:expire-origin-probes` | Every minute | Expire unanswered origin probe leases |
 | `cdnf:client-security:sync-scripts` | Every minute | Record browser-reported scripts and notify on new ones |
 | `cdnf:notifications:security-mitigations` | Every minute | Notify when a domain's mitigated requests reach its alert |
 | `cdnf:notifications:origin-errors` | Every five minutes | Notify on origin error spikes |
@@ -190,11 +208,12 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:security:reconcile-readiness` | Every minute | Advance bounded security recovery |
 | `cdnf:waf:expire-exclusions` | Every minute | Remove due WAF exclusions |
 | `cdnf:usage:finalize` | Hourly at minute 20 | Queue the finalized usage hour |
+| `cdnf:usage:reconcile` | Hourly at minute 35 | Reconcile the counter and analytics usage paths |
 | `cdnf:reports:build usage` | Monthly on the 2nd at 03:40 | Build last month's usage report |
 | `cdnf:reports:build operations` | Mondays at 06:00 | Build last week's operations report |
 | `cdnf:audit:prune` | Daily at 03:10 | Delete one expired audit batch |
 | `cdnf:security-events:prune` | Daily at 03:20 | Delete one expired security event batch |
-| `cdnf:operations:prune` | Daily at 03:30 | Delete one batch of expired finished operations |
+| `cdnf:operations:prune` | Daily at 03:30 | Close stale operations and delete one batch of expired ones |
 | `cdnf:backups:create` | Daily at 01:30 when configured | Queue the control-plane backup |
 | `cdnf:backups:maintain prune` | Daily at 04:10 when configured | Apply backup retention |
 | `cdnf:backups:maintain check` | Sundays at 05:00 when configured | Verify the backup repository |

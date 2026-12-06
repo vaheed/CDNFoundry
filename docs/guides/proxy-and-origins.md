@@ -70,6 +70,17 @@ curl -X PUT "$CDNF_URL/api/domains/$DOMAIN_ID/dns/records/$RECORD_ID/origin" \
 </template>
 </DocTabs>
 
+::: warning Origin TLS verification is off by default
+A new origin stores `verify_tls: false`. HTTPS without verification encrypts the
+connection but does not authenticate the origin, so a network attacker between
+the edge and your server can impersonate or intercept it. Set `verify_tls` to
+`true` and give an `sni` your origin's certificate covers to turn verification
+on. An explicit value is always kept, an origin saved before this default keeps
+the behavior it had, and the scheduled health check follows the same setting.
+Destination checks apply in both modes. Only origin connections are affected:
+control, agent, ACME, telemetry, DNS and backup connections always verify.
+:::
+
 **Expected result:** the record shows as proxied. CDNFoundry raises the domain
 revision and queues an edge update. The control plane resolves and validates the
 destination before it saves, so an unsafe origin is refused at this step.
@@ -83,7 +94,7 @@ destination before it saves, so an unsafe origin is refused at this step.
 | `port` | One of the [allowed ports](#allowed-origin-ports) |
 | `host_header` | Required. The `Host` value sent to the origin, up to 253 characters |
 | `sni` | Required for verified HTTPS, up to 253 characters |
-| `verify_tls` | Verify the origin certificate when the scheme is HTTPS |
+| `verify_tls` | Verify the origin certificate chain, host name, dates and SNI when the scheme is HTTPS. Omitted on create it is `false`; omitted on update the stored value is kept |
 | `connect_timeout_ms` | 100 to 10,000 ms |
 | `response_timeout_ms` | 500 to 60,000 ms |
 | `retry_count` | 0 to 2 |
@@ -120,13 +131,42 @@ edge UUIDs) to choose recipients.
 </DocTabs>
 
 **Expected result:** an operation is queued ("Origin test queued" in the panel).
-When it finishes, the origin health shows status, address, latency, HTTP status,
-or a stable failure reason. Read it with
-`GET .../origin/health`.
+When it finishes, the origin health shows the result of that test with its
+address, latency, HTTP status, or a stable failure reason. Read it with
+`GET .../origin/health`. See [Origin health states](#origin-health-states).
 
 **If it fails:** tests need an active domain with verified nameservers and update
 permission. Pending, disabled, and deprovisioning domains cannot start probes.
+Platform settings must allow manual tests. The domain also needs a serving edge
+with a ready origin health-check worker that has recently reported support for
+the origin's address family. Fleet manages the worker container.
 The test route is rate limited. Request a fresh test after DNS changes.
+
+### Origin health states
+
+Each proxied record shows one state per origin role (`primary` and `backup`),
+computed from separate signals that never overwrite each other: the scheduled
+check (`active`), the last manual test (`manual`) and failures reported from
+traffic (`passive`). Each signal records its observer, time and the checksum of
+the origin configuration it measured.
+
+| State | Meaning |
+| --- | --- |
+| `healthy` | Every fresh signal succeeded |
+| `unhealthy` | Every fresh signal failed |
+| `degraded` | Fresh signals disagree, for example a healthy scheduled check and a passive failure |
+| `pending` | Scheduled checks are on and the first result is not due yet |
+| `unknown` | Scheduled checks are on and no result arrived within three intervals |
+| `stale` | Evidence exists and none is fresh: the origin was edited, or it aged out |
+| `disabled` | Scheduled checks are off and there is no other evidence; the panel shows "Health check disabled" |
+
+Evidence expires: a passive failure after 15 minutes, a manual test after 24
+hours, a scheduled result after three intervals (at least 15 minutes). Editing
+an origin makes earlier evidence stale at once and queues the next scheduled
+check immediately. Turning scheduled checks off clears the scheduled result and
+leaves passive detection and runtime failover unchanged: health state is
+reporting only and never decides where a request goes. Absent evidence is never
+shown as unhealthy. Passive failures are attributed to the primary origin.
 
 How a test works:
 
@@ -144,6 +184,20 @@ How a test works:
   Otherwise it reports `unverified`.
 - Dispatch and delivery recheck permission, lifecycle, and configuration.
   Obsolete pending tasks are cancelled. Retries keep their recipients.
+- Delivery claims an exclusive lease of at most 60 seconds, bounded by the
+  task's deadline. The agent verifies the signed edge, task, deadline and full
+  probe inputs before connecting or forwarding to the worker socket. Another
+  poll cannot claim that task. An unanswered lease or a late receipt becomes
+  a worker failure; confirmation uses a fresh task within the existing budget.
+  The scheduler expires at most 100 unanswered leases per minute by default
+  (`cdnf:edge:expire-origin-probes --limit=100`, hard maximum 500), even if the
+  missing worker never polls again. Unavailable workers do not establish an
+  origin failure: without an origin observation the active state is unknown;
+  a failed origin observation with unavailable confirmation stays degraded.
+- The agent pauses probe delivery when a cell reaches 80% of its CPU quota
+  or connection limit. Every configured cell must report available capacity
+  within 15 seconds. The worker has a lower CPU scheduling weight than the
+  serving containers and keeps its hard CPU quota.
 - Editing an origin clears its old health. Late results for a changed origin stay
   in the operation history and do not replace current health.
 - Old agent builds keep their old probe behavior until upgraded. Probes do not
@@ -151,6 +205,16 @@ How a test works:
 
 Scheduled health checks run only when you turn them on. The scheduler sends them
 in batches of at most 100 per minute.
+
+Click a proxied record's **Origin** status in the DNS records tab to inspect its
+health. The sheet separates scheduled probes, user tests and live traffic for
+the primary and configured backup origin. Scheduled readings show each selected
+probe group, its address family, status, observation age and measured latency.
+Every group ages independently: a recent result from one group cannot refresh
+another group's old reading. A missing observation stays unknown, and a measured
+zero latency is displayed as zero. Disabling monitoring hides earlier scheduled
+readings from current evidence. Probe samples do not establish reachability from
+every edge; live traffic may report a different result.
 
 ## Destination safety
 
@@ -227,13 +291,12 @@ response, so a successful retry is not an origin failure. Exhausting retries
 records one failed request. Nginx still refuses to replay a POST that was
 already sent to an origin.
 
-Two response headers show what happened when an administrator turns on
-**Expose diagnostic response headers** in Platform settings (off by default, see
-[Proxy defaults](../reference/platform-settings.md#proxy-defaults)):
-
-- `X-CDNF-Origin` is `primary` or `backup`.
-- `X-CDNF-Origin-Transition` is `none`, `primary_failure_threshold`,
-  `backup_failure`, or `primary_recovery_threshold`.
+The origin role and its transitions (`primary`, `backup`, and the transition reason)
+are not sent in response headers. Read them in the authenticated cell status, in the
+request events (the origin role and transition), and in the origin health view. With
+diagnostics on for a domain, the response also carries `cdnf-diag-origin-status`, the
+HTTP status the origin returned (see
+[Public response headers](../reference/platform-settings.md#public-response-headers)).
 
 The authenticated cell status lists the active role, the reason, and the
 failback time without destination secrets. Vector stores the role and reason with
@@ -256,6 +319,35 @@ OpenResty strips hop-by-hop input and controls `Host`, SNI, and forwarded
 headers. It bounds request and response buffering, temporary storage, and origin
 connections. See [Cache and purge](cache.md) for cache admission and stale
 behavior.
+
+## Pages the edge writes itself
+
+When the edge refuses a request or cannot complete it, it answers with one small neutral page instead of the web
+server's built-in one. The page has a plain heading, one or two short sentences and a reference. It uses the system
+font, adapts to a light or dark browser setting, and loads nothing from outside. It names no product, project,
+vendor or runtime, and the `Server` header is never sent.
+
+| Situation | Status |
+| --- | --- |
+| A firewall rule or the managed firewall blocks the request | 403 |
+| The method is not allowed, or the request is malformed or too large | 405, 400, 413 |
+| Nothing is served at the host name | 421 |
+| Too many requests | 429, with `Retry-After` |
+| The origin refused the connection, could not be resolved, or failed TLS verification | 502 |
+| The origin did not answer in time | 504 |
+| The origin has no capacity left, or its circuit is open | 503, with `Retry-After` |
+
+A browser (a request whose `Accept` lists `text/html`) gets the page. Any other client gets a short JSON body with
+the same status, a message and the reference. A `HEAD` request gets the status and headers without a body. These
+responses are never cached and never expose an origin address, a version, a rule or the topology. The reference is
+the request identifier: it equals the `ray` public header and the `request_id` in the logs.
+
+A response your origin writes itself, including its own error page, passes through unchanged. A stale cached copy is
+still served when the origin fails inside the stale window.
+
+The browser challenge uses a neutral cookie (`_chk`) and verification path (`/.chk/verify`). A challenge page that a
+visitor loaded before the rename still verifies through the previous path, and a token issued before it still
+passes, so a challenge in flight survives an upgrade.
 
 ## Deploy and roll back
 

@@ -1,10 +1,14 @@
 # CDNFoundry implementation contract
 
-The staged roadmap is finished and removed from the tree. The active owner-admitted work is the platform rebuild, tracked in [docs/roadmap.md](docs/roadmap.md): it is a breaking 2.0 line with no backward compatibility, executed phase by phase on the `dev` branch. This file and the current documentation are the product contract. Build a small, production-grade private CDN with predictable failure behavior, bounded resource use, and low operational complexity. Stop when an implementation idea conflicts with this file or the documented behavior.
+The staged roadmap is finished and removed from the tree. The active owner-admitted work is the platform AI assistant, tracked in [docs/roadmap.md](docs/roadmap.md), executed stage by stage on the `dev` branch. This file and the current documentation are the product contract. Build a small, production-grade private CDN with predictable failure behavior, bounded resource use, and low operational complexity. Stop when an implementation idea conflicts with this file or the documented behavior.
 
 Every frontend stage (panels, fleet web, topology view, documentation site styling, screenshots, and UI copy) is built and reviewed with the vendored antislop skill, the single file `.agents/skills/antislop/SKILL.md`, together with `cdnf-ui-design`. Agents load it before touching frontend files and report its Delivery Gate result. antislop filters generic AI output; the CDNFoundry design system and this contract stay the source of direction.
 
 Project skills in `.agents/skills/` (linked as `.claude/skills/`) give the file paths, commands, tests, and known traps for each area; start with `cdnf-codebase-map`. They apply this contract and never override it. See [docs/development/coding-agents.md](docs/development/coding-agents.md).
+
+## Codex workflow
+
+Choose a reasonable, reversible approach and keep working through implementation and verification without asking routine questions. Retry recoverable failures and complete independent work when a required permission or environment is unavailable. Report assumptions and open gates in the final response. Session permissions still apply.
 
 ## Product invariants
 
@@ -64,7 +68,9 @@ Browser qualification is agent-owned and uses Playwright under `tests/browser`. 
 
 Non-UI end-to-end and real-runtime qualification is agent-owned and uses Python under `tests/e2e`. It may exercise HTTP APIs, queues, databases, Compose services, DNS, TLS, restarts, and runtime state, Rendered UI is tested in `tests/browser`, not in `tests/e2e`.
 
-Before completion run relevant tests (the browser suite for any UI change), formatting/static checks, Compose validation, artifact validation, and documentation updates. Report files changed, behavior, tests actually executed, migrations/operations, the browser suite results, and limitations. Never report an unexecuted test as passed.
+Before completion run relevant tests (the browser suite for any UI change), formatting/static checks, Compose validation, artifact validation, and documentation updates.
+
+Match the test size to the change. For a small or local change, run only the specs, test files, or e2e scripts that cover what changed, plus the checks that apply (formatting, static analysis, documentation). Run a whole suite (the full PHP suite, the full `tests/browser/run.sh` run, every e2e script) only when the change can reach beyond its own area: shared components, themes or layout, migrations, dependency or image upgrades, a release, or the pre-pull-request gate the owner asks for. Say in the report which tests were run and which were left out, and never report a skipped test as passed. Report files changed, behavior, tests actually executed, migrations/operations, the browser suite results, and limitations. Never report an unexecuted test as passed.
 
 Commit history is part of the contract. Work is committed in several small, logical commits, never one commit for a whole phase or increment. Each commit holds one concern (for example: contract or documentation, database or model change, backend behavior, UI, runtime or Compose, tests, generated artifacts), builds on its own, and carries the tests that belong to it. Use Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`) that say what changed and why, in the repository's existing style. Commit under the repository owner's configured identity and add no tool or agent attribution lines or mentions. Commit and push only when the owner asks, and never rewrite shared history.
 

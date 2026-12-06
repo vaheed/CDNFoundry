@@ -142,6 +142,31 @@ def dnsdist_config(args: argparse.Namespace) -> str:
         text, count = re.subn(r"MaxQPSRule\(50000\)", "MaxQPSRule(100000000)", text)
         if count != 1:
             raise RuntimeError("dnsdist.conf no longer has the MaxQPSRule(50000) this benchmark lifts")
+    if args.accounting_counters:
+        # Experiment only. Keys are the served-zone set, never attacker-controlled
+        # full query names. Include refused and NXDOMAIN queries before other rules.
+        counter = """
+accountingCostZones = {}
+for index = 1, %d do accountingCostZones['zone' .. index .. '.bench.'] = 0 end
+accountingCostUnattributed = 0
+function countAccountingCost(dq)
+  local name = dq.qname:toString():lower()
+  while name ~= '' do
+    local count = accountingCostZones[name]
+    if count ~= nil then
+      accountingCostZones[name] = count + 1
+      return DNSAction.None
+    end
+    local dot = name:find('.', 1, true)
+    if dot == nil then break end
+    name = name:sub(dot + 1)
+  end
+  accountingCostUnattributed = accountingCostUnattributed + 1
+  return DNSAction.None
+end
+addAction(AllRule(), LuaAction(countAccountingCost))
+""" % args.zones
+        text = counter + text
     return text
 
 
@@ -150,23 +175,38 @@ def start(args: argparse.Namespace, directory: pathlib.Path) -> None:
     data = directory / "pdns"
     data.mkdir()
     data.chmod(0o777)
-    (directory / "zones.sql").write_text(zone_sql(args.zones))
+    pdns_conf = ROOT / "docker/pdns/pdns.conf"
+    if not args.mmdb_volume:
+        settings = [
+            "launch=gsqlite3" if line.startswith("launch=") else line
+            for line in pdns_conf.read_text().splitlines()
+            if not line.startswith("geoip-")
+        ]
+        pdns_conf = directory / "pdns.conf"
+        pdns_conf.write_text("\n".join(settings) + "\n")
+        pdns_conf.chmod(0o644)
+    for name, content in (
+        ("zones.sql", zone_sql(args.zones)),
+        ("vector.yaml", VECTOR_CONFIG),
+        ("dnsdist.conf", dnsdist_config(args)),
+    ):
+        fixture = directory / name
+        fixture.write_text(content)
+        fixture.chmod(0o644)
     run("docker", "run", "--rm", "-v", f"{data}:/data", "-v", f"{directory / 'zones.sql'}:/zones.sql:ro", "--entrypoint", "sh", PDNS_IMAGE,
         "-c", "sqlite3 /data/pdns.sqlite3 < /usr/local/share/doc/pdns/schema.sqlite3.sql && sqlite3 /data/pdns.sqlite3 < /zones.sql "
               "&& chmod 666 /data/pdns.sqlite3", timeout=900)
-    (directory / "vector.yaml").write_text(VECTOR_CONFIG)
     run("docker", "run", "-d", "--name", VECTOR, "--network", NETWORK, "--network-alias", "vector", "--cpus", "2",
         "-v", f"{directory / 'vector.yaml'}:/etc/vector/vector.yaml:ro", VECTOR_IMAGE, "--config", "/etc/vector/vector.yaml")
     pdns_command = ["docker", "run", "-d", "--name", PDNS, "--network", NETWORK, "--network-alias", "pdns-auth",
                     "--cpus", str(args.pdns_cpus), "--memory", "512m",
-                    "-v", f"{ROOT / 'docker/pdns/pdns.conf'}:/etc/powerdns/pdns.conf:ro",
+                    "-v", f"{pdns_conf}:/etc/powerdns/pdns.conf:ro",
                     "-v", f"{ROOT / 'docker/pdns/geoip-zones.yml'}:/etc/powerdns/geoip-zones.yml:ro",
                     "-v", f"{data}:/var/lib/powerdns"]
     if args.mmdb_volume:
         pdns_command += ["-v", f"{args.mmdb_volume}:/mmdb:ro"]
     pdns_command += [PDNS_IMAGE, "--disable-syslog", "--daemon=no", "--guardian=no"] + list(args.pdns_arg)
     run(*pdns_command)
-    (directory / "dnsdist.conf").write_text(dnsdist_config(args))
     for _ in range(60):
         if run("docker", "exec", PDNS, "pdns_control", "rping", check=False).returncode == 0:
             break
@@ -233,6 +273,9 @@ def measure(args: argparse.Namespace, rate: int, profile: str) -> dict:
         "dnsdist_truncated": delta("dnsdist_self_answered"), "dnsdist_cache_hits": delta("dnsdist_cache_hits"),
         "dnsdist_cache_misses": delta("dnsdist_cache_misses"), "dnsdist_downstream_timeouts": delta("dnsdist_downstream_timeouts"),
         "dnsdist_responses": delta("dnsdist_responses"),
+        "dnsdist_queries": delta("dnsdist_queries"),
+        "dnsdist_cpu_us_per_query": round((after_cpu[DNSDIST][0] - before_cpu[DNSDIST][0]) / max(1, delta("dnsdist_queries")), 4),
+        "accounting_counter_experiment": args.accounting_counters,
         "cpu_cores": {name.replace("cdnf-dnsbench-", ""): round((after_cpu[name][0] - before_cpu[name][0]) / 1e6 / elapsed, 3) for name in groups},
         "throttled_ms": {name.replace("cdnf-dnsbench-", ""): round((after_cpu[name][1] - before_cpu[name][1]) / 1000, 1) for name in groups},
         "udp_rcvbuf_errors": {name.replace("cdnf-dnsbench-", ""): after_udp[name].get("RcvbufErrors", 0) - before_udp[name].get("RcvbufErrors", 0)
@@ -244,6 +287,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", default="repository")
     parser.add_argument("--dnsdist-conf", default="", help="a DNSdist configuration to test instead of docker/dnsdist/dnsdist.conf")
+    parser.add_argument("--accounting-counters", action="store_true", help="measure bounded per-served-zone Lua counting; experiment only")
     parser.add_argument("--pdns-arg", action="append", default=[], help="an extra PowerDNS command-line setting, such as --receiver-threads=2")
     parser.add_argument("--rates", default="5000,10000,20000,40000")
     parser.add_argument("--profiles", default="positive")
@@ -256,7 +300,7 @@ def main() -> None:
     parser.add_argument("--dnsdist-cpus", type=float, default=2)
     parser.add_argument("--pdns-cpus", type=float, default=2)
     parser.add_argument("--loadgen-cpus", type=float, default=4)
-    parser.add_argument("--mmdb-volume", default="cdnfoundry-dev_mmdb")
+    parser.add_argument("--mmdb-volume", default="cdnfoundry-dev_mmdb", help="GeoIP volume, or an empty value for SQLite zones only")
     parser.add_argument("--lift-source-limit", action="store_true", help="raise MaxQPSIPRule(500) so one load generator is not truncated")
     parser.add_argument("--lift-global-limit", action="store_true", help="raise MaxQPSRule(50000) to measure past the platform ceiling")
     parser.add_argument("--keep", action="store_true")

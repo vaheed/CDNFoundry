@@ -4,6 +4,7 @@ namespace App\Filament\Domain\Widgets;
 
 use App\Filament\Domain\Widgets\Concerns\UsesAnalyticsFilters;
 use App\Support\AnalyticsStore;
+use App\Support\EdgeLogRow;
 use Filament\Widgets\Widget;
 use Throwable;
 
@@ -52,7 +53,7 @@ class AnalyticsRecentLogs extends Widget
             return [...$base, 'state' => 'expired'];
         }
         try {
-            $result = app(AnalyticsStore::class)->logs($scope['domains'], $raw, $stream, null);
+            $result = app(AnalyticsStore::class)->withinWidgetBudget()->logs($scope['domains'], $raw, $stream, null);
         } catch (Throwable) {
             return [...$base, 'state' => 'unavailable'];
         }
@@ -69,12 +70,6 @@ class AnalyticsRecentLogs extends Widget
     /** One short reason for an error or security event, in words. */
     public function reason(array $row): ?string
     {
-        foreach (['origin_error', 'tls_error', 'security_reason'] as $key) {
-            if (filled($row[$key] ?? null)) {
-                return str((string) $row[$key])->replace('_', ' ')->ucfirst()->toString();
-            }
-        }
-
-        return filled($row['waf_action'] ?? null) && ($row['waf_action'] ?? '') !== 'pass' ? 'WAF '.$row['waf_action'] : null;
+        return EdgeLogRow::reason($row);
     }
 }

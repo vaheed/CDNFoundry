@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Refresh explicitly labelled review fixtures on the local development Compose stack."""
+import argparse
+import json
+import pathlib
+import re
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+COMPOSE = ['docker', 'compose', '-f', str(ROOT / 'compose.dev.yml')]
+NAMES = {'review-populated.invalid', 'review-empty.invalid'}
+
+
+def run(args, data=None):
+    return subprocess.run(args, input=data, text=True, capture_output=True, check=True, cwd=ROOT, timeout=120).stdout
+
+
+def fixtures(*args):
+    output = run([*COMPOSE, 'exec', '-T', 'core', 'php', 'artisan', 'cdnf:development:review', *args])
+    rows = json.loads(output.strip())
+    if not isinstance(rows, list) or len(rows) > 2 or not all(
+        isinstance(r, dict) and r.get('name') in NAMES and type(r.get('id')) is int and r['id'] > 0
+        for r in rows
+    ):
+        raise RuntimeError('Unexpected fixture identity; telemetry was not changed.')
+    return rows
+
+
+def sql(query):
+    return run([*COMPOSE, 'exec', '-T', 'clickhouse', 'clickhouse-client', '--user', 'cdnf', '--password', 'cdnf-dev-only', '--multiquery'], query)
+
+
+def refresh(rows, remove=False):
+    if not rows:
+        return
+    ids = ','.join(str(r['id']) for r in rows)
+    tables = sql("SELECT name FROM system.tables WHERE database = 'cdnf' AND engine LIKE '%MergeTree' AND name IN (SELECT table FROM system.columns WHERE database = 'cdnf' AND name = 'domain_id') LIMIT 100 FORMAT JSONEachRow")
+    if len(tables.splitlines()) >= 100:
+        raise RuntimeError('The fixture table inventory exceeded its bound; cleanup stopped.')
+    for line in tables.splitlines():
+        table = json.loads(line)['name']
+        if not isinstance(table, str) or not re.fullmatch(r'[a-z_][a-z0-9_]*', table):
+            raise RuntimeError('Unexpected telemetry table name; cleanup stopped.')
+        sql(f'ALTER TABLE cdnf.{table} DELETE WHERE domain_id IN ({ids}) SETTINGS mutations_sync=2;')
+    if remove:
+        return
+    populated = next(r for r in rows if r['name'] == 'review-populated.invalid')
+    # Twenty-five blocks and a subsequent challenge solve produce an episode and one candidate.
+    events = [{
+        'occurred_at': 'PLACEHOLDER', 'domain_id': populated['id'], 'hostname': populated['name'],
+        'method': 'GET', 'path': '/review', 'status': 403 if i < 25 else 200,
+        'security_action': 'block' if i < 25 else 'allow',
+        'security_reason': 'custom_rule_block' if i < 25 else 'challenge_solved',
+        'client_key': 'review-client', 'client_ip': '2001:db8::1',
+        'user_agent': 'CDNFoundry development review fixture', 'event_type': 'request',
+        'edge_id': 'review-fixture', 'country': 'DE', 'continent': 'EU',
+        'request_id': f'review-{i:04}',
+    } for i in range(26)]
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for i, event in enumerate(events):
+        event['occurred_at'] = (now - datetime.timedelta(seconds=600-i)).strftime('%Y-%m-%d %H:%M:%S.000')
+    sql('INSERT INTO cdnf.edge_events FORMAT JSONEachRow\n' + '\n'.join(json.dumps(e) for e in events))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--user-id', type=int, help='also assign fixtures to this existing domain user')
+    parser.add_argument('--remove', action='store_true')
+    args = parser.parse_args()
+    rows = fixtures('--inspect') if args.remove else fixtures(*([f'--user-id={args.user_id}'] if args.user_id else []))
+    refresh(rows, args.remove)
+    if args.remove:
+        fixtures('--remove')
+        print('Development review fixtures and their telemetry removed.')
+    else:
+        for row in rows:
+            for tab in ['events', 'firewall', 'scripts']:
+                print(f"{row['name']}: /admin/domains/{row['id']}?relation={tab}")
+        print('Synthetic telemetry refreshed. These domains have no DNS records, routing or certificates.')
+
+
+if __name__ == '__main__':
+    main()
