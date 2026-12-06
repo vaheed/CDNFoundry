@@ -2,5 +2,5 @@
 
 return [
     // Must equal the repository VERSION file; `make version-check` enforces it.
-    'version' => '2.3.0',
+    'version' => '2.3.1',
 ];
