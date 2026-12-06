@@ -7,6 +7,17 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-06
+
+A test-only patch release. No product behaviour changes.
+
+### Fixed
+
+- The isolated-PostgreSQL qualification scripts stubbed only `delegation()` on the nameserver resolver, so after 2.3.1 made
+  the allocation job ask for the delegation without requiring one, the stub fell through to the real lookup and shelled out to
+  `delv` and `dig`, which have no answer in an isolated test. Both stubs now answer `delegationOrNone()` as well. CI on the
+  2.3.1 push caught this.
+
 ## [2.3.1] - 2026-12-06
 
 A patch release from a platform audit against the staging fleet. Every fix was reproduced on the running fleet or in a real
