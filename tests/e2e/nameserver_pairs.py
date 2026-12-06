@@ -88,6 +88,8 @@ def allocate(domain_id: int, parent: list[str]) -> None:
     tinker(f"""
 app()->bind(App\\Support\\NameserverResolver::class, fn () => new class extends App\\Support\\NameserverResolver {{
     public function delegation(string $domain): array {{ return {listing}; }}
+    // Allocation asks for the delegation without requiring one; both answer the same here, so no lookup runs.
+    public function delegationOrNone(string $domain): array {{ return {listing}; }}
 }});
 (new App\\Jobs\\AllocateNameserverPair({domain_id}))->handle(app(App\\Support\\NameserverResolver::class), app(App\\Support\\DomainNameserverVerification::class));
 """)

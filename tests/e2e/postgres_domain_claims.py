@@ -322,6 +322,13 @@ if ($mode === 'init') {
         {
             return ['ns1.registrar.test', 'ns2.registrar.test'];
         }
+
+        // Allocation asks for the delegation without requiring one. Both answer the same here, so the
+        // allocation never shells out to delv or dig, which have no answer in an isolated test.
+        public function delegationOrNone(string $domain): array
+        {
+            return ['ns1.registrar.test', 'ns2.registrar.test'];
+        }
     });
     $domain = App\Models\Domain::findOrFail((int) $argv[2]);
     App\Models\Operation::query()->where('type', 'domain.nameservers_verify')->where('input->domain_id', $domain->id)
