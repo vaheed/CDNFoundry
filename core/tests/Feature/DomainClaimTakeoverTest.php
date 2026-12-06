@@ -148,7 +148,7 @@ class DomainClaimTakeoverTest extends TestCase
         $domain = Domain::createPendingFor(User::factory()->create(), 'unknown.example.com');
         $resolver = new class extends NameserverResolver
         {
-            public function delegation(string $domain): array
+            public function delegationOrNone(string $domain): array
             {
                 throw new \RuntimeException('Parent authorities disagree on the delegation. Retry after propagation.');
             }

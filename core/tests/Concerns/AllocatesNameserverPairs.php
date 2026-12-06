@@ -27,6 +27,11 @@ trait AllocatesNameserverPairs
             {
                 return $this->delegation;
             }
+
+            public function delegationOrNone(string $domain): array
+            {
+                return $this->delegation;
+            }
         };
     }
 }

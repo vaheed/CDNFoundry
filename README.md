@@ -55,9 +55,10 @@ flowchart LR
     Operator["Panels or API"] --> Control["Laravel control plane"]
     Control --> State[("PostgreSQL desired state")]
     Control --> Workers["Background workers"]
-    Workers --> DNS["Private PowerDNS"]
+    Workers --> Primary["Hidden PowerDNS primary"]
     Workers --> Agent["Edge agents"] --> Cells["OpenResty cells"]
-    Resolver["DNS resolver"] --> DNSdist["Public DNSdist"] --> DNS
+    Secondary["PowerDNS secondary"] -->|"TSIG-signed AXFR"| Primary
+    Resolver["DNS resolver"] --> DNSdist["Public DNSdist"] --> Secondary
     Visitor["HTTP or HTTPS visitor"] --> Gateway["Edge gateway"] --> Cells
     Cells --> Origin["Validated origin"]
     Cells -.-> Vector["Vector"] --> Analytics[("ClickHouse")]
@@ -66,8 +67,11 @@ flowchart LR
 
 A CDN caches content at points of presence (PoPs) while your origin hosts the
 application. The control plane stores desired state and publishes validated
-revisions asynchronously. DNS and HTTP traffic use local runtime state and keep
-serving through a control-plane outage. An invalid replacement keeps the last
+revisions asynchronously. It writes zones to one hidden PowerDNS primary beside
+it on the control host, never to a DNS node; each node runs a secondary that
+pulls the raised serial itself over a TSIG-signed transfer, and DNSdist answers
+the public query in front of it. DNS and HTTP traffic use local runtime state and
+keep serving through a control-plane outage. An invalid replacement keeps the last
 valid configuration active. Fleet maintains infrastructure; domains and traffic
 policy stay in the panels and API.
 
@@ -98,6 +102,8 @@ Fleet web is a local page that installs and manages your hosts. It runs on your 
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
 (Python 3.12 or higher is recommended).
 
+![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
+
 ```sh
 git clone https://github.com/vaheed/CDNFoundry.git
 cd CDNFoundry
@@ -121,13 +127,19 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release: 2.3
+## Current release: 2.3.1
 
-Release 2.3 lets usage history live on its own PostgreSQL server (a `usage` node role or a server you operate), and lets the
-control database run on a server you operate too, chosen with `configure-database`. Operations that never finish now close after
-3 days and failed ones are pruned after 14. It also fixes cell and telemetry defects: `Retry-After` on contained clients, country
-and address on early refusals, WebSocket upgrades, and the rejected-telemetry alert. It passed local qualification and has not
-yet run on a staging fleet, so stage it before production. Read the [2.3.0 release notes](docs/operations/releases/v2.3.0.md),
+Release 2.3.1 is a patch release from a platform audit run against a staging fleet. It fixes two administrator endpoints that
+answered 500 (the routing view and the DNS deployment lists), a nameserver pair that could not be allocated for a name the
+parent has not delegated, a production cache build that could never succeed (so every control-plane request ran uncached at
+roughly three times the CPU cost), and an origin `Alt-Svc: h3` header the edge passed on although the cells serve TCP only.
+Each fix was reproduced before it was made and carries a regression test. It passed local qualification and the fixes are not
+yet deployed to a staging fleet, so stage this release before production. Read the
+[2.3.1 release notes](docs/operations/releases/v2.3.1.md).
+
+Release 2.3.0 let usage history live on its own PostgreSQL server (a `usage` node role or a server you operate), and let the
+control database run on a server you operate too, chosen with `configure-database`. Operations that never finish close after
+3 days and failed ones are pruned after 14. Read the [2.3.0 release notes](docs/operations/releases/v2.3.0.md),
 [Dedicated usage database](docs/operations/usage-database.md) and [Remote PostgreSQL](docs/operations/remote-databases.md). Release 2.2
 added edge security, attack investigation, the origin probe worker and counter-backed usage; see its
 [release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.

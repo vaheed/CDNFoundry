@@ -1509,7 +1509,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\DnsDeploymentResource\:\:\$cluster\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 2
 			path: app/Http/Resources/DnsDeploymentResource.php
 
 		-
@@ -1539,7 +1539,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\DnsDeploymentResource\:\:\$domain\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Http/Resources/DnsDeploymentResource.php
 
 		-

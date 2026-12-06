@@ -10,16 +10,22 @@ separate DNS, edge, and monitoring services. PostgreSQL stores the desired
 state. You can rebuild everything else: PowerDNS data, signed edge artifacts,
 runtime snapshots, cache contents, ClickHouse events, and aggregates.
 
+Laravel never writes to a DNS node. It writes zones to one hidden PowerDNS
+primary that runs beside it on the control host and answers no public query.
+Each DNS node runs a PowerDNS secondary that pulls those zones itself over
+TSIG-signed transfers, and DNSdist answers the public query in front of it.
+
 ```mermaid
 flowchart LR
-    subgraph Management["Management plane"]
+    subgraph Management["Management plane (control host)"]
       UI["Panels + API"] --> App["Laravel + workers"]
       App --> State[("PostgreSQL + Valkey")]
       EdgeControl["edge-control"] --> App
+      Primary["Hidden PowerDNS primary"]
     end
 
     subgraph Runtime["Traffic planes"]
-      DNS["DNSdist → PowerDNS"]
+      Secondary["PowerDNS secondary"] --> DNS["DNSdist"]
       Agent["Edge agent"] --> Edge["Gateway + bounded cells"]
     end
 
@@ -29,7 +35,8 @@ flowchart LR
     end
 
     Agent -->|"outbound mTLS"| EdgeControl
-    App -->|"revisioned reconciliation"| DNS
+    App -->|"revisioned reconciliation"| Primary
+    Primary -->|"TSIG-signed AXFR, node pulls"| Secondary
     DNS -. "telemetry" .-> Collect
     Edge -. "telemetry" .-> Collect
     State -. "sanitized metadata" .-> Grafana
@@ -55,7 +62,7 @@ become unreachable exactly when you need it to repair DNS.
 | --- | --- | --- |
 | Management | Laravel, Filament, Horizon, scheduler | Authorization, validation, desired state, operations, reconciliation |
 | Durable control data | PostgreSQL, Valkey | Desired state, audit, operation records, queues, sessions, cache |
-| Authoritative DNS | DNSdist, PowerDNS, PowerDNS PostgreSQL | Public DNS ingress and private authoritative answers |
+| Authoritative DNS | Hidden PowerDNS primary and its PostgreSQL on the control host; a PowerDNS secondary and DNSdist on each DNS node | Public DNS ingress and private authoritative answers from transferred zones |
 | Edge HTTP | Edge agent, edge gateway, bounded OpenResty cells | Artifact activation, destination/Host/SNI routing, TLS selection, proxying, cache, security |
 | Observability | Vector, host log collectors, ClickHouse, Loki, Prometheus, Alertmanager, Grafana | Bounded event delivery, analytics, operational logs, metrics, alerts, read-only operator diagnosis |
 | Notifications | `notifier`, `log-pusher` | The only senders to chat, webhook and customer log endpoints, each on its own queue lane |
@@ -117,7 +124,8 @@ while it answers a visitor's DNS or HTTP request.
 | Failure | Existing traffic | Management/recovery |
 | --- | --- | --- |
 | Laravel or PostgreSQL unavailable | DNS and HTTP continue from active runtime | UI, mutations, and reconciliation pause |
-| One PowerDNS target fails | Other authoritative targets keep answering | The failed target keeps its last valid zone |
+| One DNS node fails | The other nodes keep answering their transferred zones | The failed node keeps its last valid zone and transfers again when it returns |
+| The hidden PowerDNS primary fails | Every DNS node keeps answering from the zones it already holds | New zone revisions wait; nothing is removed |
 | Invalid edge artifact | The active cell keeps serving | CDNFoundry rejects the candidate and records the failure |
 | ClickHouse or Vector unavailable | DNS and HTTP continue | Analytics becomes partial or unavailable |
 | Grafana or Prometheus unavailable | DNS and HTTP continue | Dashboards or alert rules stop working; the source data is unchanged |

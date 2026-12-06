@@ -471,7 +471,12 @@ class EdgeProxyTest extends TestCase
         ]]])->assertOk();
         $this->assertSame('unhealthy', $domain->dnsRecords()->findOrFail($record)->origin_signals['primary']['passive']['status']);
         $this->assertSame($artifactCount, EdgeArtifact::query()->where('domain_id', $domain->id)->count());
-        $this->actingAs($admin)->getJson('/api/admin/edge-routing')->assertOk()->assertJsonPath('data.global.0.id', $id);
+        // Columns are projected by name: a stale name would read back as the literal string under SQLite and
+        // fail only against PostgreSQL, so the routing row is pinned to the columns the edges table has.
+        $this->actingAs($admin)->getJson('/api/admin/edge-routing')->assertOk()->assertJsonPath('data.global.0.id', $id)
+            ->assertJsonStructure(['data' => ['global' => [['id', 'name', 'country_code', 'continent_code', 'last_heartbeat_at']]]]);
+        $routing = $this->actingAs($admin)->getJson('/api/admin/edge-routing')->json('data.global.0');
+        $this->assertSame(['id', 'name', 'country_code', 'continent_code', 'last_heartbeat_at'], array_keys($routing));
         $this->actingAs($admin)->postJson("/api/admin/edge-cells/{$cell->id}/drain")->assertAccepted();
         $this->assertTrue($cell->refresh()->drained);
         $this->actingAs($admin)->postJson("/api/admin/edge-cells/{$cell->id}/undrain")->assertAccepted();

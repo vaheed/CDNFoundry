@@ -31,7 +31,7 @@ class EdgeOperationsController extends Controller
     {
         $page = Edge::query()->readyForTraffic()
             ->orderBy('country_code')->orderBy('continent_code')->orderBy('id')
-            ->cursorPaginate(250, ['id', 'name', 'country_code', 'continent_code', 'ipv4', 'ipv6', 'last_heartbeat_at']);
+            ->cursorPaginate(250, ['id', 'name', 'country_code', 'continent_code', 'last_heartbeat_at']);
         $edges = $page->getCollection();
 
         return response()->json(['data' => [

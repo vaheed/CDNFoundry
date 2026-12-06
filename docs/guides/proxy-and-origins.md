@@ -320,6 +320,13 @@ headers. It bounds request and response buffering, temporary storage, and origin
 connections. See [Cache and purge](cache.md) for cache admission and stale
 behavior.
 
+The cells serve HTTP/1.1 and HTTP/2 over TCP. They have no HTTP/3 listener, so an
+`Alt-Svc` header from the origin is removed before the response is cached or sent
+on: it advertises the origin's own protocols, and a visitor that believed it would
+spend a failed QUIC attempt on every request for the advertised lifetime. Set
+`Alt-Svc` with a [response header rule](request-rules.md) if you front the edge
+with something that does answer on UDP.
+
 ## Pages the edge writes itself
 
 When the edge refuses a request or cannot complete it, it answers with one small neutral page instead of the web

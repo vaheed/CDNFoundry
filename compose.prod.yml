@@ -152,7 +152,11 @@ x-core: &core
   restart: unless-stopped
   stop_grace_period: 60s
   read_only: true
-  tmpfs: [/tmp]
+  # Laravel's and Filament's caches are built at start into this container's own bootstrap/cache. The rootfs is read
+  # only, so that directory is a private tmpfs: without it `artisan optimize` cannot write and every request runs uncached.
+  tmpfs:
+    - /tmp
+    - /app/bootstrap/cache:rw,noexec,nosuid,size=16m,mode=1777
   volumes:
     # Runtime storage is initialized by the entrypoint. Disabling Docker's
     # automatic copy-up prevents concurrent control-plane workers from racing

@@ -67,14 +67,46 @@ Successful JSON responses normally contain:
 }
 ```
 
-A resource collection may use Laravel's resource envelope instead. Export
+A resource collection uses Laravel's resource envelope instead. Export
 endpoints return JSON, CSV, or BIND text, as the feature guide describes.
 
 ## Cursor pagination
 
-Lists use opaque cursor pagination. Follow the response's `links.next`, or
-pass the returned cursor as `?cursor=...`. Do not build or decode a cursor
-yourself, because its format can change.
+Lists use opaque cursor pagination. Pass the returned cursor as `?cursor=...`.
+Do not build or decode a cursor yourself, because its format can change.
+
+Where the cursor appears depends on which envelope the endpoint uses. Read both
+places rather than assuming one:
+
+```json
+{
+  "data": [],
+  "links": { "next": "https://control.example.com/api/domains?cursor=..." },
+  "meta": { "per_page": 50, "next_cursor": "...", "prev_cursor": null }
+}
+```
+
+A resource collection, such as `GET /api/domains`, puts the next page in
+`links.next` and the cursor in `meta.next_cursor`.
+
+```json
+{
+  "data": {
+    "data": [],
+    "per_page": 100,
+    "next_cursor": "...",
+    "next_page_url": "https://control.example.com/api/admin/edges?cursor=...",
+    "prev_cursor": null,
+    "prev_page_url": null
+  }
+}
+```
+
+Several operational administrator lists return the paginator inside `data`
+instead: the rows are `data.data` and the next page is `data.next_cursor` or
+`data.next_page_url`, with no top-level `links`. These are the edge, edge pool,
+edge deployment, edge cell, platform ruleset, fleet rollout, report, usage,
+WAF, domain security rule and client script lists.
 
 ## Idempotency
 

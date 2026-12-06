@@ -14,14 +14,28 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class DnsOperationController extends Controller
 {
+    /**
+     * A retiring domain keeps its deployment rows until the tombstone is served, and the domain row is
+     * soft deleted meanwhile, so both lists read the domain with its trashed rows included.
+     *
+     * @return array<string, \Closure>
+     */
+    private static function relations(): array
+    {
+        return [
+            'domain' => fn ($query) => $query->withTrashed()->select(['id', 'name']),
+            'cluster' => fn ($query) => $query->select(['id', 'name', 'location']),
+        ];
+    }
+
     public function deployments(): AnonymousResourceCollection
     {
-        return DnsDeploymentResource::collection(DnsDeployment::query()->with(['domain:id,name', 'cluster:id,name,location'])->orderBy('id')->cursorPaginate(50));
+        return DnsDeploymentResource::collection(DnsDeployment::query()->with(self::relations())->orderBy('id')->cursorPaginate(50));
     }
 
     public function failures(): AnonymousResourceCollection
     {
-        return DnsDeploymentResource::collection(DnsDeployment::query()->with(['domain:id,name', 'cluster:id,name,location'])
+        return DnsDeploymentResource::collection(DnsDeployment::query()->with(self::relations())
             ->where('status', 'failed')->orderBy('id')->cursorPaginate(50));
     }
 

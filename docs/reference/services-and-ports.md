@@ -104,6 +104,23 @@ you need the control database, its encryption and signing keys, and your
 externally stored TLS material. The PowerDNS database and the edge snapshots
 can be rebuilt, but keeping them makes recovery faster.
 
+## Container filesystems
+
+Every production service runs with a read-only root filesystem and gets a
+private tmpfs for the paths it has to write. The five PHP services (`core`,
+`horizon`, `scheduler`, `notifier`, `log-pusher`) also mount a 16 MB tmpfs at
+`/app/bootstrap/cache`. Each container builds Laravel's configuration, route
+and event caches and Filament's component and icon caches there when it starts,
+from its own environment, and the caches disappear with the container. Without
+that mount `php artisan optimize` cannot write its files, the container reports
+`Laravel caches could not be built; serving without them.` and then serves every
+request uncached, which costs roughly three times the CPU per request.
+
+Nothing in `config/` may hold an object or a closure, because
+`php artisan config:cache` writes the whole configuration with `var_export` and
+reads it back. A validation rule that needs an object is named in configuration
+by its class and instantiated where the rules are read.
+
 ## Development services
 
 The development stack adds persistent dependency and bootstrap volumes and two

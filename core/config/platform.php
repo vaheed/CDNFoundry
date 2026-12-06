@@ -207,7 +207,7 @@ return [
                     'description' => 'The master switch for public and diagnostic headers. Reserved prefix headers from clients, origins and rules are always removed.',
                     'rules' => ['required', 'boolean'],
                 ],
-                'prefix' => ['type' => 'text', 'label' => 'Header prefix', 'default' => 'cdnf-', 'placeholder' => 'edge-', 'description' => 'Lowercase words joined by hyphens, ending in a hyphen. With edge- the headers are edge-ray, edge-cache-status, edge-pop and edge-mitigated. A change reaches every cell without a restart.', 'rules' => ['required', 'string', new PublicHeaderPrefix]],
+                'prefix' => ['type' => 'text', 'label' => 'Header prefix', 'default' => 'cdnf-', 'placeholder' => 'edge-', 'description' => 'Lowercase words joined by hyphens, ending in a hyphen. With edge- the headers are edge-ray, edge-cache-status, edge-pop and edge-mitigated. A change reaches every cell without a restart.', 'rules' => ['required', 'string', PublicHeaderPrefix::class]],
                 'show_pop_location' => [
                     'type' => 'boolean', 'label' => 'Show serving PoP location', 'default' => false,
                     'description' => 'Send the serving PoP country code. Private host, cell and pool names stay hidden.',

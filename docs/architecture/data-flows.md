@@ -22,7 +22,7 @@ sequenceDiagram
     end
     box DNS host
       participant D as DNSdist
-      participant P as PowerDNS
+      participant P as PowerDNS secondary
       participant M as Local MMDB
       participant V as Vector
     end
@@ -39,7 +39,9 @@ sequenceDiagram
 
 1. A resolver (the DNS server that answers for end users) sends a UDP or TCP query to DNSdist.
 2. DNSdist picks the first available private PowerDNS backend.
-3. PowerDNS answers from its own zone data. The control plane built that data earlier.
+3. PowerDNS answers from its own local zone data. That node is a secondary: it pulled the
+   zone from the hidden primary on the control host over a TSIG-signed transfer. It does not
+   query the control plane, the primary, or any other node while it answers.
 4. For a Geo-DNS record, PowerDNS looks up the client in a local GeoIP file (MMDB). It also uses the EDNS Client Subnet when the resolver sends one.
 5. After answering, DNSdist sends a best-effort dnstap event (a DNS query log record) to Vector.
 
@@ -126,7 +128,10 @@ flowchart LR
 1. The API or an admin or domain panel action checks permission, validates the input, and saves the new desired state.
 2. In the same database transaction, CDNFoundry raises the revision number and writes an audit event.
 3. After the commit, one unique job renders DNS record sets or an edge snapshot (the full runtime configuration of an edge). The render is deterministic.
-4. The target (PowerDNS or an edge agent) validates the candidate and activates it.
+4. The target validates the candidate and activates it. For DNS the target is the hidden
+   PowerDNS primary beside Laravel on the control host, reached over its private API; the DNS
+   nodes then pull the raised serial themselves over TSIG-signed transfers. For HTTP the target
+   is an edge agent, which pulls its artifact over its own outbound control connection.
 5. Deployment rows, tasks, and the operation record that the target acknowledged the revision, or that it failed.
 
 A job that finds a newer revision skips its work. A candidate that fails validation or activation never replaces the active state, so the previous valid state keeps serving. The HTTP request that started the change returns before any of this runs; the caller follows the operation ID.
@@ -163,8 +168,8 @@ sequenceDiagram
       participant CP as Control worker
       participant DNS as Desired DNS
     end
-    box External systems
-      participant PDNS as PowerDNS targets
+    box Fleet and external systems
+      participant PDNS as Hidden PowerDNS primary
       participant CA as ACME CA
       participant Edge as Edge agents
     end
@@ -182,7 +187,7 @@ sequenceDiagram
 1. An active domain with verified nameservers gains its first proxied hostname.
 2. A bounded certificate job creates or reuses the ACME account. ACME is the protocol certificate authorities (CAs) use to issue certificates automatically.
 3. The job adds DNS-01 challenge TXT records to the desired DNS state, and the normal DNS flow publishes them.
-4. The job tells the CA to validate only after the DNS targets acknowledge the revision.
+4. The job tells the CA to validate only after the primary acknowledges the revision, so the DNS nodes can transfer the challenge record before the CA looks for it.
 5. CDNFoundry validates the returned key and chain, encrypts and stores the private key, and includes the certificate in a new edge revision.
 6. A later DNS revision removes the challenge records.
 

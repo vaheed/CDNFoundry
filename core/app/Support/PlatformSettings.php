@@ -9,6 +9,7 @@ use App\Models\Operation;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -86,6 +87,20 @@ final class PlatformSettings
         return (int) $this->get($group, $key);
     }
 
+    /**
+     * The validation rules of one field. A rule that needs an object is named by its class, because configuration has to
+     * stay serializable for `config:cache`; the instance is made here, where the rules are used.
+     *
+     * @return array<int, mixed>
+     */
+    public static function fieldRules(array $field): array
+    {
+        return array_map(
+            fn (mixed $rule): mixed => is_string($rule) && is_a($rule, ValidationRule::class, true) ? new $rule : $rule,
+            $field['rules'],
+        );
+    }
+
     public function validate(string $group, array $input): array
     {
         $definition = $this->definition($group);
@@ -94,7 +109,7 @@ final class PlatformSettings
         if ($unknown !== []) {
             throw ValidationException::withMessages(['values' => 'Unknown setting fields: '.implode(', ', $unknown).'.']);
         }
-        $rules = collect($definition['fields'])->mapWithKeys(fn (array $field, string $key): array => [$key => $field['rules']])->all();
+        $rules = collect($definition['fields'])->mapWithKeys(fn (array $field, string $key): array => [$key => self::fieldRules($field)])->all();
         foreach ($definition['fields'] as $key => $field) {
             if (in_array($field['type'], ['cidr_list', 'ip_list', 'choice_list'], true)) {
                 $rules["{$key}.*"] = ['required', 'string', 'max:64'];

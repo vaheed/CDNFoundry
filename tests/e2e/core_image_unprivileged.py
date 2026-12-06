@@ -13,6 +13,10 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IMAGE = os.environ.get('CDNF_CORE_IMAGE', 'cdnfoundry-dev-core:latest')
 CAPS = ['--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'SETGID', '--cap-add', 'SETUID', '--security-opt', 'no-new-privileges:true']
+# The production stack runs the core image with a read-only rootfs, so the cache check runs that way too: a cache
+# directory on the rootfs makes `artisan optimize` fail, and the container then serves every request uncached.
+PRODUCTION_FILESYSTEM = ['--read-only', '--tmpfs', '/tmp', '--tmpfs', '/app/storage:rw,size=64m,mode=1777',
+                         '--tmpfs', '/app/bootstrap/cache:rw,noexec,nosuid,size=16m,mode=1777']
 MOUNTS = ['-v', f'{ROOT}/core/docker/php/entrypoint.sh:/ep:ro', '-v', f'{ROOT}/core/docker/php/cdnfoundry.ini:/usr/local/etc/php/conf.d/zz-cdnfoundry.ini:ro']
 
 
@@ -52,7 +56,7 @@ def main() -> None:
 
     # A production container builds Laravel's and Filament's caches as www-data before its command runs; elsewhere it does not.
     caches = ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php', 'bootstrap/cache/events.php', 'bootstrap/cache/blade-icons.php']
-    production = docker('run', '--rm', *CAPS, *MOUNTS, '-e', 'APP_ENV=production', '--entrypoint', 'sh', IMAGE, '/ep',
+    production = docker('run', '--rm', *CAPS, *MOUNTS, *PRODUCTION_FILESYSTEM, '-e', 'APP_ENV=production', '--entrypoint', 'sh', IMAGE, '/ep',
                         'sh', '-c', 'test -f vendor/autoload.php && stat -c "%U %n" ' + ' '.join(caches) + '; ls bootstrap/cache', check=False)
     built = [line for line in production.stdout.split('\n') if line.startswith('www-data ')]
     if docker('run', '--rm', '--entrypoint', 'test', IMAGE, '-f', 'vendor/autoload.php', check=False).returncode == 0:
@@ -62,7 +66,7 @@ def main() -> None:
         # and keeps no partial cache.
         assert 'Laravel caches could not be built; serving without them.' in production.stderr, production.stderr
         assert 'config.php' not in production.stdout and 'routes-v7.php' not in production.stdout, production.stdout
-    local = docker('run', '--rm', *CAPS, *MOUNTS, '-e', 'APP_ENV=local', '--entrypoint', 'sh', IMAGE, '/ep',
+    local = docker('run', '--rm', *CAPS, *MOUNTS, *PRODUCTION_FILESYSTEM, '-e', 'APP_ENV=local', '--entrypoint', 'sh', IMAGE, '/ep',
                    'ls', 'bootstrap/cache').stdout.split()
     assert 'config.php' not in local and 'routes-v7.php' not in local, local
     print('production caches: built as www-data at start; none outside production')
