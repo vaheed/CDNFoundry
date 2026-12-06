@@ -96,6 +96,31 @@ class ImageReferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.validate_image_references(source.replace('cdnfoundry/core:ci', 'attacker/core:ci'), internal_core=True)
 
+    def test_only_verified_local_docs_can_be_copied(self):
+        source = 'FROM scratch\nCOPY --from=assistant-docs /guides /guides'
+        with self.assertRaises(ValueError):
+            policy.validate_image_references(source)
+        policy.validate_image_references(source, local_assistant_docs=True)
+        for invalid in (
+            'FROM assistant-docs',
+            'FROM scratch\nADD --from=assistant-docs /guide /guide',
+            'FROM scratch\nRUN --mount=type=bind,from=assistant-docs ls',
+            'ARG DOCS=assistant-docs\nFROM scratch\nCOPY --from=${DOCS} /guides /guides',
+        ):
+            with self.subTest(source=invalid), self.assertRaises(ValueError):
+                policy.validate_image_references(invalid, local_assistant_docs=True)
+
+    def test_release_plan_must_bind_the_checkout_docs_directory(self):
+        for source in ('./docs', 'docker-image://publisher/docs:latest', '../different/docs', None):
+            core = {'context': 'core', 'dockerfile': 'Dockerfile', 'target': 'production', 'contexts': {'assistant-docs': source}}
+            plan = {'target': {'core': core}}
+            with self.subTest(source=source):
+                if source == './docs':
+                    policy.validate_assistant_docs_context(plan)
+                else:
+                    with self.assertRaises(ValueError):
+                        policy.validate_assistant_docs_context(plan)
+
 
 if __name__ == '__main__':
     unittest.main()
