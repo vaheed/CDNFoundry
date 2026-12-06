@@ -32,7 +32,14 @@ test('origin details show regional health, stale and missing readings without wi
     expect(await groups.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expectAccessible(page);
     await sheet.getByRole('heading', { name: 'Primary origin', exact: true }).scrollIntoViewIfNeeded();
-    await expect(page).toHaveScreenshot('origin-health-details.png', { mask: [sheet.locator('time')] });
+    // Each reading prints as "x minutes ago", which gains a character as the run goes on and rewraps the rows under
+    // it. A mask hides those pixels but not their width, so the text itself is pinned before the shot is taken.
+    await sheet.locator('time').evaluateAll((elements) => {
+        for (const element of elements) {
+            element.textContent = '3 minutes ago';
+        }
+    });
+    await expect(page).toHaveScreenshot('origin-health-details.png');
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(row.getByRole('button', { name: 'Degraded', exact: true })).toBeFocused();
