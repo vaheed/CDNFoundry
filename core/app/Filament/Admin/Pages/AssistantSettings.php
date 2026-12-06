@@ -51,13 +51,15 @@ class AssistantSettings extends Page
         return $schema->statePath('data')->components([
             Section::make(__('Provider'))->compact()->columns(2)->schema([
                 Select::make('provider')->label(__('Provider'))->options([
-                    'openai' => 'OpenAI',
+                    'openai' => config('assistant.cloud_url') ? __('Cloud OpenAI-compatible endpoint') : 'OpenAI',
                     'private' => __('Private OpenAI-compatible endpoint'),
                 ])->required(),
                 TextInput::make('model')->label(__('Model'))->maxLength(128),
                 TextInput::make('credential')->label(__('API key'))->password()->autocomplete('new-password')->maxLength(4096)
                     ->helperText(__('Leave blank to keep the key for the current endpoint.'))->columnSpanFull(),
-                Toggle::make('external_sharing')->label(__('Allow OpenAI to process assistant context'))->columnSpanFull(),
+                Toggle::make('external_sharing')->label(config('assistant.cloud_url')
+                    ? __('Allow the cloud provider to process assistant context')
+                    : __('Allow OpenAI to process assistant context'))->columnSpanFull(),
             ]),
             Section::make(__('Access'))->compact()->schema([
                 Toggle::make('enabled')->label(__('Enable assistant')),
