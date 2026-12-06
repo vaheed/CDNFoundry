@@ -220,5 +220,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:control:enforce` | Every minute | Stop Horizon on a node that a promotion replaced |
 | `cdnf:control:observe` | Every minute | Record standby replication lag and Valkey link |
 
-Laravel's `horizon:snapshot` runs every five minutes and `model:prune` runs
-hourly. They remain unchanged because they are not CDNFoundry-owned commands.
+Laravel's `horizon:snapshot` runs every five minutes, `model:prune` runs hourly,
+`queue:prune-failed --hours=2160` runs daily at 03:50 and
+`sanctum:prune-expired --hours=24` runs daily at 03:55. They remain unchanged
+because they are not CDNFoundry-owned commands.
