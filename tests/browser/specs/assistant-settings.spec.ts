@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
 
-test('administrators can configure the disabled assistant and validate a connection request', async ({ page }) => {
+test('administrators can configure the disabled assistant and validate a connection request', async ({ page }, testInfo) => {
     await signIn(page, 'admin', 'admin@browser.test', adminPassword);
     await page.goto('/admin/assistant-settings');
     await settle(page);
@@ -16,15 +16,54 @@ test('administrators can configure the disabled assistant and validate a connect
     await page.getByTestId('assistant-test-connection').click();
     await expect(page.getByText('Save a model and the required credential before testing the provider.')).toBeVisible();
 
-    await page.getByRole('textbox', { name: 'Model', exact: true }).fill('browser-test-model');
+    const model = page.getByRole('textbox', { name: 'Model', exact: true });
+    const roleControls = ['Allow OpenAI to process assistant context', 'Allow administrators', 'Allow domain users'];
+    const limits = [
+        ['Request timeout (seconds)', '15', '20'],
+        ['Daily requests', '100', '90'],
+        ['Daily requests per user', '10', '7'],
+        ['Daily token budget', '100000', '80000'],
+    ];
+    const exerciseControls = testInfo.project.name === 'light-desktop';
+    if (exerciseControls) {
+        const provider = page.getByRole('combobox', { name: 'Provider' });
+        await provider.selectOption('private');
+        await expect(provider).toHaveValue('private');
+        await provider.selectOption('openai');
+        const enabled = page.getByRole('switch', { name: 'Enable assistant' });
+        await enabled.focus();
+        await enabled.press('Space');
+        await expect(enabled).toBeChecked();
+        await page.getByTestId('assistant-save').click();
+        await expect(page.getByText('Save the provider settings and run a successful connection test before enabling the assistant.')).toBeVisible();
+        await enabled.press('Space');
+        await expect(enabled).not.toBeChecked();
+        for (const name of roleControls) await page.getByRole('switch', { name }).click();
+        for (const [name, , value] of limits) await page.getByRole('spinbutton', { name, exact: true }).fill(value);
+    }
+
+    await model.fill('browser-test-model');
     await page.getByLabel('API key').fill('generated-browser-test-key');
     await page.getByTestId('assistant-save').click();
     await expect(page.getByText('Assistant settings saved')).toBeVisible();
     await expect(page.getByLabel('API key')).toHaveValue('');
-    await expect(page.getByRole('textbox', { name: 'Model', exact: true })).toHaveValue('browser-test-model');
-    await page.getByRole('textbox', { name: 'Model', exact: true }).clear();
+    await expect(model).toHaveValue('browser-test-model');
+    if (exerciseControls) {
+        await page.reload();
+        for (const name of roleControls) {
+            const control = page.getByRole('switch', { name });
+            await expect(control).toBeChecked();
+            await control.click();
+        }
+        for (const [name, initial, value] of limits) {
+            const control = page.getByRole('spinbutton', { name, exact: true });
+            await expect(control).toHaveValue(value);
+            await control.fill(initial);
+        }
+    }
+    await model.clear();
     await page.getByTestId('assistant-save').click();
-    await expect(page.getByRole('textbox', { name: 'Model', exact: true })).toHaveValue('');
+    await expect(model).toHaveValue('');
 });
 
 test('domain users cannot access assistant settings', async ({ page }, testInfo) => {
