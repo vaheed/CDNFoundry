@@ -27,7 +27,7 @@ use Throwable;
 
 final class SystemHealth
 {
-    public const QUEUES = ['interactive', 'dns', 'edge', 'verification', 'tls', 'purge', 'bulk_maintenance', 'notifications', 'log-push'];
+    public const QUEUES = ['interactive', 'dns', 'edge', 'verification', 'tls', 'purge', 'bulk_maintenance', 'assistant', 'notifications', 'log-push'];
 
     public const PUBLIC_CACHE_KEY = 'service_health:public_snapshot';
 
