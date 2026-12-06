@@ -7,6 +7,40 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-06
+
+A patch release from a platform audit against the staging fleet. Every fix was reproduced on the running fleet or in a real
+cell, carries a regression test, and was qualified locally. **The fixes are not yet deployed to the staging fleet**, which
+still runs the published release; see the [release notes](docs/operations/releases/v2.3.1.md).
+
+### Fixed
+
+- The administrator routing view answered 500: it selected `ipv4` and `ipv6` columns the `edges` table does not have.
+- The administrator DNS deployment and failed-deployment lists answered 500 while a domain retired, because the deployment
+  rows outlive the soft-deleted domain row they point at. Both lists now read the domain with its trashed rows included, and
+  the resource keeps the stored identifiers when a row has gone.
+- A nameserver pair could not be allocated for a name the parent has not delegated yet: there was no current delegation for a
+  new pair to differ from, so allocation failed instead of choosing any pair. Verification still refuses such a name.
+- Laravel's and Filament's caches could never be built in production, so every request ran uncached at roughly three times the
+  CPU cost. A validation rule object in `config/platform.php` made `config:cache` unable to serialize the configuration, and
+  `/app/bootstrap/cache` sat on the read-only root filesystem with nowhere to write. The rule is now named by its class and
+  instantiated where the rules are read, and the five PHP services get a private 16 MB tmpfs for that directory.
+- An origin's `Alt-Svc: h3` header reached visitors although the cells have no QUIC listener, so every browser that honoured
+  it spent a failed QUIC attempt on each request for the advertised lifetime. It is now hidden at the origin hop and at the
+  visitor hop. A response header rule can still set it on purpose.
+
+### Documentation
+
+- The architecture and concept pages showed the control plane writing revisions into each DNS node's PowerDNS API, as if
+  PowerDNS were a remote or external system. Laravel writes to one hidden PowerDNS primary beside it on the control host, and
+  each node's secondary pulls the raised serial itself over a TSIG-signed transfer.
+- The API reference described one list envelope; the operational administrator lists return the paginator inside `data`, so the
+  cursor is `data.next_cursor` and there is no top-level `links`. Both shapes are documented, with the endpoints named.
+- The WAF ruleset version in the configuration reference matched neither the code default nor the pinned image: it is
+  `owasp-crs/4.30.0-modsecurity/3.0.17`.
+- The container filesystems and the configuration-cache constraint are described in the services reference, the two framework
+  housekeeping schedules the scheduler runs are listed in the CLI page, and the proxy guide says the edge removes `Alt-Svc`.
+
 ## [2.3.0] - 2026-12-05
 
 Qualified locally (unit, feature, real-runtime and browser tests on a development host). Not yet run on the staging fleet; see
