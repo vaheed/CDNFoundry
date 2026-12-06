@@ -30,6 +30,8 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `EDGE_ARTIFACT_SIGNING_KEY` | control | Independent high-entropy Ed25519 signing seed |
 | `EDGE_ARTIFACT_SIGNING_NEXT_KEY` | control | Empty except during [signing-key rotation](../operations/signing-key-rotation.md): the next seed, advertised to agents before it is used |
 | `APP_URL` | control | Canonical public control-panel URL |
+| `ASSISTANT_PRIVATE_URL` | private assistant endpoint | HTTPS base URL for the private OpenAI-compatible inference service, including its API path |
+| `ASSISTANT_PRIVATE_ADDRESS` | private assistant endpoint | Exact RFC1918 IPv4 or IPv6 unique-local address assigned to the inference service |
 | `SESSION_SECURE_COOKIE` | HTTPS control | Secure-cookie flag; production default `true` |
 | `CONTROL_BIND` | control | Host publication for web; default `127.0.0.1:8080` |
 | `CONTROL_HOSTNAME` | control | Public browser/API hostname in independent management DNS |

@@ -36,6 +36,38 @@ and the allowed range. Ranges are inclusive. The API group names are `display`,
 The platform DNS zone and its nameservers have their own settings endpoint,
 `/api/admin/system/settings/dns`. This page does not cover it.
 
+## Assistant provider
+
+Open **Governance → Assistant settings** in the admin panel. The assistant and
+both role switches start disabled. Select OpenAI or the configured private
+OpenAI-compatible endpoint, enter a model and API key, then save. Leave the key
+blank on later saves to keep the key for the same endpoint. Changing the endpoint
+requires entering its key again. Private services may accept connections without
+an API key.
+
+**Test saved connection** queues a synthetic prompt on Horizon's dedicated
+`assistant` queue. The test sends no domain data and stores only status and
+latency. A successful test of the current provider configuration is required
+before enabling the assistant. OpenAI also requires the external data-sharing
+switch. Changes to the endpoint, model, key, or timeout require a new test.
+
+Private inference requires both
+[private endpoint environment variables](configuration.md#control-plane) on the
+control plane. Use a dedicated inference service and a certificate trusted by
+the control worker. The worker verifies the certificate for the configured
+hostname, pins the connection to the nominated address, and declines redirects.
+
+| Limit | Default | Allowed |
+| --- | --- | --- |
+| Request timeout | 15 seconds | 3–30 seconds |
+| Requests per UTC day | 100 | 1–10,000 |
+| Requests per user per UTC day | 10 | 1 up to the daily request limit |
+| Tokens per UTC day | 100,000 | 1,024–10,000,000 |
+
+During the foundation stage, these limits apply to connection probes. A probe
+reserves 1,024 tokens against the daily budget. The settings page does not yet
+provide a conversation interface.
+
 ## Display
 
 | Field | Default | Allowed |

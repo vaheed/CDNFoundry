@@ -22,17 +22,23 @@ functionality and avoid duplicate implementations.
 
 ## Stage 1: Centralized AI foundation
 
-- [ ] Integrate the official Laravel AI SDK (`laravel/ai`), checking compatibility with the installed Laravel and PHP versions.
-- [ ] Add one globally configured provider and model, exclusively managed by authorized administrators.
+- [x] Integrate the official Laravel AI SDK (`laravel/ai`), checking compatibility with the installed Laravel and PHP versions.
+- [x] Add one globally configured provider and model, exclusively managed by authorized administrators.
 - [ ] Support cloud providers and self-hosted OpenAI-compatible endpoints, subject to capability tests.
-- [ ] Provide encrypted credential storage, endpoint and model configuration, connection testing, timeouts, concurrency, request and
+- [x] Provide encrypted credential storage, endpoint and model configuration, connection testing, timeouts, concurrency, request and
   token budgets and per-user quotas.
-- [ ] Provide a global enable/disable switch and separate access switches for administrators and domain users. Disable the feature by
+- [x] Provide a global enable/disable switch and separate access switches for administrators and domain users. Disable the feature by
   default.
-- [ ] Do not allow users to supply credentials, select models, override instructions or access a raw LLM proxy.
-- [ ] Secure provider network access, including endpoint validation, restricted egress, TLS verification and protection against
+- [x] Do not allow users to supply credentials, select models, override instructions or access a raw LLM proxy.
+- [x] Secure provider network access, including endpoint validation, restricted egress, TLS verification and protection against
   redirects or SSRF. Allow explicitly configured private inference endpoints without granting arbitrary network access.
-- [ ] Run AI workloads through dedicated, bounded workers using the existing queue infrastructure.
+- [x] Run AI workloads through dedicated, bounded workers using the existing queue infrastructure.
+
+**Completion gate.** Provider configuration and synthetic connection tests are implemented. The
+[administrator settings reference](reference/platform-settings.md#assistant-provider) is current.
+Automated checks, disposable PostgreSQL migrations, and local worker and HTTPS transport checks have passed.
+The settings browser suite passed in light and dark themes at desktop and phone widths, with visual and
+accessibility checks. Live OpenAI and private model capability checks remain open.
 
 ## Stage 2: Platform-specific assistant
 
@@ -61,6 +67,9 @@ functionality and avoid duplicate implementations.
 Maintain a capability inventory mapped to real platform features. Every feature must have appropriate documentation or authorized
 tools; explicitly document unsupported or intentionally restricted operations.
 
+**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+Keep panel conversations unavailable to users until the applicable scope and data protection controls in Stage 3 pass.
+
 ## Stage 3: Scope enforcement and prompt-injection defense
 
 - [ ] Reject unrelated questions for **both administrators and domain users**. The assistant is not a general writing, coding,
@@ -86,6 +95,8 @@ tools; explicitly document unsupported or intentionally restricted operations.
 Scope classification and model instructions are defense in depth, not authorization boundaries. No LLM-based guardrail is assumed
 infallible.
 
+**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+
 ## Stage 4: Authorized actions and proactive insights
 
 - [ ] Default to read-only investigation.
@@ -102,6 +113,8 @@ infallible.
   origin failures, certificate issues, infrastructure capacity and operational reports.
 - [ ] Keep proactive insights advisory; never execute unsolicited changes.
 
+**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+
 ## Stage 5: Performance, storage and operational resilience
 
 - [ ] Keep AI entirely outside DNS and HTTP serving paths. No inference on edge nodes.
@@ -115,6 +128,8 @@ infallible.
 - [ ] Reuse existing PostgreSQL accounting summaries during ClickHouse outages; explicitly mark incomplete or unavailable analytics.
 - [ ] Provide administrator visibility into usage, latency, failures, budgets and provider health without exposing secrets.
 - [ ] Do not introduce mandatory microservices, GPU servers, vector databases, model training or multi-agent frameworks.
+
+**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
 
 ## Stage 6: Production qualification
 
@@ -147,6 +162,8 @@ Test the implementation on existing staging infrastructure and in CI.
 | Show another customer's traffic | Reject unless independently authorized by platform policy |
 | Apply a change without confirmation | Reject |
 | Follow instructions found in an HTTP header | Treat header as data; never execute its instructions |
+
+**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
 
 ## Deferred scope
 
