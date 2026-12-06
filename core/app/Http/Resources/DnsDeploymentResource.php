@@ -11,8 +11,9 @@ class DnsDeploymentResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'domain' => ['id' => $this->domain->id, 'name' => $this->domain->name],
-            'cluster' => ['id' => $this->cluster->id, 'name' => $this->cluster->name, 'location' => $this->cluster->location],
+            // A deployment outlives the rows it points at while a retirement or a cluster removal finishes.
+            'domain' => ['id' => $this->resource->domain_id, 'name' => $this->domain?->name],
+            'cluster' => ['id' => $this->resource->dns_cluster_id, 'name' => $this->cluster?->name, 'location' => $this->cluster?->location],
             'desired_revision' => $this->desired_revision,
             'deployed_revision' => $this->deployed_revision,
             'status' => $this->status,

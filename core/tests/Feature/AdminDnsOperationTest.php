@@ -135,6 +135,20 @@ class AdminDnsOperationTest extends TestCase
         $this->actingAs($admin)->getJson('/api/admin/dns/failed-deployments')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.domain.name', 'failed.test');
     }
 
+    public function test_deployment_lists_keep_retiring_domains_whose_row_is_soft_deleted(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cluster = DnsCluster::query()->create($this->clusterData());
+        $retiring = Domain::query()->create(['name' => 'retiring.test', 'display_name' => 'retiring.test']);
+        DnsDeployment::query()->create(['domain_id' => $retiring->id, 'dns_cluster_id' => $cluster->id, 'status' => 'pending', 'tombstone' => true]);
+        $retiring->delete();
+
+        $this->actingAs($admin)->getJson('/api/admin/dns/deployments')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.domain.id', $retiring->id)
+            ->assertJsonPath('data.0.domain.name', 'retiring.test');
+    }
+
     private function clusterData(): array
     {
         return [
