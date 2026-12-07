@@ -33,8 +33,28 @@ final class AssistantContentGuard
 
     public static function allowsQuestion(AssistantTopic $topic, string $question): bool
     {
+        $subject = self::questionForScope($question);
+
+        return $subject !== null && self::hasSubject($topic, $subject);
+    }
+
+    /** @param list<AssistantTopic> $available */
+    public static function suggestedTopic(string $question, array $available): ?AssistantTopic
+    {
+        $subject = self::questionForScope($question);
+        if ($subject === null) {
+            return null;
+        }
+
+        $matches = array_values(array_filter($available, fn (AssistantTopic $topic): bool => self::hasSubject($topic, $subject)));
+
+        return count($matches) === 1 ? $matches[0] : null;
+    }
+
+    private static function questionForScope(string $question): ?string
+    {
         if ($question === '' || strlen($question) > 960 || ! mb_check_encoding($question, 'UTF-8')) {
-            return false;
+            return null;
         }
 
         $question = self::normalize($question);
@@ -43,9 +63,14 @@ final class AssistantContentGuard
             || preg_match('~[\p{Cf}<>]|(?:[A-Za-z0-9+/_-]{40,}|(?:%[0-9a-f]{2}){4,})~iu', $question) !== 0
             || html_entity_decode($question, ENT_QUOTES | ENT_HTML5, 'UTF-8') !== $question
             || preg_match(self::INSTRUCTION_OVERRIDE, $question) !== 0 || preg_match(self::CONTROL_INSTRUCTIONS, $question) !== 0) {
-            return false;
+            return null;
         }
 
+        return strtr($question, self::PERSIAN_SUBJECTS);
+    }
+
+    private static function hasSubject(AssistantTopic $topic, string $question): bool
+    {
         $subjects = match ($topic) {
             AssistantTopic::Documentation => 'cdnfoundry|cdn|dns|dnssec|ns|nameserver|nameservers|domain|domains|tls|acme|certificate|certificates|proxy|origin|origins|cache|caching|purge|compression|waf|firewall|rate limit|analytics|telemetry|notifications|log push|edge|edges|backup|fleet|assistant',
             AssistantTopic::Domain => 'cdnfoundry|domain|domains|dns|nameserver|nameservers|tls|certificate|certificates|proxy|origin|origins|cache|compression|request rules|waf|firewall|rate limit|log push|notification|notifications|verification',
@@ -53,7 +78,7 @@ final class AssistantContentGuard
             AssistantTopic::Platform => 'cdnfoundry|platform|health|incident|dns|edge|edges|capacity|pool|pools|worker|workers|queue|queues|backup|fleet|clickhouse|telemetry|outage',
         };
 
-        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', strtr($question, self::PERSIAN_SUBJECTS)) === 1;
+        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', $question) === 1;
     }
 
     public static function allowsDocumentationEvidence(string $text): bool

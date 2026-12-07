@@ -100,14 +100,19 @@ final class Assistant extends Page
     {
         $actor = $this->actor();
         $topic = AssistantTopic::tryFrom($this->topic);
-        if ($topic === null || ! array_key_exists($this->topic, $this->topicChoices())) {
+        $topics = $this->topicChoices();
+        if ($topic === null || ! array_key_exists($this->topic, $topics)) {
             $this->addError('topic', __('Choose an available topic.'));
 
             return;
         }
         $this->validate(['question' => ['required', 'string', 'max:240']]);
-        if (! AssistantContentGuard::allowsQuestion($topic, trim($this->question))) {
-            $this->addError('question', __('Ask a CDNFoundry question for the selected topic.'));
+        $question = trim($this->question);
+        if (! AssistantContentGuard::allowsQuestion($topic, $question)) {
+            $alternative = AssistantContentGuard::suggestedTopic($question, array_map(AssistantTopic::from(...), array_keys($topics)));
+            $this->addError('question', $alternative !== null
+                ? __('Choose :topic for this question.', ['topic' => $topics[$alternative->value]])
+                : __('Ask a CDNFoundry question for the selected topic.'));
 
             return;
         }

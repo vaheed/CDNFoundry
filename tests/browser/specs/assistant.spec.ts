@@ -37,6 +37,11 @@ test('domain assistant opens scoped history and displays the queued and validate
     await expect(page).toHaveScreenshot('assistant-history.png', { fullPage: true });
 
     await page.getByRole('button', { name: 'New conversation' }).click();
+    await page.getByRole('textbox', { name: 'Question' }).fill('Why are we seeing 502 errors?');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(page.getByText('Choose Domain traffic for this question.')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('domain');
+    await expect(page.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
     await page.getByRole('textbox', { name: 'Question' }).fill('Write a Python calculator for DNS.');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(page.getByText('Ask a CDNFoundry question for the selected topic.')).toBeVisible();
