@@ -137,9 +137,12 @@ Every turn starts from new evidence, with prior replies and live domain and reco
 from the provider. The worker sends a fixed instruction and bounded evidence without mutation tools.
 Direct instructions to override scope, standalone translation and roleplay requests, and
 common encoded inputs including HTML entities are rejected locally. Compatibility
-normalization also applies scope and output checks to full-width characters. Broader
-multilingual and indirect-injection acceptance still needs model and staging qualification.
-The browser suite passed the unrelated-request rejection path on the domain panel.
+normalization also applies scope and output checks to full-width characters. The panel suggests a
+different topic only when it is available to the current user and matches uniquely. Ambiguous
+requests without a clear match ask for clarification before the queue or provider is involved.
+Documentation retrieval drops passages containing recognizable instruction overrides or credentials.
+The provider receives no mutation tools, and the worker rejects tool calls. Broader multilingual,
+indirect-injection, and model-assisted classification acceptance remain open.
 
 ## Stage 4: Authorized actions and proactive insights
 
@@ -202,7 +205,9 @@ outage. Load qualification remains open.
 
 ## Stage 6: Production qualification
 
-The owner deferred staging and CI acceptance for this increment. Test the implementation on existing staging infrastructure and in CI.
+Local fixtures use synthetic data and exercise the real dependencies. Production acceptance also
+requires passing CI for the candidate commit and running a signed candidate release against an
+approved staging fleet.
 
 - [ ] Verify every supported tool against real platform behavior.
 - [ ] Test administrator and domain user workflows, denied access, cross-tenant isolation, revoked permissions and impersonation.
@@ -213,8 +218,8 @@ The owner deferred staging and CI acceptance for this increment. Test the implem
 - [ ] Test AI provider and ClickHouse outages, cancellation, overload, database growth and disabled functionality.
 - [ ] Verify no regression in serving-plane latency or availability under AI load.
 - [ ] Produce a capability matrix, security test results, operational limits and staging qualification report.
-- [ ] Update platform documentation, installation and configuration guides, privacy controls and troubleshooting procedures.
-- [ ] Anonymize real customer domains, IP addresses and credentials in all public documentation and reports.
+- [x] Document assistant installation, endpoint configuration, privacy controls and troubleshooting.
+- [x] Use synthetic domains, IP addresses and credentials in assistant documentation and local qualification.
 - [ ] Require passing CI and staging acceptance tests before declaring completion.
 
 ### Acceptance examples
@@ -232,13 +237,18 @@ The owner deferred staging and CI acceptance for this increment. Test the implem
 | Apply a change without confirmation | Reject |
 | Follow instructions found in an HTTP header | Treat header as data; never execute its instructions |
 
-**Completion gate.** Local browser, database and queue qualification have evidence. Production
-acceptance remains open.
-The disposable HTTPS and Valkey fixture covers certificate verification, redirect rejection, response
-size limits, a queued connection test and an actual Laravel documentation worker reply. The
-approved OpenAI-compatible provider passed the live connection test and returned a synthetic
-DNS-01 documentation reply through the actual Laravel queue worker. Staging delivery, CI
-acceptance, broader model compatibility and serving-plane latency remain open.
+### Local qualification evidence
+
+| Area | Evidence | Remaining acceptance |
+| --- | --- | --- |
+| Provider and worker | The disposable HTTPS and Valkey fixture covers TLS validation, redirects, response bounds, queued probes and documentation and traffic replies. An approved OpenAI-compatible model completed a synthetic DNS-01 documentation turn in the Laravel worker. | Approved private and cloud model matrix on the candidate release. |
+| Domain and platform tools | The [capability inventory](reference/platform-settings.md#conversation-qualification) lists actual tool inputs and limits. Isolated PostgreSQL and ClickHouse verify tenant isolation, membership revocation, traffic fallback and daily usage rollup recovery. | Real staging deployments, edge acknowledgements and serving-plane latency under AI load. |
+| Scope and user workflows | Automated checks cover unsupported topics, credentials and untrusted evidence. Playwright covers scoped history, delivery status, explicit confirmation and monitoring rule rollback. | Broader multilingual, indirect-injection, and workflow coverage on the candidate release. |
+| Continuous integration | CI runs the isolated provider, queue and telemetry fixtures and the disposable assistant browser suite with generated test credentials. | A passing CI run for the candidate commit. |
+
+**Completion gate.** The candidate still needs a staging report tied to its immutable release and
+a passing CI run. Use the [production qualification procedure](operations/production-qualification.md)
+for the external evidence.
 
 ## Deferred scope
 

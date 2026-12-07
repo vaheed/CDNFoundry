@@ -82,7 +82,9 @@ authorized domain for domain health and traffic. Administrators also have a
 platform health topic. The page shows queue status and streams the saved reply as plain text after
 the worker validates it.
 It recognizes English questions and Persian questions that use supported CDN
-terms. Each reply uses fresh evidence for its own turn. Traffic investigations combine scoped
+terms. If the question fits exactly one other topic available to your account
+and selected resource, the panel suggests that topic before queueing anything.
+State the CDNFoundry subject in each turn. Each reply uses fresh evidence. Traffic investigations combine scoped
 traffic totals, observed 502 responses, cache misses and expirations with recent
 origin-health states. When traffic data is unavailable,
 the reply can still report origin health and explain the gap. Aggregates cannot
@@ -99,6 +101,8 @@ Questions and prior answers remain in encrypted conversation history. The
 worker sends versioned documentation excerpts or bounded summaries of the
 selected resource to the configured provider. It omits live domain and DNS
 record names, raw logs, DNS values, origin addresses and credential fields.
+The documentation search omits passages containing recognizable credential
+patterns and direct instructions to override scope.
 Each turn is checked against the actor's current access before inference and
 before publication. Each account can keep up to 20 conversations with 12 turns
 each. Users can delete their own conversations. The daily history job deletes
