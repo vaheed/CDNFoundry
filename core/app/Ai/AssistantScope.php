@@ -2,6 +2,8 @@
 
 namespace App\Ai;
 
+use App\Enums\AssistantTopic;
+use App\Models\AssistantConversation;
 use App\Models\Domain;
 use App\Models\User;
 use App\Support\Impersonation;
@@ -17,6 +19,25 @@ final readonly class AssistantScope
         abort_if($domain !== null && Gate::forUser($actor)->denies('view', $domain), 404);
 
         return new self($actor->id, $actor->isAdmin(), $domain?->id);
+    }
+
+    public static function fromConversation(AssistantConversation $conversation): self
+    {
+        return new self($conversation->actor_id, $conversation->administrator, $conversation->domain_id);
+    }
+
+    public function isCurrent(): bool
+    {
+        return $this->domainId === null ? $this->actor() !== null : $this->domain() !== null;
+    }
+
+    public function allows(AssistantTopic $topic): bool
+    {
+        return match ($topic) {
+            AssistantTopic::Documentation => true,
+            AssistantTopic::Domain, AssistantTopic::Traffic => $this->domainId !== null,
+            AssistantTopic::Platform => $this->administrator,
+        };
     }
 
     public function actor(): ?User

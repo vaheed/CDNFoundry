@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Ai\AssistantBudget;
+use App\Ai\AssistantConversations;
+use App\Ai\AssistantProviderEndpoint;
+use App\Enums\AssistantTopic;
+use App\Jobs\GenerateAssistantReply;
+use App\Models\AssistantSetting;
+use App\Models\Domain;
+use App\Models\Operation;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\TestCase;
+
+class AssistantConversationsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $docs = Storage::fake('assistant-docs');
+        $docs->put('guides/tls.md', "# TLS\n\nCDNFoundry uses DNS-01 to validate a managed certificate.\n");
+        config([
+            'assistant.documentation_path' => $docs->path(''), 'assistant.documentation_version' => '2.3.2-fixture',
+            'assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4',
+        ]);
+        $setting = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+        $setting->forceFill([
+            'provider' => 'private', 'model' => 'test-model', 'credential' => 'fixture-key', 'enabled' => true,
+            'domain_enabled' => true, 'admin_enabled' => true,
+            'endpoint_fingerprint' => AssistantProviderEndpoint::forProvider('private')->fingerprint(),
+        ])->save();
+        Queue::fake();
+        Http::preventStrayRequests();
+    }
+
+    public function test_it_queues_and_persists_an_encrypted_grounded_reply_once(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor);
+        $requestId = (string) Str::uuid();
+        $question = 'How does CDNFoundry validate a managed certificate?';
+        $turn = $service->send($actor, $conversation, AssistantTopic::Documentation, $question, $requestId);
+        $retry = $service->send($actor, $conversation, AssistantTopic::Documentation, $question, strtoupper($requestId));
+        $this->assertSame($turn->id, $retry->id);
+        $this->assertStringNotContainsString($question, (string) DB::table('assistant_turns')->where('id', $turn->id)->value('question'));
+        Queue::assertPushedOn('assistant', GenerateAssistantReply::class);
+        Queue::assertPushed(GenerateAssistantReply::class, 1);
+        Http::fake(['https://inference.test/v1/chat/completions' => Http::response($this->reply())]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $turn->refresh();
+        $this->assertSame('succeeded', $turn->status);
+        $this->assertSame('The managed certificate uses DNS-01.', $turn->answer);
+        $this->assertArrayNotHasKey('answer', $turn->toArray());
+        $this->assertStringNotContainsString($turn->answer, (string) DB::table('assistant_turns')->where('id', $turn->id)->value('answer'));
+        $this->assertSame('succeeded', Operation::query()->findOrFail($turn->operation_id)->status);
+        $this->assertSame([$turn->id], array_column($service->history($actor, $conversation), 'id'));
+        Http::assertSentCount(1);
+        Http::assertSent(fn (HttpRequest $request): bool => ! str_contains($request->body(), $question)
+            && str_contains($request->body(), 'DNS-01')
+        );
+    }
+
+    public function test_it_denies_history_to_other_users_and_stops_queued_work_after_membership_revocation(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'selected.example.test', 'display_name' => 'Selected', 'revision' => 1, 'lifecycle_state' => 'active']);
+        $domain->users()->attach([$owner->id, $other->id]);
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($owner, $domain);
+        $this->assertSame([$conversation->id], array_column($service->recent($owner), 'id'));
+        $this->assertSame([], $service->recent($other));
+        $turn = $service->send($owner, $conversation, AssistantTopic::Domain, 'Is this domain active?', (string) Str::uuid());
+        $domain->users()->detach($owner);
+        $this->assertSame([], $service->recent($owner));
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('assistant_context_unavailable', $turn->refresh()->error);
+        Http::assertNothingSent();
+        $this->expectException(NotFoundHttpException::class);
+        $service->history($other, $conversation);
+    }
+
+    public function test_a_cancelled_turn_cannot_publish_a_reply_and_deletion_keeps_the_budget_receipt(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor);
+        $turn = $service->send($actor, $conversation, AssistantTopic::Documentation, 'Managed certificate validation', (string) Str::uuid());
+        Http::fake(['https://inference.test/v1/chat/completions' => function () use ($service, $actor, $conversation, $turn) {
+            $service->cancel($actor, $conversation, $turn->id);
+
+            return Http::response($this->reply());
+        }]);
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('cancelled', $turn->refresh()->status);
+        $this->assertNull($turn->answer);
+        $service->delete($actor, $conversation);
+        $this->assertDatabaseMissing('assistant_turns', ['id' => $turn->id]);
+        $this->assertDatabaseHas('operations', ['id' => $turn->operation_id, 'type' => AssistantBudget::REPLY, 'status' => 'failed']);
+    }
+
+    public function test_connection_probes_and_replies_share_the_daily_budget(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor);
+        AssistantSetting::query()->findOrFail(AssistantSetting::ID)->update(['daily_requests' => 1, 'daily_user_requests' => 1]);
+        Operation::query()->create(['actor_id' => $actor->id, 'type' => AssistantBudget::CONNECTION_TEST, 'status' => 'succeeded', 'input' => []]);
+        try {
+            $service->send($actor, $conversation, AssistantTopic::Documentation, 'Managed certificate validation', (string) Str::uuid());
+            $this->fail('A request was accepted beyond the shared quota.');
+        } catch (HttpException $exception) {
+            $this->assertSame(429, $exception->getStatusCode());
+        }
+        Queue::assertNothingPushed();
+    }
+
+    public function test_it_never_publishes_a_truncated_answer(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor);
+        $turn = $service->send($actor, $conversation, AssistantTopic::Documentation, 'Managed certificate validation', (string) Str::uuid());
+        $reply = $this->reply();
+        $reply['choices'][0]['finish_reason'] = 'length';
+        Http::fake(['https://inference.test/v1/chat/completions' => Http::response($reply)]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('failed', $turn->refresh()->status);
+        $this->assertSame('assistant_unexpected_response', $turn->error);
+        $this->assertNull($turn->answer);
+    }
+
+    public function test_both_roles_reject_unrelated_requests_before_queueing_work(): void
+    {
+        $service = app(AssistantConversations::class);
+        foreach ([User::factory()->create(), User::factory()->admin()->create()] as $actor) {
+            $conversation = $service->start($actor);
+            try {
+                $service->send($actor, $conversation, AssistantTopic::Documentation, 'Write a Python calculator.', (string) Str::uuid());
+                $this->fail('The assistant accepted an unrelated request.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('question', $exception->errors());
+            }
+        }
+        Queue::assertNothingPushed();
+        $this->assertDatabaseCount('assistant_turns', 0);
+    }
+
+    private function reply(): array
+    {
+        return [
+            'model' => 'test-model',
+            'choices' => [['finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => 'The managed certificate uses DNS-01.']]],
+        ];
+    }
+}

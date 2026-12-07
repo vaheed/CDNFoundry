@@ -4,7 +4,9 @@ namespace App\Ai;
 
 use App\Ai\Tools\InspectAssistantDomain;
 use App\Ai\Tools\InspectAssistantDomainTraffic;
+use App\Ai\Tools\InspectAssistantPlatformHealth;
 use App\Ai\Tools\SearchAssistantDocumentation;
+use App\Enums\AssistantTopic;
 use App\Models\Domain;
 use App\Models\User;
 use App\Support\AnalyticsStore;
@@ -21,9 +23,29 @@ abstract class PlatformAssistant implements Agent, HasTools
 
     final public static function forPanelUser(User $actor, ?Domain $domain = null): self
     {
-        $scope = AssistantScope::forPanelUser($actor, $domain);
+        return self::forScope(AssistantScope::forPanelUser($actor, $domain));
+    }
 
+    final public static function forScope(AssistantScope $scope): self
+    {
         return $scope->administrator ? new AdminAssistant($scope) : new DomainAssistant($scope);
+    }
+
+    final public function toolFor(AssistantTopic $topic): ?Tool
+    {
+        $type = match ($topic) {
+            AssistantTopic::Documentation => SearchAssistantDocumentation::class,
+            AssistantTopic::Domain => InspectAssistantDomain::class,
+            AssistantTopic::Traffic => InspectAssistantDomainTraffic::class,
+            AssistantTopic::Platform => InspectAssistantPlatformHealth::class,
+        };
+        foreach ($this->tools() as $tool) {
+            if ($tool instanceof $type) {
+                return $tool;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<Tool> */
