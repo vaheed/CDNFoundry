@@ -134,7 +134,7 @@ class AdminDashboard extends Dashboard
             ['label' => 'DNS clusters', 'value' => $clusters, 'description' => "{$healthyClusters} healthy and enabled", 'tone' => $clusters > 0 && $healthyClusters === $clusters ? 'success' : 'warning', 'url' => DnsClusterResource::getUrl()],
             ['label' => 'Serving edges', 'value' => $readyEdges, 'description' => "{$edges} enabled", 'tone' => $edges > 0 && $readyEdges === $edges ? 'success' : 'warning', 'url' => EdgeResource::getUrl()],
             ['label' => 'Work in progress', 'value' => $pendingOperations, 'description' => 'Pending or running operations', 'tone' => $pendingOperations > 0 ? 'warning' : 'success', 'url' => OperationResource::getUrl()],
-            ['label' => 'Failed operations', 'value' => $failedOperations, 'description' => $failedOperations > 0 ? 'Operator review required' : 'No unresolved failures', 'tone' => $failedOperations > 0 ? 'danger' : 'success', 'url' => OperationResource::getUrl()],
+            ['label' => 'Failed operations', 'value' => $failedOperations, 'description' => $failedOperations > 0 ? 'Operator review required' : 'No unresolved failures', 'tone' => $failedOperations > 0 ? 'danger' : 'success', 'url' => $failedOperations > 0 ? OperationResource::failedUrl() : OperationResource::getUrl()],
         ];
     }
 

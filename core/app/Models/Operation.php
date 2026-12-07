@@ -32,12 +32,15 @@ class Operation extends Model
     }
 
     /**
-     * Keep failure history, but exclude failures an operator acknowledged and failures a later
-     * successful operation of the same type for the same domain (or the same global type) superseded.
+     * Keep failure history, but exclude failures an operator acknowledged, failures a later
+     * successful operation of the same type for the same domain (or the same global type) superseded,
+     * and failures of a deleted domain, which no later success can ever supersede.
      */
     public function scopeUnresolvedFailures(Builder $query): Builder
     {
         return $query->where('operations.status', 'failed')->whereNull('operations.acknowledged_at')
+            ->where(fn ($target) => $target->whereNull('operations.input->domain_id')->orWhereExists(fn ($domain) => $domain->selectRaw('1')
+                ->from('domains')->whereColumn('domains.id', 'operations.domain_id')->whereNull('domains.deleted_at')))
             ->whereNotExists(function ($recovered): void {
                 $recovered->selectRaw('1')->from('operations as recovered')
                     ->whereColumn('recovered.type', 'operations.type')
@@ -46,6 +49,13 @@ class Operation extends Model
                         ->orWhere(fn ($global) => $global->whereNull('recovered.input->domain_id')->whereNull('operations.input->domain_id')))
                     ->whereColumn('recovered.finished_at', '>', 'operations.finished_at');
             });
+    }
+
+    public function targetsRemovedDomain(): bool
+    {
+        $domainId = $this->input['domain_id'] ?? null;
+
+        return $domainId !== null && ! Domain::query()->whereKey($domainId)->exists();
     }
 
     public function acknowledgedBy(): BelongsTo

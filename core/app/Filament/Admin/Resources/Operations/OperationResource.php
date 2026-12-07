@@ -7,6 +7,7 @@ use App\Jobs\ApplyPlatformDnsSettings;
 use App\Jobs\DispatchOriginTest;
 use App\Jobs\ImportDnsZone;
 use App\Jobs\ReconcileAllDnsZones;
+use App\Jobs\ReconcileAllEdgeDomains;
 use App\Jobs\ReconcileDnsZone;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Jobs\TestDnsCluster;
@@ -20,8 +21,10 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class OperationResource extends Resource
@@ -36,6 +39,12 @@ class OperationResource extends Resource
         'edge.domain_reconcile' => 'Edge domain deployment',
         'edge.origin_test' => 'Edge origin test',
         'edge.global_reconcile' => 'Global edge reconciliation',
+        'tls.managed_certificate' => 'Managed certificate',
+    ];
+
+    private const RETRYABLE = [
+        'platform_dns_identity.update', 'domain.nameservers_verify', 'dns.zone_reconcile', 'dns.zone_import', 'dns.cluster_test',
+        'dns.global_reconcile', 'edge.domain_reconcile', 'edge.origin_test', 'edge.global_reconcile',
     ];
 
     protected static ?string $model = Operation::class;
@@ -65,7 +74,7 @@ class OperationResource extends Resource
     public static function failedUrl(): string
     {
         return static::getUrl(parameters: [
-            'filters' => ['status' => ['values' => ['failed']]],
+            'filters' => ['unresolved' => ['isActive' => true]],
         ], panel: 'admin');
     }
 
@@ -102,6 +111,8 @@ class OperationResource extends Resource
                 })->toggleable(),
             ])
             ->filters([
+                Filter::make('unresolved')->label('Unresolved failures')->toggle()
+                    ->query(fn (Builder $query): Builder => $query->scopes(['unresolvedFailures'])),
                 SelectFilter::make('status')->multiple()->options([
                     'pending' => 'Pending',
                     'running' => 'Running',
@@ -121,10 +132,11 @@ class OperationResource extends Resource
                         Notification::make()->success()->title('Failure acknowledged')->send();
                     }),
                 Action::make('retry')->icon('phosphor-arrow-clockwise')
-                    ->visible(fn (Operation $record): bool => $record->status === 'failed')
+                    ->visible(fn (Operation $record): bool => $record->status === 'failed'
+                        && in_array($record->type, self::RETRYABLE, true) && ! $record->targetsRemovedDomain())
                     ->requiresConfirmation()
                     ->action(function (Operation $record): void {
-                        abort_unless(array_key_exists($record->type, self::TYPES), 422, 'Unsupported operation type.');
+                        abort_unless(in_array($record->type, self::RETRYABLE, true), 422, 'Unsupported operation type.');
                         $record->update(['status' => 'pending', 'error' => null, 'finished_at' => null, 'acknowledged_at' => null, 'acknowledged_by' => null]);
                         AuditLog::record(auth()->user(), 'operation.retry_requested', $record, [], request()->ip());
                         match ($record->type) {
@@ -136,6 +148,7 @@ class OperationResource extends Resource
                             'dns.global_reconcile' => ReconcileAllDnsZones::dispatch($record->getKey()),
                             'edge.domain_reconcile' => ReconcileEdgeDomain::dispatch((int) $record->input['domain_id']),
                             'edge.origin_test' => DispatchOriginTest::dispatch($record->getKey()),
+                            'edge.global_reconcile' => ReconcileAllEdgeDomains::dispatch($record->getKey()),
                         };
                         Notification::make()->success()->title('Operation queued for retry')->send();
                     }),

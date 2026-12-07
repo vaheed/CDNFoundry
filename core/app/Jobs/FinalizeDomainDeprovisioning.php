@@ -78,6 +78,10 @@ class FinalizeDomainDeprovisioning implements ShouldBeUnique, ShouldQueue
                     'status' => 'succeeded', 'result' => ['domain_id' => $locked->id, 'deprovisioned' => true],
                     'error' => null, 'finished_at' => now(),
                 ]);
+            // The jobs behind these find no domain or order any more, so nothing else would ever finish them.
+            Operation::query()->whereIn('status', ['pending', 'running'])->where('input->domain_id', $locked->id)->update([
+                'status' => 'failed', 'error' => 'The domain was deleted before this operation finished.', 'finished_at' => now(),
+            ]);
         });
     }
 

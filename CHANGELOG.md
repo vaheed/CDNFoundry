@@ -7,6 +7,17 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Failures of a deleted domain kept the platform Degraded, because no later success could resolve them. They no longer count.
+- Deleting a domain now closes its unfinished operations. Before, they stayed pending until the stale rule closed them days later
+  as new failures.
+- The dashboard links to failed operations opened every failure, resolved ones included. The Operations list has an
+  **Unresolved failures** filter, and those links use it.
+- Retrying a global edge reconciliation from the Operations list raised an error and left the operation pending. Retry is now
+  offered only for types that can be retried.
+- Stale operations that had no error now show why they were closed.
+
 ## [2.3.2] - 2026-12-06
 
 A test-only patch release. No product behaviour changes.

@@ -379,12 +379,6 @@ parameters:
 			path: app/Filament/Admin/Resources/Edges/RelationManagers/PoolEndpointsRelationManager.php
 
 		-
-			message: '#^Match expression does not handle remaining value\: ''edge\.global…''$#'
-			identifier: match.unhandled
-			count: 1
-			path: app/Filament/Admin/Resources/Operations/OperationResource.php
-
-		-
 			message: '#^Cannot call method domains\(\) on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
 			identifier: method.nonObject
 			count: 1

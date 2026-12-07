@@ -252,9 +252,18 @@ class DomainLifecycleTest extends TestCase
         $domain->update(['deprovision_after' => now()->subSecond()]);
         Http::fake(['*' => Http::response([], 204)]);
         (new DeprovisionDnsZone($domain->id))->handle(app(PowerDnsClient::class));
+        $stranded = Operation::query()->create(['type' => 'tls.managed_certificate', 'status' => 'pending', 'input' => ['domain_id' => $domain->id, 'order_id' => 'gone']]);
+        $failedBefore = Operation::query()->create(['type' => 'dns.zone_import', 'status' => 'failed', 'input' => ['domain_id' => $domain->id], 'finished_at' => now()->subHour()]);
+        $this->assertContains($failedBefore->id, Operation::query()->unresolvedFailures()->pluck('id')->all());
         (new FinalizeDomainDeprovisioning($domain->id))->handle();
 
         $this->assertNull(Domain::query()->find($domain->id));
+        $stranded->refresh();
+        $this->assertSame('failed', $stranded->status);
+        $this->assertSame('The domain was deleted before this operation finished.', $stranded->error);
+        $this->assertNotNull($stranded->finished_at);
+        $this->assertSame(0, Operation::query()->unresolvedFailures()->where('input->domain_id', $domain->id)->count(), 'a deleted domain never holds platform health');
+        $this->assertTrue($failedBefore->refresh()->targetsRemovedDomain());
         $this->assertNotNull(Domain::withTrashed()->find($domain->id));
         $this->actingAs($user)->postJson('/api/domains', ['name' => $domain->name])->assertUnprocessable();
         DomainNameTombstone::query()->where('name', $domain->name)->update(['reclaim_after' => now()->subSecond()]);
