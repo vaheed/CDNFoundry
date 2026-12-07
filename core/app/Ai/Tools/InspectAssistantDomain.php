@@ -55,10 +55,16 @@ final readonly class InspectAssistantDomain implements Tool
             ->map(fn (DnsRecord $record): array => $record->only(['name', 'type', 'mode', 'ttl']) + [
                 'origin_status' => $record->mode === 'proxied' ? OriginHealth::summarize($record, $summarizedAt)['state'] : null,
             ]);
+        $expiresAt = $certificate?->expires_at;
+        $certificateExpired = $expiresAt !== null && $expiresAt->lte($summarizedAt);
         $conditions = array_filter([
             'origin_needs_attention' => $recordSummaries->contains(fn (array $record): bool => in_array($record['origin_status'], ['unhealthy', 'degraded'], true)),
-            'active_certificate_expired' => $certificate?->expires_at?->isPast() ?? false,
+            'active_certificate_expired' => $certificateExpired,
+            'active_certificate_expiring' => $expiresAt !== null && ! $certificateExpired
+                && $expiresAt->lte($summarizedAt->copy()->addDays((int) config('services.acme.expiry_alert_days'))),
             'security_state_active' => $securityState !== 'normal',
+            'cache_policy_review' => ! $cache['enabled']
+                && $recordSummaries->contains(fn (array $record): bool => $record['origin_status'] === 'healthy'),
         ]);
 
         return json_encode([

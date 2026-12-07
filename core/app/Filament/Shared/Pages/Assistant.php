@@ -273,12 +273,24 @@ final class Assistant extends Page
         if ($topic === AssistantTopic::Platform) {
             $groups = array_keys(array_filter($data['groups'], fn (string $status): bool => in_array($status, ['degraded', 'outage'], true)));
 
-            return $groups === [] ? [] : [__('Published platform health reports a problem with :groups.', ['groups' => implode(', ', $groups)])];
+            $messages = $groups === [] ? [] : [__('Published platform health reports a problem with :groups.', ['groups' => implode(', ', $groups)])];
+            $pressuredCells = $data['operational_details']['counts']['edge_capacity']['pressured_cells'] ?? 0;
+            if ($pressuredCells > 0) {
+                $messages[] = trans_choice('Capacity pressure was reported in :count edge cell.|Capacity pressure was reported in :count edge cells.', $pressuredCells);
+            }
+            $reportPeriod = $data['latest_operations_report']['period'] ?? null;
+            if ($reportPeriod !== null) {
+                $messages[] = __('An operations report is available for :period.', ['period' => $reportPeriod]);
+            }
+
+            return $messages;
         }
 
         $messages = [
             'origin_needs_attention' => __('Recent origin health signals show a problem.'),
             'active_certificate_expired' => __('The active TLS certificate has expired.'),
+            'active_certificate_expiring' => __('The active TLS certificate is approaching expiry.'),
+            'cache_policy_review' => __('Caching is disabled. Review whether eligible proxied routes could benefit from caching.'),
             'security_state_active' => __('This domain is outside its normal security state.'),
         ];
 

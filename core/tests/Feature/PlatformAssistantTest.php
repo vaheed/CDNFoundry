@@ -86,6 +86,16 @@ class PlatformAssistantTest extends TestCase
         foreach ([$content, $origin, 'certificate-fixture', 'private-key-fixture'] as $withheld) {
             $this->assertStringNotContainsString($withheld, $response);
         }
+        $this->assertNotContains('cache_policy_review', $data['conditions']);
+        $this->assertNotContains('active_certificate_expiring', $data['conditions']);
+
+        $domain->update(['cache_settings' => ['enabled' => false]]);
+        $certificate->update(['expires_at' => now()->addDay()]);
+        $conditions = json_decode($tool->handle(new Request), true)['conditions'];
+        $this->assertContains('cache_policy_review', $conditions);
+        $this->assertContains('active_certificate_expiring', $conditions);
+        $this->assertNotContains('active_certificate_expired', $conditions);
+
         $domain->users()->detach($actor);
         $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
 
