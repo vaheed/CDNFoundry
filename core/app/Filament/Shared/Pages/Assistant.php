@@ -25,7 +25,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class Assistant extends Page
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-chat-circle-text';
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-sparkle';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Account';
 

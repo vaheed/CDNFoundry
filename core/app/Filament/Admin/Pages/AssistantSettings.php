@@ -21,7 +21,7 @@ use RuntimeException;
 /** @property-read Schema $form */
 class AssistantSettings extends Page
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-sliders-horizontal';
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-sparkle';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Governance';
 

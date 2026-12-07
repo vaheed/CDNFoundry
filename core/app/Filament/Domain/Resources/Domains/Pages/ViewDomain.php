@@ -900,7 +900,7 @@ class ViewDomain extends ViewRecord
         return [
             $actions['verifyNameservers'],
             $actions['startIncident'],
-            Action::make('askAssistant')->label(__('Ask assistant'))->icon('phosphor-chat-circle-text')->color('gray')
+            Action::make('askAssistant')->label(__('Ask assistant'))->icon('phosphor-sparkle')->color('gray')
                 ->visible(fn (): bool => Assistant::canAccess())
                 ->url(fn (): string => Assistant::getUrl(['domain' => $this->getRecord()->getKey()])),
             ActionGroup::make(array_values(Arr::only($actions, ['reconcileDns', 'importZone', 'exportZone', 'activate', 'forceVerifyNameservers', 'moveEdgePool', 'quarantineSecurity', 'returnSecurityToNormal', 'disable', 'deleteDomain'])))
