@@ -128,13 +128,6 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release 2.4.0
-
-Release 2.4.0 adds the optional assistant to both panels and improves how the
-Operations list and platform health report failures. Apply the normal
-control-plane migrations when upgrading. See the [release notes](docs/operations/releases/v2.4.0.md)
-for changes and qualification status.
-
 ## Read the docs
 
 The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what you want to do.
