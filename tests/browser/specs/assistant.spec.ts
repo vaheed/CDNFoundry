@@ -63,6 +63,8 @@ test('domain assistant previews changes before the browser user confirms them', 
     await signIn(page, 'app', 'user@browser.test', userPassword);
     await page.goto('/app/domains');
     await page.getByText('gamma-browser.example', { exact: true }).first().click();
+    await expect(page.getByRole('link', { name: 'Ask assistant' })).toBeVisible();
+    const domainUrl = page.url();
     await page.getByRole('link', { name: 'Ask assistant' }).click();
     await expect(page.getByRole('heading', { name: 'gamma-browser.example' })).toBeVisible();
     await expect(page.getByText('This domain is outside its normal security state.')).toBeVisible();
@@ -86,6 +88,18 @@ test('domain assistant previews changes before the browser user confirms them', 
     await page.getByRole('button', { name: 'Preview monitoring rule' }).click();
     await page.getByRole('button', { name: 'Confirm monitoring rule' }).click();
     await expect(page.getByText('Monitoring rule is awaiting deployment.')).toBeVisible();
+
+    await page.goto(domainUrl);
+    await page.getByRole('tab', { name: 'Firewall', exact: true }).click();
+    const rule = page.getByRole('row').filter({ hasText: prefix });
+    await expect(rule).toContainText('Monitor path traffic');
+    await rule.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.locator('.fi-modal-window:visible').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(rule).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('tab', { name: 'Firewall', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'Log requests from the navigation review networks' })).toBeVisible();
+    await expect(rule).toHaveCount(0);
 });
 
 test('administrator can cancel a queued reply and delete its history', async ({ page }, testInfo) => {

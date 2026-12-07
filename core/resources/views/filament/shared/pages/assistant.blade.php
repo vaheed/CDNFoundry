@@ -148,7 +148,9 @@
                 @if ($ruleOperation !== null)
                     <div role="status">
                         <p>{{ match ($ruleOperation->status) {
-                            'succeeded' => __('Monitoring rule deployed.'),
+                            'succeeded' => ($ruleOperation->result['awaiting_acknowledgements'] ?? false)
+                                ? __('Monitoring rule saved. Edge deployment is unconfirmed.')
+                                : __('Monitoring rule deployed.'),
                             'failed' => __('Monitoring rule deployment failed.'),
                             default => __('Monitoring rule is awaiting deployment.'),
                         } }}</p>

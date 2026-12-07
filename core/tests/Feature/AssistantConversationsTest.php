@@ -7,6 +7,7 @@ use App\Ai\AssistantConversations;
 use App\Ai\AssistantDomainChanges;
 use App\Ai\AssistantProviderEndpoint;
 use App\Enums\AssistantTopic;
+use App\Filament\Shared\Pages\Assistant;
 use App\Jobs\GenerateAssistantReply;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\AssistantSetting;
@@ -15,6 +16,7 @@ use App\Models\CachePurge;
 use App\Models\Domain;
 use App\Models\Operation;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
@@ -231,6 +234,32 @@ class AssistantConversationsTest extends TestCase
         $this->assertSame(2, $domain->refresh()->revision);
         Queue::assertPushed(ReconcileEdgeDomain::class, 1);
         $this->assertSame(1, AuditLog::query()->where('action', 'security.rule_created')->count());
+    }
+
+    public function test_monitoring_rule_status_distinguishes_saving_from_an_acknowledged_deployment(): void
+    {
+        config(['assistant.panel_conversations' => true]);
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $actor = User::factory()->create();
+        $domain = Domain::query()->create([
+            'name' => 'delivery.example.test', 'display_name' => 'Delivery', 'lifecycle_state' => 'active', 'nameservers_verified_at' => now(),
+        ]);
+        $domain->users()->attach($actor);
+
+        $this->actingAs($actor);
+        $panel = Livewire::withQueryParams(['domain' => (string) $domain->id])->test(Assistant::class)
+            ->set('prefix', '/account/')->call('previewMonitorRule')->call('confirmMonitorRule')
+            ->assertSee('Monitoring rule is awaiting deployment.');
+
+        $operation = Operation::query()->where('type', 'edge.domain_reconcile')->sole();
+        $operation->update([
+            'status' => 'succeeded',
+            'result' => ['revision' => 2, 'edges' => 0, 'awaiting_acknowledgements' => true],
+        ]);
+        $panel->call('$refresh')->assertSee('Monitoring rule saved. Edge deployment is unconfirmed.');
+
+        $operation->update(['result' => ['revision' => 2, 'awaiting_acknowledgements' => false]]);
+        $panel->call('$refresh')->assertSee('Monitoring rule deployed.');
     }
 
     public function test_it_denies_history_to_other_users_and_stops_queued_work_after_membership_revocation(): void
