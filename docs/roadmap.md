@@ -76,8 +76,15 @@ tools; explicitly document unsupported or intentionally restricted operations.
 
 **Completion gate.** The SDK documentation search tool returns versioned excerpts and rechecks the
 caller's role before searching the appropriate page list. The production control image bundles the
-guides and reference pages for offline retrieval. Panel integration, remaining tool coverage,
-automated and runtime qualification of the assistant, and browser qualification are pending.
+guides and reference pages for offline retrieval. Separate administrator and domain agents now have
+read-only catalogues for published platform health and selected-domain metadata. The domain tool
+rechecks membership and returns at most 20 DNS record and origin-health summaries alongside
+certificate expiry and configured cache mode. The traffic tool uses 24 hours of scoped aggregates
+and labels incomplete or unavailable telemetry. The platform tool returns only the
+most recent published health categories and rejects stale snapshots. Gemma completed a live
+selected-domain tool turn using synthetic data, and a disposable ClickHouse check confirmed traffic
+counts exclude other tenants and become unavailable after membership is revoked. Panel integration,
+remaining tool coverage, assistant-wide qualification, and browser qualification are pending.
 Keep panel conversations unavailable to users until the applicable scope and data protection controls in Stage 3 pass.
 
 ## Stage 3: Scope enforcement and prompt-injection defense
