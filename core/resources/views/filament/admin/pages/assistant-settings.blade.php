@@ -26,4 +26,26 @@
             </p>
         </div>
     </x-filament::section>
+    @if ($usage !== null)
+        <x-filament::section :heading="__('Usage today (UTC)')" compact>
+            <dl class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <dt>{{ __('Requests reserved') }}</dt>
+                    <dd class="font-mono">{{ number_format($usage['requests']) }} / {{ number_format($usage['request_limit']) }}</dd>
+                </div>
+                <div>
+                    <dt>{{ __('Tokens reserved') }}</dt>
+                    <dd class="font-mono">{{ number_format($usage['tokens_reserved']) }} / {{ number_format($usage['token_limit']) }}</dd>
+                </div>
+                <div>
+                    <dt>{{ __('Failed or cancelled requests') }}</dt>
+                    <dd class="font-mono">{{ number_format($usage['failures']) }}</dd>
+                </div>
+                <div>
+                    <dt>{{ __('Last connection test duration') }}</dt>
+                    <dd class="font-mono">{{ $usage['latency_ms'] === null ? __('Unavailable') : __(':ms ms', ['ms' => number_format($usage['latency_ms'])]) }}</dd>
+                </div>
+            </dl>
+        </x-filament::section>
+    @endif
 </x-filament-panels::page>

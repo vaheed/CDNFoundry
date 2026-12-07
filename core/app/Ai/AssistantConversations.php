@@ -43,7 +43,7 @@ final class AssistantConversations
         $scope = AssistantScope::forPanelUser($actor);
         abort_unless($scope->actor() !== null, 403);
 
-        return AssistantConversation::query()->where('actor_id', $actor->id)->where('administrator', $scope->administrator)
+        return AssistantConversation::query()->with('domain:id,name')->where('actor_id', $actor->id)->where('administrator', $scope->administrator)
             ->where(function ($query) use ($scope): void {
                 $query->whereNull('domain_id')->orWhereHas('domain', function ($domain) use ($scope): void {
                     if (! $scope->administrator) {

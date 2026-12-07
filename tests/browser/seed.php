@@ -1,7 +1,12 @@
 <?php
 
+use App\Ai\AssistantProviderEndpoint;
+use App\Enums\AssistantTopic;
+
 use App\Enums\UserType;
 use App\Models\AuditLog;
+use App\Models\AssistantConversation;
+use App\Models\AssistantSetting;
 use App\Models\DnsCluster;
 use App\Models\DnsDeployment;
 use App\Models\Domain;
@@ -27,6 +32,7 @@ use App\Support\RequestRulePresets;
 use App\Support\SecurityRuleData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 // Seeds the disposable browser database only. Credentials come from the environment, generated per run.
 // The data is deliberately awkward (long names, IPv6, many rows, failures) so layout problems show up in tests.
@@ -58,6 +64,33 @@ foreach ($names as $name) {
     DB::table('domains')->where('id', $domains[$name]->id)->update(['nameservers_verified_at' => now()]);
 }
 Domain::createPendingFor($admin, 'private-browser.example', '127.0.0.1');
+
+if (config('assistant.panel_conversations')) {
+    DB::table('domains')->where('id', $domains['gamma-browser.example']->id)->update(['automatic_security_state' => 'suspected']);
+    $settings = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+    $settings->forceFill([
+        'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => true, 'external_sharing' => true,
+        'provider' => AssistantProviderEndpoint::configured()->storageMode(),
+        'model' => 'browser-test-model', 'endpoint_fingerprint' => AssistantProviderEndpoint::configured()->fingerprint(),
+    ])->save();
+    $conversation = AssistantConversation::query()->create([
+        'actor_id' => $user->id, 'administrator' => false, 'domain_id' => $domains['alpha-browser.example']->id,
+    ]);
+    $conversation->forceFill(['updated_at' => '2026-01-02 12:00:00'])->save();
+    $conversation->turns()->create([
+        'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Domain,
+        'question' => 'Is this domain active?', 'answer' => 'The selected domain is active.', 'status' => 'succeeded', 'finished_at' => now(),
+    ]);
+    $conversation->turns()->create([
+        'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Domain,
+        'question' => 'Is the certificate ready?', 'status' => 'pending',
+    ]);
+    $adminConversation = AssistantConversation::query()->create(['actor_id' => $admin->id, 'administrator' => true]);
+    $adminConversation->turns()->create([
+        'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Platform,
+        'question' => 'What is the current platform health?', 'status' => 'pending',
+    ]);
+}
 
 $clusters = [
     DnsCluster::query()->create(['name' => 'dns-primary', 'location' => 'Tehran', 'enabled' => true, 'api_url' => 'http://dns-primary.test', 'api_key' => 'secret-1', 'nameservers' => ['ns1.cdnf.test', 'ns2.cdnf.test'], 'last_health_status' => 'healthy']),

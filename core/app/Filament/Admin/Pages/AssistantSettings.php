@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Ai\AssistantBudget;
 use App\Ai\AssistantProviderEndpoint;
 use App\Ai\ManageAssistantSettings;
 use App\Models\AssistantSetting;
@@ -111,6 +112,30 @@ class AssistantSettings extends Page
         $operationId = AssistantSetting::query()->findOrFail(AssistantSetting::ID)->last_test_operation_id;
 
         return $operationId === null ? null : Operation::query()->whereKey($operationId)->value('status');
+    }
+
+    /** @return array{requests: int, tokens_reserved: int, failures: int, request_limit: int, token_limit: int, latency_ms: int|null}|null */
+    protected function usageSummary(): ?array
+    {
+        abort_unless(self::canAccess(), 403);
+        if (config('assistant.panel_conversations') !== true) {
+            return null;
+        }
+
+        $setting = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+        $test = $setting->last_test_operation_id === null ? null : Operation::query()->find($setting->last_test_operation_id);
+        $latency = $test?->result['latency_ms'] ?? null;
+
+        return AssistantBudget::usageToday() + [
+            'request_limit' => $setting->daily_requests,
+            'token_limit' => $setting->daily_tokens,
+            'latency_ms' => is_int($latency) ? $latency : null,
+        ];
+    }
+
+    protected function getViewData(): array
+    {
+        return ['usage' => $this->usageSummary()];
     }
 
     private function endpointDescription(): string

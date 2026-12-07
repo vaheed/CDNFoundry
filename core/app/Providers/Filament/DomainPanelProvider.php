@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Domain\Pages\DomainDashboard;
 use App\Filament\Shared\Pages\ApiTokens;
+use App\Filament\Shared\Pages\Assistant;
 use App\Filament\Shared\Pages\EditProfile;
 use App\Filament\Shared\Pages\NotificationChannels;
 use App\Http\Middleware\SendAdministratorsToTheirPanel;
@@ -38,7 +39,7 @@ class DomainPanelProvider extends PanelProvider
             ->navigationGroups(['Domains', 'Observe', 'Account'])
             ->discoverResources(in: app_path('Filament/Domain/Resources'), for: 'App\\Filament\\Domain\\Resources')
             ->discoverPages(in: app_path('Filament/Domain/Pages'), for: 'App\\Filament\\Domain\\Pages')
-            ->pages([DomainDashboard::class, ApiTokens::class, NotificationChannels::class])
+            ->pages([DomainDashboard::class, ApiTokens::class, NotificationChannels::class, Assistant::class])
             ->widgets([AccountWidget::class])
             ->middleware([
                 EncryptCookies::class,

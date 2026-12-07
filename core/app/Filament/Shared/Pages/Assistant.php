@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Filament\Shared\Pages;
+
+use App\Ai\AssistantContentGuard;
+use App\Ai\AssistantConversations;
+use App\Ai\AssistantDomainChanges;
+use App\Ai\AssistantScope;
+use App\Ai\PlatformAssistant;
+use App\Enums\AssistantTopic;
+use App\Enums\DomainLifecycleState;
+use App\Models\AssistantConversation;
+use App\Models\AssistantSetting;
+use App\Models\CachePurge;
+use App\Models\Domain;
+use App\Models\Operation;
+use App\Models\User;
+use App\Support\Impersonation;
+use Filament\Facades\Filament;
+use Filament\Pages\Page;
+use Illuminate\Support\Str;
+use Laravel\Ai\Tools\Request as ToolRequest;
+use Livewire\Attributes\Locked;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
+final class Assistant extends Page
+{
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-chat-circle-text';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Account';
+
+    protected static ?string $title = 'Assistant';
+
+    protected string $view = 'filament.shared.pages.assistant';
+
+    #[Locked]
+    public ?int $domainId = null;
+
+    #[Locked]
+    public ?string $conversationId = null;
+
+    #[Locked]
+    public string $requestId;
+
+    /** @var array{token: string, from: int, to: int}|null */
+    #[Locked]
+    public ?array $purgePreview = null;
+
+    #[Locked]
+    public ?string $purgeId = null;
+
+    /** @var array{token: string, prefix: string, position: int}|null */
+    #[Locked]
+    public ?array $rulePreview = null;
+
+    #[Locked]
+    public ?string $ruleOperationId = null;
+
+    public string $prefix = '';
+
+    public string $topic = 'documentation';
+
+    public string $question = '';
+
+    public static function canAccess(): bool
+    {
+        $actor = Filament::auth()->user();
+
+        return config('assistant.panel_conversations') === true && $actor instanceof User
+            && Impersonation::impersonatorId() === null
+            && AssistantSetting::query()->find(AssistantSetting::ID)?->permits($actor) === true;
+    }
+
+    public function mount(): void
+    {
+        $this->requestId = (string) Str::uuid();
+        $domain = request()->query('domain');
+        if ($domain !== null) {
+            abort_unless(is_string($domain) && ctype_digit($domain), 404);
+            $record = Domain::query()->findOrFail($domain);
+            AssistantScope::forPanelUser($this->actor(), $record);
+            $this->domainId = $record->id;
+            $this->topic = AssistantTopic::Domain->value;
+        }
+    }
+
+    public function selectConversation(string $id): void
+    {
+        $conversation = $this->conversation($id);
+        $this->continueWith($conversation->domain_id, $conversation->id);
+    }
+
+    public function newConversation(): void
+    {
+        $this->actor();
+        $this->continueWith($this->domainId);
+    }
+
+    public function send(AssistantConversations $conversations): void
+    {
+        $actor = $this->actor();
+        $topic = AssistantTopic::tryFrom($this->topic);
+        if ($topic === null || ! array_key_exists($this->topic, $this->topicChoices())) {
+            $this->addError('topic', __('Choose an available topic.'));
+
+            return;
+        }
+        $this->validate(['question' => ['required', 'string', 'max:240']]);
+        if (! AssistantContentGuard::allowsQuestion($topic, trim($this->question))) {
+            $this->addError('question', __('Ask a CDNFoundry question for the selected topic.'));
+
+            return;
+        }
+
+        try {
+            $conversation = $this->conversationId === null
+                ? $conversations->start($actor, $this->domain()) : $this->conversation($this->conversationId);
+            $this->conversationId = $conversation->id;
+            $conversations->send($actor, $conversation, $topic, $this->question, $this->requestId);
+        } catch (HttpExceptionInterface $exception) {
+            if (! in_array($exception->getStatusCode(), [409, 429], true)) {
+                throw $exception;
+            }
+            $this->addError('question', $exception->getStatusCode() === 429
+                ? __('The assistant is at capacity. Try again later.')
+                : __('Wait for your current reply or delete a conversation to make room.'));
+
+            return;
+        }
+
+        $this->requestId = (string) Str::uuid();
+        $this->reset('question');
+    }
+
+    public function cancelReply(string $id, AssistantConversations $conversations): void
+    {
+        abort_if($this->conversationId === null, 404);
+        $conversations->cancel($this->actor(), $this->conversation($this->conversationId), $id);
+    }
+
+    public function deleteConversation(AssistantConversations $conversations): void
+    {
+        abort_if($this->conversationId === null, 404);
+        $conversations->delete($this->actor(), $this->conversation($this->conversationId));
+        $this->continueWith($this->domainId);
+    }
+
+    public function previewPurge(AssistantDomainChanges $changes): void
+    {
+        $domain = $this->domain();
+        abort_if($domain === null, 404);
+        $this->purgePreview = $changes->previewPurge($this->actor(), $domain);
+        $this->resetValidation('purge');
+    }
+
+    public function dismissPurge(): void
+    {
+        $this->purgePreview = null;
+        $this->resetValidation('purge');
+    }
+
+    public function confirmPurge(AssistantDomainChanges $changes): void
+    {
+        $domain = $this->domain();
+        abort_if($domain === null || $this->purgePreview === null, 404);
+        try {
+            $purge = $changes->confirmPurge($this->actor(), $domain, $this->purgePreview['token'], request()->ip());
+        } catch (HttpExceptionInterface $exception) {
+            if ($exception->getStatusCode() !== 409) {
+                throw $exception;
+            }
+            $this->dismissPurge();
+            $this->addError('purge', __('The domain changed or the preview expired. Preview the purge again.'));
+
+            return;
+        }
+
+        $this->purgeId = $purge->id;
+        $this->dismissPurge();
+    }
+
+    public function previewMonitorRule(AssistantDomainChanges $changes): void
+    {
+        $domain = $this->domain();
+        abort_if($domain === null, 404);
+        $this->rulePreview = null;
+        $this->rulePreview = $changes->previewMonitorRule($this->actor(), $domain, trim($this->prefix));
+        $this->resetValidation('prefix');
+    }
+
+    public function dismissRule(): void
+    {
+        $this->rulePreview = null;
+        $this->resetValidation('prefix');
+    }
+
+    public function confirmMonitorRule(AssistantDomainChanges $changes): void
+    {
+        $domain = $this->domain();
+        abort_if($domain === null || $this->rulePreview === null, 404);
+        try {
+            $operation = $changes->confirmMonitorRule($this->actor(), $domain, $this->rulePreview['token'], request()->ip());
+        } catch (HttpExceptionInterface $exception) {
+            if ($exception->getStatusCode() !== 409) {
+                throw $exception;
+            }
+            $this->dismissRule();
+            $this->addError('prefix', __('The domain changed, the rule limit was reached, or the preview expired.'));
+
+            return;
+        }
+
+        $this->ruleOperationId = $operation->id;
+        $this->reset('prefix');
+        $this->dismissRule();
+    }
+
+    protected function getViewData(): array
+    {
+        $actor = $this->actor();
+        $service = app(AssistantConversations::class);
+        $history = $this->conversationId === null ? [] : $service->history($actor, $this->conversation($this->conversationId));
+        $domain = $this->domain();
+        $purge = $this->purgeId === null || $domain === null ? null : CachePurge::query()
+            ->where('domain_id', $domain->id)->where('requested_by', $actor->id)->find($this->purgeId);
+        $ruleOperation = $this->ruleOperationId === null || $domain === null ? null : Operation::query()
+            ->where('domain_id', $domain->id)->where('type', 'edge.domain_reconcile')->find($this->ruleOperationId);
+
+        return [
+            'domain' => $domain,
+            'advisories' => $this->advisories($actor, $domain),
+            'canPreviewChanges' => $domain?->isVerified() && $domain->lifecycle_state === DomainLifecycleState::Active,
+            'purge' => $purge,
+            'ruleOperation' => $ruleOperation,
+            'conversations' => $service->recent($actor),
+            'history' => $history,
+            'pending' => collect($history)->contains(fn ($turn): bool => in_array($turn->status, ['pending', 'running'], true)),
+            'topics' => $this->topicChoices(),
+        ];
+    }
+
+    private function actor(): User
+    {
+        $actor = Filament::auth()->user();
+        abort_unless($actor instanceof User && self::canAccess(), 403);
+
+        return $actor;
+    }
+
+    /** @return list<string> */
+    private function advisories(User $actor, ?Domain $domain): array
+    {
+        $topic = $domain === null ? AssistantTopic::Platform : AssistantTopic::Domain;
+        $tool = PlatformAssistant::forPanelUser($actor, $domain)->toolFor($topic);
+        $data = json_decode($tool?->handle(new ToolRequest) ?? '{}', true);
+        if (($data['availability'] ?? null) !== 'available') {
+            return [];
+        }
+
+        if ($topic === AssistantTopic::Platform) {
+            $groups = array_keys(array_filter($data['groups'], fn (string $status): bool => in_array($status, ['degraded', 'outage'], true)));
+
+            return $groups === [] ? [] : [__('Published platform health reports a problem with :groups.', ['groups' => implode(', ', $groups)])];
+        }
+
+        $messages = [
+            'origin_needs_attention' => __('Recent origin health signals show a problem.'),
+            'active_certificate_expired' => __('The active TLS certificate has expired.'),
+            'security_state_active' => __('This domain is outside its normal security state.'),
+        ];
+
+        return array_values(array_intersect_key($messages, array_flip($data['conditions'])));
+    }
+
+    private function domain(): ?Domain
+    {
+        if ($this->domainId === null) {
+            return null;
+        }
+        $domain = Domain::query()->findOrFail($this->domainId);
+        AssistantScope::forPanelUser($this->actor(), $domain);
+
+        return $domain;
+    }
+
+    private function conversation(string $id): AssistantConversation
+    {
+        $actor = $this->actor();
+        abort_unless(Str::isUuid($id), 404);
+        $conversation = AssistantConversation::query()->where('actor_id', $actor->id)->where('administrator', $actor->isAdmin())->findOrFail($id);
+        abort_unless(AssistantScope::fromConversation($conversation)->isCurrent(), 404);
+
+        return $conversation;
+    }
+
+    private function continueWith(?int $domainId, ?string $conversationId = null): void
+    {
+        $this->domainId = $domainId;
+        $this->conversationId = $conversationId;
+        $this->topic = $domainId === null ? AssistantTopic::Documentation->value : AssistantTopic::Domain->value;
+        $this->requestId = (string) Str::uuid();
+        $this->purgePreview = null;
+        $this->purgeId = null;
+        $this->rulePreview = null;
+        $this->ruleOperationId = null;
+        $this->reset('question', 'prefix');
+        $this->resetValidation();
+    }
+
+    /** @return array<string, string> */
+    private function topicChoices(): array
+    {
+        $scope = AssistantScope::forPanelUser($this->actor(), $this->domain());
+        $topics = [
+            'documentation' => __('Documentation'), 'domain' => __('Domain health'),
+            'traffic' => __('Domain traffic'), 'platform' => __('Platform health'),
+        ];
+
+        return array_filter($topics, fn (string $topic): bool => $scope->allows(AssistantTopic::from($topic)), ARRAY_FILTER_USE_KEY);
+    }
+}

@@ -15,6 +15,23 @@ final class AssistantBudget
 
     public const REPLY_TOKENS = 12288;
 
+    /** @return array{requests: int, tokens_reserved: int, failures: int} */
+    public static function usageToday(): array
+    {
+        $operations = Operation::query()->where('created_at', '>=', now('UTC')->startOfDay())
+            ->whereIn('type', [self::CONNECTION_TEST, self::REPLY])
+            ->selectRaw('type, status, count(*) as total')->groupBy('type', 'status')->get();
+        $counts = $operations->groupBy('type');
+        $tests = (int) ($counts->get(self::CONNECTION_TEST)?->sum('total') ?? 0);
+        $replies = (int) ($counts->get(self::REPLY)?->sum('total') ?? 0);
+
+        return [
+            'requests' => $tests + $replies,
+            'tokens_reserved' => $tests * self::TEST_TOKENS + $replies * self::REPLY_TOKENS,
+            'failures' => (int) $operations->where('status', 'failed')->sum('total'),
+        ];
+    }
+
     /** The caller holds the singleton settings lock until it writes the receipt. */
     public static function allows(AssistantSetting $setting, int $actorId, int $requestedTokens): bool
     {
