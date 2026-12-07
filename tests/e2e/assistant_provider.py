@@ -87,6 +87,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                     self.send_error(400)
                     return
                 answer = 'Traffic is unavailable. The origin health sample has one record with unknown health.'
+            elif 'first_check' in evidence:
+                if (evidence['first_check'].get('area') != 'dns' or evidence['first_check'].get('status') != 'outage'
+                        or 'groups' in evidence or 'Which service should I investigate first?' in text):
+                    self.send_error(400)
+                    return
+                answer = 'Check DNS primary first. The published health snapshot reports a DNS outage.'
             else:
                 if 'DNS-01' not in text or 'How does CDNFoundry use DNS-01' in text:
                     self.send_error(400)
@@ -152,7 +158,7 @@ def main():
                 if Fixture.seen != ['/v1/chat/completions', '/redirect/chat/completions', '/oversize/chat/completions']:
                     raise RuntimeError('Unexpected requests reached the inference fixture')
                 if args.queue:
-                    for scenario in ('--conversation', '--traffic', '--classify-traffic'):
+                    for scenario in ('--conversation', '--traffic', '--classify-traffic', '--platform-health'):
                         subprocess.run([
                             sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
                             '--endpoint', f'https://{HOST}:{server.server_port}/queue', '--private-address', address,
