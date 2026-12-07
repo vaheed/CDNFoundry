@@ -35,7 +35,21 @@ final class AssistantContentGuard
     {
         $subject = self::questionForScope($question);
 
-        return $subject !== null && self::hasSubject($topic, $subject);
+        return $subject !== null && (self::hasSubject($topic, $subject) || self::diagnosticSignal($subject) !== null);
+    }
+
+    public static function classificationSignal(AssistantTopic $topic, string $question): ?string
+    {
+        $subject = self::questionForScope($question);
+
+        return $subject === null || self::hasSubject($topic, $subject) ? null : self::diagnosticSignal($subject);
+    }
+
+    private static function diagnosticSignal(string $subject): ?string
+    {
+        // Only fixed diagnostic phrases may leave the control plane for classification.
+        return preg_match('/\A(?:(?:explain|check|show|what affects|what is) (?:the )?)?(upstream availability|upstream response time|request timeouts|service responsiveness)[?.]?\z/',
+            mb_strtolower(trim($subject)), $matches) === 1 ? $matches[1] : null;
     }
 
     /** @param list<AssistantTopic> $available */

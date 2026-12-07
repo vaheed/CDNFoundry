@@ -53,6 +53,29 @@ class GenerateAssistantReply implements ShouldQueue
 
                 return;
             }
+            $signal = AssistantContentGuard::classificationSignal($turn->topic, $turn->question);
+            if ($signal !== null) {
+                $setting = $this->runningSettings($turn);
+                if ($setting === null) {
+                    $this->finish('assistant_context_unavailable');
+
+                    return;
+                }
+                $deadline = min($deadline, hrtime(true) + $setting->timeout_seconds * 1_000_000_000);
+                $stage = 'provider';
+                if (! $this->classify($turn->topic, $signal, $setting, $events, intdiv($setting->timeout_seconds, 2))) {
+                    $this->finish('assistant_scope_unclear');
+
+                    return;
+                }
+                $stage = 'context';
+                if ($this->runningSettings($turn) === null) {
+                    $this->finish('assistant_context_unavailable');
+
+                    return;
+                }
+            }
+
             $scope = AssistantScope::fromConversation($conversation);
             $agent = PlatformAssistant::forScope($scope);
             $evidence = $this->evidence($turn, $agent);
@@ -69,6 +92,7 @@ class GenerateAssistantReply implements ShouldQueue
                     AssistantTopic::Platform => 'Summarize published platform health. Report edges with pressured cells by inventory ID and note the latest operations report when available. Explain when the sample or capacity data is incomplete.',
                 },
                 'evidence' => $evidence,
+                ...($signal === null ? [] : ['diagnostic_signal' => $signal]),
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             if (strlen($context) > 8192) {
                 $this->finish('assistant_context_limit');
@@ -76,8 +100,8 @@ class GenerateAssistantReply implements ShouldQueue
                 return;
             }
 
-            $setting = $this->currentSettings($turn);
-            if ($setting === null || ! AssistantTurn::query()->whereKey($turn->id)->where('status', 'running')->exists()) {
+            $setting = $this->runningSettings($turn);
+            if ($setting === null) {
                 $this->finish('assistant_context_unavailable');
 
                 return;
@@ -143,6 +167,34 @@ class GenerateAssistantReply implements ShouldQueue
 
             return $turn;
         });
+    }
+
+    private function classify(AssistantTopic $topic, string $signal, AssistantSetting $setting, Dispatcher $events, int $timeout): bool
+    {
+        $provider = new AssistantProvider($setting, $setting->endpoint(), $events);
+        $model = (string) $setting->model;
+        $capability = match ($topic) {
+            AssistantTopic::Documentation => 'Explain versioned CDNFoundry product documentation.',
+            AssistantTopic::Domain => 'Summarize lifecycle, DNS, TLS and reported upstream health for one selected domain. No timings.',
+            AssistantTopic::Traffic => 'Summarize HTTP errors, cache outcomes and upstream health using scoped aggregates. No individual request traces.',
+            AssistantTopic::Platform => 'Summarize published platform health, operational reports and infrastructure capacity.',
+        };
+        $response = $provider->textGateway()->generateTextStep(
+            $provider, $model,
+            'Classify a CDNFoundry diagnostic signal against the selected capability. Reply exactly in_scope if the capability can address '
+                .'the signal and exactly clarify if it is unsupported or could refer to a different capability. Selected capability: '.$capability,
+            [new Message('user', json_encode(['topic' => $topic->value, 'signal' => $signal], JSON_THROW_ON_ERROR))],
+            [], null, $provider->textOptions($model, 16), $timeout, new StepContext(isFinalStep: true),
+        );
+
+        return $response->finishReason === FinishReason::Stop && $response->toolCalls === [] && trim($response->text) === 'in_scope';
+    }
+
+    private function runningSettings(AssistantTurn $turn): ?AssistantSetting
+    {
+        $setting = $this->currentSettings($turn);
+
+        return $setting !== null && AssistantTurn::query()->whereKey($turn->id)->where('status', 'running')->exists() ? $setting : null;
     }
 
     private function currentSettings(AssistantTurn $turn): ?AssistantSetting

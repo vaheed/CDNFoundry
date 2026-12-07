@@ -321,6 +321,58 @@ class AssistantConversationsTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public static function classificationDecisions(): array
+    {
+        return [
+            'accepted' => ['in_scope', false, null],
+            'clarification' => ['clarify', false, 'assistant_scope_unclear'],
+            'invalid output' => ['in_scope, platform health', false, 'assistant_scope_unclear'],
+            'permission revoked during classification' => ['in_scope', true, 'assistant_context_unavailable'],
+        ];
+    }
+
+    #[DataProvider('classificationDecisions')]
+    public function test_it_classifies_only_fixed_signals_before_retrieving_evidence(string $decision, bool $revoke, ?string $error): void
+    {
+        $actor = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'scope.example.test', 'display_name' => 'Scope', 'lifecycle_state' => 'active']);
+        $domain->users()->attach($actor);
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor, $domain);
+        $question = 'Check upstream availability?';
+        $turn = $service->send($actor, $conversation, AssistantTopic::Domain, $question, (string) Str::uuid());
+        Http::fake(['https://inference.test/v1/chat/completions' => function (HttpRequest $request) use ($decision, $revoke, $domain, $actor) {
+            $reply = $this->reply();
+            if ($request['max_tokens'] === 16) {
+                if ($revoke) {
+                    $domain->users()->detach($actor);
+                }
+                $reply['choices'][0]['message']['content'] = $decision;
+            }
+
+            return Http::response($reply);
+        }]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame($error, $turn->refresh()->error);
+        $this->assertSame($error === null ? 'succeeded' : 'failed', $turn->status);
+        Http::assertSentCount($error === null ? 2 : 1);
+        $request = Http::recorded()->first()[0];
+        $this->assertSame(['topic' => 'domain', 'signal' => 'upstream availability'], json_decode($request['messages'][1]['content'], true));
+        $this->assertEmpty($request['tools'] ?? []);
+        $this->assertStringNotContainsString($question, $request->body());
+        $this->assertStringNotContainsString($domain->name, $request->body());
+
+        if ($error === 'assistant_scope_unclear') {
+            config(['assistant.panel_conversations' => true]);
+            Filament::setCurrentPanel(Filament::getPanel('app'));
+            $this->actingAs($actor);
+            Livewire::test(Assistant::class)->call('selectConversation', $conversation->id)
+                ->assertSee('Name the CDNFoundry resource or behavior you want to check.');
+        }
+    }
+
     public static function unsafeProviderChoices(): array
     {
         return [

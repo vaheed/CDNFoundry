@@ -49,6 +49,8 @@
                                     </x-filament::button>
                                 @elseif ($turn->status === 'cancelled')
                                     <p>{{ __('Reply cancelled') }}</p>
+                                @elseif ($turn->error === 'assistant_scope_unclear')
+                                    <p>{{ __('Name the CDNFoundry resource or behavior you want to check.') }}</p>
                                 @else
                                     <p>{{ __('Reply unavailable. Try again or choose another topic.') }}</p>
                                 @endif
