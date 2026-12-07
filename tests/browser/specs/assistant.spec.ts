@@ -48,9 +48,15 @@ test('domain assistant opens scoped history and displays the queued and validate
     await expect(page.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
 });
 
-test('administrator assistant offers platform health', async ({ page }) => {
+test('administrator assistant offers platform health', async ({ page }, testInfo) => {
     await signIn(page, 'admin', 'admin@browser.test', adminPassword);
-    await page.goto('/admin/assistant');
+    if (testInfo.project.name === 'light-desktop') {
+        const assistant = page.getByRole('link', { name: 'Assistant', exact: true });
+        await expect(assistant).toHaveAttribute('href', /\/admin\/assistant$/);
+        await assistant.click();
+    } else {
+        await page.goto('/admin/assistant');
+    }
     await settle(page);
     await page.getByRole('combobox', { name: 'Topic' }).selectOption('platform');
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('platform');

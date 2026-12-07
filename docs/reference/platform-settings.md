@@ -73,11 +73,11 @@ and Valkey and reports status and latency. Supply the test key through
 
 ### Conversation qualification
 
-The conversation page is available only in the isolated qualification setup
-while its release gates are pending. To exercise both panel roles, run
+In development, open **Account → Assistant** after enabling the assistant
+and your role under **Governance → Assistant settings**. To exercise both panel
+roles with synthetic accounts and a disposable SQLite database, run
 `CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
-The browser stack uses synthetic accounts and a disposable SQLite database.
-Use **Account → Assistant** for documentation and **Ask assistant** on an
+Use the conversation page for documentation and **Ask assistant** on an
 authorized domain for domain health and traffic. Administrators also have a
 platform health topic. The page shows queue status and streams the saved reply as plain text after
 the worker validates it.
@@ -152,8 +152,8 @@ disposable ClickHouse and PostgreSQL. Use the live-provider command above to qua
 
 Connection probes reserve 1,024 tokens against the daily budget. Queued
 conversation replies reserve 12,288 tokens and share the same request and
-per-user limits. Panel conversations remain gated until scope and data
-protection qualification.
+per-user limits. Production panel conversations remain gated until release
+qualification.
 
 ## Display
 
