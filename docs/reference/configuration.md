@@ -164,7 +164,7 @@ object storage; other Restic backends need their own credential/mount wiring.
 | `CLICKHOUSE_INGEST_PASSWORD` | telemetry/edge/DNS | Password of `cdnf_ingest`, the insert-only account Vector uses. It can insert into `edge_events` and `dns_events` and nothing else |
 | `CLICKHOUSE_USER` | internal | Account a service logs in to ClickHouse as. Compose fixes `cdnf_reader` for Laravel and `cdnf_ingest` for Vector. Do not set it |
 | `CLICKHOUSE_READER_PASSWORD` | control query | Password of `cdnf_reader`, the read-only account Laravel uses, with server-side limits on time, rows, and memory |
-| `CLICKHOUSE_ZONES_PASSWORD` | telemetry/control | Password of `cdnf_zones`, the account Laravel publishes the served-zone list with. It can insert into `served_zones` and nothing else; with it unset, no zones are published and DNS rollups use one unattributed bucket |
+| `CLICKHOUSE_ZONES_PASSWORD` | telemetry/control | Password of `cdnf_zones`, the control-plane writer. It can insert into `served_zones` and `assistant_usage_daily`. With it unset, zone and assistant usage publishing are disabled and DNS rollups use one unattributed bucket |
 | `CLICKHOUSE_URL` | telemetry/control query | Local `http://clickhouse:8123` or verified external endpoint |
 | `CLICKHOUSE_DATABASE` | internal/default | Database queried by Laravel; Compose fixes `cdnf` |
 | `GEOIP_DATABASE` | edge runtime | MMDB file path; Compose fixes `/mmdb/GeoLite2-City.mmdb` |

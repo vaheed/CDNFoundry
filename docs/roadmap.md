@@ -136,7 +136,8 @@ and rejects credential-like values, active markup, and truncated replies before 
 Every turn starts from new evidence, with prior replies and live domain and record names withheld
 from the provider. The worker sends a fixed instruction and bounded evidence without mutation tools.
 Direct instructions to override scope, standalone translation and roleplay requests, and
-common encoded inputs including HTML entities are rejected locally. Broader
+common encoded inputs including HTML entities are rejected locally. Compatibility
+normalization also applies scope and output checks to full-width characters. Broader
 multilingual and indirect-injection acceptance still needs model and staging qualification.
 The browser suite passed the unrelated-request rejection path on the domain panel.
 
@@ -150,7 +151,7 @@ The browser suite passed the unrelated-request rejection path on the domain pane
 - [x] Revalidate permissions and current state at execution time; reject stale or modified proposals.
 - [x] Execute only through existing validated operation and revision pipelines; reuse idempotency, audit logs and operation
   tracking.
-- [ ] Verify deployment results and support rollback where existing platform capabilities permit.
+- [x] Show verified deployment results from the existing edge operations and support rollback through the domain Firewall tab.
 - [x] Provide evidence-backed diagnostic conclusions, source timestamps and clear indications of unavailable or partial data.
 - [x] Integrate proactive insights with existing deterministic alerts and monitoring: security incidents, cache opportunities,
   origin failures, certificate issues, infrastructure capacity and operational reports.
@@ -161,12 +162,15 @@ and explicit confirmation. Both bind the actor, action, selected domain, revisio
 settings revision to a five-minute proposal. The existing cache and edge pipelines record delivery
 and audit results. Advisories use published health categories and selected-domain origin, TLS
 and security conditions. Operator documentation covers these actions. Browser qualification
-covered preview, cancellation and explicit confirmation for both mutations. The purge protocol
+covered preview, cancellation and explicit confirmation for both mutations and verified that
+deleting the monitoring rule preserved the unrelated firewall rule. The purge protocol
 passed against an isolated OpenResty cell using the Go agent. Traffic replies use observed cache
 misses and expirations to suggest reviewing eligible routes. The panel surfaces disabled caching
 for eligible routes with a healthy proxied origin, certificate expiry within the configured alert
-window, and administrator-only capacity pressure and operations report availability. Staging
-delivery verification and rollback qualification remain open.
+window, and administrator-only capacity pressure and operations report availability. The assistant
+distinguishes a saved rule with unconfirmed delivery from an acknowledged deployment. The
+domain Firewall tab provides rollback by deleting the selected monitoring rule. Staging
+delivery verification remains open.
 
 ## Stage 5: Performance, storage and operational resilience
 
@@ -177,7 +181,7 @@ delivery verification and rollback qualification remain open.
 - [x] Store only bounded conversation history and necessary approval metadata in PostgreSQL; enforce retention, deletion and
   storage quotas.
 - [x] Keep raw telemetry and complete tool outputs out of assistant storage.
-- [ ] Qualify sanitized long-term usage metrics in ClickHouse and temporary state in Redis where applicable.
+- [x] Publish sanitized long-term usage metrics to ClickHouse and use the existing Redis-backed scheduler locks for temporary coordination.
 - [x] Reuse existing PostgreSQL accounting summaries during ClickHouse outages; explicitly mark incomplete or unavailable analytics.
 - [x] Provide administrator visibility into usage, latency, failures, budgets and provider health without exposing secrets.
 - [x] Do not introduce mandatory microservices, GPU servers, vector databases, model training or multi-agent frameworks.
@@ -191,8 +195,10 @@ index passed on disposable PostgreSQL. With two synthetic tenants and separate P
 ClickHouse containers, the traffic tool used scoped analytics, fell back to partial accounting
 after ClickHouse stopped, and denied access after membership revocation. The administrator
 usage view passed visual and accessibility checks on desktop and phone in both themes.
-Assistant budgets and the current day's usage come from operation receipts. Long-term
-ClickHouse usage metrics and load qualification remain open.
+Assistant budgets and the current day's usage come from PostgreSQL operation receipts.
+The daily ClickHouse rollup keeps 180 days of platform-wide counts and reserved tokens.
+The isolated runtime verified repeat publishing, role grants, and recovery after a ClickHouse
+outage. Load qualification remains open.
 
 ## Stage 6: Production qualification
 

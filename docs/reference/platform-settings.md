@@ -118,16 +118,21 @@ purge or a firewall rule that logs requests with a specified path prefix.
 Each preview shows the domain and impact. Confirmation expires after five
 minutes or when the domain revision, cache epoch or provider settings change.
 Changes use the platform's existing delivery operations and show their status.
-A full purge advances the cache epoch and cannot be undone. Remove a monitoring
-rule through the domain's security settings to roll it back.
+The panel distinguishes a saved rule with unconfirmed edge delivery from a
+deployed rule. A full purge advances the cache epoch and cannot be undone. To
+roll back a monitoring rule, open the domain's **Firewall** tab and delete the
+rule for the requested path prefix.
 
 The administrator settings page shows UTC-day reserved request and token
 budgets, failed or cancelled requests, connection test duration, and the latest
-completed reply duration from queue entry to completion.
+completed reply duration from queue entry to completion. The scheduler records
+platform-wide counts and reserved tokens for completed UTC days in the
+[ClickHouse usage rollup](telemetry-schema.md#assistant-usage). PostgreSQL
+receipts enforce current budgets independently of rollup availability.
 Run `python3 tests/e2e/assistant_provider.py --queue` for a disposable HTTPS
 transport and queue check. Run `python3 tests/e2e/assistant_traffic_outage.py`
-to check traffic isolation and fallback on disposable ClickHouse and
-PostgreSQL. Use the live-provider command above to qualify a specific model.
+to check traffic isolation, outage fallback, and usage rollup recovery on
+disposable ClickHouse and PostgreSQL. Use the live-provider command above to qualify a specific model.
 
 | Limit | Default | Allowed |
 | --- | --- | --- |

@@ -165,6 +165,21 @@ Edge counters include requests, bytes, latency sum and sample count, origin
 errors, TLS failures, and security blocks. The traffic rollups also keep p50,
 p95, and p99 latency estimates.
 
+### Assistant usage
+
+The scheduler publishes platform-wide daily counts from PostgreSQL operation
+receipts into `assistant_usage_daily`. Each completed UTC day records connection
+tests, replies, reserved tokens, successes, failures, and cancellations. The
+rollup contains no identifiers, conversation text, provider configuration, or
+tool results. Reserved tokens are budget units.
+
+Each run can refresh the previous six complete days to reconcile late results
+and recover from short outages. Read the latest version per day using
+`FROM cdnf.assistant_usage_daily FINAL` with a bounded date range. ClickHouse
+expires the data after 180 days. Apply the ClickHouse migration before running
+`cdnf:assistant:publish-usage`. Publishing is independent of request admission,
+inference, and serving traffic.
+
 ### Download, upload, and what is not measured
 
 Download is `bytes_sent` and upload is `bytes_in`, both counted at the cell that
