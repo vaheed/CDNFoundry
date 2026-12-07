@@ -67,7 +67,7 @@ $service = app(App\Ai\AssistantConversations::class);
 $topic = App\Enums\AssistantTopic::Documentation;
 $question = 'How does CDNFoundry use DNS-01 for managed certificates?';
 $domain = null;
-if ($argv[1] === 'traffic') {
+if (in_array($argv[1], ['traffic', 'classified_traffic'], true)) {
     $actor = App\Models\User::factory()->create();
     $domain = App\Models\Domain::query()->create([
         'name' => 'assistant-origin.example.test', 'display_name' => 'Synthetic origin', 'lifecycle_state' => 'active',
@@ -78,7 +78,7 @@ if ($argv[1] === 'traffic') {
         'mode' => 'proxied', 'ttl' => 60,
     ]);
     $topic = App\Enums\AssistantTopic::Traffic;
-    $question = 'Why is this domain returning 502?';
+    $question = $argv[1] === 'classified_traffic' ? 'Check upstream availability?' : 'Why is this domain returning 502?';
 }
 $conversation = $service->start($actor, $domain);
 $turn = $service->send($actor, $conversation, $topic, $question, (string) Illuminate\Support\Str::uuid());
@@ -92,7 +92,7 @@ $turn = App\Models\AssistantTurn::query()->sole();
 $operation = App\Models\Operation::query()->findOrFail($turn->operation_id);
 echo json_encode([
     'status' => $turn->status, 'error' => $turn->error, 'operation_status' => $operation->status,
-    'answer_mentions_evidence' => is_string($turn->answer) && stripos($turn->answer, $argv[1] === 'traffic' ? 'origin' : 'DNS') !== false,
+    'answer_mentions_evidence' => is_string($turn->answer) && stripos($turn->answer, $argv[1] !== 'documentation' ? 'origin' : 'DNS') !== false,
 ], JSON_THROW_ON_ERROR);
 """
 
@@ -167,7 +167,7 @@ def qualify(args, work, redis_port):
     print(json.dumps({'transport': args.transport, **result}))
     if result['status'] != 'succeeded' or not isinstance(result['latency_ms'], int):
         return 1
-    scenario = 'traffic' if args.traffic else 'documentation' if args.conversation else None
+    scenario = 'classified_traffic' if args.classify_traffic else 'traffic' if args.traffic else 'documentation' if args.conversation else None
     if scenario:
         php('Queue assistant reply', '-r', BOOT + QUEUE_CONVERSATION, '--', scenario)
         php('Run conversation worker', *worker)
@@ -187,6 +187,7 @@ def main():
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
     scenario.add_argument('--traffic', action='store_true', help='also run one synthetic origin-health conversation with analytics unavailable')
+    scenario.add_argument('--classify-traffic', action='store_true', help='classify an upstream-health signal before a synthetic traffic reply')
     args = parser.parse_args()
     args.transport = 'private' if args.private_address else 'public'
     if args.transport == 'public' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):

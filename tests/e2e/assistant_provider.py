@@ -67,11 +67,23 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             if 'previous_answers' in text or payload.get('tools'):
                 self.send_error(400)
                 return
-            evidence = json.loads(text)['evidence']
+            context = json.loads(text)
+            if 'signal' in context:
+                if context != {'topic': 'traffic', 'signal': 'upstream availability'} or payload.get('max_tokens') != 16:
+                    self.send_error(400)
+                    return
+                self.seen.append('bounded_classification')
+                self.respond('in_scope')
+                return
+            evidence = context['evidence']
+            if context.get('diagnostic_signal') and context['diagnostic_signal'] != 'upstream availability':
+                self.send_error(400)
+                return
             if 'origin_health' in evidence:
                 if (evidence.get('reason') != 'analytics_unavailable'
                         or evidence['origin_health']['proxied_records_by_health'] != {'unknown': 1}
-                        or 'assistant-origin.example.test' in text or '192.0.2.1' in text or 'Why is this domain' in text):
+                        or 'assistant-origin.example.test' in text or '192.0.2.1' in text or 'Why is this domain' in text
+                        or 'Check upstream availability?' in text):
                     self.send_error(400)
                     return
                 answer = 'Traffic is unavailable. The origin health sample has one record with unknown health.'
@@ -80,6 +92,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                     self.send_error(400)
                     return
                 answer = 'CDNFoundry uses DNS-01 to validate a managed certificate.'
+        self.respond(answer)
+
+    def respond(self, answer):
         response = json.dumps({
             'id': 'fixture-response',
             'model': 'fixture-model',
@@ -137,12 +152,14 @@ def main():
                 if Fixture.seen != ['/v1/chat/completions', '/redirect/chat/completions', '/oversize/chat/completions']:
                     raise RuntimeError('Unexpected requests reached the inference fixture')
                 if args.queue:
-                    for scenario in ('--conversation', '--traffic'):
+                    for scenario in ('--conversation', '--traffic', '--classify-traffic'):
                         subprocess.run([
                             sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
                             '--endpoint', f'https://{HOST}:{server.server_port}/queue', '--private-address', address,
                             '--model', 'fixture-model', '--ca-file', str(cert), scenario,
                         ], check=True, timeout=180, env={**os.environ, 'CDNF_ASSISTANT_TEST_API_KEY': 'fixture-key'})
+                    if Fixture.seen.count('bounded_classification') != 1:
+                        raise RuntimeError('Expected exactly one classifier request through the queue')
             finally:
                 server.shutdown()
                 runner.join()
