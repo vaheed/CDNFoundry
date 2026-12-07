@@ -88,7 +88,8 @@ example for the selected topic. Use the example to fill the question field,
 or edit and retry a failed question from the transcript. Replies format
 paragraphs, lists, and emphasis after validation. A priority question asks for
 one first check. A question about a specific health category uses that category's
-evidence. Comparisons require observations for both periods.
+evidence. Comparisons require observations for both periods. Certificate-expiry
+replies show the remaining full days and the expiry timestamp in UTC.
 For four supported ambiguous phrases
 about upstream availability, upstream response time, request timeouts or service
 responsiveness, the worker sends the configured model only the fixed phrase and
