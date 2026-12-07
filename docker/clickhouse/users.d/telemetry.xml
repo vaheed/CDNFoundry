@@ -35,7 +35,7 @@
         <query>GRANT INSERT ON cdnf.dns_events</query>
       </grants>
     </cdnf_ingest>
-    <!-- Laravel publishes the served zones here. It can insert into one table and nothing else. -->
+    <!-- Laravel publishes served zones and platform-wide assistant usage here. These are its only insert grants. -->
     <cdnf_zones>
       <password from_env="CLICKHOUSE_ZONES_PASSWORD" />
       <profile>cdnf_ingest</profile>
@@ -44,6 +44,7 @@
       <networks><ip>::/0</ip></networks>
       <grants>
         <query>GRANT INSERT ON cdnf.served_zones</query>
+        <query>GRANT INSERT ON cdnf.assistant_usage_daily</query>
       </grants>
     </cdnf_zones>
     <!-- Used only by the served-zone dictionary, from inside this server: no password, no network access. -->
@@ -79,6 +80,7 @@
         <query>GRANT SELECT ON cdnf.tls_failures_hourly</query>
         <query>GRANT SELECT ON cdnf.dns_traffic_1m</query>
         <query>GRANT SELECT ON cdnf.dns_top_names</query>
+        <query>GRANT SELECT ON cdnf.assistant_usage_daily</query>
       </grants>
     </cdnf_reader>
   </users>
