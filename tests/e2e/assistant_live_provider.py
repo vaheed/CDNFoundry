@@ -34,6 +34,8 @@ ENQUEUE = r"""
 $actor = App\Models\User::factory()->admin()->create();
 $settings = app(App\Ai\ManageAssistantSettings::class);
 $settings->save($actor, [
+    'endpoint_url' => $argv[1],
+    'endpoint_address' => $argv[2] ?: null,
     'model' => getenv('CDNF_ASSISTANT_TEST_MODEL'),
     'credential' => getenv('CDNF_ASSISTANT_TEST_API_KEY') ?: null,
     'enabled' => false, 'admin_enabled' => false, 'domain_enabled' => false, 'external_sharing' => false,
@@ -141,7 +143,8 @@ def qualify(args, work, redis_port):
 
     php('Database isolation guard', '-r', BOOT)
     php('Disposable database migration', 'artisan', 'migrate', '--force', '--no-interaction')
-    php('Enqueue connection test', '-r', BOOT + ENQUEUE, extra_env={'CDNF_ASSISTANT_TEST_API_KEY': credential})
+    php('Enqueue connection test', '-r', BOOT + ENQUEUE, '--', args.endpoint, args.private_address or '',
+        extra_env={'CDNF_ASSISTANT_TEST_API_KEY': credential})
     worker = ('artisan', 'queue:work', 'redis', '--queue=assistant', '--once', '--stop-when-empty', '--no-interaction')
     php('Run connection worker', *worker)
     result = json.loads(php('Read operation', '-r', BOOT + RESULT))
@@ -160,13 +163,13 @@ def qualify(args, work, redis_port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--endpoint', required=True, help='OpenAI-compatible HTTPS base URL')
+    parser.add_argument('--private-address', help='exact private IPv4 or IPv6 address for the endpoint')
     parser.add_argument('--model', required=True)
     parser.add_argument('--ca-file', type=Path, help='CA bundle for the private HTTPS fixture')
     parser.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
     args = parser.parse_args()
-    if not os.environ.get('ASSISTANT_ENDPOINT_URL'):
-        parser.error('Set ASSISTANT_ENDPOINT_URL to the OpenAI-compatible HTTPS base URL.')
-    args.transport = 'private' if os.environ.get('ASSISTANT_ENDPOINT_ADDRESS') else 'public'
+    args.transport = 'private' if args.private_address else 'public'
     if args.transport == 'public' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):
         parser.error('A public endpoint requires CDNF_ASSISTANT_TEST_API_KEY and the system trust store.')
 

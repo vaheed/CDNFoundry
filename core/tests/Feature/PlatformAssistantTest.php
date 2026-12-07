@@ -175,12 +175,11 @@ class PlatformAssistantTest extends TestCase
 
     public function test_sdk_sends_the_domain_catalogue_and_executes_a_read_only_tool_turn(): void
     {
-        config(['assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4']);
         $actor = User::factory()->create();
         $domain = $this->domain($actor);
         $agent = PlatformAssistant::forPanelUser($actor, $domain);
         $setting = new AssistantSetting;
-        $provider = new AssistantProvider($setting, AssistantProviderEndpoint::forProvider('private'), app(Dispatcher::class));
+        $provider = new AssistantProvider($setting, AssistantProviderEndpoint::fromUrl('https://inference.test/v1', '10.12.0.4'), app(Dispatcher::class));
         $sequence = Http::sequence()
             ->push(['model' => 'test-model', 'choices' => [[
                 'finish_reason' => 'tool_calls',

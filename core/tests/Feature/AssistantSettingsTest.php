@@ -20,12 +20,6 @@ class AssistantSettingsTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        config(['assistant.endpoint_url' => 'https://public-inference.example.test/v1', 'assistant.endpoint_address' => null]);
-    }
-
     public function test_defaults_are_disabled_and_domain_users_cannot_configure_the_provider(): void
     {
         $user = User::factory()->create();
@@ -59,28 +53,27 @@ class AssistantSettingsTest extends TestCase
 
     public function test_administrators_can_disable_access_after_the_private_endpoint_is_removed(): void
     {
-        config(['assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4']);
         $actor = User::factory()->admin()->create();
         $settings = app(ManageAssistantSettings::class);
-        $input = $this->settings(['admin_enabled' => true]);
+        $input = $this->settings(['admin_enabled' => true, 'endpoint_address' => '10.12.0.4']);
         $settings->save($actor, $input);
         $record = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
         $record->forceFill(['enabled' => true])->save();
         $this->assertTrue($record->permits($actor));
 
-        config(['assistant.endpoint_url' => null, 'assistant.endpoint_address' => null]);
-        $settings->save($actor, array_replace($input, ['admin_enabled' => false, 'credential' => null]));
+        $settings->save($actor, array_replace($input, [
+            'admin_enabled' => false, 'endpoint_url' => null, 'endpoint_address' => null, 'credential' => null,
+        ]));
 
         $disabled = $record->fresh();
         $this->assertFalse($disabled->enabled);
         $this->assertFalse($disabled->admin_enabled);
-        $this->assertSame($record->revision, $disabled->revision);
-        $this->assertSame('fake-inference-key', $disabled->credential);
+        $this->assertSame($record->revision + 1, $disabled->revision);
+        $this->assertNull($disabled->credential);
     }
 
     public function test_private_connection_probe_uses_a_bounded_sdk_request_and_persists_only_status(): void
     {
-        config(['assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4']);
         Http::preventStrayRequests();
         Http::fake(['https://inference.test/v1/chat/completions' => Http::response([
             'id' => 'test',
@@ -91,7 +84,11 @@ class AssistantSettingsTest extends TestCase
         Queue::fake();
         $actor = User::factory()->admin()->create();
         $settings = app(ManageAssistantSettings::class);
-        $settings->save($actor, $this->settings(['provider' => 'openai', 'model' => 'local-model']));
+        $input = $this->settings([
+            'provider' => 'openai', 'model' => 'local-model',
+            'endpoint_url' => 'https://inference.test/v1', 'endpoint_address' => '10.12.0.4',
+        ]);
+        $settings->save($actor, $input);
         $this->assertSame('private', AssistantSetting::query()->findOrFail(AssistantSetting::ID)->provider);
 
         $operation = $settings->queueConnectionTest($actor);
@@ -105,7 +102,7 @@ class AssistantSettingsTest extends TestCase
         $this->assertSame('succeeded', $operation->refresh()->status);
         $this->assertSame(['latency_ms'], array_keys($operation->result));
 
-        $settings->save($actor, $this->settings(['model' => 'local-model', 'enabled' => true, 'admin_enabled' => true, 'credential' => null]));
+        $settings->save($actor, array_replace($input, ['enabled' => true, 'admin_enabled' => true, 'credential' => null]));
         $this->assertTrue(AssistantSetting::query()->findOrFail(AssistantSetting::ID)->permits($actor));
     }
 
@@ -151,15 +148,14 @@ class AssistantSettingsTest extends TestCase
 
     public function test_private_transport_pins_a_configured_ipv6_address_and_rejects_link_local_addresses(): void
     {
-        config(['assistant.endpoint_url' => 'https://model.example.test:8443/v1', 'assistant.endpoint_address' => 'fd00::7']);
-        $this->assertSame('model.example.test:8443:[fd00::7]', AssistantProviderEndpoint::forProvider('private')->pin());
+        $url = 'https://model.example.test:8443/v1';
+        $this->assertSame('model.example.test:8443:[fd00::7]', AssistantProviderEndpoint::forProvider('private', $url, 'fd00::7')->pin());
 
-        config(['assistant.endpoint_address' => '169.254.169.254']);
         $this->expectException(\RuntimeException::class);
-        AssistantProviderEndpoint::forProvider('private');
+        AssistantProviderEndpoint::forProvider('private', $url, '169.254.169.254');
     }
 
-    public function test_cloud_endpoint_is_operator_configured_and_does_not_inherit_the_previous_key(): void
+    public function test_saved_endpoint_does_not_inherit_the_previous_key(): void
     {
         $actor = User::factory()->admin()->create();
         $settings = app(ManageAssistantSettings::class);
@@ -168,13 +164,11 @@ class AssistantSettingsTest extends TestCase
         $previous = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
         $previous->forceFill(['enabled' => true, 'admin_enabled' => true, 'external_sharing' => true])->save();
         $this->assertTrue($previous->permits($actor));
-        $this->assertSame('https://public-inference.example.test/v1', AssistantProviderEndpoint::configured()->url);
+        $this->assertSame('https://public-inference.example.test/v1', $previous->endpoint()->url);
 
-        config(['assistant.endpoint_url' => 'https://inference.example.test:8443/v1']);
-        $endpoint = AssistantProviderEndpoint::forProvider('openai');
+        $endpoint = AssistantProviderEndpoint::fromUrl('https://inference.example.test:8443/v1/');
         $this->assertSame('https://inference.example.test:8443/v1', $endpoint->url);
-        $this->assertFalse($previous->permits($actor));
-        $settings->save($actor, array_replace($input, ['credential' => null]));
+        $settings->save($actor, array_replace($input, ['endpoint_url' => $endpoint->url, 'credential' => null]));
 
         $current = $previous->fresh();
         $this->assertSame($previous->revision + 1, $current->revision);
@@ -192,9 +186,8 @@ class AssistantSettingsTest extends TestCase
             'https://user@inference.example.test/v1',
             'https://inference.example.test/v1?redirect=elsewhere',
         ] as $invalid) {
-            config(['assistant.endpoint_url' => $invalid]);
             try {
-                AssistantProviderEndpoint::forProvider('openai');
+                AssistantProviderEndpoint::fromUrl($invalid);
                 $this->fail('Invalid cloud endpoint accepted.');
             } catch (\RuntimeException $exception) {
                 $this->assertStringContainsString('inference', $exception->getMessage());
@@ -202,9 +195,35 @@ class AssistantSettingsTest extends TestCase
         }
     }
 
+    public function test_administrator_can_save_a_public_endpoint_without_deployment_configuration(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $settings = app(ManageAssistantSettings::class);
+        $input = $this->settings([
+            'endpoint_url' => 'https://inference.example.test:52443/v1/', 'endpoint_address' => '', 'credential' => '',
+        ]);
+        $settings->save($actor, $input);
+        $saved = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+        $this->assertSame('https://inference.example.test:52443/v1', $saved->endpoint_url);
+        $this->assertNull($saved->endpoint_address);
+        $this->assertNull($saved->credential);
+        $settings->save($actor, array_replace($input, ['credential' => 'fake-inference-key']));
+        $saved->refresh();
+        $this->assertSame('fake-inference-key', $saved->credential);
+
+        $public = $saved->endpoint();
+        $this->assertSame($saved->endpoint_fingerprint, $public->fingerprint());
+        $settings->save($actor, $this->settings(['endpoint_url' => 'https://second.example.test/v1', 'credential' => null]));
+        $current = $saved->fresh();
+        $this->assertSame($saved->revision + 1, $current->revision);
+        $this->assertSame('openai', $current->provider);
+        $this->assertNull($current->credential);
+    }
+
     private function settings(array $overrides = []): array
     {
         return array_replace([
+            'endpoint_url' => 'https://public-inference.example.test/v1',
             'model' => 'cloud-model',
             'credential' => 'fake-inference-key',
             'enabled' => false,

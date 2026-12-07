@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Ai\AssistantContentGuard;
 use App\Ai\AssistantProvider;
-use App\Ai\AssistantProviderEndpoint;
 use App\Ai\AssistantScope;
 use App\Ai\PlatformAssistant;
 use App\Enums\AssistantTopic;
@@ -83,7 +82,7 @@ class GenerateAssistantReply implements ShouldQueue
 
                 return;
             }
-            $endpoint = AssistantProviderEndpoint::forProvider($setting->provider);
+            $endpoint = $setting->endpoint();
             $provider = new AssistantProvider($setting, $endpoint, $events);
             $timeout = min($setting->timeout_seconds, (int) floor(($deadline - hrtime(true)) / 1_000_000_000));
             if ($timeout < 1) {

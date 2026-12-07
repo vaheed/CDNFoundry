@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Ai\AssistantProvider;
-use App\Ai\AssistantProviderEndpoint;
 use App\Ai\ManageAssistantSettings;
 use App\Models\AssistantSetting;
 use App\Models\Operation;
@@ -64,7 +63,7 @@ class TestAssistantConnection implements ShouldQueue
         $started = hrtime(true);
         $error = null;
         try {
-            $endpoint = AssistantProviderEndpoint::forProvider($setting->provider);
+            $endpoint = $setting->endpoint();
             if ($setting->endpoint_fingerprint !== $endpoint->fingerprint() || $setting->model === null) {
                 $this->finish('assistant_test_stale');
 

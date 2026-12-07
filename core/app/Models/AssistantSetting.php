@@ -40,9 +40,14 @@ class AssistantSetting extends Model
         }
 
         try {
-            return $this->endpoint_fingerprint === AssistantProviderEndpoint::forProvider($this->provider)->fingerprint();
+            return $this->endpoint_fingerprint === $this->endpoint()->fingerprint();
         } catch (RuntimeException) {
             return false;
         }
+    }
+
+    public function endpoint(): AssistantProviderEndpoint
+    {
+        return AssistantProviderEndpoint::forProvider($this->provider, $this->endpoint_url, $this->endpoint_address);
     }
 }

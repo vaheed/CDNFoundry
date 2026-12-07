@@ -21,10 +21,6 @@ fleet, see the [Fleet CLI reference](fleet-cli.md).
 Product policy, such as retention, rate limits, and proxy defaults, is not an
 environment variable. Change it in [Platform settings](platform-settings.md).
 
-Existing deployments can keep their inference configuration while moving to
-`ASSISTANT_ENDPOINT_URL` and `ASSISTANT_ENDPOINT_ADDRESS`. When the new URL
-is absent, the previous `ASSISTANT_PRIVATE_URL` and
-`ASSISTANT_PRIVATE_ADDRESS` pair takes precedence over `ASSISTANT_CLOUD_URL`.
 Limits that the software enforces are listed in the [limits reference](limits.md).
 
 ## Control plane
@@ -35,8 +31,6 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `EDGE_ARTIFACT_SIGNING_KEY` | control | Independent high-entropy Ed25519 signing seed |
 | `EDGE_ARTIFACT_SIGNING_NEXT_KEY` | control | Empty except during [signing-key rotation](../operations/signing-key-rotation.md): the next seed, advertised to agents before it is used |
 | `APP_URL` | control | Canonical public control-panel URL |
-| `ASSISTANT_ENDPOINT_URL` | configured assistant endpoint | Approved HTTPS OpenAI-compatible base URL, including its API path, such as `https://inference.example.com/v1`. |
-| `ASSISTANT_ENDPOINT_ADDRESS` | private assistant endpoint | Optional exact RFC1918 IPv4 or IPv6 unique-local address assigned to the endpoint. |
 | `ASSISTANT_DOCUMENTATION_PATH` | image-managed | Local assistant documentation corpus. The production image bundles the guides and reference pages. Development reads the checkout. |
 | `ASSISTANT_DOCUMENTATION_VERSION` | image-managed | Version returned with each documentation result. The production build supplies the release version. Development reads the checkout's `VERSION` file. |
 | `CDNF_BROWSER_ASSISTANT` | disposable browser qualification | Enable the seeded assistant conversation fixture with `true`. Production ignores this setting. |

@@ -11,9 +11,9 @@ final readonly class AssistantProviderEndpoint
 
     private function __construct(public string $url, public string $host, public int $port, private ?string $privateAddress) {}
 
-    public static function forProvider(string $provider): self
+    public static function forProvider(string $provider, ?string $url, ?string $address = null): self
     {
-        $endpoint = self::configured();
+        $endpoint = self::fromUrl($url, $address);
         if ($provider !== $endpoint->storageMode()) {
             throw new RuntimeException('The inference endpoint transport changed.');
         }
@@ -21,15 +21,11 @@ final readonly class AssistantProviderEndpoint
         return $endpoint;
     }
 
-    public static function configured(): self
+    public static function fromUrl(?string $url, ?string $address = null): self
     {
-        $url = config('assistant.endpoint_url');
-        $address = config('assistant.endpoint_address');
-        $address = $address === '' ? null : $address;
         if (! is_string($url) || strlen($url) > 255
             || ! preg_match('#\Ahttps://(?<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::(?<port>[1-9][0-9]{0,4}))?(?:/[a-zA-Z0-9_-]+)+/?\z#D', $url, $parts)
-            || ($address !== null && (! is_string($address)
-                || ! collect(self::PRIVATE_NETWORKS)->contains(fn (string $network): bool => NetworkAddress::inCidr($address, $network))))) {
+            || ($address !== null && ! self::allowsPrivateAddress($address))) {
             throw new RuntimeException('Invalid inference endpoint configuration.');
         }
 
@@ -39,6 +35,11 @@ final readonly class AssistantProviderEndpoint
         }
 
         return new self(rtrim($url, '/'), $parts['host'], $port, $address);
+    }
+
+    public static function allowsPrivateAddress(string $address): bool
+    {
+        return collect(self::PRIVATE_NETWORKS)->contains(fn (string $network): bool => NetworkAddress::inCidr($address, $network));
     }
 
     public function pin(): string

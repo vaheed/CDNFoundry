@@ -8,7 +8,10 @@ test('administrators can configure the disabled assistant and validate a connect
 
     await expect(page.getByRole('heading', { name: 'Assistant settings' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'OpenAI-compatible endpoint' })).toBeVisible();
-    await expect(page.getByText('https://inference.browser.test/v1', { exact: true })).toBeVisible();
+    const endpoint = page.getByRole('textbox', { name: 'Endpoint URL' });
+    const privateAddress = page.getByRole('textbox', { name: 'Private IP address' });
+    await expect(endpoint).toHaveValue('');
+    await expect(privateAddress).toHaveValue('');
     await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'Enable assistant' })).not.toBeChecked();
     await expect(page.getByTestId('assistant-connection-status')).toHaveText('Connection has not been tested');
@@ -29,6 +32,17 @@ test('administrators can configure the disabled assistant and validate a connect
     ];
     const exerciseControls = testInfo.project.name === 'light-desktop';
     if (exerciseControls) {
+        await endpoint.fill('http://inference.browser.test/v1');
+        await page.getByTestId('assistant-save').click();
+        await expect(page.getByText('Enter an HTTPS endpoint URL including the API base path.')).toBeVisible();
+        await endpoint.fill('https://alternate.browser.test:52443/v1');
+        await page.getByTestId('assistant-save').click();
+        await expect(page.getByText('Assistant settings saved')).toBeVisible();
+        await expect(page.getByRole('textbox', { name: 'Endpoint URL' })).toHaveValue('https://alternate.browser.test:52443/v1');
+        await privateAddress.fill('169.254.169.254');
+        await page.getByTestId('assistant-save').click();
+        await expect(page.getByText('Enter a private IPv4 or IPv6 address.')).toBeVisible();
+        await privateAddress.fill('10.12.0.4');
         const enabled = page.getByRole('switch', { name: 'Enable assistant' });
         await enabled.focus();
         await enabled.press('Space');
@@ -39,6 +53,8 @@ test('administrators can configure the disabled assistant and validate a connect
         await expect(enabled).not.toBeChecked();
         for (const name of roleControls) await page.getByRole('switch', { name }).click();
         for (const [name, , value] of limits) await page.getByRole('spinbutton', { name, exact: true }).fill(value);
+    } else {
+        await endpoint.fill('https://inference.browser.test/v1');
     }
 
     await model.fill('browser-test-model');
@@ -49,6 +65,9 @@ test('administrators can configure the disabled assistant and validate a connect
     await expect(model).toHaveValue('browser-test-model');
     if (exerciseControls) {
         await page.reload();
+        await expect(endpoint).toHaveValue('https://alternate.browser.test:52443/v1');
+        await expect(privateAddress).toHaveValue('10.12.0.4');
+        await privateAddress.clear();
         for (const name of roleControls) {
             const control = page.getByRole('switch', { name });
             await expect(control).toBeChecked();
@@ -60,6 +79,7 @@ test('administrators can configure the disabled assistant and validate a connect
             await control.fill(initial);
         }
     }
+    await endpoint.clear();
     await model.clear();
     await page.getByTestId('assistant-save').click();
     await expect(model).toHaveValue('');

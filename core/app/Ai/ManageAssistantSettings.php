@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Operation;
 use App\Models\User;
 use App\Support\Impersonation;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +28,14 @@ final class ManageAssistantSettings
     {
         self::authorize($actor);
         $data = Validator::make($input, [
+            'endpoint_url' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'endpoint_address' => ['sometimes', 'nullable', 'bail', 'ip', 'max:45',
+                function (string $attribute, string $address, Closure $fail): void {
+                    if (! AssistantProviderEndpoint::allowsPrivateAddress($address)) {
+                        $fail(__('Enter a private IPv4 or IPv6 address.'));
+                    }
+                },
+            ],
             'model' => ['nullable', 'string', 'max:128', 'regex:~\\A[a-zA-Z0-9][a-zA-Z0-9_./:-]*\\z~D'],
             'credential' => ['nullable', 'string', 'max:4096', 'regex:/\\A[!-~]+\\z/D'],
             'enabled' => ['required', 'boolean'],
@@ -42,19 +51,29 @@ final class ManageAssistantSettings
         DB::transaction(function () use ($actor, $data): void {
             $setting = AssistantSetting::query()->lockForUpdate()->findOrFail(AssistantSetting::ID);
             $replacementCredential = $data['credential'] ?? null;
+            $replacementCredential = $replacementCredential === '' ? null : $replacementCredential;
             unset($data['credential']);
+            foreach (['endpoint_url', 'endpoint_address'] as $field) {
+                if (($data[$field] ?? null) === '') {
+                    $data[$field] = null;
+                }
+            }
             $setting->fill($data);
-            try {
-                $endpoint = $this->endpoint();
+            if ($setting->endpoint_url !== null) {
+                try {
+                    $endpoint = AssistantProviderEndpoint::fromUrl($setting->endpoint_url, $setting->endpoint_address);
+                } catch (RuntimeException) {
+                    throw ValidationException::withMessages(['endpoint_url' => __('Enter an HTTPS endpoint URL including the API base path.')]);
+                }
+                $setting->endpoint_url = $endpoint->url;
                 $setting->provider = $endpoint->storageMode();
                 $fingerprint = $endpoint->fingerprint();
-            } catch (ValidationException $exception) {
-                if ($setting->enabled || $setting->isDirty(['provider', 'model', 'timeout_seconds']) || $replacementCredential !== null) {
-                    throw $exception;
+            } else {
+                if ($setting->enabled || $setting->endpoint_address !== null || $replacementCredential !== null
+                    || ($setting->isDirty('model') && $setting->model !== null)) {
+                    throw ValidationException::withMessages(['endpoint_url' => __('Enter an HTTPS endpoint URL including the API base path.')]);
                 }
-
-                // Access can be revoked even when the configured endpoint is unavailable.
-                $fingerprint = $setting->endpoint_fingerprint;
+                $fingerprint = $setting->isDirty('endpoint_url') ? null : $setting->endpoint_fingerprint;
             }
             $sameEndpoint = $setting->endpoint_fingerprint === $fingerprint;
             $credentialChanged = $replacementCredential !== null && (! $sameEndpoint || $replacementCredential !== $setting->credential);
@@ -88,10 +107,16 @@ final class ManageAssistantSettings
 
         [$operation, $dispatch] = DB::transaction(function () use ($actor): array {
             $setting = AssistantSetting::query()->lockForUpdate()->findOrFail(AssistantSetting::ID);
-            $endpoint = $this->endpoint($setting->provider);
-            if (! $setting->model || ($setting->provider === 'openai' && ! $setting->credential)
-                || $setting->endpoint_fingerprint !== $endpoint->fingerprint()) {
+            if (! $setting->model || ($setting->provider === 'openai' && ! $setting->credential)) {
                 throw ValidationException::withMessages(['model' => __('Save a model and the required credential before testing the provider.')]);
+            }
+            try {
+                $endpoint = $setting->endpoint();
+            } catch (RuntimeException) {
+                throw ValidationException::withMessages(['endpoint_url' => __('Save an HTTPS endpoint URL before testing the connection.')]);
+            }
+            if ($setting->endpoint_fingerprint !== $endpoint->fingerprint()) {
+                throw ValidationException::withMessages(['endpoint_url' => __('Save the endpoint settings before testing the connection.')]);
             }
 
             $last = Operation::query()->find($setting->last_test_operation_id);
@@ -131,15 +156,6 @@ final class ManageAssistantSettings
         }
 
         return $operation;
-    }
-
-    private function endpoint(?string $provider = null): AssistantProviderEndpoint
-    {
-        try {
-            return $provider === null ? AssistantProviderEndpoint::configured() : AssistantProviderEndpoint::forProvider($provider);
-        } catch (RuntimeException) {
-            throw ValidationException::withMessages(['model' => __('The configured inference endpoint is unavailable or invalid.')]);
-        }
     }
 
     private function hasPassingTest(AssistantSetting $setting): bool

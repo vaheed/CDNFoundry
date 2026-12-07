@@ -68,10 +68,11 @@ Domain::createPendingFor($admin, 'private-browser.example', '127.0.0.1');
 if (config('assistant.panel_conversations')) {
     DB::table('domains')->where('id', $domains['gamma-browser.example']->id)->update(['automatic_security_state' => 'suspected']);
     $settings = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
+    $endpoint = AssistantProviderEndpoint::fromUrl('https://inference.browser.test/v1');
     $settings->forceFill([
         'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => true, 'external_sharing' => true,
-        'provider' => AssistantProviderEndpoint::configured()->storageMode(),
-        'model' => 'browser-test-model', 'endpoint_fingerprint' => AssistantProviderEndpoint::configured()->fingerprint(),
+        'provider' => $endpoint->storageMode(), 'endpoint_url' => $endpoint->url, 'credential' => 'test-inference-key',
+        'model' => 'browser-test-model', 'endpoint_fingerprint' => $endpoint->fingerprint(),
     ])->save();
     $conversation = AssistantConversation::query()->create([
         'actor_id' => $user->id, 'administrator' => false, 'domain_id' => $domains['alpha-browser.example']->id,

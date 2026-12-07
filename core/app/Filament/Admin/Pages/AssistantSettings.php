@@ -3,7 +3,6 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Ai\AssistantBudget;
-use App\Ai\AssistantProviderEndpoint;
 use App\Ai\ManageAssistantSettings;
 use App\Models\AssistantSetting;
 use App\Models\Operation;
@@ -16,7 +15,6 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 /** @property-read Schema $form */
 class AssistantSettings extends Page
@@ -43,7 +41,7 @@ class AssistantSettings extends Page
     public function mount(): void
     {
         $this->form->fill(AssistantSetting::query()->findOrFail(AssistantSetting::ID)->only([
-            'model', 'enabled', 'admin_enabled', 'domain_enabled', 'external_sharing',
+            'endpoint_url', 'endpoint_address', 'model', 'enabled', 'admin_enabled', 'domain_enabled', 'external_sharing',
             'timeout_seconds', 'daily_requests', 'daily_user_requests', 'daily_tokens',
         ]));
     }
@@ -51,12 +49,15 @@ class AssistantSettings extends Page
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->components([
-            Section::make(__('OpenAI-compatible endpoint'))->description($this->endpointDescription())->compact()->columns(2)->schema([
+            Section::make(__('OpenAI-compatible endpoint'))->compact()->columns(2)->schema([
+                TextInput::make('endpoint_url')->label(__('Endpoint URL'))->url()->maxLength(255)
+                    ->placeholder('https://inference.example.com/v1')->columnSpanFull(),
+                TextInput::make('endpoint_address')->label(__('Private IP address'))->maxLength(45)
+                    ->helperText(__('Leave blank for a public endpoint.')),
                 TextInput::make('model')->label(__('Model'))->maxLength(128),
                 TextInput::make('credential')->label(__('API key'))->password()->autocomplete('new-password')->maxLength(4096)
                     ->helperText(__('Leave blank to keep the key for the current endpoint.'))->columnSpanFull(),
-                Toggle::make('external_sharing')->label(__('Allow the public endpoint to process assistant context'))
-                    ->visible(fn (): bool => ! config('assistant.endpoint_address'))->dehydratedWhenHidden()->columnSpanFull(),
+                Toggle::make('external_sharing')->label(__('Allow the public endpoint to process assistant context'))->columnSpanFull(),
             ]),
             Section::make(__('Access'))->compact()->schema([
                 Toggle::make('enabled')->label(__('Enable assistant')),
@@ -136,15 +137,6 @@ class AssistantSettings extends Page
     protected function getViewData(): array
     {
         return ['usage' => $this->usageSummary()];
-    }
-
-    private function endpointDescription(): string
-    {
-        try {
-            return AssistantProviderEndpoint::configured()->url;
-        } catch (RuntimeException) {
-            return __('Set ASSISTANT_ENDPOINT_URL on the control plane.');
-        }
     }
 
     private function showValidation(ValidationException $exception): void

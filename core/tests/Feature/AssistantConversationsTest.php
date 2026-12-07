@@ -38,13 +38,13 @@ class AssistantConversationsTest extends TestCase
         $docs->put('guides/tls.md', "# TLS\n\nCDNFoundry uses DNS-01 to validate a managed certificate.\n");
         config([
             'assistant.documentation_path' => $docs->path(''), 'assistant.documentation_version' => '2.3.2-fixture',
-            'assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4',
         ]);
         $setting = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
         $setting->forceFill([
             'provider' => 'private', 'model' => 'test-model', 'credential' => 'fixture-key', 'enabled' => true,
             'domain_enabled' => true, 'admin_enabled' => true,
-            'endpoint_fingerprint' => AssistantProviderEndpoint::forProvider('private')->fingerprint(),
+            'endpoint_url' => 'https://inference.test/v1', 'endpoint_address' => '10.12.0.4',
+            'endpoint_fingerprint' => AssistantProviderEndpoint::fromUrl('https://inference.test/v1', '10.12.0.4')->fingerprint(),
         ])->save();
         Queue::fake();
         Http::preventStrayRequests();

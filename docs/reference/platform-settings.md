@@ -39,12 +39,10 @@ The platform DNS zone and its nameservers have their own settings endpoint,
 ## Assistant provider
 
 Open **Governance → Assistant settings** in the admin panel. The assistant and
-both role switches start disabled. Configure one OpenAI-compatible HTTPS base
-URL with `ASSISTANT_ENDPOINT_URL`, then enter its model ID and API key in
-the panel. Leave the key
-blank on later saves to keep the key for the same endpoint. Changing the endpoint
-requires entering its key again. Private services may accept connections without
-an API key.
+both role switches start disabled. Enter one OpenAI-compatible HTTPS base URL,
+including its API path such as `/v1`, in **Endpoint URL**. Enter the model ID
+and API key, then save. Leave the key blank on later saves to keep the key for
+the same endpoint. Private services may accept connections without an API key.
 
 **Test saved connection** queues a synthetic prompt on Horizon's dedicated
 `assistant` queue. The test sends no domain data and stores only status and
@@ -56,20 +54,20 @@ new test.
 The endpoint must implement the OpenAI-compatible `POST /chat/completions`
 API relative to the configured base URL. For a public endpoint, the worker
 checks that every DNS answer is public and pins TLS to a validated address.
-For a private endpoint, set `ASSISTANT_ENDPOINT_ADDRESS` to its exact private
-IP. The worker verifies the certificate for the configured hostname and
+For a private endpoint, enter its exact RFC1918 IPv4 or IPv6 unique-local
+address in **Private IP address**. The worker verifies the certificate for the configured hostname and
 declines redirects in both cases. There is no default inference URL.
 
-Existing deployments can move the same URL and address from
-`ASSISTANT_CLOUD_URL` or `ASSISTANT_PRIVATE_URL` and
-`ASSISTANT_PRIVATE_ADDRESS` to the unified settings. An endpoint change
+Administrators upgrading from environment-based configuration must save the
+endpoint in the panel. Saving the same URL and address retains its API key.
+An endpoint change
 requires a new test and clears the previous API key unless a replacement is
 entered. Administrators can turn off the assistant if the configured URL
 becomes unavailable.
 
 To qualify a real model without changing a deployed platform, run
-`python3 tests/e2e/assistant_live_provider.py --model MODEL_ID --conversation`
-with the endpoint environment variables set. The test uses disposable SQLite
+`python3 tests/e2e/assistant_live_provider.py --endpoint BASE_URL --model MODEL_ID --conversation`.
+For private inference, pass `--private-address IP`. The test uses disposable SQLite
 and Valkey and reports status and latency. Supply the test key through
 `CDNF_ASSISTANT_TEST_API_KEY` in the process environment.
 

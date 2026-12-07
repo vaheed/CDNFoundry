@@ -21,7 +21,7 @@ PROBE = r"""
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-$endpoint = App\Ai\AssistantProviderEndpoint::forProvider('private');
+$endpoint = App\Ai\AssistantProviderEndpoint::fromUrl($argv[1], $argv[2]);
 $setting = new App\Models\AssistantSetting;
 $setting->credential = 'fixture-key';
 $provider = new App\Ai\AssistantProvider($setting, $endpoint, $app->make(Illuminate\Contracts\Events\Dispatcher::class));
@@ -116,10 +116,9 @@ def main():
                 for name, hostname, path, trust_fixture, expected in cases:
                     options = ['-d', f'curl.cainfo={cert}'] if trust_fixture else []
                     result = subprocess.run(
-                        ['php', *options, '-r', PROBE], cwd=ROOT / 'core', text=True, capture_output=True, timeout=12,
+                        ['php', *options, '-r', PROBE, '--', f'https://{hostname}:{server.server_port}{path}', address],
+                        cwd=ROOT / 'core', text=True, capture_output=True, timeout=12,
                         env={**os.environ,
-                             'ASSISTANT_ENDPOINT_URL': f'https://{hostname}:{server.server_port}{path}',
-                             'ASSISTANT_ENDPOINT_ADDRESS': address,
                              'APP_ENV': 'testing', 'DB_CONNECTION': 'sqlite', 'DB_DATABASE': ':memory:'},
                     )
                     if result.returncode != expected:
@@ -129,11 +128,10 @@ def main():
                 if args.queue:
                     subprocess.run([
                         sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
+                        '--endpoint', f'https://{HOST}:{server.server_port}/queue', '--private-address', address,
                         '--model', 'fixture-model', '--ca-file', str(cert), '--conversation',
                     ], check=True, timeout=180, env={
                         **os.environ,
-                        'ASSISTANT_ENDPOINT_URL': f'https://{HOST}:{server.server_port}/queue',
-                        'ASSISTANT_ENDPOINT_ADDRESS': address,
                         'CDNF_ASSISTANT_TEST_API_KEY': 'fixture-key',
                     })
             finally:
