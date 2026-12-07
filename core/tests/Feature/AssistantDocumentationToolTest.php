@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Ai\AssistantDocumentation;
+use App\Ai\AssistantScope;
 use App\Ai\Tools\SearchAssistantDocumentation;
 use App\Enums\UserType;
 use App\Models\User;
@@ -22,7 +23,7 @@ class AssistantDocumentationToolTest extends TestCase
         $docs->put('reference/platform-settings.md', "# Platform settings\n\nCapacity budgets are managed here.\n");
         config(['assistant.documentation_path' => $docs->path(''), 'assistant.documentation_version' => '2.3.2-fixture']);
         $admin = User::factory()->admin()->create();
-        $tool = new SearchAssistantDocumentation(app(AssistantDocumentation::class), $admin->id);
+        $tool = new SearchAssistantDocumentation(app(AssistantDocumentation::class), AssistantScope::forPanelUser($admin));
         $request = new Request(['query' => 'capacity budgets']);
 
         $this->assertSame('/reference/platform-settings', json_decode($tool->handle($request), true)['results'][0]['page']);

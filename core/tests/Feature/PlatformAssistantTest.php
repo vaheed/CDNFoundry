@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Ai\AdminAssistant;
+use App\Ai\AssistantProvider;
+use App\Ai\AssistantProviderEndpoint;
+use App\Ai\DomainAssistant;
+use App\Ai\PlatformAssistant;
+use App\Ai\Tools\InspectAssistantDomain;
+use App\Ai\Tools\InspectAssistantDomainTraffic;
+use App\Ai\Tools\InspectAssistantPlatformHealth;
+use App\Ai\Tools\SearchAssistantDocumentation;
+use App\Enums\UserType;
+use App\Models\AssistantSetting;
+use App\Models\Domain;
+use App\Models\User;
+use App\Support\SystemHealth;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Tools\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\TestCase;
+
+class PlatformAssistantTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_panel_role_and_selected_domain_determine_the_available_tools(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $actor = User::factory()->create();
+        $domain = $this->domain($actor);
+
+        $platform = PlatformAssistant::forPanelUser($admin);
+        $customer = PlatformAssistant::forPanelUser($actor, $domain);
+        $this->assertInstanceOf(AdminAssistant::class, $platform);
+        $this->assertInstanceOf(DomainAssistant::class, $customer);
+        $this->assertSame([SearchAssistantDocumentation::class, InspectAssistantPlatformHealth::class], array_map(get_class(...), $platform->tools()));
+        $this->assertSame([SearchAssistantDocumentation::class, InspectAssistantDomain::class, InspectAssistantDomainTraffic::class], array_map(get_class(...), $customer->tools()));
+        $this->assertSame([SearchAssistantDocumentation::class], array_map(get_class(...), PlatformAssistant::forPanelUser($actor)->tools()));
+
+        $this->expectException(NotFoundHttpException::class);
+        PlatformAssistant::forPanelUser(User::factory()->create(), $domain);
+    }
+
+    public function test_domain_tool_uses_server_context_rechecks_membership_and_rejects_model_ids(): void
+    {
+        $actor = User::factory()->create();
+        $domain = $this->domain($actor);
+        $content = 'do-not-include-record-content';
+        $domain->dnsRecords()->create([
+            'name' => '_verification.example.test', 'type' => 'TXT', 'content' => $content,
+            'content_hash' => hash('sha256', $content), 'mode' => 'dns_only', 'ttl' => 60,
+        ]);
+        $origin = 'upstream.example.test';
+        $record = $domain->dnsRecords()->create([
+            'name' => 'www.example.test', 'type' => 'A', 'content' => $origin, 'mode' => 'proxied', 'ttl' => 60,
+            'content_hash' => hash('sha256', $origin), 'origin' => ['host' => $origin],
+        ]);
+        $record->update(['origin_health' => ['status' => 'healthy', 'reported_at' => now()->toIso8601String()]]);
+        $certificate = $domain->tlsCertificates()->create([
+            'kind' => 'custom', 'status' => 'active', 'certificate_pem' => 'certificate-fixture', 'chain_pem' => '',
+            'private_key_ciphertext' => 'private-key-fixture', 'names' => [$domain->name],
+            'fingerprint_sha256' => str_repeat('b', 64), 'not_before' => now()->subDay(), 'expires_at' => now()->addMonth(),
+        ]);
+        $domain->update(['tls_mode' => 'custom', 'active_tls_certificate_id' => $certificate->id]);
+        $tool = PlatformAssistant::forPanelUser($actor, $domain)->tools()[1];
+
+        $response = $tool->handle(new Request);
+        $data = json_decode($response, true);
+        $this->assertSame($domain->name, $data['domain']);
+        $this->assertSame('TXT', $data['dns_records'][0]['type']);
+        $this->assertSame('proxied', $data['dns_records'][1]['mode']);
+        $this->assertSame('healthy', $data['dns_records'][1]['origin_status']);
+        $this->assertSame('custom', $data['tls']['certificate_kind']);
+        $this->assertSame($certificate->expires_at->toIso8601String(), $data['tls']['expires_at']);
+        foreach ([$content, $origin, 'certificate-fixture', 'private-key-fixture'] as $withheld) {
+            $this->assertStringNotContainsString($withheld, $response);
+        }
+        $domain->users()->detach($actor);
+        $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
+
+        $this->expectException(ValidationException::class);
+        $tool->handle(new Request(['domain_id' => $domain->id]));
+    }
+
+    public function test_platform_health_tool_returns_fresh_summary_and_denies_an_admin_after_demotion(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $tool = PlatformAssistant::forPanelUser($admin)->tools()[1];
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, [
+            'checked_at' => now()->toIso8601String(),
+            'groups' => [['key' => 'dns', 'status' => 'degraded', 'description' => 'ignored diagnostic detail']],
+        ]);
+        $response = $tool->handle(new Request);
+        $this->assertSame(['dns' => 'degraded'], json_decode($response, true)['groups']);
+        $this->assertStringNotContainsString('ignored diagnostic detail', $response);
+
+        $this->travel(SystemHealth::PUBLIC_FRESH_SECONDS + 1)->seconds();
+        $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, [
+            'checked_at' => now()->toIso8601String(),
+            'groups' => [['key' => 'dns', 'status' => 'operational']],
+        ]);
+        $admin->update(['type' => UserType::User]);
+        $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
+    }
+
+    public function test_domain_traffic_uses_bounded_aggregate_queries_and_labels_outages(): void
+    {
+        $actor = User::factory()->create();
+        $domain = $this->domain($actor);
+        $tools = PlatformAssistant::forPanelUser($actor, $domain)->tools();
+        $tool = $tools[2];
+        Http::preventStrayRequests();
+        Http::fake([config('services.clickhouse.url').'*' => Http::sequence()
+            ->push(json_encode(['requests' => 10, 'bytes_out' => 900, 'cache_hits' => 8, 'origin_errors' => 1]))
+            ->push(json_encode(['dns_queries' => 14]))
+            ->push('private-backend-error-fixture', 503)]);
+
+        $result = json_decode($tool->handle(new Request), true);
+        $this->assertSame(10, $result['requests']);
+        $this->assertSame(14, $result['dns_queries']);
+        $this->assertSame(86400, strtotime($result['to']) - strtotime($result['from']));
+        $this->assertArrayHasKey('partial', $result);
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'cdnf.edge_hourly')
+            && str_contains($request->body(), 'domain_id = {domain_id:UInt64}')
+            && str_contains($request->url(), 'param_domain_id='.$domain->id)
+        );
+        $this->assertSame('{"availability":"unavailable","reason":"analytics_unavailable"}', $tool->handle(new Request));
+        $domain->users()->detach($actor);
+        $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
+        Http::assertSentCount(3);
+    }
+
+    public function test_sdk_sends_the_domain_catalogue_and_executes_a_read_only_tool_turn(): void
+    {
+        config(['assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4']);
+        $actor = User::factory()->create();
+        $domain = $this->domain($actor);
+        $agent = PlatformAssistant::forPanelUser($actor, $domain);
+        $setting = new AssistantSetting;
+        $provider = new AssistantProvider($setting, AssistantProviderEndpoint::forProvider('private'), app(Dispatcher::class));
+        $sequence = Http::sequence()
+            ->push(['model' => 'test-model', 'choices' => [[
+                'finish_reason' => 'tool_calls',
+                'message' => ['role' => 'assistant', 'tool_calls' => [[
+                    'id' => 'tool-call', 'type' => 'function',
+                    'function' => ['name' => 'InspectAssistantDomain', 'arguments' => '{}'],
+                ]]],
+            ]]])
+            ->push(['model' => 'test-model', 'choices' => [[
+                'finish_reason' => 'stop',
+                'message' => ['role' => 'assistant', 'content' => 'The selected domain is active.'],
+            ]]]);
+        Http::preventStrayRequests();
+        Http::fake(['https://inference.test/v1/chat/completions' => $sequence]);
+
+        $response = $provider->prompt(new AgentPrompt($agent, 'Is the selected domain active?', [], $provider, 'test-model', 5));
+
+        $this->assertSame('The selected domain is active.', $response->text);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (HttpRequest $request): bool => array_column(array_column($request['tools'] ?? [], 'function'), 'name')
+            === ['SearchAssistantDocumentation', 'InspectAssistantDomain', 'InspectAssistantDomainTraffic']);
+        Http::assertSent(fn (HttpRequest $request): bool => collect($request['messages'])->contains(
+            fn (array $message): bool => $message['role'] === 'tool' && str_contains($message['content'], $domain->name),
+        ));
+    }
+
+    private function domain(User $actor): Domain
+    {
+        $domain = Domain::query()->create([
+            'name' => 'selected.example.test', 'display_name' => 'Selected', 'revision' => 1,
+            'lifecycle_state' => 'active', 'nameservers_verified_at' => now(),
+        ]);
+        $domain->users()->attach($actor);
+
+        return $domain;
+    }
+}

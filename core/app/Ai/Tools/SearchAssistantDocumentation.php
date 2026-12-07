@@ -3,7 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\AssistantDocumentation;
-use App\Models\User;
+use App\Ai\AssistantScope;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Ai\Contracts\Tool;
@@ -11,7 +11,7 @@ use Laravel\Ai\Tools\Request;
 
 final readonly class SearchAssistantDocumentation implements Tool
 {
-    public function __construct(private AssistantDocumentation $documentation, private int $actorId) {}
+    public function __construct(private AssistantDocumentation $documentation, private AssistantScope $scope) {}
 
     public function description(): string
     {
@@ -24,7 +24,7 @@ final readonly class SearchAssistantDocumentation implements Tool
             'arguments' => ['required', 'array:query'],
             'arguments.query' => ['required', 'string', 'max:240'],
         ]);
-        $actor = User::query()->find($this->actorId);
+        $actor = $this->scope->actor();
         $matches = $actor === null ? [] : $this->documentation->search($actor, $validated['arguments']['query']);
 
         return json_encode(['results' => $matches], JSON_THROW_ON_ERROR);
