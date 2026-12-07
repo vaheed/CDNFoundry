@@ -61,6 +61,14 @@ class GenerateAssistantReply implements ShouldQueue
                 return;
             }
 
+            $intent = AssistantQuestionIntent::from($turn->question);
+            if ($turn->topic === AssistantTopic::Domain && $intent['certificate_expiry']) {
+                $answer = $this->certificateExpiry($scope);
+                $this->finish($answer === null ? 'assistant_context_unavailable' : null, $answer);
+
+                return;
+            }
+
             $signal = AssistantContentGuard::classificationSignal($turn->topic, $turn->question);
             if ($signal !== null) {
                 $setting = $this->runningSettings($turn);
@@ -91,7 +99,6 @@ class GenerateAssistantReply implements ShouldQueue
 
                 return;
             }
-            $intent = AssistantQuestionIntent::from($turn->question);
             $originQuestion = $turn->topic === AssistantTopic::Domain && in_array('origin', $intent['focus'], true);
             if ($turn->topic === AssistantTopic::Platform) {
                 $evidence = $this->platformEvidence($evidence, $intent['goal'], $intent['focus']);
@@ -303,6 +310,31 @@ class GenerateAssistantReply implements ShouldQueue
         }
 
         return $evidence;
+    }
+
+    private function certificateExpiry(AssistantScope $scope): ?string
+    {
+        $domain = $scope->domain();
+        if ($domain === null) {
+            return null;
+        }
+        $expiresAt = $domain->active_tls_certificate_id === null ? null : $domain->tlsCertificates()
+            ->whereKey($domain->active_tls_certificate_id)->first(['expires_at'])?->expires_at;
+        if ($expiresAt === null) {
+            return __('This domain has no active TLS certificate.');
+        }
+
+        $seconds = $expiresAt->timestamp - now()->timestamp;
+        $date = $expiresAt->utc()->format('Y-m-d H:i:s');
+        if ($seconds <= 0) {
+            return __('The active certificate expired at :date UTC.', ['date' => $date]);
+        }
+        $days = intdiv($seconds, 86400);
+        if ($days === 0) {
+            return __('Less than one day remaining. Expires at :date UTC.', ['date' => $date]);
+        }
+
+        return trans_choice(':count full day remaining. Expires at :date UTC.|:count full days remaining. Expires at :date UTC.', $days, ['date' => $date]);
     }
 
     private function originHealthEvidence(PlatformAssistant $agent): array

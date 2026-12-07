@@ -141,6 +141,14 @@ final class Assistant extends Page
             }
         }
 
+        if ($intent['certificate_expiry'] && $domain !== null) {
+            $topic = AssistantTopic::Domain;
+        } elseif ($intent['certificate_expiry'] && $topic === AssistantTopic::Platform) {
+            $this->addError('question', __('Choose a domain to check its certificate expiry.'));
+
+            return;
+        }
+
         if (! AssistantContentGuard::allowsQuestion($topic, $question)) {
             $alternative = AssistantContentGuard::suggestedTopic($question, array_map(AssistantTopic::from(...), array_keys($topics)));
             $this->addError('question', $alternative !== null

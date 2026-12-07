@@ -105,6 +105,49 @@ class AssistantConversationsTest extends TestCase
         $this->assertSame('assistant_history_expired', Operation::query()->findOrFail($turn->operation_id)->error);
     }
 
+    public static function certificateExpiryCases(): array
+    {
+        return [
+            'full days' => [23 * 86400 + 7200, '23 full days remaining.'],
+            'one full day' => [86400, '1 full day remaining.'],
+            'expires today' => [3600, 'Less than one day remaining.'],
+            'expired' => [-1, 'The active certificate expired at'],
+            'missing' => [null, 'This domain has no active TLS certificate.'],
+        ];
+    }
+
+    #[DataProvider('certificateExpiryCases')]
+    public function test_certificate_expiry_is_calculated_locally_without_unrelated_evidence(?int $seconds, string $expected): void
+    {
+        $this->travelTo(now('UTC')->startOfDay());
+        $domain = Domain::query()->create(['name' => 'expiry.example.test', 'display_name' => 'Expiry', 'lifecycle_state' => 'active']);
+        $actor = User::factory()->create();
+        $domain->users()->attach($actor);
+        if ($seconds !== null) {
+            $expiresAt = now('UTC')->addSeconds($seconds);
+            $certificate = $domain->tlsCertificates()->create([
+                'kind' => 'managed', 'status' => 'active', 'certificate_pem' => 'fixture', 'chain_pem' => '',
+                'private_key_ciphertext' => 'fixture', 'names' => [$domain->name], 'fingerprint_sha256' => hash('sha256', 'fixture'),
+                'not_before' => now()->subDays(30), 'expires_at' => $expiresAt,
+            ]);
+            $domain->update(['active_tls_certificate_id' => $certificate->id]);
+        }
+        Http::fake();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor, $domain);
+        $turn = $service->send($actor, $conversation, AssistantTopic::Domain, 'How many days are left on the cert?', (string) Str::uuid());
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('succeeded', $turn->refresh()->status);
+        $this->assertStringStartsWith($expected, $turn->answer);
+        if (isset($expiresAt)) {
+            $this->assertStringContainsString($expiresAt->format('Y-m-d H:i:s').' UTC.', $turn->answer);
+        }
+        $this->assertStringNotContainsString('DNS', $turn->answer);
+        Http::assertNothingSent();
+    }
+
     public function test_domain_evidence_omits_hostnames_raw_records_and_previous_answers(): void
     {
         $actor = User::factory()->create();
