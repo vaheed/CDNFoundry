@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 export const adminPassword = process.env.CDNF_BROWSER_ADMIN_PASSWORD ?? '';
 export const userPassword = process.env.CDNF_BROWSER_USER_PASSWORD ?? '';
@@ -16,8 +16,22 @@ export async function signIn(page: Page, panel: 'admin' | 'app', email: string, 
     await page.goto(`/${panel}/login`);
     await page.getByLabel('Email address').fill(email);
     await page.locator('input[type=password]').fill(password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL((url) => url.pathname.startsWith(`/${panel}`) && !url.pathname.endsWith('/login'));
+    const submit = page.getByRole('button', { name: 'Sign in' });
+    await submit.click();
+    const signedIn = (url: URL): boolean => url.pathname.startsWith(`/${panel}`) && !url.pathname.endsWith('/login');
+    // Each project starts a new worker, so a fast run can exceed five attempts a minute. Wait as long as the page says.
+    const throttled = page.getByText(/Please try again in \d+ seconds/);
+    const outcome = await Promise.race([
+        page.waitForURL(signedIn).then(() => 'signed-in'),
+        throttled.waitFor().then(() => 'throttled'),
+    ]);
+    if (outcome === 'throttled') {
+        const seconds = Number((await throttled.innerText()).match(/\d+/)![0]);
+        test.setTimeout(test.info().timeout + (seconds + 5) * 1000);
+        await page.waitForTimeout((seconds + 1) * 1000);
+        await submit.click();
+        await page.waitForURL(signedIn);
+    }
     await settle(page);
     sessions.set(panel, await page.context().cookies());
 }
