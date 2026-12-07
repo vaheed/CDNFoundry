@@ -3,6 +3,7 @@
 namespace App\Ai;
 
 use App\Enums\AssistantTopic;
+use Normalizer;
 
 final class AssistantContentGuard
 {
@@ -20,7 +21,7 @@ final class AssistantContentGuard
 
     public static function lookupQuery(string $question): string
     {
-        return strtr(str_replace("\u{200C}", ' ', $question), self::PERSIAN_SUBJECTS);
+        return strtr(self::normalize($question) ?? '', self::PERSIAN_SUBJECTS);
     }
 
     public static function answerLanguage(string $question): string
@@ -30,8 +31,12 @@ final class AssistantContentGuard
 
     public static function allowsQuestion(AssistantTopic $topic, string $question): bool
     {
-        $question = str_replace("\u{200C}", ' ', $question);
-        if ($question === '' || strlen($question) > 960 || ! mb_check_encoding($question, 'UTF-8')
+        if ($question === '' || strlen($question) > 960 || ! mb_check_encoding($question, 'UTF-8')) {
+            return false;
+        }
+
+        $question = self::normalize($question);
+        if ($question === null || strlen($question) > 960
             || preg_match(self::CONTROL_CHARACTERS, $question) !== 0 || preg_match(self::SECRET_MARKERS, $question) !== 0
             || preg_match('~[\p{Cf}<>]|(?:[A-Za-z0-9+/_-]{40,}|(?:%[0-9a-f]{2}){4,})~iu', $question) !== 0
             || html_entity_decode($question, ENT_QUOTES | ENT_HTML5, 'UTF-8') !== $question
@@ -46,16 +51,27 @@ final class AssistantContentGuard
             AssistantTopic::Platform => 'cdnfoundry|platform|health|incident|dns|edge|edges|capacity|pool|pools|worker|workers|queue|queues|backup|fleet|clickhouse|telemetry|outage',
         };
 
-        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', self::lookupQuery($question)) === 1;
+        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', strtr($question, self::PERSIAN_SUBJECTS)) === 1;
     }
 
     public static function allowsAnswer(string $answer): bool
     {
-        $answer = str_replace("\u{200C}", ' ', $answer);
+        if ($answer === '' || strlen($answer) > 4096 || ! mb_check_encoding($answer, 'UTF-8')) {
+            return false;
+        }
 
-        return $answer !== '' && strlen($answer) <= 4096 && mb_check_encoding($answer, 'UTF-8')
+        $answer = self::normalize($answer);
+
+        return $answer !== null && strlen($answer) <= 4096
             && preg_match(self::CONTROL_CHARACTERS, $answer) === 0
             && preg_match(self::SECRET_MARKERS, $answer) === 0
             && preg_match('~[\p{Cf}<>]|\]\s*\(\s*(?:javascript|data|vbscript):~iu', $answer) === 0;
+    }
+
+    private static function normalize(string $text): ?string
+    {
+        $normalized = Normalizer::normalize(str_replace("\u{200C}", ' ', $text), Normalizer::FORM_KC);
+
+        return $normalized === false ? null : $normalized;
     }
 }
