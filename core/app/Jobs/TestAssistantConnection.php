@@ -13,7 +13,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Gateway\StepContext;
-use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\Message;
 use Throwable;
 
@@ -73,13 +72,10 @@ class TestAssistantConnection implements ShouldQueue
             }
 
             $provider = new AssistantProvider($setting, $endpoint, $events);
-            $options = $endpoint->usesOpenAiCompletionLimit()
-                ? new TextGenerationOptions(providerOptions: ['max_completion_tokens' => 128])
-                : new TextGenerationOptions(maxTokens: 128);
             $response = $provider->textGateway()->generateTextStep(
                 $provider, $setting->model, 'This is a CDNFoundry inference connection test.',
                 [new Message('user', 'Reply with exactly: ready')], [], null,
-                $options, $setting->timeout_seconds, new StepContext(isFinalStep: true),
+                $provider->textOptions($setting->model, 128), $setting->timeout_seconds, new StepContext(isFinalStep: true),
             );
             if (strtolower(trim($response->text)) !== 'ready' || $response->toolCalls !== []) {
                 $error = 'assistant_unexpected_response';
