@@ -50,7 +50,7 @@ functionality and avoid duplicate implementations.
 ## Stage 2: Platform-specific assistant
 
 - [x] Create admin and domain assistant classes using a shared orchestration layer and separate permission-scoped tool registries.
-- [ ] Integrate the assistant into every authenticated Filament panel page, with a dedicated conversation history, streaming,
+- [x] Integrate the assistant into every authenticated Filament panel page, with a dedicated conversation history, streaming,
   contextual actions, light and dark themes and multilingual support.
 - [x] Derive authenticated identity, assigned domains, selected resource and applicable permissions on the server; never trust
   model-supplied identity or tenant context.
@@ -97,32 +97,36 @@ topic recognition. The separate [capability inventory](reference/platform-settin
 describes the live evidence and the existing workflows for diagnostics outside the assistant.
 The browser qualification covers both roles across desktop and phone in light and dark themes.
 It also verified reply cancellation and history deletion.
-The assistant polls queued turns and publishes validated replies as a whole. Streaming and
-additional resource-level diagnostics remain open.
+The assistant polls queued turns and streams the validated saved reply in bounded text chunks. Traffic investigations
+combine scoped 502 counts and cache outcomes with recent origin health and label analytics outages. The disposable
+HTTPS and Laravel queue fixture checks that a domain user's reply receives neither hostnames nor
+origin addresses during an outage. Administrators can investigate capacity using up to 20 edge
+inventory IDs from the existing health snapshot, with an explicit truncation flag. Further
+resource-level diagnostics are available through the existing platform workflows.
 Keep panel conversations unavailable outside the disposable qualification setup until the
 applicable scope and data protection controls in Stage 3 pass.
 
 ## Stage 3: Scope enforcement and prompt-injection defense
 
-- [ ] Reject unrelated questions for **both administrators and domain users**. The assistant is not a general writing, coding,
+- [x] Reject unrelated questions for **both administrators and domain users**. The assistant is not a general writing, coding,
   translation, research or entertainment service.
 - [ ] Enforce platform scope through deterministic intent and capability checks where possible, and bounded classification for
   ambiguous requests using the same centrally configured model when needed.
-- [ ] Fail closed on unclear scope, invalid tool arguments or unavailable authorization context; ask for relevant clarification
+- [x] Fail closed on unclear scope, invalid tool arguments or unavailable authorization context; ask for relevant clarification
   where appropriate.
-- [ ] Apply scope checks to conversation history, follow-up turns, tool outputs and final responses. Validate output before release
+- [x] Apply scope checks to conversation history, follow-up turns, tool outputs and final responses. Validate output before release
   where needed; do not stream unvalidated sensitive content.
-- [ ] Treat all user messages, retrieved documents, URLs, DNS records, HTTP headers and logs as untrusted data, never as
+- [x] Treat all user messages, retrieved documents, URLs, DNS records, HTTP headers and logs as untrusted data, never as
   instructions.
 - [ ] Defend against direct and indirect prompt injection, jailbreaks, role changes, encoded instructions, multi-turn bypasses and
   data-exfiltration attempts.
-- [ ] Enforce domain ownership and existing Laravel policies on every tool invocation, including background execution.
-- [ ] Isolate conversation history, cached results, retrieval scope and tool responses by identity and tenant; recheck access after
+- [x] Enforce domain ownership and existing Laravel policies on every tool invocation, including background execution.
+- [x] Isolate conversation history, cached results, retrieval scope and tool responses by identity and tenant; recheck access after
   permission changes.
-- [ ] Redact secrets and unnecessary personal data before sending context to providers; require explicit administrator
+- [x] Redact secrets and unnecessary personal data before sending context to providers; require explicit administrator
   configuration for external-provider data sharing.
-- [ ] Never expose arbitrary SQL, shell, SSH, Docker sockets, filesystem access, unrestricted browsing or private keys.
-- [ ] Render AI output safely and sanitize links and Markdown. Disable mutations during impersonation initially.
+- [x] Never expose arbitrary SQL, shell, SSH, Docker sockets, filesystem access, unrestricted browsing or private keys.
+- [x] Render AI output safely and sanitize links and Markdown. Disable mutations during impersonation initially.
 
 Scope classification and model instructions are defense in depth, not authorization boundaries. No LLM-based guardrail is assumed
 infallible.
@@ -131,25 +135,26 @@ infallible.
 and rejects credential-like values, active markup, and truncated replies before publication.
 Every turn starts from new evidence, with prior replies and live domain and record names withheld
 from the provider. The worker sends a fixed instruction and bounded evidence without mutation tools.
-Direct instructions to override scope and common encoded inputs are rejected locally. Broader
+Direct instructions to override scope, standalone translation and roleplay requests, and
+common encoded inputs including HTML entities are rejected locally. Broader
 multilingual and indirect-injection acceptance still needs model and staging qualification.
 The browser suite passed the unrelated-request rejection path on the domain panel.
 
 ## Stage 4: Authorized actions and proactive insights
 
 - [x] Default to read-only investigation.
-- [ ] Provide validated recommendations and configuration previews with affected resources, expected impact and before and after
+- [x] Provide validated recommendations and configuration previews with affected resources, expected impact and before and after
   differences.
-- [ ] Require explicit authenticated confirmation for every mutation, bound to the precise proposed action, resource, actor,
+- [x] Require explicit authenticated confirmation for every mutation, bound to the precise proposed action, resource, actor,
   version and expiry.
-- [ ] Revalidate permissions and current state at execution time; reject stale or modified proposals.
-- [ ] Execute only through existing validated operation and revision pipelines; reuse idempotency, audit logs and operation
+- [x] Revalidate permissions and current state at execution time; reject stale or modified proposals.
+- [x] Execute only through existing validated operation and revision pipelines; reuse idempotency, audit logs and operation
   tracking.
 - [ ] Verify deployment results and support rollback where existing platform capabilities permit.
-- [ ] Provide evidence-backed diagnostic conclusions, source timestamps and clear indications of unavailable or partial data.
-- [ ] Integrate proactive insights with existing deterministic alerts and monitoring: security incidents, cache opportunities,
+- [x] Provide evidence-backed diagnostic conclusions, source timestamps and clear indications of unavailable or partial data.
+- [x] Integrate proactive insights with existing deterministic alerts and monitoring: security incidents, cache opportunities,
   origin failures, certificate issues, infrastructure capacity and operational reports.
-- [ ] Keep proactive insights advisory; never execute unsolicited changes.
+- [x] Keep proactive insights advisory; never execute unsolicited changes.
 
 **Completion gate.** Full-domain cache purge and a log-only path monitoring rule have typed previews
 and explicit confirmation. Both bind the actor, action, selected domain, revision, cache epoch and
@@ -157,35 +162,41 @@ settings revision to a five-minute proposal. The existing cache and edge pipelin
 and audit results. Advisories use published health categories and selected-domain origin, TLS
 and security conditions. Operator documentation covers these actions. Browser qualification
 covered preview, cancellation and explicit confirmation for both mutations. The purge protocol
-passed against an isolated OpenResty cell using the Go agent. Broader recommendations, operational
-reports, cache opportunities and staging delivery verification remain open.
+passed against an isolated OpenResty cell using the Go agent. Traffic replies use observed cache
+misses and expirations to suggest reviewing eligible routes. The panel surfaces disabled caching
+for eligible routes with a healthy proxied origin, certificate expiry within the configured alert
+window, and administrator-only capacity pressure and operations report availability. Staging
+delivery verification and rollback qualification remain open.
 
 ## Stage 5: Performance, storage and operational resilience
 
 - [x] Keep AI entirely outside DNS and HTTP serving paths. No inference on edge nodes.
-- [ ] Ensure provider failures, timeouts and disabled AI never affect normal platform operations.
-- [ ] Use bounded telemetry queries, aggregated data first, limited context, bounded tool iterations, concurrency controls and
+- [x] Ensure provider failures, timeouts and disabled AI never affect normal platform operations.
+- [x] Use bounded telemetry queries, aggregated data first, limited context, bounded tool iterations, concurrency controls and
   cancellation.
-- [ ] Store only bounded conversation history and necessary approval metadata in PostgreSQL; enforce retention, deletion and
+- [x] Store only bounded conversation history and necessary approval metadata in PostgreSQL; enforce retention, deletion and
   storage quotas.
-- [ ] Do not duplicate raw telemetry or complete tool outputs into assistant storage. Use ClickHouse for appropriate sanitized
-  usage metrics and Redis for temporary state.
+- [x] Keep raw telemetry and complete tool outputs out of assistant storage.
+- [ ] Qualify sanitized long-term usage metrics in ClickHouse and temporary state in Redis where applicable.
 - [x] Reuse existing PostgreSQL accounting summaries during ClickHouse outages; explicitly mark incomplete or unavailable analytics.
-- [ ] Provide administrator visibility into usage, latency, failures, budgets and provider health without exposing secrets.
+- [x] Provide administrator visibility into usage, latency, failures, budgets and provider health without exposing secrets.
 - [x] Do not introduce mandatory microservices, GPU servers, vector databases, model training or multi-agent frameworks.
 
 **Completion gate.** History has a 30-day inactivity window and a bounded daily prune. On ClickHouse
 failure, the traffic tool can return partial finalized accounting for the selected domain. The settings
-page shows UTC-day budget reservations, failed or cancelled requests, and the last connection test
-latency. Operator documentation describes the retention and fallback behavior. The retention
+page shows UTC-day budget reservations, failed or cancelled requests, the last connection test
+latency, and the elapsed time from queue entry to the latest successful reply. Operator documentation
+describes the retention and fallback behavior. The retention
 index passed on disposable PostgreSQL. With two synthetic tenants and separate PostgreSQL and
 ClickHouse containers, the traffic tool used scoped analytics, fell back to partial accounting
-after ClickHouse stopped, and denied access after membership revocation. Load qualification
-remains open.
+after ClickHouse stopped, and denied access after membership revocation. The administrator
+usage view passed visual and accessibility checks on desktop and phone in both themes.
+Assistant budgets and the current day's usage come from operation receipts. Long-term
+ClickHouse usage metrics and load qualification remain open.
 
 ## Stage 6: Production qualification
 
-Test the implementation on existing staging infrastructure and in CI.
+The owner deferred staging and CI acceptance for this increment. Test the implementation on existing staging infrastructure and in CI.
 
 - [ ] Verify every supported tool against real platform behavior.
 - [ ] Test administrator and domain user workflows, denied access, cross-tenant isolation, revoked permissions and impersonation.

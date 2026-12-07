@@ -79,17 +79,21 @@ while its release gates are pending. To exercise both panel roles, run
 The browser stack uses synthetic accounts and a disposable SQLite database.
 Use **Account → Assistant** for documentation and **Ask assistant** on an
 authorized domain for domain health and traffic. Administrators also have a
-platform health topic. The page shows queue status and publishes a complete
-reply after the worker validates it. The panel displays replies as plain text.
+platform health topic. The page shows queue status and streams the saved reply as plain text after
+the worker validates it.
 It recognizes English questions and Persian questions that use supported CDN
-terms. Each reply uses fresh evidence for its own turn.
+terms. Each reply uses fresh evidence for its own turn. Traffic investigations combine scoped
+traffic totals, observed 502 responses, cache misses and expirations with recent
+origin-health states. When traffic data is unavailable,
+the reply can still report origin health and explain the gap. Aggregates cannot
+identify the cause or status of an individual request.
 
 | Topic | Evidence available | Limits |
 | --- | --- | --- |
 | Documentation | Versioned excerpts from the installed guides and reference | The caller's role controls the page list. |
 | Domain health | Verification, deployment revision, TLS expiry, cache and compression, DNS summaries, origin health, security profiles, rules, log push and notification availability | The worker checks access to the selected domain. Only the first 20 DNS records are summarized. |
 | Domain traffic | Request, DNS, cache, origin error and security aggregates | The 24-hour window uses complete UTC hours. When ClickHouse is unavailable, the panel can report partial traffic totals from hourly accounting. |
-| Platform health | Published health categories, edge and DNS inventory counts, capacity pressure, drift, failed operations and backup status | Administrators only. Stale snapshots are unavailable. |
+| Platform health | Published health categories, edge and DNS inventory counts, up to 20 edge IDs with pressured cells, drift, failed operations, backup status and the latest operations report period | Administrators only. Stale snapshots are unavailable. |
 
 Questions and prior answers remain in encrypted conversation history. The
 worker sends versioned documentation excerpts or bounded summaries of the
@@ -104,7 +108,10 @@ Individual edge, cell, location and pool diagnostics, deployment and backup
 records, customer records and settings are available through the existing
 administrator workflows. The assistant shows advisory conditions reported by
 platform monitoring or the selected domain's origin, certificate and security
-checks.
+checks. When a healthy proxied origin is reported and caching is disabled, the
+panel suggests reviewing eligible routes. The certificate advisory uses the
+configured expiry alert window. Administrators also see reported capacity
+pressure and the latest available operations report period.
 
 On a verified active domain, the qualification page can preview a full cache
 purge or a firewall rule that logs requests with a specified path prefix.
@@ -115,7 +122,8 @@ A full purge advances the cache epoch and cannot be undone. Remove a monitoring
 rule through the domain's security settings to roll it back.
 
 The administrator settings page shows UTC-day reserved request and token
-budgets, failed or cancelled requests, and the last connection test duration.
+budgets, failed or cancelled requests, connection test duration, and the latest
+completed reply duration from queue entry to completion.
 Run `python3 tests/e2e/assistant_provider.py --queue` for a disposable HTTPS
 transport and queue check. Run `python3 tests/e2e/assistant_traffic_outage.py`
 to check traffic isolation and fallback on disposable ClickHouse and
