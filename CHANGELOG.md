@@ -7,6 +7,16 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-07
+
+### Added
+
+- Optional AI Assistant in the admin and domain panels with one configurable
+  OpenAI-compatible HTTPS endpoint. It answers from documentation and scoped
+  platform or domain evidence, including traffic, origins, and TLS expiry.
+- Queued conversations with retained history, request limits, usage accounting,
+  and confirmation before an available domain monitoring change.
+
 ### Fixed
 
 - Failures of a deleted domain kept the platform Degraded, because no later success could resolve them. They no longer count.
