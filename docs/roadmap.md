@@ -5,11 +5,9 @@ description: Native adaptive application security, independently updateable WAF 
 
 # CDNFoundry roadmap
 
-**Status: proposed, 7 December 2026.** This is the next owner-admitted programme after the completed platform assistant roadmap.
-Replace the completed roadmap rather than append to its closed stages; retain its history in git. Reconcile `AGENTS.md` with
-this programme before implementation, including the explicit exception for bounded local security inference on edge cells
-(the platform assistant remains outside the serving plane). Work happens on `dev`, in bounded increments. Commit and push
-only on owner request.
+**Status: proposed, 7 December 2026.** This is the next owner-admitted programme. It replaces the completed platform assistant
+roadmap, whose history stays in git. No stage starts until the contract changes below are made in `AGENTS.md`. Work happens on
+`dev`, in bounded increments. Commit and push only on owner request.
 
 ## Objective
 
@@ -23,6 +21,26 @@ rules and models over the air without a manual platform reinstall.
 Before implementation, audit the current dev branch and reconcile overlapping requirements with existing functionality.
 Do not rewrite working features unnecessarily. Every new capability is optional and disabled by default; existing deployments
 and security settings remain functional.
+
+### Contract changes to make first
+
+`AGENTS.md` and this programme disagree in these places. Settle each one in writing before the stage that needs it.
+
+| Contract rule today | What this programme needs | Before |
+| --- | --- | --- |
+| Artifacts are derived from PostgreSQL and rebuildable | Learned state cannot be rebuilt; it needs its own backup, retention, restore and deletion rules | Stage 3 |
+| No microservices or second backend | A private learning synchronization service and a local scanner, each admitted by name | Stage 4 and Stage 5 |
+| No per-domain process, server block or reload | Per-domain learning and policy that stay data-driven, with coalesced reloads | Stage 2 |
+| Fleet owns releases, images and signing; the panels never edit infrastructure | Panels record update intent; Fleet still verifies, signs and deploys | Stage 6 |
+| Security decisions never pass through Laravel | Unchanged. Add that bounded local inference on edge cells is allowed; the platform assistant stays outside the serving plane | Stage 2 |
+
+### Order and dependencies
+
+- Stage 1 comes first and sets the thresholds that later stages are judged against.
+- Stages 2, 3 and 4 depend on each other in that order and all depend on the Stage 2 feasibility decision.
+- Stage 5 and the Managed WAF and ClamAV parts of Stage 6 do not depend on ML. They continue if ML is stopped, and the owner may
+  schedule them earlier: rule and signature updates are the most time-critical security work here.
+- Stages 7 and 8 apply to whatever has passed its gate. A stage may ship in a release with its feature disabled.
 
 ### Technology and licensing
 
@@ -44,12 +62,13 @@ and security settings remain functional.
 ## Stage 1: Managed WAF baseline and security contract
 
 - [ ] Audit the existing ModSecurity/CRS build, scoring listener, inline fallback, signed per-domain configuration, service-pool capability checks and rule catalog.
-- [ ] Preserve existing Off, Observe, Balanced and Strict profiles, managed rule tuning, scoped exclusions, attack scores, security events, rate limits, challenge and incident controls.
+- [ ] Preserve the existing Off, Observe, Recommended and High sensitivity profiles (stored as `off`, `monitor`, `balanced`, `strict`), managed rule tuning, scoped exclusions, attack scores, security events, rate limits, challenge and incident controls.
 - [ ] Preserve request safety checks, trusted-client identity, per-domain resource budgets and rejection of unsupported or incomplete inspection.
 - [ ] Verify complete entity inspection for HTTP/1.1 content-length and chunked requests, HTTP/2, JSON, XML, multipart, disk-buffered bodies and supported content encodings. Do not introduce a bypass when scoring, parsing or buffering fails.
 - [ ] Reuse existing telemetry and deployment paths. Preserve bounded redaction, cache behavior, origin validation and last-known-good artifacts.
 - [ ] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
 - [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
+- [ ] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
 - [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
 
 ### Completion gate {#stage-1-completion-gate}
@@ -58,9 +77,15 @@ and security settings remain functional.
 
 ## Stage 2: Machine Learning WAF
 
+Start with a time-boxed feasibility check and record a go or no-go decision before further integration. It is a no-go if the
+Attachment cannot be built against the pinned runtime, the agent needs a cloud connection or unrestricted host IPC, the model
+cannot be redistributed, or the Stage 1 thresholds are clearly out of reach. After a no-go, Stages 3 and 4 are closed as not
+admitted, and the platform ships no partial ML mode.
+
 - [ ] Qualify the open-appsec Attachment against the exact pinned OpenResty/NGINX and Alpine image, including Lua module ordering, ABI compatibility, worker lifecycle and internal redirects.
 - [ ] Integrate a bounded local Nano Agent without a default per-domain process or container. Establish a cell- or edge-scoped placement model through measurement; preserve IPC, tenant and cell isolation. Do not use unrestricted host IPC merely for convenience.
 - [ ] Build from pinned, audited sources, using the Basic model only for initial Observe/Learn qualification. No remote inference or general-purpose LLM is involved.
+- [ ] Measure how domain count affects policy size, reload time, memory and request cost, and publish the supported number of ML-enabled domains per cell. A domain change must not cause its own reload.
 - [ ] Render validated open-appsec policies from authorized desired state and signed edge artifacts; reject unmanaged configuration edits and preserve the last valid state.
 - [ ] Add administrator-controlled engine availability per service pool and domain selection only for engines actually qualified and available on its placement targets.
 - [ ] Support the engine modes in the table below; keep current CRS behavior as the default for existing domains.
@@ -120,12 +145,13 @@ and security settings remain functional.
 
 - [ ] Deploy ClamAV as an optional independent, resource-bounded local scanning service using the existing Fleet release model. Keep its socket private; do not expose an unauthenticated public scanner.
 - [ ] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
-- [ ] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage.
+- [ ] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
 - [ ] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
 - [ ] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
 - [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [ ] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
 - [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
+- [ ] Size scanner memory for the signature database, including the extra copy held during a reload, and keep one signature mirror per fleet instead of every edge downloading from upstream.
 - [ ] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
 - [ ] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
 - [ ] Test benign files, EICAR, multiple files, format mismatches, archive limits, malformed multipart, chunked and HTTP/2 bodies, large uploads, scanner failure and saturation. Use harmless fixtures, not uncontrolled real malware.
