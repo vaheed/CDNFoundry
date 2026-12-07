@@ -77,6 +77,23 @@ class AssistantConversationsTest extends TestCase
         );
     }
 
+    public function test_inactive_history_expires_and_cancels_its_pending_operation(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AssistantConversations::class);
+        $expired = $service->start($actor);
+        $turn = $service->send($actor, $expired, AssistantTopic::Documentation, 'Managed certificate validation', (string) Str::uuid());
+        $expired->forceFill(['updated_at' => now()->subDays(31)])->save();
+        $current = $service->start($actor);
+
+        $this->artisan('cdnf:history:prune --batch=1')->assertSuccessful();
+
+        $this->assertNull($expired->fresh());
+        $this->assertNull($turn->fresh());
+        $this->assertNotNull($current->fresh());
+        $this->assertSame('assistant_history_expired', Operation::query()->findOrFail($turn->operation_id)->error);
+    }
+
     public function test_domain_evidence_omits_hostnames_raw_records_and_previous_answers(): void
     {
         $actor = User::factory()->create();
