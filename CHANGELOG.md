@@ -7,6 +7,13 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-08
+
+### Fixed
+
+- Release qualification only: the browser tests wait out the sign-in throttle, and the assistant provider fixture requires
+  TLS 1.2. No product behavior changes since 2.4.0.
+
 ## [2.4.0] - 2026-12-07
 
 ### Added
