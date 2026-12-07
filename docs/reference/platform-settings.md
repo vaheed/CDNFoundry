@@ -73,8 +73,8 @@ and Valkey and reports status and latency. Supply the test key through
 
 ### Conversation qualification
 
-In development, open **Account → Assistant** after enabling the assistant
-and your role under **Governance → Assistant settings**. To exercise both panel
+Open **Account → Assistant** after enabling the assistant and your role under
+**Governance → Assistant settings**. To exercise both panel
 roles with synthetic accounts and a disposable SQLite database, run
 `CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
 Use the conversation page for documentation. Choose an assigned domain in the

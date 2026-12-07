@@ -11,6 +11,7 @@ single source of truth; `make version-check` enforces it.
 
 ### Fixed
 
+- The assistant stayed hidden on deployed platforms even when it was enabled in its settings.
 - A Fleet rerun with a single host left to pull could upgrade other hosts before that host had its images.
 - A Fleet rerun after a later failure upgraded hosts again that had already passed their health gate and were not rolled
   back.
