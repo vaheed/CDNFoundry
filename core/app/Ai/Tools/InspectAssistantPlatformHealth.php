@@ -35,6 +35,7 @@ final readonly class InspectAssistantPlatformHealth implements Tool
 
         try {
             $snapshot = Cache::get(SystemHealth::PUBLIC_CACHE_KEY);
+            $operations = Cache::get(SystemHealth::ASSISTANT_CACHE_KEY);
         } catch (Throwable) {
             return '{"availability":"unavailable"}';
         }
@@ -53,10 +54,13 @@ final readonly class InspectAssistantPlatformHealth implements Tool
             }
         }
 
+        $details = is_array($operations) && ($operations['observed_at'] ?? null) === $checkedAt ? $operations : null;
+
         return json_encode([
             'availability' => 'available',
             'observed_at' => gmdate(DATE_ATOM, $timestamp),
             'groups' => $groups,
+            'operational_details' => $details,
         ], JSON_THROW_ON_ERROR);
     }
 

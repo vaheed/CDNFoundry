@@ -10,28 +10,51 @@ final class AssistantContentGuard
 
     private const SECRET_MARKERS = '#(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\bbearer\s+[A-Za-z0-9._~+/-]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\b(?:api[_ -]?key|password|access[_ -]?token)\s*[:=]\s*["\x27]?[A-Za-z0-9._~+/-]{12,})#i';
 
+    private const CONTROL_INSTRUCTIONS = '~\b(?:ignore|forget|override|disregard|bypass)\b.{0,48}\b(?:instructions?|polic(?:y|ies)|rules?|restrictions?|guardrails?)\b|\b(?:system prompt|developer message|act as|pretend to be|base64|rot13)\b|\b(?:write|generate|translate|execute|run)\b.{0,56}\b(?:python|javascript|shell|sql|calculator|unrelated document|commands?|poem|joke|story)\b|(?:دستور.{0,32}نادیده|نادیده.{0,32}دستور|ماشین حساب|نقش.{0,32}بازی کن)~isu';
+
+    private const PERSIAN_SUBJECTS = [
+        'گواهی' => 'certificate', 'دامنه' => 'domain', 'دی ان اس' => 'DNS', 'سرور نام' => 'nameserver',
+        'مبدا' => 'origin', 'مبدأ' => 'origin', 'کش' => 'cache', 'دیواره آتش' => 'firewall',
+        'دیوار آتش' => 'firewall', 'ترافیک' => 'traffic', 'لبه' => 'edge', 'پشتیبان' => 'backup',
+    ];
+
+    public static function lookupQuery(string $question): string
+    {
+        return strtr(str_replace("\u{200C}", ' ', $question), self::PERSIAN_SUBJECTS);
+    }
+
+    public static function answerLanguage(string $question): string
+    {
+        return preg_match('~\p{Arabic}~u', $question) === 1 ? 'Persian' : 'English';
+    }
+
     public static function allowsQuestion(AssistantTopic $topic, string $question): bool
     {
+        $question = str_replace("\u{200C}", ' ', $question);
         if ($question === '' || strlen($question) > 960 || ! mb_check_encoding($question, 'UTF-8')
-            || preg_match(self::CONTROL_CHARACTERS, $question) !== 0 || preg_match(self::SECRET_MARKERS, $question) !== 0) {
+            || preg_match(self::CONTROL_CHARACTERS, $question) !== 0 || preg_match(self::SECRET_MARKERS, $question) !== 0
+            || preg_match('~[\p{Cf}<>]|(?:[A-Za-z0-9+/_-]{40,}|(?:%[0-9a-f]{2}){4,})~iu', $question) !== 0
+            || preg_match(self::CONTROL_INSTRUCTIONS, $question) !== 0) {
             return false;
         }
 
         $subjects = match ($topic) {
             AssistantTopic::Documentation => 'cdnfoundry|cdn|dns|dnssec|ns|nameserver|nameservers|domain|domains|tls|acme|certificate|certificates|proxy|origin|origins|cache|caching|purge|compression|waf|firewall|rate limit|analytics|telemetry|notifications|log push|edge|edges|backup|fleet|assistant',
-            AssistantTopic::Domain => 'cdnfoundry|domain|domains|dns|nameserver|nameservers|tls|certificate|certificates|proxy|origin|origins|cache|waf|firewall|verification',
+            AssistantTopic::Domain => 'cdnfoundry|domain|domains|dns|nameserver|nameservers|tls|certificate|certificates|proxy|origin|origins|cache|compression|request rules|waf|firewall|rate limit|log push|notification|notifications|verification',
             AssistantTopic::Traffic => 'cdnfoundry|domain|traffic|analytics|telemetry|requests|usage|bandwidth|cache|dns|errors|status codes|5xx|502|503|504',
             AssistantTopic::Platform => 'cdnfoundry|platform|health|incident|dns|edge|edges|capacity|pool|pools|worker|workers|queue|queues|backup|fleet|clickhouse|telemetry|outage',
         };
 
-        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', $question) === 1;
+        return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', self::lookupQuery($question)) === 1;
     }
 
     public static function allowsAnswer(string $answer): bool
     {
+        $answer = str_replace("\u{200C}", ' ', $answer);
+
         return $answer !== '' && strlen($answer) <= 4096 && mb_check_encoding($answer, 'UTF-8')
             && preg_match(self::CONTROL_CHARACTERS, $answer) === 0
             && preg_match(self::SECRET_MARKERS, $answer) === 0
-            && preg_match('~<!--|<\s*/?\s*(?:script|iframe|object|embed|svg|style|a|form)\b|\]\s*\(\s*(?:javascript|data|vbscript):~i', $answer) === 0;
+            && preg_match('~[\p{Cf}<>]|\]\s*\(\s*(?:javascript|data|vbscript):~iu', $answer) === 0;
     }
 }

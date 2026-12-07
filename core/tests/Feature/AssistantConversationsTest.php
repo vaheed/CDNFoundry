@@ -77,6 +77,37 @@ class AssistantConversationsTest extends TestCase
         );
     }
 
+    public function test_domain_evidence_omits_hostnames_raw_records_and_previous_answers(): void
+    {
+        $actor = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'context.example.test', 'display_name' => 'Context', 'lifecycle_state' => 'active']);
+        $domain->users()->attach($actor);
+        $recordContent = 'synthetic-untrusted-record-content';
+        $domain->dnsRecords()->create([
+            'name' => 'txt.context.example.test', 'type' => 'TXT', 'content' => $recordContent,
+            'content_hash' => hash('sha256', $recordContent), 'mode' => 'dns_only', 'ttl' => 60,
+        ]);
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor, $domain);
+        $previousAnswer = 'Synthetic previous answer marker.';
+        $conversation->turns()->create([
+            'request_id' => (string) Str::uuid(), 'provider_revision' => AssistantSetting::query()->findOrFail(AssistantSetting::ID)->revision,
+            'topic' => AssistantTopic::Domain, 'question' => 'Does this domain have DNS records?',
+            'status' => 'succeeded', 'answer' => $previousAnswer, 'finished_at' => now(),
+        ]);
+        $turn = $service->send($actor, $conversation, AssistantTopic::Domain, 'Is this domain active?', (string) Str::uuid());
+        Http::fake(['https://inference.test/v1/chat/completions' => Http::response($this->reply())]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('succeeded', $turn->refresh()->status);
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'dns_records')
+            && ! str_contains($request->body(), 'context.example.test')
+            && ! str_contains($request->body(), $recordContent)
+            && ! str_contains($request->body(), $previousAnswer)
+            && ! str_contains($request->body(), 'Is this domain active?'));
+    }
+
     public function test_it_denies_history_to_other_users_and_stops_queued_work_after_membership_revocation(): void
     {
         $owner = User::factory()->create();

@@ -31,6 +31,8 @@ final class SystemHealth
 
     public const PUBLIC_CACHE_KEY = 'service_health:public_snapshot';
 
+    public const ASSISTANT_CACHE_KEY = 'service_health:assistant_snapshot';
+
     public const PUBLIC_FRESH_SECONDS = 150;
 
     private const PUBLIC_GROUPS = [
@@ -69,6 +71,38 @@ final class SystemHealth
             'status' => $this->aggregatePublicState(array_column($groups, 'status')),
             'checked_at' => now()->toIso8601String(),
             'groups' => $groups,
+        ];
+    }
+
+    /**
+     * The administrator assistant can use operational totals without importing diagnostic strings,
+     * queue payloads, or resource identifiers from the ordinary health responses.
+     */
+    public function assistantSnapshot(array $components, string $observedAt): array
+    {
+        $fields = [
+            'edges' => ['enabled', 'stale', 'stale_not_serving'],
+            'edge_cells' => ['assigned', 'unhealthy'],
+            'edge_capacity' => ['pressured_cells', 'scanned_cells', 'scan_truncated'],
+            'service_pools' => ['enabled', 'unavailable'],
+            'edge_configuration' => ['stale_edges', 'rejected_candidates'],
+            'edge_placements' => ['failed', 'drifted'],
+            'authoritative_dns' => ['enabled_clusters', 'unhealthy_clusters', 'drifted_deployments'],
+            'tls' => ['expiring_certificates', 'failed_orders'],
+            'runtime_tasks' => ['failed_purges', 'failed_edge_tasks'],
+            'fleet_rollouts' => ['active', 'paused', 'failed'],
+            'operations' => ['failed'],
+        ];
+        $details = [];
+        foreach ($fields as $component => $allowed) {
+            $counts = array_intersect_key($components[$component]['details'] ?? [], array_flip($allowed));
+            $details[$component] = array_filter($counts, fn (mixed $value): bool => is_int($value) || is_bool($value));
+        }
+
+        return [
+            'observed_at' => $observedAt,
+            'counts' => array_filter($details),
+            'backups' => $this->publicState($components['backups']['status'] ?? null),
         ];
     }
 

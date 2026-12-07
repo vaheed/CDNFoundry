@@ -89,10 +89,14 @@ class HealthApiTest extends TestCase
 
         $this->artisan('cdnf:health:publish')->assertExitCode(0);
         $snapshot = Cache::get(SystemHealth::PUBLIC_CACHE_KEY);
+        $assistantSnapshot = Cache::get(SystemHealth::ASSISTANT_CACHE_KEY);
 
         $this->assertCount(7, $snapshot['groups']);
         $this->assertArrayHasKey('checked_at', $snapshot);
         $this->assertArrayNotHasKey('details', $snapshot['groups'][0]['checks'][0]);
+        $this->assertSame($snapshot['checked_at'], $assistantSnapshot['observed_at']);
+        $this->assertArrayHasKey('edge_capacity', $assistantSnapshot['counts']);
+        $this->assertArrayNotHasKey('counts', $snapshot);
     }
 
     public function test_public_status_page_degrades_without_exposing_cache_errors(): void

@@ -11,9 +11,11 @@ use App\Ai\Tools\InspectAssistantDomain;
 use App\Ai\Tools\InspectAssistantDomainTraffic;
 use App\Ai\Tools\InspectAssistantPlatformHealth;
 use App\Ai\Tools\SearchAssistantDocumentation;
+use App\Enums\AssistantTopic;
 use App\Enums\UserType;
 use App\Models\AssistantSetting;
 use App\Models\Domain;
+use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\SystemHealth;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -98,9 +100,18 @@ class PlatformAssistantTest extends TestCase
             'checked_at' => now()->toIso8601String(),
             'groups' => [['key' => 'dns', 'status' => 'degraded', 'description' => 'ignored diagnostic detail']],
         ]);
+        Cache::put(SystemHealth::ASSISTANT_CACHE_KEY, app(SystemHealth::class)->assistantSnapshot([
+            'edge_capacity' => ['details' => ['pressured_cells' => 3, 'scan_truncated' => false, 'host' => 'private-edge-fixture']],
+            'backups' => ['status' => 'degraded', 'details' => ['target' => 'private-backup-fixture']],
+        ], now()->toIso8601String()));
         $response = $tool->handle(new Request);
-        $this->assertSame(['dns' => 'degraded'], json_decode($response, true)['groups']);
+        $data = json_decode($response, true);
+        $this->assertSame(['dns' => 'degraded'], $data['groups']);
+        $this->assertSame(['pressured_cells' => 3, 'scan_truncated' => false], $data['operational_details']['counts']['edge_capacity']);
+        $this->assertSame('degraded', $data['operational_details']['backups']);
         $this->assertStringNotContainsString('ignored diagnostic detail', $response);
+        $this->assertStringNotContainsString('private-edge-fixture', $response);
+        $this->assertStringNotContainsString('private-backup-fixture', $response);
 
         $this->travel(SystemHealth::PUBLIC_FRESH_SECONDS + 1)->seconds();
         $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
@@ -137,6 +148,29 @@ class PlatformAssistantTest extends TestCase
         $domain->users()->detach($actor);
         $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
         Http::assertSentCount(3);
+    }
+
+    public function test_traffic_falls_back_to_partial_accounting_for_the_selected_domain(): void
+    {
+        $actor = User::factory()->create();
+        $domain = $this->domain($actor);
+        $other = Domain::query()->create(['name' => 'other.example.test', 'display_name' => 'Other', 'lifecycle_state' => 'active']);
+        $to = now()->startOfHour();
+        foreach ([$domain->id => 12, $other->id => 90] as $domainId => $requests) {
+            UsageRollup::query()->create([
+                'domain_id' => $domainId, 'interval_start' => $to->copy()->subHour(), 'interval_end' => $to,
+                'granularity' => 'hour', 'requests' => $requests, 'status' => 'finalized', 'source_finalized_at' => $to,
+            ]);
+        }
+        Http::fake([config('services.clickhouse.url').'*' => Http::response('', 503)]);
+
+        $tool = PlatformAssistant::forPanelUser($actor, $domain)->toolFor(AssistantTopic::Traffic);
+        $data = json_decode($tool?->handle(new Request) ?? '', true);
+        $this->assertSame('accounting', $data['source']);
+        $this->assertSame(12, $data['requests']);
+        $this->assertSame(1, $data['accounting_hours']);
+        $this->assertTrue($data['partial']);
+        $this->assertArrayNotHasKey('security_blocks', $data);
     }
 
     public function test_sdk_sends_the_domain_catalogue_and_executes_a_read_only_tool_turn(): void

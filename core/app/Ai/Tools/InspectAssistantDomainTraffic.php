@@ -4,9 +4,11 @@ namespace App\Ai\Tools;
 
 use App\Ai\AssistantScope;
 use App\Exceptions\AnalyticsUnavailableException;
+use App\Models\UsageRollup;
 use App\Support\AnalyticsStore;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -36,12 +38,13 @@ final readonly class InspectAssistantDomainTraffic implements Tool
         try {
             $totals = $this->analytics->withinWidgetBudget()->summary($domain, $range);
         } catch (AnalyticsUnavailableException) {
-            return '{"availability":"unavailable","reason":"analytics_unavailable"}';
+            return $this->accountingSummary($domain->id, $range['from'], $to);
         }
         $metadata = $this->analytics->metadata($range);
 
         return json_encode([
             'availability' => 'available',
+            'source' => 'analytics',
             'domain' => $domain->name,
             'from' => $metadata['from'],
             'to' => $metadata['to'],
@@ -59,5 +62,35 @@ final readonly class InspectAssistantDomainTraffic implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [];
+    }
+
+    private function accountingSummary(int $domainId, CarbonImmutable $from, CarbonImmutable $to): string
+    {
+        try {
+            $hours = UsageRollup::query()->where('domain_id', $domainId)->where('granularity', 'hour')
+                ->where('interval_start', '>=', $from)->where('interval_end', '<=', $to)
+                ->whereIn('status', ['finalized', 'corrected', 'reconciled'])
+                ->orderBy('interval_start')->limit(24)->get(['requests', 'cache_hits', 'bytes_out', 'source_finalized_at']);
+        } catch (QueryException) {
+            return '{"availability":"unavailable","reason":"analytics_unavailable"}';
+        }
+
+        if ($hours->isEmpty()) {
+            return '{"availability":"unavailable","reason":"analytics_unavailable"}';
+        }
+
+        return json_encode([
+            'availability' => 'available',
+            'source' => 'accounting',
+            'reason' => 'analytics_unavailable',
+            'partial' => true,
+            'from' => $from->toIso8601String(),
+            'to' => $to->toIso8601String(),
+            'accounting_hours' => $hours->count(),
+            'last_accounting_finalization' => $hours->max('source_finalized_at')?->toIso8601String(),
+            'requests' => (int) $hours->sum('requests'),
+            'cache_hits' => (int) $hours->sum('cache_hits'),
+            'bytes_out' => (int) $hours->sum('bytes_out'),
+        ], JSON_THROW_ON_ERROR);
     }
 }
