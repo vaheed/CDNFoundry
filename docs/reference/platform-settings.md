@@ -77,14 +77,19 @@ In development, open **Account → Assistant** after enabling the assistant
 and your role under **Governance → Assistant settings**. To exercise both panel
 roles with synthetic accounts and a disposable SQLite database, run
 `CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
-Use the conversation page for documentation and **Ask assistant** on an
-authorized domain for domain health and traffic. Administrators also have a
-platform health topic. The page shows queue status and streams the saved reply as plain text after
-the worker validates it.
-It recognizes English questions and Persian questions that use supported CDN
-terms. If the question fits exactly one other topic available to your account
-and selected resource, the panel suggests that topic before queueing anything.
-State the CDNFoundry subject in each turn. For four supported ambiguous phrases
+Use the conversation page for documentation. Choose an assigned domain in the
+assistant, open **Ask assistant** from its domain page, or name the domain when
+asking for live diagnostics. A named domain is checked against your permissions
+before the assistant loads its data. Administrators also have a platform health
+topic. The selected topic supplies context for short or
+general questions. If another available topic is a clearer match, the panel
+suggests switching. If the assistant needs more information, it offers an
+example for the selected topic. Use the example to fill the question field,
+or edit and retry a failed question from the transcript. Replies format
+paragraphs, lists, and emphasis after validation. A priority question asks for
+one first check. A question about a specific health category uses that category's
+evidence. Comparisons require observations for both periods.
+For four supported ambiguous phrases
 about upstream availability, upstream response time, request timeouts or service
 responsiveness, the worker sends the configured model only the fixed phrase and
 selected topic. A recognized classification allows a reply for that topic. If the result is
@@ -141,7 +146,10 @@ receipts enforce current budgets independently of rollup availability.
 Run `python3 tests/e2e/assistant_provider.py --queue` for a disposable HTTPS
 transport and queue check. Run `python3 tests/e2e/assistant_traffic_outage.py`
 to check traffic isolation, outage fallback, and usage rollup recovery on
-disposable ClickHouse and PostgreSQL. Use the live-provider command above to qualify a specific model.
+disposable ClickHouse and PostgreSQL. Use the live-provider command above to qualify a specific model. From a running
+development checkout with its provider configured, run
+`tests/browser/run-assistant-live.sh` to submit synthetic questions through
+both panels and the assistant queue.
 
 | Limit | Default | Allowed |
 | --- | --- | --- |
