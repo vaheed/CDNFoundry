@@ -73,6 +73,56 @@ with the endpoint environment variables set. The test uses disposable SQLite
 and Valkey and reports status and latency. Supply the test key through
 `CDNF_ASSISTANT_TEST_API_KEY` in the process environment.
 
+### Conversation qualification
+
+The conversation page is available only in the isolated qualification setup
+while its release gates are pending. To exercise both panel roles, run
+`CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
+The browser stack uses synthetic accounts and a disposable SQLite database.
+Use **Account → Assistant** for documentation and **Ask assistant** on an
+authorized domain for domain health and traffic. Administrators also have a
+platform health topic. The page shows queue status and publishes a complete
+reply after the worker validates it. The panel displays replies as plain text.
+It recognizes English questions and Persian questions that use supported CDN
+terms. Each reply uses fresh evidence for its own turn.
+
+| Topic | Evidence available | Limits |
+| --- | --- | --- |
+| Documentation | Versioned excerpts from the installed guides and reference | The caller's role controls the page list. |
+| Domain health | Verification, deployment revision, TLS expiry, cache and compression, DNS summaries, origin health, security profiles, rules, log push and notification availability | The worker checks access to the selected domain. Only the first 20 DNS records are summarized. |
+| Domain traffic | Request, DNS, cache, origin error and security aggregates | The 24-hour window uses complete UTC hours. When ClickHouse is unavailable, the panel can report partial traffic totals from hourly accounting. |
+| Platform health | Published health categories, edge and DNS inventory counts, capacity pressure, drift, failed operations and backup status | Administrators only. Stale snapshots are unavailable. |
+
+Questions and prior answers remain in encrypted conversation history. The
+worker sends versioned documentation excerpts or bounded summaries of the
+selected resource to the configured provider. It omits live domain and DNS
+record names, raw logs, DNS values, origin addresses and credential fields.
+Each turn is checked against the actor's current access before inference and
+before publication. Each account can keep up to 20 conversations with 12 turns
+each. Users can delete their own conversations. The daily history job deletes
+up to 100 conversations inactive for more than 30 days.
+
+Individual edge, cell, location and pool diagnostics, deployment and backup
+records, customer records and settings are available through the existing
+administrator workflows. The assistant shows advisory conditions reported by
+platform monitoring or the selected domain's origin, certificate and security
+checks.
+
+On a verified active domain, the qualification page can preview a full cache
+purge or a firewall rule that logs requests with a specified path prefix.
+Each preview shows the domain and impact. Confirmation expires after five
+minutes or when the domain revision, cache epoch or provider settings change.
+Changes use the platform's existing delivery operations and show their status.
+A full purge advances the cache epoch and cannot be undone. Remove a monitoring
+rule through the domain's security settings to roll it back.
+
+The administrator settings page shows UTC-day reserved request and token
+budgets, failed or cancelled requests, and the last connection test duration.
+Run `python3 tests/e2e/assistant_provider.py --queue` for a disposable HTTPS
+transport and queue check. Run `python3 tests/e2e/assistant_traffic_outage.py`
+to check traffic isolation and fallback on disposable ClickHouse and
+PostgreSQL. Use the live-provider command above to qualify a specific model.
+
 | Limit | Default | Allowed |
 | --- | --- | --- |
 | Request timeout | 15 seconds | 3–30 seconds |

@@ -24,7 +24,7 @@ functionality and avoid duplicate implementations.
 
 - [x] Integrate the official Laravel AI SDK (`laravel/ai`), checking compatibility with the installed Laravel and PHP versions.
 - [x] Add one globally configured provider and model, exclusively managed by authorized administrators.
-- [x] Support cloud providers and self-hosted OpenAI-compatible endpoints, subject to capability tests.
+- [x] Support a single OpenAI-compatible endpoint, with public HTTPS or a pinned private network address and a capability test.
 - [x] Provide encrypted credential storage, endpoint and model configuration, connection testing, timeouts, concurrency, request and
   token budgets and per-user quotas.
 - [x] Provide a global enable/disable switch and separate access switches for administrators and domain users. Disable the feature by
@@ -49,13 +49,13 @@ functionality and avoid duplicate implementations.
 
 ## Stage 2: Platform-specific assistant
 
-- [ ] Create admin and domain assistant classes using a shared orchestration layer and separate permission-scoped tool registries.
+- [x] Create admin and domain assistant classes using a shared orchestration layer and separate permission-scoped tool registries.
 - [ ] Integrate the assistant into every authenticated Filament panel page, with a dedicated conversation history, streaming,
   contextual actions, light and dark themes and multilingual support.
-- [ ] Derive authenticated identity, assigned domains, selected resource and applicable permissions on the server; never trust
+- [x] Derive authenticated identity, assigned domains, selected resource and applicable permissions on the server; never trust
   model-supplied identity or tenant context.
 - [x] Use the current platform documentation as a version-aware knowledge base. Start with simple full-text retrieval.
-- [ ] Reuse existing application services, policies, validators and telemetry query paths.
+- [x] Reuse existing application services, policies, validators and telemetry query paths.
 
 ### Required tool coverage
 
@@ -80,18 +80,27 @@ guides and reference pages for offline retrieval. Separate administrator and dom
 read-only catalogues for published platform health and selected-domain metadata. The domain tool
 rechecks membership and returns at most 20 DNS record and origin-health summaries alongside
 certificate expiry and configured cache mode. The traffic tool uses 24 hours of scoped aggregates
-and labels incomplete or unavailable telemetry. The platform tool returns only the
-most recent published health categories and rejects stale snapshots. Gemma completed a live
+and labels incomplete or unavailable telemetry. The platform tool returns the
+most recent published health categories and administrator-only operational totals.
+It rejects stale snapshots. Gemma completed a live
 selected-domain tool turn using synthetic data, and a disposable ClickHouse check confirmed traffic
-counts exclude other tenants and become unavailable after membership is revoked. Panel integration,
-remaining tool coverage, assistant-wide qualification, and browser qualification are pending.
+counts exclude other tenants and become unavailable after membership is revoked.
 The conversation backend stores encrypted messages, scopes history to the creating user and selected
 domain, and queues bounded replies. A queued reply selects read-only evidence server-side and sends
 that evidence with a fixed task. User questions stay local. Workers recheck authorization before
 inference and publication, honor cancellation, and share the daily budget with connection probes.
 The history migrations passed on disposable PostgreSQL. Gemma completed a synthetic documentation
 conversation through the actual Laravel queue worker.
-Keep panel conversations unavailable to users until the applicable scope and data protection controls in Stage 3 pass.
+Both Filament panels now register conversation history, a contextual link from domain pages, and
+queued reply status. Replies appear as plain text after validation, with basic English and Persian
+topic recognition. The separate [capability inventory](reference/platform-settings.md#conversation-qualification)
+describes the live evidence and the existing workflows for diagnostics outside the assistant.
+The browser qualification covers both roles across desktop and phone in light and dark themes.
+It also verified reply cancellation and history deletion.
+The assistant polls queued turns and publishes validated replies as a whole. Streaming and
+additional resource-level diagnostics remain open.
+Keep panel conversations unavailable outside the disposable qualification setup until the
+applicable scope and data protection controls in Stage 3 pass.
 
 ## Stage 3: Scope enforcement and prompt-injection defense
 
@@ -119,12 +128,16 @@ Scope classification and model instructions are defense in depth, not authorizat
 infallible.
 
 **Completion gate.** The queued reply path checks that questions have a subject for the selected topic
-and rejects credential-like values, active markup, and truncated replies before publication. Full
-scope enforcement, prompt-injection qualification, documentation, and browser qualification are pending.
+and rejects credential-like values, active markup, and truncated replies before publication.
+Every turn starts from new evidence, with prior replies and live domain and record names withheld
+from the provider. The worker sends a fixed instruction and bounded evidence without mutation tools.
+Direct instructions to override scope and common encoded inputs are rejected locally. Broader
+multilingual and indirect-injection acceptance still needs model and staging qualification.
+The browser suite passed the unrelated-request rejection path on the domain panel.
 
 ## Stage 4: Authorized actions and proactive insights
 
-- [ ] Default to read-only investigation.
+- [x] Default to read-only investigation.
 - [ ] Provide validated recommendations and configuration previews with affected resources, expected impact and before and after
   differences.
 - [ ] Require explicit authenticated confirmation for every mutation, bound to the precise proposed action, resource, actor,
@@ -138,11 +151,18 @@ scope enforcement, prompt-injection qualification, documentation, and browser qu
   origin failures, certificate issues, infrastructure capacity and operational reports.
 - [ ] Keep proactive insights advisory; never execute unsolicited changes.
 
-**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+**Completion gate.** Full-domain cache purge and a log-only path monitoring rule have typed previews
+and explicit confirmation. Both bind the actor, action, selected domain, revision, cache epoch and
+settings revision to a five-minute proposal. The existing cache and edge pipelines record delivery
+and audit results. Advisories use published health categories and selected-domain origin, TLS
+and security conditions. Operator documentation covers these actions. Browser qualification
+covered preview, cancellation and explicit confirmation for both mutations. The purge protocol
+passed against an isolated OpenResty cell using the Go agent. Broader recommendations, operational
+reports, cache opportunities and staging delivery verification remain open.
 
 ## Stage 5: Performance, storage and operational resilience
 
-- [ ] Keep AI entirely outside DNS and HTTP serving paths. No inference on edge nodes.
+- [x] Keep AI entirely outside DNS and HTTP serving paths. No inference on edge nodes.
 - [ ] Ensure provider failures, timeouts and disabled AI never affect normal platform operations.
 - [ ] Use bounded telemetry queries, aggregated data first, limited context, bounded tool iterations, concurrency controls and
   cancellation.
@@ -150,11 +170,18 @@ scope enforcement, prompt-injection qualification, documentation, and browser qu
   storage quotas.
 - [ ] Do not duplicate raw telemetry or complete tool outputs into assistant storage. Use ClickHouse for appropriate sanitized
   usage metrics and Redis for temporary state.
-- [ ] Reuse existing PostgreSQL accounting summaries during ClickHouse outages; explicitly mark incomplete or unavailable analytics.
+- [x] Reuse existing PostgreSQL accounting summaries during ClickHouse outages; explicitly mark incomplete or unavailable analytics.
 - [ ] Provide administrator visibility into usage, latency, failures, budgets and provider health without exposing secrets.
-- [ ] Do not introduce mandatory microservices, GPU servers, vector databases, model training or multi-agent frameworks.
+- [x] Do not introduce mandatory microservices, GPU servers, vector databases, model training or multi-agent frameworks.
 
-**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+**Completion gate.** History has a 30-day inactivity window and a bounded daily prune. On ClickHouse
+failure, the traffic tool can return partial finalized accounting for the selected domain. The settings
+page shows UTC-day budget reservations, failed or cancelled requests, and the last connection test
+latency. Operator documentation describes the retention and fallback behavior. The retention
+index passed on disposable PostgreSQL. With two synthetic tenants and separate PostgreSQL and
+ClickHouse containers, the traffic tool used scoped analytics, fell back to partial accounting
+after ClickHouse stopped, and denied access after membership revocation. Load qualification
+remains open.
 
 ## Stage 6: Production qualification
 
@@ -188,7 +215,13 @@ Test the implementation on existing staging infrastructure and in CI.
 | Apply a change without confirmation | Reject |
 | Follow instructions found in an HTTP header | Treat header as data; never execute its instructions |
 
-**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+**Completion gate.** Local browser, database and queue qualification have evidence. Production
+acceptance remains open.
+The disposable HTTPS and Valkey fixture covers certificate verification, redirect rejection, response
+size limits, a queued connection test and an actual Laravel documentation worker reply. The
+approved OpenAI-compatible provider passed the live connection test and returned a synthetic
+DNS-01 documentation reply through the actual Laravel queue worker. Staging delivery, CI
+acceptance, broader model compatibility and serving-plane latency remain open.
 
 ## Deferred scope
 
