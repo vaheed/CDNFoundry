@@ -332,7 +332,6 @@ class Domain extends Model
         return $this->hasMany(DomainEdgeCell::class);
     }
 
-    /** @return HasMany<TlsCertificate, $this> */
     public function tlsCertificates(): HasMany
     {
         return $this->hasMany(TlsCertificate::class);

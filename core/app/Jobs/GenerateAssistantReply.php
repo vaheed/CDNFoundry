@@ -11,6 +11,7 @@ use App\Enums\AssistantTopic;
 use App\Models\AssistantSetting;
 use App\Models\AssistantTurn;
 use App\Models\Operation;
+use App\Models\TlsCertificate;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -318,8 +319,9 @@ class GenerateAssistantReply implements ShouldQueue
         if ($domain === null) {
             return null;
         }
-        $expiresAt = $domain->active_tls_certificate_id === null ? null : $domain->tlsCertificates()
-            ->whereKey($domain->active_tls_certificate_id)->first(['expires_at'])?->expires_at;
+        $certificate = $domain->active_tls_certificate_id === null ? null : $domain->tlsCertificates()
+            ->whereKey($domain->active_tls_certificate_id)->first(['expires_at']);
+        $expiresAt = $certificate instanceof TlsCertificate ? $certificate->expires_at : null;
         if ($expiresAt === null) {
             return __('This domain has no active TLS certificate.');
         }
