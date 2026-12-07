@@ -115,7 +115,7 @@ class AssistantSettings extends Page
         return $operationId === null ? null : Operation::query()->whereKey($operationId)->value('status');
     }
 
-    /** @return array{requests: int, tokens_reserved: int, failures: int, request_limit: int, token_limit: int, latency_ms: int|null}|null */
+    /** @return array{requests: int, tokens_reserved: int, failures: int, request_limit: int, token_limit: int, latency_ms: int|null, reply_duration_ms: int|null}|null */
     protected function usageSummary(): ?array
     {
         abort_unless(self::canAccess(), 403);
@@ -126,11 +126,17 @@ class AssistantSettings extends Page
         $setting = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
         $test = $setting->last_test_operation_id === null ? null : Operation::query()->find($setting->last_test_operation_id);
         $latency = $test?->result['latency_ms'] ?? null;
+        $lastReply = Operation::query()->where('type', AssistantBudget::REPLY)
+            ->where('created_at', '>=', now('UTC')->startOfDay())
+            ->where('status', 'succeeded')->whereNotNull('finished_at')
+            ->orderByDesc('finished_at')->orderByDesc('id')->first(['created_at', 'finished_at']);
 
         return AssistantBudget::usageToday() + [
             'request_limit' => $setting->daily_requests,
             'token_limit' => $setting->daily_tokens,
             'latency_ms' => is_int($latency) ? $latency : null,
+            'reply_duration_ms' => $lastReply?->created_at !== null && $lastReply->finished_at !== null
+                ? max(0, (int) $lastReply->created_at->diffInMilliseconds($lastReply->finished_at)) : null,
         ];
     }
 

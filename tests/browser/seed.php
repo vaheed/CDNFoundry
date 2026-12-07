@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\AssistantBudget;
 use App\Ai\AssistantProviderEndpoint;
 use App\Enums\AssistantTopic;
 
@@ -66,6 +67,11 @@ foreach ($names as $name) {
 Domain::createPendingFor($admin, 'private-browser.example', '127.0.0.1');
 
 if (config('assistant.panel_conversations')) {
+    $received = now('UTC')->startOfDay();
+    Operation::query()->create([
+        'type' => AssistantBudget::REPLY, 'status' => 'succeeded', 'actor_id' => $admin->id,
+        'created_at' => $received, 'started_at' => $received->copy()->addSecond(), 'finished_at' => $received->copy()->addSeconds(3),
+    ]);
     DB::table('domains')->where('id', $domains['gamma-browser.example']->id)->update(['automatic_security_state' => 'suspected']);
     $settings = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
     $endpoint = AssistantProviderEndpoint::fromUrl('https://inference.browser.test/v1');

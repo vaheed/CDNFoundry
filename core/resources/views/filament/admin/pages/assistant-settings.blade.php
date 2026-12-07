@@ -45,6 +45,10 @@
                     <dt>{{ __('Last connection test duration') }}</dt>
                     <dd class="font-mono">{{ $usage['latency_ms'] === null ? __('Unavailable') : __(':ms ms', ['ms' => number_format($usage['latency_ms'])]) }}</dd>
                 </div>
+                <div>
+                    <dt>{{ __('Last completed reply duration') }}</dt>
+                    <dd class="font-mono">{{ $usage['reply_duration_ms'] === null ? __('Unavailable') : __(':ms ms', ['ms' => number_format($usage['reply_duration_ms'])]) }}</dd>
+                </div>
             </dl>
         </x-filament::section>
     @endif

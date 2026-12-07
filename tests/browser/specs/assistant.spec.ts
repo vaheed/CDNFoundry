@@ -33,7 +33,11 @@ test('administrator assistant offers platform health', async ({ page }) => {
     await expectAccessible(page);
     await page.goto('/admin/assistant-settings');
     await expect(page.getByRole('heading', { name: 'Usage today (UTC)' })).toBeVisible();
+    await expect(page.getByText('Last completed reply duration')).toBeVisible();
+    await expect(page.getByText('3,000 ms', { exact: true })).toBeVisible();
     await expectAccessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await expect(page).toHaveScreenshot('assistant-usage.png', { fullPage: true });
 });
 
 test('domain assistant previews changes before the browser user confirms them', async ({ page }, testInfo) => {
