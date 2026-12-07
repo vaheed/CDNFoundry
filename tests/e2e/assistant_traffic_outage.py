@@ -42,6 +42,30 @@ if ($mode === 'seed') {
         echo $domain->id, ' ';
     }
 
+    $yesterday = now('UTC')->startOfDay()->subDay();
+    foreach ([
+        ['assistant_connection_test', 'succeeded', $yesterday],
+        ['assistant_reply', 'failed', $yesterday],
+        ['assistant_reply', 'pending', $yesterday],
+        ['assistant_reply', 'cancelled', $yesterday],
+        ['assistant_reply', 'succeeded', now('UTC')],
+        ['assistant_reply', 'succeeded', $yesterday->copy()->subWeek()],
+        ['other_operation', 'failed', $yesterday],
+    ] as [$type, $status, $createdAt]) {
+        App\Models\Operation::query()->create([
+            'type' => $type, 'status' => $status === 'cancelled' ? 'failed' : $status,
+            'error' => $status === 'cancelled' ? 'assistant_cancelled' : null,
+            'actor_id' => $actor->id, 'created_at' => $createdAt,
+            'input' => ['private_fixture' => 'omit-from-analytics'],
+        ]);
+    }
+
+    return;
+}
+if ($mode === 'finish') {
+    App\Models\Operation::query()->where('type', 'assistant_reply')->where('status', 'pending')
+        ->sole()->update(['status' => 'succeeded', 'finished_at' => now()]);
+
     return;
 }
 $actor = App\Models\User::query()->sole();
@@ -88,13 +112,18 @@ def main():
         **os.environ,
         'POSTGRES_DB': 'assistant_qualification', 'POSTGRES_PASSWORD': secrets.token_hex(20),
         'CLICKHOUSE_DATABASE': 'cdnf', 'CLICKHOUSE_USER': 'cdnf', 'CLICKHOUSE_PASSWORD': secrets.token_hex(20),
+        'CLICKHOUSE_INGEST_PASSWORD': secrets.token_hex(20), 'CLICKHOUSE_READER_PASSWORD': secrets.token_hex(20),
+        'CLICKHOUSE_ZONES_PASSWORD': secrets.token_hex(20),
     }
     with tempfile.TemporaryDirectory(prefix='cdnf-assistant-traffic-') as work:
         try:
             run('start PostgreSQL', 'docker', 'run', '-d', '--name', postgres, '--tmpfs', '/var/lib/postgresql',
                 '-e', 'POSTGRES_DB', '-e', 'POSTGRES_PASSWORD', '-p', '127.0.0.1::5432', POSTGRES, env=env)
             run('start ClickHouse', 'docker', 'run', '-d', '--name', clickhouse, '--tmpfs', '/var/lib/clickhouse',
-                '-e', 'CLICKHOUSE_USER', '-e', 'CLICKHOUSE_PASSWORD', '-p', '127.0.0.1::8123', CLICKHOUSE, env=env)
+                '-e', 'CLICKHOUSE_USER', '-e', 'CLICKHOUSE_PASSWORD', '-e', 'CLICKHOUSE_INGEST_PASSWORD',
+                '-e', 'CLICKHOUSE_READER_PASSWORD', '-e', 'CLICKHOUSE_ZONES_PASSWORD',
+                '-v', f'{ROOT}/docker/clickhouse/users.d/telemetry.xml:/etc/clickhouse-server/users.d/telemetry.xml:ro',
+                '-p', '127.0.0.1::8123', CLICKHOUSE, env=env)
             env.update({
                 'APP_ENV': 'qualification', 'APP_CONFIG_CACHE': f'{work}/config.php', 'CACHE_STORE': 'array',
                 'APP_KEY': 'base64:' + base64.b64encode(secrets.token_bytes(32)).decode(), 'APP_DEBUG': 'false',
@@ -117,8 +146,8 @@ def main():
                 raise RuntimeError('The disposable database containers did not become ready')
 
             def ch(sql):
-                run('apply ClickHouse fixture', 'docker', 'exec', '-i', clickhouse, 'sh', '-ec',
-                    'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery', sql=sql)
+                return run('query disposable ClickHouse', 'docker', 'exec', '-i', clickhouse, 'sh', '-ec',
+                           'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery', sql=sql).stdout.strip()
 
             ch((ROOT / 'docker/clickhouse/init.sql').read_text())
             run('migrate PostgreSQL', 'php', 'artisan', 'migrate', '--force', '--no-interaction', env=env)
@@ -127,9 +156,42 @@ def main():
                f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {selected}, 502, 'MISS', 25), "
                f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {other}, 502, 'MISS', 700);")
             print(run('healthy traffic check', 'php', '-r', PHP, 'healthy', env=env).stdout.strip())
-            run('stop disposable ClickHouse', 'docker', 'stop', clickhouse)
+
+            migration = ROOT / 'docker/clickhouse/migrations/2026_12_07_assistant_usage_daily.sql'
+            ch(migration.read_text())
+            publish = ('php', 'artisan', 'cdnf:assistant:publish-usage')
+            run('publish assistant usage', *publish, env=env)
+            run('retry assistant usage', *publish, env=env)
+            metrics = ('SELECT connection_tests, replies, tokens_reserved, succeeded, failed, cancelled '
+                       'FROM cdnf.assistant_usage_daily FINAL FORMAT TSV')
+            expected = '1\t3\t37888\t1\t1\t1'
+            assert ch(metrics) == expected
+            reader = run('read sanitized rollup', 'docker', 'exec', '-i', clickhouse, 'sh', '-ec',
+                         'clickhouse-client --user cdnf_reader --password "$CLICKHOUSE_READER_PASSWORD"', sql=metrics)
+            assert reader.stdout.strip() == expected
+            writer_read = run('refuse reads from the control writer', 'docker', 'exec', '-i', clickhouse, 'sh', '-ec',
+                              'clickhouse-client --user cdnf_zones --password "$CLICKHOUSE_ZONES_PASSWORD"',
+                              sql=metrics, check=False)
+            assert writer_read.returncode != 0 and 'ACCESS_DENIED' in writer_read.stderr
+            assert 'omit-from-analytics' not in ch('SELECT * FROM cdnf.assistant_usage_daily FORMAT JSONEachRow')
+            print('assistant_usage_accuracy_and_retry=passed')
+
+            run('pause disposable ClickHouse', 'docker', 'pause', clickhouse)
             for mode in ('outage', 'revoked'):
                 print(run(f'{mode} traffic check', 'php', '-r', PHP, mode, env=env).stdout.strip())
+            failed = run('publish with ClickHouse paused', *publish, env=env, check=False)
+            assert failed.returncode == 1 and 'ClickHouse is unavailable.' in failed.stdout
+            run('complete delayed reply', 'php', '-r', PHP, 'finish', env=env)
+            run('resume disposable ClickHouse', 'docker', 'unpause', clickhouse)
+            for _ in range(40):
+                recovered = run('retry after ClickHouse recovery', *publish, env=env, check=False)
+                if recovered.returncode == 0:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError('The usage publisher did not recover after ClickHouse recovery')
+            assert ch(metrics) == '1\t3\t37888\t2\t1\t1'
+            print('assistant_usage_outage_and_recovery=passed')
         finally:
             run('remove disposable databases', 'docker', 'rm', '-f', postgres, clickhouse, check=False)
 
