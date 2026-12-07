@@ -110,7 +110,7 @@ applicable scope and data protection controls in Stage 3 pass.
 
 - [x] Reject unrelated questions for **both administrators and domain users**. The assistant is not a general writing, coding,
   translation, research or entertainment service.
-- [ ] Enforce platform scope through deterministic intent and capability checks where possible, and bounded classification for
+- [x] Enforce platform scope through deterministic intent and capability checks where possible, and bounded classification for
   ambiguous requests using the same centrally configured model when needed.
 - [x] Fail closed on unclear scope, invalid tool arguments or unavailable authorization context; ask for relevant clarification
   where appropriate.
@@ -133,17 +133,20 @@ infallible.
 
 **Completion gate.** The queued reply path checks that questions have a subject for the selected topic
 and rejects credential-like values, active markup, and truncated replies before publication.
-Every turn starts from new evidence, with prior replies and live domain and record names withheld
+Each reply uses fresh evidence, with prior replies and live domain and record names withheld
 from the provider. The worker sends a fixed instruction and bounded evidence without mutation tools.
 Direct instructions to override scope, standalone translation and roleplay requests, and
 common encoded inputs including HTML entities are rejected locally. Compatibility
 normalization also applies scope and output checks to full-width characters. The panel suggests a
-different topic only when it is available to the current user and matches uniquely. Ambiguous
-requests without a clear match ask for clarification before the queue or provider is involved.
+different topic only when it is available to the current user and matches uniquely. The worker
+may classify one of four approved ambiguous diagnostic phrases with the configured model. It sends
+only the fixed phrase and selected topic, checks the exact response and revalidates access before
+reading resource evidence. Unsupported or unclear results ask for clarification.
 Documentation retrieval drops passages containing recognizable instruction overrides or credentials.
 The provider receives no mutation tools. Response checks reject a synthetic tool call, credential
-and truncated answer. Broader multilingual, indirect-injection, and model-assisted classification
-acceptance remain open.
+and truncated answer. The disposable HTTPS and Laravel queue fixture covers the classifier and the
+subsequent evidence-backed reply. Broader multilingual and model compatibility acceptance is
+tracked in Stage 6.
 
 ## Stage 4: Authorized actions and proactive insights
 

@@ -84,7 +84,12 @@ the worker validates it.
 It recognizes English questions and Persian questions that use supported CDN
 terms. If the question fits exactly one other topic available to your account
 and selected resource, the panel suggests that topic before queueing anything.
-State the CDNFoundry subject in each turn. Each reply uses fresh evidence. Traffic investigations combine scoped
+State the CDNFoundry subject in each turn. For four supported ambiguous phrases
+about upstream availability, upstream response time, request timeouts or service
+responsiveness, the worker sends the configured model only the fixed phrase and
+selected topic. A recognized classification allows a reply for that topic. If the result is
+unclear, the panel asks you to specify the resource or behavior. Classification
+and the reply share the same timeout and budget. Each reply uses fresh evidence. Traffic investigations combine scoped
 traffic totals, observed 502 responses, cache misses and expirations with recent
 origin-health states. When traffic data is unavailable,
 the reply can still report origin health and explain the gap. Aggregates cannot
