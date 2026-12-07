@@ -132,6 +132,7 @@ def main():
             '-keyout', str(key), '-out', str(cert),
         ], check=True, capture_output=True, timeout=15)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(cert, key)
         with http.server.ThreadingHTTPServer((address, 0), Fixture) as server:
             server.socket = context.wrap_socket(server.socket, server_side=True)
