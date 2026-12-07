@@ -11,8 +11,11 @@ single source of truth; `make version-check` enforces it.
 
 ### Fixed
 
-- Release qualification only: the browser tests wait out the sign-in throttle, and the assistant provider fixture requires
-  TLS 1.2. No product behavior changes since 2.4.0.
+- A Fleet rerun with a single host left to pull could upgrade other hosts before that host had its images.
+- A Fleet rerun after a later failure upgraded hosts again that had already passed their health gate and were not rolled
+  back.
+- Release checks: the browser tests wait out the sign-in throttle, the assistant provider fixture requires TLS 1.2, and an
+  SSH test stops the servers it starts.
 
 ## [2.4.0] - 2026-12-07
 
