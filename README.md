@@ -9,7 +9,7 @@
 
 CDNFoundry is an open-source, self-hosted CDN and authoritative DNS platform.
 Run it on your own servers to deliver content closer to your visitors. Authoritative DNS, HTTPS delivery, certificates, cache, and logs stay on
-infrastructure you control. It is for ISPs, hosting providers, enterprises, and
+infrastructure you control. The optional panel assistant uses an endpoint you configure. It is for ISPs, hosting providers, enterprises, and
 anyone who must keep traffic and data on their own network.
 
 ## What you get
@@ -18,6 +18,7 @@ anyone who must keep traffic and data on their own network.
 | --- | --- |
 | **Admin panel** | Run the platform: pools, PoPs, DNS, users, settings, audit, and removal of retired edges |
 | **Domain panel** | Customers manage their domains: DNS, origins, TLS, cache, security, analytics |
+| **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates |
 | **API** | Automate domain and platform operations with policy-scoped tokens |
 | **Fleet CLI and Fleet web** | Install, upgrade, back up, and roll back hosts over SSH, from the command line or a local web page |
 | **Grafana** | Dashboards in role-based folders for operations, security, support, and business, with alerts and runbooks |
@@ -127,7 +128,6 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-
 ## Read the docs
 
 The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what you want to do.
@@ -135,6 +135,7 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 - **New here?** [What is in CDNFoundry](https://vaheed.github.io/CDNFoundry/getting-started/whats-in-the-box) and [Your path through the docs](https://vaheed.github.io/CDNFoundry/getting-started/journeys).
 - **Installing?** [Production guide](https://vaheed.github.io/CDNFoundry/deployment/production-guide).
 - **Using a domain?** [Domain panel tour](https://vaheed.github.io/CDNFoundry/guides/domain-panel).
+- **Configuring the Assistant?** [Platform settings](https://vaheed.github.io/CDNFoundry/reference/platform-settings).
 - **Running the platform?** [Admin panel tour](https://vaheed.github.io/CDNFoundry/guides/admin-panel), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web), [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
 - **Something broke?** [Troubleshoot by symptom](https://vaheed.github.io/CDNFoundry/troubleshooting/by-symptom) and the [alert reference](https://vaheed.github.io/CDNFoundry/reference/alerts).
 

@@ -67,6 +67,7 @@ class OperationController extends Controller
     {
         abort_unless($operation->status === 'failed', 409, 'Only failed operations can be retried.');
         abort_unless(in_array($operation->type, ['platform_dns_identity.update', 'system_settings.update', 'domain.nameservers_verify', 'dns.zone_reconcile', 'dns.zone_import', 'dns.cluster_test', 'dns.global_reconcile', 'edge.global_reconcile', 'edges.global_reconcile', 'tls.global_reconcile', 'purges.global_reconcile', 'usage.global_reconcile', 'usage.rebuild', 'backup.create', 'backup.restore', 'backup.delete', 'edge.domain_reconcile', 'edge.platform_ruleset_reconcile', 'edge.origin_test'], true), 422, 'Unsupported operation type.');
+        abort_if($operation->targetsRemovedDomain(), 409, 'The domain of this operation was deleted.');
         $operation->update(['status' => 'pending', 'error' => null, 'finished_at' => null, 'acknowledged_at' => null, 'acknowledged_by' => null]);
         AuditLog::record($request->user(), 'operation.retry_requested', $operation, [], $request->ip());
         match ($operation->type) {

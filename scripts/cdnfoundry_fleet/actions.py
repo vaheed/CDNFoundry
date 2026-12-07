@@ -331,7 +331,9 @@ class Engine:
                 # Before the swap the node still runs its old release; there is nothing to undo on it.
                 swapped = step.kind in {"activate", "activate_firewall", "activate_files", "activate_live", "gate"}
                 rolled = self._rollback([step.node] if swapped else [], upgraded if not self.mixed_versions_ok else [], log)
-                state["done"] = []
+                # A host that passed its gate and was not rolled back stays finished, so the rerun does not upgrade it again.
+                redo = {step.node, *(upgraded if not self.mixed_versions_ok else [])}
+                state["done"] = [sid for sid in done if sid.split(":", 1)[0] not in redo]
                 self.journal.save(state)
                 return Outcome(False, done, step.id, detail, rolled)
             done.append(step.id)
@@ -370,7 +372,9 @@ class Engine:
         for st in plan.steps:
             if st.kind in PARALLEL_KINDS and st.id not in done and st.id not in self.prepared:
                 chains.setdefault(st.node, []).append(st)
-        if len(chains) < 2:
+        # A one-host plan already runs in this order. With more hosts, even a single host left to prepare (a rerun after
+        # one failed pull) must be ready before any other host changes.
+        if not chains or len({st.node for st in plan.steps}) < 2:
             return set(), None
         track, lock = self.progress, threading.Lock()
         failures: list[tuple[Step, str]] = []

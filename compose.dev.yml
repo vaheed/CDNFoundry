@@ -65,6 +65,7 @@ x-core: &core
   volumes:
     - ./core:/app
     - ./docs:/docs
+    - ./VERSION:/VERSION:ro
     - ./tests:/tests:ro
     - ./AGENTS.md:/AGENTS.md:ro
     - ./.agents:/.agents:ro

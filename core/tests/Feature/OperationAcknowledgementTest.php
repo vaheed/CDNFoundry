@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Admin\Resources\Operations\Pages\ListOperations;
+use App\Jobs\ReconcileAllEdgeDomains;
 use App\Models\Operation;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OperationAcknowledgementTest extends TestCase
@@ -54,6 +59,36 @@ class OperationAcknowledgementTest extends TestCase
 
         $remaining = Operation::query()->unresolvedFailures()->pluck('type')->all();
         $this->assertSame(['dns.global_reconcile'], $remaining);
+    }
+
+    public function test_a_failure_of_a_removed_domain_is_not_counted_or_retried(): void
+    {
+        $removed = Operation::query()->create(['type' => 'dns.zone_reconcile', 'status' => 'failed', 'input' => ['domain_id' => 999999], 'finished_at' => now()]);
+        $admin = User::factory()->admin()->create();
+
+        $this->assertSame(0, Operation::query()->unresolvedFailures()->count());
+        $this->actingAs($admin)->postJson("/api/admin/operations/{$removed->id}/retry", [], ['Idempotency-Key' => (string) Str::uuid()])->assertStatus(409);
+        $this->assertSame('failed', $removed->fresh()->status);
+    }
+
+    public function test_the_list_filters_to_unresolved_failures_and_offers_retry_only_where_it_works(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $global = $this->failedOperation();
+        $certificate = $this->failedOperation('tls.managed_certificate');
+        $acknowledged = $this->failedOperation('dns.global_reconcile');
+        $acknowledged->update(['acknowledged_at' => now()]);
+
+        Livewire::test(ListOperations::class)
+            ->filterTable('unresolved')
+            ->assertCanSeeTableRecords([$global, $certificate])
+            ->assertCanNotSeeTableRecords([$acknowledged])
+            ->assertTableActionHidden('retry', $certificate)
+            ->callTableAction('retry', $global);
+
+        Queue::assertPushed(ReconcileAllEdgeDomains::class);
     }
 
     public function test_acknowledged_failures_do_not_count_in_the_failed_operations_metric(): void

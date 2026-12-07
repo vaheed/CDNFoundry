@@ -47,6 +47,7 @@ Schedule::command('cdnf:usage:reconcile')->hourlyAt(35)->withoutOverlapping();
 Schedule::command('cdnf:audit:prune')->dailyAt('03:10')->withoutOverlapping();
 Schedule::command('cdnf:security-events:prune')->dailyAt('03:20')->withoutOverlapping();
 Schedule::command('cdnf:operations:prune')->dailyAt('03:30')->withoutOverlapping();
+Schedule::command('cdnf:assistant:publish-usage')->dailyAt('04:35')->withoutOverlapping();
 Schedule::command('cdnf:history:prune')->dailyAt('03:35')->withoutOverlapping();
 Schedule::command('cdnf:usage:compact')->dailyAt('03:45')->withoutOverlapping();
 Schedule::command('queue:prune-failed', ['--hours' => 2160])->dailyAt('03:50')->withoutOverlapping();

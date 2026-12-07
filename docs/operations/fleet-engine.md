@@ -283,6 +283,10 @@ activation, and the health gate stay one host at a time, in start order. `deploy
 before it installs the first one. Output of long host commands (activation, which runs `start.sh`) is streamed to the
 log line by line, and a step with no output for 30 seconds is reported with its running time.
 
+A rerun follows the same order. While any host still lacks its images, even one, no other host changes. A host that
+passed its health gate and was not rolled back stays finished, so a rerun after a later failure does not upgrade it
+again. If the release manifest or a rendered bundle changed since the failed run, every step runs again.
+
 `cdnfoundry-fleet management-networks [--networks "CIDR ..."]` shows or sets the networks allowed to reach the administrator panel, the
 administrator API, Horizon, and Grafana. Every other client gets a bare `403` there; the customer panel, the customer API, and the status page stay open. The fleet's own node addresses are added to
 the list automatically, `0.0.0.0/0` and `::/0` are refused, and `--networks ""` removes the restriction. A change reaches

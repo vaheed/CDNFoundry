@@ -18,6 +18,7 @@ services:
       - ./docker/openresty:/docker/openresty:ro
       - ./edge-agent:/edge-agent:ro
       - ./AGENTS.md:/AGENTS.md:ro
+      - ./VERSION:/VERSION:ro
       - ./Makefile:/Makefile:ro
       - ./docker/grafana:/docker/grafana:ro
       - ./.agents:/.agents:ro

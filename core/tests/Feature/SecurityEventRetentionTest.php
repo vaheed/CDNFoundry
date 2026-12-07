@@ -98,6 +98,7 @@ class SecurityEventRetentionTest extends TestCase
             $this->assertSame('failed', $operation->status);
             $this->assertNotNull($operation->finished_at);
             $this->assertSame('operation_stale', $operation->result['code']);
+            $this->assertSame('The operation did not finish in 3 days and was closed.', $operation->error);
         }
         $this->assertSame('running', Operation::query()->findOrFail($freshRunning)->status);
 

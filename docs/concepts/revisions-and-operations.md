@@ -41,12 +41,17 @@ While it runs, the status is `pending` or `running`. In the admin panel, open
   such as `usage.rebuild` (`POST /api/admin/operations/{operation}/retry`).
 - A failed operation counts as an active health problem until it is resolved. It
   resolves by itself when a later operation of the same type succeeds for the same
-  domain (or, for a global operation, at all). An administrator can also
+  domain (or, for a global operation, at all). A failure of a deleted domain does
+  not count, and its retry is refused with `409`. Deleting a domain closes its
+  unfinished operations as failed. An administrator can also
   **acknowledge** it (`POST /api/admin/operations/{operation}/acknowledge`, or the
   Acknowledge action on the Operations page). Acknowledging keeps the record and its
   error, records who did it in the audit log, and stops the failure from raising
   Degraded in the admin dashboard, Grafana, and alerts. Retrying clears the
   acknowledgement, so a new failure alarms again.
+- The Operations list holds every failure, including resolved ones. Turn on the
+  **Unresolved failures** filter to see only the ones that count, or use
+  **Acknowledge all failures** to clear them together.
 - Every request that changes state or queues work writes an audit entry with the
   actor and the operation ID.
 - A domain user can read an operation only through its domain. Every user assigned

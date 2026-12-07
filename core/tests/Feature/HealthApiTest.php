@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Edge;
 use App\Support\SystemHealth;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -86,13 +87,24 @@ class HealthApiTest extends TestCase
     public function test_scheduler_command_publishes_a_bounded_status_snapshot(): void
     {
         Http::fake(['*' => Http::response('Ok.', 200)]);
+        $edge = Edge::query()->create(['name' => 'private-edge-label', 'country_code' => 'IR', 'continent_code' => 'AS']);
+        $edge->cells()->create(['slot' => 1, 'capacity' => ['memory_usage' => 90, 'memory_limit' => 100]]);
+        $edge->cells()->create(['slot' => 2, 'capacity' => ['memory_usage' => 50, 'memory_limit' => 100]]);
 
         $this->artisan('cdnf:health:publish')->assertExitCode(0);
         $snapshot = Cache::get(SystemHealth::PUBLIC_CACHE_KEY);
+        $assistantSnapshot = Cache::get(SystemHealth::ASSISTANT_CACHE_KEY);
 
         $this->assertCount(7, $snapshot['groups']);
         $this->assertArrayHasKey('checked_at', $snapshot);
         $this->assertArrayNotHasKey('details', $snapshot['groups'][0]['checks'][0]);
+        $this->assertSame($snapshot['checked_at'], $assistantSnapshot['observed_at']);
+        $this->assertArrayHasKey('edge_capacity', $assistantSnapshot['counts']);
+        $this->assertArrayNotHasKey('counts', $snapshot);
+        $this->assertSame([$edge->id => 1], $assistantSnapshot['pressured_edges']);
+        $this->assertFalse($assistantSnapshot['pressured_edges_truncated']);
+        $this->assertArrayNotHasKey('pressured_edges', $snapshot);
+        $this->assertStringNotContainsString('private-edge-label', json_encode($assistantSnapshot, JSON_THROW_ON_ERROR));
     }
 
     public function test_public_status_page_degrades_without_exposing_cache_errors(): void

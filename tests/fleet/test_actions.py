@@ -231,6 +231,34 @@ def test_one_failed_pull_changes_no_host_and_the_rerun_pulls_only_what_is_missin
     assert len([1 for n, c in t.calls if n == "pop-1" and c.startswith("docker pull")]) == before  # pop-1 was already done
 
 
+def test_a_rerun_with_one_host_left_to_pull_still_pulls_before_any_host_changes(tmp_path: Path) -> None:
+    t = Rendezvous(1)
+    t.fail_pull = {"pop-2"}
+    plan, new = pull_plan()
+    assert not engine(tmp_path, t).apply(plan, new).ok
+    # The same failure again: pop-1 has its images, but nothing may change while pop-2 still lacks them.
+    again = engine(tmp_path, t).apply(plan, new)
+    assert not again.ok and again.failed == "pop-2:prepull"
+    assert not any("{ ./start.sh; }" in c or c.startswith("upload") for _n, c in t.calls)
+    t.fail_pull, t.calls = set(), []
+    assert engine(tmp_path, t).apply(plan, new).ok
+    commands = [c for _n, c in t.calls]
+    assert max(i for i, c in enumerate(commands) if c.startswith("docker pull")) < min(i for i, c in enumerate(commands) if c.startswith("upload"))
+
+
+def test_a_rerun_after_a_later_failure_leaves_the_upgraded_hosts_alone(tmp_path: Path) -> None:
+    t = FakeTransport()
+    t.fail_activate.add("pop-2")
+    plan, new = pull_plan()
+    first = engine(tmp_path, t).apply(plan, new)
+    assert not first.ok and first.failed == "pop-2:activate" and first.rolled_back == ["pop-2"]
+    t.fail_activate, t.calls = set(), []
+    assert engine(tmp_path, t).apply(plan, new).ok
+    # pop-1 passed its gate and was not rolled back, so only pop-2 is worked on again.
+    assert not any(n == "pop-1" and (c.startswith("upload") or "start.sh" in c) for n, c in t.calls)
+    assert any(n == "pop-2" and "{ ./start.sh; }" in c for n, c in t.calls)
+
+
 def test_a_hosts_images_are_pulled_in_parallel_too(tmp_path: Path) -> None:
     t = Rendezvous(3)
     new = manifest("2.0.1", D2)

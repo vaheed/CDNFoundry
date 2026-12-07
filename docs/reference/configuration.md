@@ -20,6 +20,7 @@ fleet, see the [Fleet CLI reference](fleet-cli.md).
 
 Product policy, such as retention, rate limits, and proxy defaults, is not an
 environment variable. Change it in [Platform settings](platform-settings.md).
+
 Limits that the software enforces are listed in the [limits reference](limits.md).
 
 ## Control plane
@@ -30,6 +31,9 @@ Limits that the software enforces are listed in the [limits reference](limits.md
 | `EDGE_ARTIFACT_SIGNING_KEY` | control | Independent high-entropy Ed25519 signing seed |
 | `EDGE_ARTIFACT_SIGNING_NEXT_KEY` | control | Empty except during [signing-key rotation](../operations/signing-key-rotation.md): the next seed, advertised to agents before it is used |
 | `APP_URL` | control | Canonical public control-panel URL |
+| `ASSISTANT_DOCUMENTATION_PATH` | image-managed | Local assistant documentation corpus. The production image bundles the guides and reference pages. Development reads the checkout. |
+| `ASSISTANT_DOCUMENTATION_VERSION` | image-managed | Version returned with each documentation result. The production build supplies the release version. Development reads the checkout's `VERSION` file. |
+| `CDNF_BROWSER_ASSISTANT` | disposable browser qualification | Enable the seeded assistant conversation fixture with `true`. Production ignores this setting. |
 | `SESSION_SECURE_COOKIE` | HTTPS control | Secure-cookie flag; production default `true` |
 | `CONTROL_BIND` | control | Host publication for web; default `127.0.0.1:8080` |
 | `CONTROL_HOSTNAME` | control | Public browser/API hostname in independent management DNS |
@@ -160,7 +164,7 @@ object storage; other Restic backends need their own credential/mount wiring.
 | `CLICKHOUSE_INGEST_PASSWORD` | telemetry/edge/DNS | Password of `cdnf_ingest`, the insert-only account Vector uses. It can insert into `edge_events` and `dns_events` and nothing else |
 | `CLICKHOUSE_USER` | internal | Account a service logs in to ClickHouse as. Compose fixes `cdnf_reader` for Laravel and `cdnf_ingest` for Vector. Do not set it |
 | `CLICKHOUSE_READER_PASSWORD` | control query | Password of `cdnf_reader`, the read-only account Laravel uses, with server-side limits on time, rows, and memory |
-| `CLICKHOUSE_ZONES_PASSWORD` | telemetry/control | Password of `cdnf_zones`, the account Laravel publishes the served-zone list with. It can insert into `served_zones` and nothing else; with it unset, no zones are published and DNS rollups use one unattributed bucket |
+| `CLICKHOUSE_ZONES_PASSWORD` | telemetry/control | Password of `cdnf_zones`, the control-plane writer. It can insert into `served_zones` and `assistant_usage_daily`. With it unset, zone and assistant usage publishing are disabled and DNS rollups use one unattributed bucket |
 | `CLICKHOUSE_URL` | telemetry/control query | Local `http://clickhouse:8123` or verified external endpoint |
 | `CLICKHOUSE_DATABASE` | internal/default | Database queried by Laravel; Compose fixes `cdnf` |
 | `GEOIP_DATABASE` | edge runtime | MMDB file path; Compose fixes `/mmdb/GeoLite2-City.mmdb` |

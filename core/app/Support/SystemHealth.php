@@ -22,14 +22,17 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Throwable;
 
 final class SystemHealth
 {
-    public const QUEUES = ['interactive', 'dns', 'edge', 'verification', 'tls', 'purge', 'bulk_maintenance', 'notifications', 'log-push'];
+    public const QUEUES = ['interactive', 'dns', 'edge', 'verification', 'tls', 'purge', 'bulk_maintenance', 'assistant', 'notifications', 'log-push'];
 
     public const PUBLIC_CACHE_KEY = 'service_health:public_snapshot';
+
+    public const ASSISTANT_CACHE_KEY = 'service_health:assistant_snapshot';
 
     public const PUBLIC_FRESH_SECONDS = 150;
 
@@ -69,6 +72,45 @@ final class SystemHealth
             'status' => $this->aggregatePublicState(array_column($groups, 'status')),
             'checked_at' => now()->toIso8601String(),
             'groups' => $groups,
+        ];
+    }
+
+    /**
+     * The administrator assistant can use operational totals without importing diagnostic strings,
+     * queue payloads, or resource identifiers from the ordinary health responses.
+     */
+    public function assistantSnapshot(array $components, string $observedAt): array
+    {
+        $fields = [
+            'edges' => ['enabled', 'stale', 'stale_not_serving'],
+            'edge_cells' => ['assigned', 'unhealthy'],
+            'edge_capacity' => ['pressured_cells', 'scanned_cells', 'scan_truncated'],
+            'service_pools' => ['enabled', 'unavailable'],
+            'edge_configuration' => ['stale_edges', 'rejected_candidates'],
+            'edge_placements' => ['failed', 'drifted'],
+            'authoritative_dns' => ['enabled_clusters', 'unhealthy_clusters', 'drifted_deployments'],
+            'tls' => ['expiring_certificates', 'failed_orders'],
+            'runtime_tasks' => ['failed_purges', 'failed_edge_tasks'],
+            'fleet_rollouts' => ['active', 'paused', 'failed'],
+            'operations' => ['failed'],
+        ];
+        $details = [];
+        foreach ($fields as $component => $allowed) {
+            $counts = array_intersect_key($components[$component]['details'] ?? [], array_flip($allowed));
+            $details[$component] = array_filter($counts, fn (mixed $value): bool => is_int($value) || is_bool($value));
+        }
+
+        $capacity = $components['edge_capacity']['details'] ?? [];
+        $pressuredEdges = array_filter($capacity['pressured_edges'] ?? [],
+            fn (mixed $count, string|int $edge): bool => Str::isUuid($edge) && is_int($count) && $count > 0,
+            ARRAY_FILTER_USE_BOTH);
+
+        return [
+            'observed_at' => $observedAt,
+            'counts' => array_filter($details),
+            'pressured_edges' => array_slice($pressuredEdges, 0, 20, true),
+            'pressured_edges_truncated' => ($capacity['pressured_edges_truncated'] ?? false) === true,
+            'backups' => $this->publicState($components['backups']['status'] ?? null),
         ];
     }
 
@@ -393,7 +435,8 @@ final class SystemHealth
 
     private function edgeCapacity(): array
     {
-        $cells = EdgeCell::query()->whereHas('edge', fn ($query) => $query->where('enabled', true))->limit(1001)->get(['capacity']);
+        $cells = EdgeCell::query()->whereHas('edge', fn ($query) => $query->where('enabled', true))
+            ->orderBy('id')->limit(1001)->get(['edge_id', 'capacity']);
         $truncated = $cells->count() > 1000;
         $pressured = $cells->take(1000)->filter(function (EdgeCell $cell): bool {
             $capacity = $cell->capacity ?? [];
@@ -411,10 +454,13 @@ final class SystemHealth
             }
 
             return false;
-        })->count();
+        });
+        $edges = $pressured->countBy('edge_id')->sortKeys()->sortDesc();
 
-        return $this->state($truncated || $pressured > 0 ? 'degraded' : 'healthy', [
-            'pressured_cells' => $pressured,
+        return $this->state($truncated || $pressured->isNotEmpty() ? 'degraded' : 'healthy', [
+            'pressured_cells' => $pressured->count(),
+            'pressured_edges' => $edges->take(20)->all(),
+            'pressured_edges_truncated' => $truncated || $edges->count() > 20,
             'scanned_cells' => min(1000, $cells->count()),
             'scan_truncated' => $truncated,
         ]);

@@ -14,8 +14,10 @@ class PublishServiceHealth extends Command
 
     public function handle(SystemHealth $health): int
     {
-        $snapshot = $health->publicSnapshot($health->components(), $health->queues());
+        $components = $health->components();
+        $snapshot = $health->publicSnapshot($components, $health->queues());
         Cache::put(SystemHealth::PUBLIC_CACHE_KEY, $snapshot, now()->addMinutes(10));
+        Cache::put(SystemHealth::ASSISTANT_CACHE_KEY, $health->assistantSnapshot($components, $snapshot['checked_at']), now()->addMinutes(10));
 
         return self::SUCCESS;
     }

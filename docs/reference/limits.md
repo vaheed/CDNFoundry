@@ -49,6 +49,7 @@ their documented bounds.
 | `tls` | 2 | 128 MiB | 3 | 120 s |
 | `purge` | 1 | 128 MiB | 3 | 120 s |
 | `bulk_maintenance` | 1 | 192 MiB | 2 | 300 s |
+| `assistant` | 1 | 128 MiB | 1 | 45 s |
 
 Health marks a queue degraded when its depth is above 1,000 or its oldest job is older than 900 seconds.
 

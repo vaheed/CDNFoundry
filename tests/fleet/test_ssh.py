@@ -234,15 +234,21 @@ def test_pinning_many_hosts_at_once_keeps_every_key(tmp_path: Path, sshd: Sshd) 
     targets = [Target(f"h{i}", "127.0.0.1", sshd.port, getpass.getuser()) for i in range(1)]
     # Different names for the same listener: pin one marker per port so each gets its own known_hosts line.
     ports = [sshd.port]
-    for extra in range(4):
-        other = Sshd(tmp_path / f"extra{extra}") if (tmp_path / f"extra{extra}").mkdir() is None else None
-        ports.append(other.port)
-        targets.append(Target(f"h{extra + 1}", "127.0.0.1", other.port, getpass.getuser()))
-    threads = [threading.Thread(target=t.pin_host_key, args=(target,)) for target in targets]
-    [th.start() for th in threads]
-    [th.join() for th in threads]
-    pinned = t.known_hosts().read_text()
-    assert all(f"[127.0.0.1]:{port}" in pinned for port in ports[1:]) and len([l for l in pinned.splitlines() if l.strip()]) >= 5
+    extras = []
+    try:
+        for extra in range(4):
+            (tmp_path / f"extra{extra}").mkdir()
+            extras.append(Sshd(tmp_path / f"extra{extra}"))
+            ports.append(extras[-1].port)
+            targets.append(Target(f"h{extra + 1}", "127.0.0.1", extras[-1].port, getpass.getuser()))
+        threads = [threading.Thread(target=t.pin_host_key, args=(target,)) for target in targets]
+        [th.start() for th in threads]
+        [th.join() for th in threads]
+        pinned = t.known_hosts().read_text()
+        assert all(f"[127.0.0.1]:{port}" in pinned for port in ports[1:]) and len([l for l in pinned.splitlines() if l.strip()]) >= 5
+    finally:
+        for other in extras:
+            other.stop()
 
 
 def test_a_command_without_input_sees_an_empty_stdin_not_the_operators_terminal(tmp_path: Path, sshd: Sshd) -> None:

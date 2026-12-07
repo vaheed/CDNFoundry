@@ -5,6 +5,19 @@
 // refused with a query error so browsers can show partial analytics without poisoning the shared outage cache.
 
 $sql = (string) file_get_contents('php://input');
+if (getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' && isset($_GET['param_domain_id'])) {
+    if (str_contains($sql, 'AS responses_502')) {
+        echo json_encode(['requests' => 80, 'responses_502' => 12, 'cache_hits' => 30, 'cache_misses' => 50])."\n";
+
+        return;
+    }
+    if (str_contains($sql, 'sum(queries) AS dns_queries')) {
+        echo json_encode(['dns_queries' => 25])."\n";
+
+        return;
+    }
+}
+
 if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
     echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
 

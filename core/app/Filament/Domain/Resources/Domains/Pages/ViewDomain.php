@@ -11,6 +11,7 @@ use App\Filament\Domain\Resources\Domains\DomainResource;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainIncidentBanner;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainKpiStrip;
 use App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention;
+use App\Filament\Shared\Pages\Assistant;
 use App\Http\Controllers\AiProtectionController;
 use App\Http\Controllers\ApiSchemaController;
 use App\Http\Controllers\ClientReputationSharingController;
@@ -899,6 +900,9 @@ class ViewDomain extends ViewRecord
         return [
             $actions['verifyNameservers'],
             $actions['startIncident'],
+            Action::make('askAssistant')->label(__('Ask assistant'))->icon('phosphor-sparkle')->color('gray')
+                ->visible(fn (): bool => Assistant::canAccess())
+                ->url(fn (): string => Assistant::getUrl(['domain' => $this->getRecord()->getKey()])),
             ActionGroup::make(array_values(Arr::only($actions, ['reconcileDns', 'importZone', 'exportZone', 'activate', 'forceVerifyNameservers', 'moveEdgePool', 'quarantineSecurity', 'returnSecurityToNormal', 'disable', 'deleteDomain'])))
                 ->label('More actions')->icon('phosphor-dots-three')->color('gray')->button()->extraAttributes(['data-testid' => 'domain-more-actions']),
         ];

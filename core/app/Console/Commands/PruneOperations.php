@@ -43,8 +43,15 @@ class PruneOperations extends Command
             ->where('created_at', '<', now()->subDays(self::STALE_AFTER_DAYS))
             ->orderBy('created_at')->limit($batch)->pluck('id');
 
-        return $ids->isEmpty() ? 0 : Operation::query()->whereIn('id', $ids)->update([
-            'status' => 'failed', 'finished_at' => now(), 'result' => json_encode(['code' => 'operation_stale', 'message' => 'The operation did not finish in '.self::STALE_AFTER_DAYS.' days and was closed.']),
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+        $message = 'The operation did not finish in '.self::STALE_AFTER_DAYS.' days and was closed.';
+        // The Operations list shows the error column; an error the job already recorded says more, so it stays.
+        Operation::query()->whereIn('id', $ids)->whereNull('error')->update(['error' => $message]);
+
+        return Operation::query()->whereIn('id', $ids)->update([
+            'status' => 'failed', 'finished_at' => now(), 'result' => json_encode(['code' => 'operation_stale', 'message' => $message]),
         ]);
     }
 }

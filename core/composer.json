@@ -9,6 +9,7 @@
         "php": "^8.3",
         "codeat3/blade-phosphor-icons": "^2.4",
         "filament/filament": "^5.12.1",
+        "laravel/ai": "^1.0",
         "laravel/framework": "^13.8",
         "laravel/horizon": "^5.47",
         "laravel/sanctum": "^4.3",

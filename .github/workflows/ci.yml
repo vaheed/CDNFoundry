@@ -73,6 +73,11 @@ jobs:
       - name: Qualify isolated PostgreSQL edge task receipts
         working-directory: .
         run: python3 tests/e2e/postgres_edge_tasks.py
+      - name: Qualify isolated assistant provider, queue, and telemetry
+        working-directory: .
+        run: |
+          python3 tests/e2e/assistant_provider.py --queue
+          python3 tests/e2e/assistant_traffic_outage.py
       - name: Qualify signed parent delegation with real BIND
         working-directory: .
         run: |
@@ -87,6 +92,27 @@ jobs:
           cat /tmp/cdnfoundry-parent-delegation.log
       - name: Check OpenAPI contract
         run: php artisan cdnf:api:openapi --check
+
+  assistant-browser:
+    name: Assistant browser qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - name: Install Playwright and Chromium dependencies
+        working-directory: tests/browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Qualify assistant conversations on a disposable stack
+        env:
+          CDNF_BROWSER_ASSISTANT: 'true'
+        run: tests/browser/run.sh assistant.spec.ts
 
   images:
     name: Build production images (${{ matrix.group }})
@@ -549,7 +575,7 @@ jobs:
   deploy-docs:
     name: Deploy documentation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [core, compose, backend-e2e, scale-e2e, go, docs]
+    needs: [core, compose, backend-e2e, scale-e2e, go, docs, assistant-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -566,7 +592,7 @@ jobs:
   publish-images:
     name: Publish GHCR images
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [core, compose, backend-e2e, scale-e2e, go, docs]
+    needs: [core, compose, backend-e2e, scale-e2e, go, docs, assistant-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production

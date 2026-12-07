@@ -379,12 +379,6 @@ parameters:
 			path: app/Filament/Admin/Resources/Edges/RelationManagers/PoolEndpointsRelationManager.php
 
 		-
-			message: '#^Match expression does not handle remaining value\: ''edge\.global…''$#'
-			identifier: match.unhandled
-			count: 1
-			path: app/Filament/Admin/Resources/Operations/OperationResource.php
-
-		-
 			message: '#^Cannot call method domains\(\) on Illuminate\\Database\\Eloquent\\Model\|int\|string\.$#'
 			identifier: method.nonObject
 			count: 1
@@ -1121,12 +1115,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Admin/PlatformDnsSettingsController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\GeneratedReport\:\:\$checksum_sha256\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/ReportController.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$bytes_in\.$#'

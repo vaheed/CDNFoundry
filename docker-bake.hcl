@@ -19,6 +19,7 @@ target "_common" {
 target "core" {
   inherits = ["_common"]
   context = "core"
+  contexts = { assistant-docs = "./docs" }
   dockerfile = "Dockerfile"
   tags = ["ghcr.io/vaheed/cdnfoundry-core:ci"]
   target = "production"

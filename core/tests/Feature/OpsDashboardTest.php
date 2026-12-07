@@ -166,7 +166,7 @@ class OpsDashboardTest extends TestCase
             ->assertSeeHtml('wire:poll.10s');
 
         parse_str((string) parse_url(OperationResource::failedUrl(), PHP_URL_QUERY), $operationQuery);
-        $this->assertSame(['failed'], data_get($operationQuery, 'filters.status.values'));
+        $this->assertNotEmpty(data_get($operationQuery, 'filters.unresolved.isActive'));
 
         Operation::query()->create(['type' => 'dns.zone_reconcile', 'status' => 'failed', 'input' => [], 'error' => 'visible failed operation']);
         Operation::query()->create(['type' => 'dns.zone_reconcile', 'status' => 'succeeded', 'input' => [], 'error' => 'hidden successful operation']);
@@ -327,12 +327,13 @@ class OpsDashboardTest extends TestCase
 
     public function test_verification_recovery_requires_later_success_for_the_same_domain(): void
     {
+        [$first, $second] = collect(['first.test', 'second.test'])->map(fn (string $name): Domain => Domain::query()->create(['name' => $name, 'display_name' => $name, 'lifecycle_state' => 'active', 'revision' => 1]))->all();
         $failure = Operation::query()->create([
-            'type' => 'domain.nameservers_verify', 'status' => 'failed', 'input' => ['domain_id' => 1],
+            'type' => 'domain.nameservers_verify', 'status' => 'failed', 'input' => ['domain_id' => $first->id],
             'created_at' => now()->subHours(2), 'finished_at' => now()->subHour(),
         ]);
         $recovery = Operation::query()->create([
-            'type' => $failure->type, 'status' => 'succeeded', 'input' => ['domain_id' => 2],
+            'type' => $failure->type, 'status' => 'succeeded', 'input' => ['domain_id' => $second->id],
             'created_at' => now()->subMinutes(2), 'finished_at' => now()->subMinute(),
         ]);
         $this->assertSame(1, Operation::query()->unresolvedFailures()->count());

@@ -25,20 +25,22 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
-def validate_image_references(source: str, *, internal_core: bool = False) -> None:
+def validate_image_references(source: str, *, internal_core: bool = False, local_assistant_docs: bool = False) -> None:
     """Validate logical Dockerfile instructions; ARG defaults are build inputs too.
 
     The sole local-image exception is the core stage copied by our ingress
     Dockerfile. CI builds it from the same checkout before building ingress.
-    Arbitrary unresolved ARGs, external COPY sources and forward stage aliases
-    are never treated as internal images.
+    The verified documentation build context is permitted only as a literal
+    COPY source in the control Dockerfile. Other unresolved inputs stay external.
     """
     arguments: dict[str, str] = {}
     stages: set[str] = set()
     stage_count = 0
 
-    def pinned(reference: str, *, copy_source: bool = False) -> None:
+    def pinned(reference: str, *, copy_source: bool = False, local_copy: bool = False) -> None:
         original = reference
+        if local_assistant_docs and local_copy and original == "assistant-docs":
+            return
         reference = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
                            lambda match: arguments.get(match[1] or match[2], match[0]), reference)
         if internal_core and original == "${CORE_IMAGE}" and reference == "cdnfoundry/core:ci":
@@ -81,11 +83,11 @@ def validate_image_references(source: str, *, internal_core: bool = False) -> No
         elif instruction in {"COPY", "ADD", "RUN"}:
             for index, token in enumerate(tokens):
                 if token.startswith("--from="):
-                    pinned(token.split("=", 1)[1], copy_source=True)
+                    pinned(token.split("=", 1)[1], copy_source=True, local_copy=instruction == "COPY")
                 elif token == "--from":
                     if index + 1 == len(tokens):
                         raise ValueError("missing COPY source")
-                    pinned(tokens[index + 1], copy_source=True)
+                    pinned(tokens[index + 1], copy_source=True, local_copy=instruction == "COPY")
                 elif token.startswith("--mount="):
                     for option in token.removeprefix("--mount=").split(","):
                         if option.startswith("from="):
@@ -193,6 +195,15 @@ def scan_release_images(output: pathlib.Path, release: str) -> None:
         fail(f'release image scan failed; inspect {output / "summary.json"}')
 
 
+def validate_assistant_docs_context(plan: dict) -> None:
+    core = plan.get('target', {}).get('core', {})
+    source = core.get('contexts', {}).get('assistant-docs')
+    if (core.get('context') not in ('core', './core') or core.get('dockerfile') != 'Dockerfile'
+            or core.get('target') != 'production' or source not in ('./docs', 'docs')
+            or (ROOT / 'docs').resolve() != ROOT / 'docs' or not (ROOT / 'docs').is_dir()):
+        raise ValueError('assistant-docs must use the local checkout docs directory in the production core build')
+
+
 def main() -> None:
     import yaml
     for path in [ROOT / 'compose.prod.yml', *sorted((ROOT / 'deploy/production').glob('*.yml'))]:
@@ -203,7 +214,18 @@ def main() -> None:
     for path in DOCKERFILES:
         text = path.read_text()
         try:
-            validate_image_references(text, internal_core=path == ROOT / "docker/nginx/Dockerfile.production")
+            local_assistant_docs = path == ROOT / 'core/Dockerfile'
+            if local_assistant_docs:
+                try:
+                    plan = subprocess.check_output(
+                        ['docker', 'buildx', 'bake', '-f', 'docker-bake.hcl', '--print', 'core'],
+                        cwd=ROOT, stderr=subprocess.PIPE, timeout=30, text=True,
+                    )
+                except (OSError, subprocess.SubprocessError) as error:
+                    raise ValueError(f'could not verify the production core build context: {error}') from error
+                validate_assistant_docs_context(json.loads(plan))
+            validate_image_references(text, internal_core=path == ROOT / "docker/nginx/Dockerfile.production",
+                                      local_assistant_docs=local_assistant_docs)
             validate_git_dependencies(text)
         except ValueError as error:
             fail(f"{path.relative_to(ROOT)}: {error}")

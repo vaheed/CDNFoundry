@@ -36,6 +36,134 @@ and the allowed range. Ranges are inclusive. The API group names are `display`,
 The platform DNS zone and its nameservers have their own settings endpoint,
 `/api/admin/system/settings/dns`. This page does not cover it.
 
+## Assistant provider
+
+Open **Governance → Assistant settings** in the admin panel. The assistant and
+both role switches start disabled. Enter one OpenAI-compatible HTTPS base URL,
+including its API path such as `/v1`, in **Endpoint URL**. Enter the model ID
+and API key, then save. Leave the key blank on later saves to keep the key for
+the same endpoint. Private services may accept connections without an API key.
+
+**Test saved connection** queues a synthetic prompt on Horizon's dedicated
+`assistant` queue. The test sends no domain data and stores only status and
+latency. A successful test of the current provider configuration is required
+before enabling the assistant. Public inference also requires the external
+data-sharing switch. Changes to the endpoint, model, key, or timeout require a
+new test.
+
+The endpoint must implement the OpenAI-compatible `POST /chat/completions`
+API relative to the configured base URL. For a public endpoint, the worker
+checks that every DNS answer is public and pins TLS to a validated address.
+For a private endpoint, enter its exact RFC1918 IPv4 or IPv6 unique-local
+address in **Private IP address**. The worker verifies the certificate for the configured hostname and
+declines redirects in both cases. There is no default inference URL.
+
+Administrators upgrading from environment-based configuration must save the
+endpoint in the panel. Saving the same URL and address retains its API key.
+An endpoint change
+requires a new test and clears the previous API key unless a replacement is
+entered. Administrators can turn off the assistant if the configured URL
+becomes unavailable.
+
+To qualify a real model without changing a deployed platform, run
+`python3 tests/e2e/assistant_live_provider.py --endpoint BASE_URL --model MODEL_ID --conversation`.
+For private inference, pass `--private-address IP`. The test uses disposable SQLite
+and Valkey and reports status and latency. Supply the test key through
+`CDNF_ASSISTANT_TEST_API_KEY` in the process environment.
+
+### Conversation qualification
+
+Open **Account → Assistant** after enabling the assistant and your role under
+**Governance → Assistant settings**. To exercise both panel
+roles with synthetic accounts and a disposable SQLite database, run
+`CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
+Use the conversation page for documentation. Choose an assigned domain in the
+assistant, open **Ask assistant** from its domain page, or name the domain when
+asking for live diagnostics. A named domain is checked against your permissions
+before the assistant loads its data. Administrators also have a platform health
+topic. The selected topic supplies context for short or
+general questions. If another available topic is a clearer match, the panel
+suggests switching. If the assistant needs more information, it offers an
+example for the selected topic. Use the example to fill the question field,
+or edit and retry a failed question from the transcript. Replies format
+paragraphs, lists, and emphasis after validation. A priority question asks for
+one first check. A question about a specific health category uses that category's
+evidence. Comparisons require observations for both periods. Certificate-expiry
+replies show the remaining full days and the expiry timestamp in UTC.
+For four supported ambiguous phrases
+about upstream availability, upstream response time, request timeouts or service
+responsiveness, the worker sends the configured model only the fixed phrase and
+selected topic. A recognized classification allows a reply for that topic. If the result is
+unclear, the panel asks you to specify the resource or behavior. Classification
+and the reply share the same timeout and budget. Each reply uses fresh evidence. Traffic investigations combine scoped
+traffic totals, observed 502 responses, cache misses and expirations with recent
+origin-health states. When traffic data is unavailable,
+the reply can still report origin health and explain the gap. Aggregates cannot
+identify the cause or status of an individual request.
+
+| Topic | Evidence available | Limits |
+| --- | --- | --- |
+| Documentation | Versioned excerpts from the installed guides and reference | The caller's role controls the page list. |
+| Domain health | Verification, deployment revision, TLS expiry, cache and compression, DNS summaries, origin health, security profiles, rules, log push and notification availability | The worker checks access to the selected domain. Only the first 20 DNS records are summarized. |
+| Domain traffic | Request, DNS, cache, origin error and security aggregates | The 24-hour window uses complete UTC hours. When ClickHouse is unavailable, the panel can report partial traffic totals from hourly accounting. |
+| Platform health | Published health categories, edge and DNS inventory counts, up to 20 edge IDs with pressured cells, drift, failed operations, backup status and the latest operations report period | Administrators only. Stale snapshots are unavailable. |
+
+Questions and prior answers remain in encrypted conversation history. The
+worker sends versioned documentation excerpts or bounded summaries of the
+selected resource to the configured provider. It omits live domain and DNS
+record names, raw logs, DNS values, origin addresses and credential fields.
+The documentation search omits passages containing recognizable credential
+patterns and direct instructions to override scope.
+Each turn is checked against the actor's current access before inference and
+before publication. Each account can keep up to 20 conversations with 12 turns
+each. Users can delete their own conversations. The daily history job deletes
+up to 100 conversations inactive for more than 30 days.
+
+Individual edge, cell, location and pool diagnostics, deployment and backup
+records, customer records and settings are available through the existing
+administrator workflows. The assistant shows advisory conditions reported by
+platform monitoring or the selected domain's origin, certificate and security
+checks. When a healthy proxied origin is reported and caching is disabled, the
+panel suggests reviewing eligible routes. The certificate advisory uses the
+configured expiry alert window. Administrators also see reported capacity
+pressure and the latest available operations report period.
+
+On a verified active domain, the qualification page can preview a full cache
+purge or a firewall rule that logs requests with a specified path prefix.
+Each preview shows the domain and impact. Confirmation expires after five
+minutes or when the domain revision, cache epoch or provider settings change.
+Changes use the platform's existing delivery operations and show their status.
+The panel distinguishes a saved rule with unconfirmed edge delivery from a
+deployed rule. A full purge advances the cache epoch and cannot be undone. To
+roll back a monitoring rule, open the domain's **Firewall** tab and delete the
+rule for the requested path prefix.
+
+The administrator settings page shows UTC-day reserved request and token
+budgets, failed or cancelled requests, connection test duration, and the latest
+completed reply duration from queue entry to completion. The scheduler records
+platform-wide counts and reserved tokens for completed UTC days in the
+[ClickHouse usage rollup](telemetry-schema.md#assistant-usage). PostgreSQL
+receipts enforce current budgets independently of rollup availability.
+Run `python3 tests/e2e/assistant_provider.py --queue` for a disposable HTTPS
+transport and queue check. Run `python3 tests/e2e/assistant_traffic_outage.py`
+to check traffic isolation, outage fallback, and usage rollup recovery on
+disposable ClickHouse and PostgreSQL. Use the live-provider command above to qualify a specific model. From a running
+development checkout with its provider configured, run
+`tests/browser/run-assistant-live.sh` to submit synthetic questions through
+both panels and the assistant queue.
+
+| Limit | Default | Allowed |
+| --- | --- | --- |
+| Request timeout | 15 seconds | 3–30 seconds |
+| Requests per UTC day | 100 | 1–10,000 |
+| Requests per user per UTC day | 10 | 1 up to the daily request limit |
+| Tokens per UTC day | 100,000 | 1,024–10,000,000 |
+
+Connection probes reserve 1,024 tokens against the daily budget. Queued
+conversation replies reserve 12,288 tokens and share the same request and
+per-user limits. Production panel conversations remain gated until release
+qualification.
+
 ## Display
 
 | Field | Default | Allowed |
