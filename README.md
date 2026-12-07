@@ -9,7 +9,7 @@
 
 CDNFoundry is an open-source, self-hosted CDN and authoritative DNS platform.
 Run it on your own servers to deliver content closer to your visitors. Authoritative DNS, HTTPS delivery, certificates, cache, and logs stay on
-infrastructure you control. It is for ISPs, hosting providers, enterprises, and
+infrastructure you control. The optional panel assistant uses an endpoint you configure. It is for ISPs, hosting providers, enterprises, and
 anyone who must keep traffic and data on their own network.
 
 ## What you get
@@ -18,6 +18,7 @@ anyone who must keep traffic and data on their own network.
 | --- | --- |
 | **Admin panel** | Run the platform: pools, PoPs, DNS, users, settings, audit, and removal of retired edges |
 | **Domain panel** | Customers manage their domains: DNS, origins, TLS, cache, security, analytics |
+| **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates |
 | **API** | Automate domain and platform operations with policy-scoped tokens |
 | **Fleet CLI and Fleet web** | Install, upgrade, back up, and roll back hosts over SSH, from the command line or a local web page |
 | **Grafana** | Dashboards in role-based folders for operations, security, support, and business, with alerts and runbooks |
@@ -127,26 +128,12 @@ Run the script from the repository root, or by its full path. Do not run files i
 Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
 and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
 
-## Current release: 2.3.2
+## Current release 2.4.0
 
-Release 2.3.2 is a test-only patch on top of 2.3.1: it repairs two isolated-PostgreSQL qualification scripts whose resolver stub
-the 2.3.1 nameserver allocation change outgrew. No product behaviour changes, so deploying it over 2.3.1 is optional. Read the
-[2.3.2 release notes](docs/operations/releases/v2.3.2.md).
-
-Release 2.3.1 is a patch release from a platform audit run against a staging fleet. It fixes two administrator endpoints that
-answered 500 (the routing view and the DNS deployment lists), a nameserver pair that could not be allocated for a name the
-parent has not delegated, a production cache build that could never succeed (so every control-plane request ran uncached at
-roughly three times the CPU cost), and an origin `Alt-Svc: h3` header the edge passed on although the cells serve TCP only.
-Each fix was reproduced before it was made and carries a regression test. It passed local qualification and the fixes are not
-yet deployed to a staging fleet, so stage this release before production. Read the
-[2.3.1 release notes](docs/operations/releases/v2.3.1.md).
-
-Release 2.3.0 let usage history live on its own PostgreSQL server (a `usage` node role or a server you operate), and let the
-control database run on a server you operate too, chosen with `configure-database`. Operations that never finish close after
-3 days and failed ones are pruned after 14. Read the [2.3.0 release notes](docs/operations/releases/v2.3.0.md),
-[Dedicated usage database](docs/operations/usage-database.md) and [Remote PostgreSQL](docs/operations/remote-databases.md). Release 2.2
-added edge security, attack investigation, the origin probe worker and counter-backed usage; see its
-[release notes](docs/operations/releases/v2.2.0.md) for the upgrade order, rollback and qualification limits.
+Release 2.4.0 adds the optional assistant to both panels and improves how the
+Operations list and platform health report failures. Apply the normal
+control-plane migrations when upgrading. See the [release notes](docs/operations/releases/v2.4.0.md)
+for changes and qualification status.
 
 ## Read the docs
 
@@ -155,6 +142,7 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 - **New here?** [What is in CDNFoundry](https://vaheed.github.io/CDNFoundry/getting-started/whats-in-the-box) and [Your path through the docs](https://vaheed.github.io/CDNFoundry/getting-started/journeys).
 - **Installing?** [Production guide](https://vaheed.github.io/CDNFoundry/deployment/production-guide).
 - **Using a domain?** [Domain panel tour](https://vaheed.github.io/CDNFoundry/guides/domain-panel).
+- **Configuring the Assistant?** [Platform settings](https://vaheed.github.io/CDNFoundry/reference/platform-settings).
 - **Running the platform?** [Admin panel tour](https://vaheed.github.io/CDNFoundry/guides/admin-panel), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web), [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
 - **Something broke?** [Troubleshoot by symptom](https://vaheed.github.io/CDNFoundry/troubleshooting/by-symptom) and the [alert reference](https://vaheed.github.io/CDNFoundry/reference/alerts).
 
