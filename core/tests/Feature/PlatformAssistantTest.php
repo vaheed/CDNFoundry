@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Ai\AdminAssistant;
 use App\Ai\AssistantProvider;
 use App\Ai\AssistantProviderEndpoint;
+use App\Ai\AssistantScope;
 use App\Ai\DomainAssistant;
 use App\Ai\PlatformAssistant;
 use App\Ai\Tools\InspectAssistantDomain;
@@ -24,6 +25,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Tools\Request;
@@ -138,6 +140,27 @@ class PlatformAssistantTest extends TestCase
         ]);
         $admin->update(['type' => UserType::User]);
         $this->assertSame('{"availability":"unavailable"}', $tool->handle(new Request));
+    }
+
+    public function test_platform_health_remains_available_during_report_catalog_repair(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $tool = new InspectAssistantPlatformHealth(AssistantScope::forPanelUser($admin));
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, [
+            'checked_at' => now()->toIso8601String(),
+            'groups' => [['key' => 'dns', 'status' => 'operational']],
+        ]);
+        Schema::drop('generated_reports');
+
+        $data = json_decode($tool->handle(new Request), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('available', $data['availability']);
+        $this->assertSame(['dns' => 'operational'], $data['groups']);
+        $this->assertNull($data['latest_operations_report']);
+
+        $repair = require database_path('migrations/2026_12_07_000500_ensure_generated_reports_catalog_exists.php');
+        $repair->up();
+        $repair->up();
+        $this->assertTrue(Schema::hasColumns('generated_reports', ['kind', 'period', 'format', 'created_at']));
     }
 
     public function test_domain_traffic_uses_bounded_aggregate_queries_and_labels_outages(): void
