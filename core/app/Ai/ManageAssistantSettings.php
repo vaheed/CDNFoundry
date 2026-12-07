@@ -16,9 +16,7 @@ use Throwable;
 
 final class ManageAssistantSettings
 {
-    public const CONNECTION_TEST = 'assistant_connection_test';
-
-    private const TEST_TOKEN_RESERVATION = 1024;
+    public const CONNECTION_TEST = AssistantBudget::CONNECTION_TEST;
 
     public static function authorize(?User $actor): void
     {
@@ -103,11 +101,7 @@ final class ManageAssistantSettings
                 $last->update(['status' => 'failed', 'error' => 'assistant_test_expired', 'finished_at' => now()]);
             }
 
-            $today = Operation::query()->whereRaw("type = '".self::CONNECTION_TEST."'")->where('created_at', '>=', now('UTC')->startOfDay());
-            $requests = (clone $today)->count();
-            if ($requests >= $setting->daily_requests
-                || ($requests + 1) * self::TEST_TOKEN_RESERVATION > $setting->daily_tokens
-                || $today->where('actor_id', $actor->getKey())->count() >= $setting->daily_user_requests) {
+            if (! AssistantBudget::allows($setting, $actor->id, AssistantBudget::TEST_TOKENS)) {
                 throw ValidationException::withMessages(['model' => __('The daily assistant budget has been reached.')]);
             }
 
