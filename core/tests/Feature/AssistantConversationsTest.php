@@ -283,6 +283,17 @@ class AssistantConversationsTest extends TestCase
         $this->assertSame(1, AuditLog::query()->where('action', 'security.rule_created')->count());
     }
 
+    public function test_a_deployed_platform_leaves_visibility_to_the_assistant_settings(): void
+    {
+        $original = $_SERVER['APP_ENV'] ?? null;
+        try {
+            $_SERVER['APP_ENV'] = 'production';
+            $this->assertTrue((require config_path('assistant.php'))['panel_conversations']);
+        } finally {
+            $_SERVER['APP_ENV'] = $original;
+        }
+    }
+
     public function test_monitoring_rule_status_distinguishes_saving_from_an_acknowledged_deployment(): void
     {
         config(['assistant.panel_conversations' => true]);
