@@ -3,6 +3,8 @@
 namespace App\Ai;
 
 use App\Enums\AssistantTopic;
+use App\Support\DomainName;
+use InvalidArgumentException;
 use Normalizer;
 
 final class AssistantContentGuard
@@ -35,7 +37,14 @@ final class AssistantContentGuard
     {
         $subject = self::questionForScope($question);
 
-        return $subject !== null && (self::hasSubject($topic, $subject) || self::diagnosticSignal($subject) !== null);
+        if ($subject === null || trim($subject) === '') {
+            return false;
+        }
+        if (self::hasSubject($topic, $subject) || self::diagnosticSignal($subject) !== null) {
+            return true;
+        }
+
+        return self::uniqueTopic($subject, AssistantTopic::cases()) === null;
     }
 
     public static function classificationSignal(AssistantTopic $topic, string $question): ?string
@@ -56,10 +65,13 @@ final class AssistantContentGuard
     public static function suggestedTopic(string $question, array $available): ?AssistantTopic
     {
         $subject = self::questionForScope($question);
-        if ($subject === null) {
-            return null;
-        }
 
+        return $subject === null ? null : self::uniqueTopic($subject, $available);
+    }
+
+    /** @param list<AssistantTopic> $available */
+    private static function uniqueTopic(string $subject, array $available): ?AssistantTopic
+    {
         $matches = array_values(array_filter($available, fn (AssistantTopic $topic): bool => self::hasSubject($topic, $subject)));
 
         return count($matches) === 1 ? $matches[0] : null;
@@ -93,6 +105,27 @@ final class AssistantContentGuard
         };
 
         return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', $question) === 1;
+    }
+
+    /** @return list<string> */
+    public static function namedDomains(string $question): array
+    {
+        if (self::questionForScope($question) === null || ($subject = self::normalize($question)) === null) {
+            return [];
+        }
+
+        $subject = str_replace(['。', '．', '｡'], '.', $subject);
+        preg_match_all('~(?<![\p{L}\p{N}_.@-])(?:[\p{L}\p{N}-]+\.)+\p{L}[\p{L}\p{N}-]*(?![\p{L}\p{N}_@-])~u', $subject, $matches);
+        $domains = [];
+        foreach ($matches[0] as $candidate) {
+            try {
+                $domains[] = DomainName::normalize($candidate);
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+        }
+
+        return array_values(array_unique($domains));
     }
 
     public static function allowsDocumentationEvidence(string $text): bool

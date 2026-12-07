@@ -5,6 +5,7 @@ namespace App\Filament\Shared\Pages;
 use App\Ai\AssistantContentGuard;
 use App\Ai\AssistantConversations;
 use App\Ai\AssistantDomainChanges;
+use App\Ai\AssistantQuestionIntent;
 use App\Ai\AssistantScope;
 use App\Ai\PlatformAssistant;
 use App\Enums\AssistantTopic;
@@ -15,9 +16,11 @@ use App\Models\CachePurge;
 use App\Models\Domain;
 use App\Models\Operation;
 use App\Models\User;
+use App\Support\AssistantReplyMarkup;
 use App\Support\Impersonation;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Livewire\Attributes\Locked;
@@ -96,6 +99,20 @@ final class Assistant extends Page
         $this->continueWith($this->domainId);
     }
 
+    public function selectDomain(string $id): void
+    {
+        if ($id === '') {
+            $this->continueWith(null);
+
+            return;
+        }
+
+        abort_unless(ctype_digit($id), 404);
+        $domain = Domain::query()->findOrFail((int) $id);
+        AssistantScope::forPanelUser($this->actor(), $domain);
+        $this->continueWith($domain->id);
+    }
+
     public function send(AssistantConversations $conversations): void
     {
         $actor = $this->actor();
@@ -108,20 +125,42 @@ final class Assistant extends Page
         }
         $this->validate(['question' => ['required', 'string', 'max:240']]);
         $question = trim($this->question);
+        $domain = $this->domain();
+        $intent = AssistantQuestionIntent::from($question);
+        if ($topic !== AssistantTopic::Documentation || $intent['domain_diagnostic']) {
+            $names = AssistantContentGuard::namedDomains($question);
+            if ($names !== []) {
+                $target = count($names) === 1 ? $this->namedDomain($actor, $domain, $names[0]) : null;
+                if ($target === null || Gate::forUser($actor)->denies('view', $target)) {
+                    $this->addError('question', __('Choose one domain you can access, then ask again.'));
+
+                    return;
+                }
+                $domain = $target;
+                $topic = $topic === AssistantTopic::Traffic || $intent['domain_traffic'] ? AssistantTopic::Traffic : AssistantTopic::Domain;
+            }
+        }
+
         if (! AssistantContentGuard::allowsQuestion($topic, $question)) {
             $alternative = AssistantContentGuard::suggestedTopic($question, array_map(AssistantTopic::from(...), array_keys($topics)));
             $this->addError('question', $alternative !== null
                 ? __('Choose :topic for this question.', ['topic' => $topics[$alternative->value]])
-                : __('Ask a CDNFoundry question for the selected topic.'));
+                : __('Try a question about this topic, such as “:example”', ['example' => $topic->exampleQuestion()]));
 
             return;
         }
 
         try {
+            if ($this->domainId !== $domain?->id) {
+                AssistantScope::forPanelUser($actor, $domain);
+                $this->continueWith($domain?->id);
+                $this->question = $question;
+            }
+            $this->topic = $topic->value;
             $conversation = $this->conversationId === null
-                ? $conversations->start($actor, $this->domain()) : $this->conversation($this->conversationId);
+                ? $conversations->start($actor, $domain) : $this->conversation($this->conversationId);
             $this->conversationId = $conversation->id;
-            $conversations->send($actor, $conversation, $topic, $this->question, $this->requestId);
+            $conversations->send($actor, $conversation, $topic, $question, $this->requestId);
         } catch (HttpExceptionInterface $exception) {
             if (! in_array($exception->getStatusCode(), [409, 429], true)) {
                 throw $exception;
@@ -135,6 +174,29 @@ final class Assistant extends Page
 
         $this->requestId = (string) Str::uuid();
         $this->reset('question');
+        $this->dispatch('assistant-scroll-to-latest');
+    }
+
+    public function useExample(): void
+    {
+        $topic = AssistantTopic::tryFrom($this->topic);
+        abort_unless($topic !== null && array_key_exists($this->topic, $this->topicChoices()), 403);
+
+        $this->question = $topic->exampleQuestion();
+        $this->resetValidation('question');
+        $this->dispatch('assistant-focus-question');
+    }
+
+    public function editFailedQuestion(string $id): void
+    {
+        abort_if($this->conversationId === null || ! Str::isUuid($id), 404);
+        $turn = $this->conversation($this->conversationId)->turns()->where('status', 'failed')->findOrFail($id);
+        abort_unless(array_key_exists($turn->topic->value, $this->topicChoices()), 403);
+
+        $this->topic = $turn->topic->value;
+        $this->question = $turn->question;
+        $this->resetValidation();
+        $this->dispatch('assistant-focus-question');
     }
 
     public function streamReply(string $id): void
@@ -145,9 +207,7 @@ final class Assistant extends Page
             return;
         }
 
-        foreach (mb_str_split($turn->answer, 256, 'UTF-8') as $index => $chunk) {
-            $this->stream(to: 'assistant-reply-'.$id, content: e($chunk), replace: $index === 0);
-        }
+        $this->stream(to: 'assistant-reply-'.$id, content: AssistantReplyMarkup::render($turn->answer)->toHtml(), replace: true);
     }
 
     public function cancelReply(string $id, AssistantConversations $conversations): void
@@ -254,6 +314,10 @@ final class Assistant extends Page
             'history' => $history,
             'pending' => collect($history)->contains(fn ($turn): bool => in_array($turn->status, ['pending', 'running'], true)),
             'topics' => $this->topicChoices(),
+            'availableDomains' => $domain === null ? Domain::query()
+                ->when(! $actor->isAdmin(), fn ($query) => $query->whereHas('users', fn ($users) => $users->whereKey($actor->id)))
+                ->orderBy('name')->limit(25)->get(['id', 'name']) : collect(),
+            'questionExample' => AssistantTopic::tryFrom($this->topic)?->exampleQuestion(),
         ];
     }
 
@@ -300,6 +364,21 @@ final class Assistant extends Page
         ];
 
         return array_values(array_intersect_key($messages, array_flip($data['conditions'])));
+    }
+
+    private function namedDomain(User $actor, ?Domain $selected, string $name): ?Domain
+    {
+        if ($selected?->name === $name) {
+            return $selected;
+        }
+
+        $candidates = Domain::query()->where('name', $name)
+            ->when(! $actor->isAdmin(), fn ($query) => $query->whereHas('users', fn ($users) => $users->whereKey($actor->id)))
+            ->orderByRaw('CASE WHEN lifecycle_state = ? THEN 0 ELSE 1 END', [DomainLifecycleState::Active->value])
+            ->limit(2)->get();
+        $target = $candidates->first();
+
+        return $candidates->count() === 1 || $target?->lifecycle_state === DomainLifecycleState::Active ? $target : null;
     }
 
     private function domain(): ?Domain

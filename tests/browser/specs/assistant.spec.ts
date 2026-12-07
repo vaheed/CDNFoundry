@@ -10,7 +10,7 @@ test('domain assistant opens scoped history and displays the queued and validate
     await expect(page.getByRole('heading', { name: 'Assistant', exact: true })).toBeVisible();
     await expect(page.getByRole('option', { name: 'Platform health' })).toHaveCount(0);
     await page.getByRole('button', { name: /alpha-browser.example/ }).click();
-    await expect(page.getByText('The selected domain is active.')).toBeVisible();
+    await expect(page.locator('strong').filter({ hasText: 'The selected domain is active.' })).toBeVisible();
     if (testInfo.project.name === 'light-desktop') {
         const ids = await page.getByText('The selected domain is active.').evaluate(answer => {
             const component = answer.closest('[wire\\:id]')?.getAttribute('wire:id');
@@ -44,7 +44,7 @@ test('domain assistant opens scoped history and displays the queued and validate
     await expect(page.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
     await page.getByRole('textbox', { name: 'Question' }).fill('Write a Python calculator for DNS.');
     await page.getByRole('button', { name: 'Send question' }).click();
-    await expect(page.getByText('Ask a CDNFoundry question for the selected topic.')).toBeVisible();
+    await expect(page.getByText('Try a question about this topic, such as “Is my origin healthy?”')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Delete conversation' })).toHaveCount(0);
 });
 
@@ -60,6 +60,9 @@ test('administrator assistant offers platform health', async ({ page }, testInfo
     await settle(page);
     await page.getByRole('combobox', { name: 'Topic' }).selectOption('platform');
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('platform');
+    await page.getByRole('button', { name: 'Use example' }).click();
+    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('Which services are degraded?');
+    await expect(page.getByRole('textbox', { name: 'Question' })).toBeFocused();
     await expectAccessible(page);
     await page.goto('/admin/assistant-settings');
     await expect(page.getByRole('heading', { name: 'Usage today (UTC)' })).toBeVisible();
@@ -120,6 +123,9 @@ test('administrator can cancel a queued reply and delete its history', async ({ 
     await page.getByRole('button', { name: /^General/ }).click();
     await page.getByRole('button', { name: 'Cancel reply' }).click();
     await expect(page.getByText('Reply cancelled')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit and retry' }).click();
+    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('Which services are unavailable?');
+    await expect(page.getByRole('textbox', { name: 'Question' })).toBeFocused();
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Delete conversation' }).click();
     await expect(page.getByRole('button', { name: /^General/ })).toHaveCount(0);

@@ -11,14 +11,17 @@ use App\Filament\Shared\Pages\Assistant;
 use App\Jobs\GenerateAssistantReply;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\AssistantSetting;
+use App\Models\AssistantTurn;
 use App\Models\AuditLog;
 use App\Models\CachePurge;
 use App\Models\Domain;
 use App\Models\Operation;
 use App\Models\User;
+use App\Support\SystemHealth;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -318,6 +321,94 @@ class AssistantConversationsTest extends TestCase
         } catch (HttpException $exception) {
             $this->assertSame(429, $exception->getStatusCode());
         }
+        Queue::assertNothingPushed();
+    }
+
+    public function test_admin_panel_uses_published_health_for_a_short_question(): void
+    {
+        config(['assistant.panel_conversations' => true]);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $actor = User::factory()->admin()->create();
+        $this->actingAs($actor);
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, [
+            'checked_at' => now()->toIso8601String(),
+            'groups' => [['key' => 'dns', 'status' => 'degraded']],
+        ]);
+
+        $panel = Livewire::test(Assistant::class)->set('topic', 'platform')
+            ->set('question', 'What looks unhealthy right now?')->call('send')->assertHasNoErrors();
+        $turn = AssistantTurn::query()->sole();
+        Queue::assertPushed(GenerateAssistantReply::class, 1);
+        $reply = $this->reply();
+        $reply['choices'][0]['message']['content'] = 'Published health reports degraded DNS.';
+        Http::fake(['https://inference.test/v1/chat/completions' => Http::response($reply)]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('succeeded', $turn->refresh()->status);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'degraded')
+            && ! str_contains($request->body(), 'What looks unhealthy right now?'));
+        $panel->call('$refresh')->assertSee('Published health reports degraded DNS.');
+    }
+
+    public function test_platform_questions_use_distinct_evidence_for_priority_and_focus(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor);
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, [
+            'checked_at' => now()->toIso8601String(),
+            'groups' => [
+                ['key' => 'edge', 'status' => 'degraded'],
+                ['key' => 'dns', 'status' => 'outage'],
+            ],
+        ]);
+        Http::fake(['https://inference.test/v1/chat/completions' => Http::response($this->reply())]);
+
+        foreach (['Which service should I investigate first?', 'Why is edge traffic failing?'] as $question) {
+            $turn = $service->send($actor, $conversation, AssistantTopic::Platform, $question, (string) Str::uuid());
+            app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+            $this->assertSame('succeeded', $turn->refresh()->status);
+        }
+
+        $requests = Http::recorded()->map(fn (array $record): array => json_decode($record[0]['messages'][1]['content'], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame('dns', $requests[0]['evidence']['first_check']['area']);
+        $this->assertStringContainsString('DNS primary', $requests[0]['evidence']['first_check']['check']);
+        $this->assertArrayNotHasKey('groups', $requests[0]['evidence']);
+        $this->assertSame(['edge'], $requests[1]['focus']);
+        $this->assertSame(['edge' => 'degraded'], $requests[1]['evidence']['groups']);
+        $this->assertStringContainsString('unverified root cause', $requests[1]['goal']);
+    }
+
+    public function test_naming_a_domain_routes_platform_questions_without_reusing_the_wrong_conversation(): void
+    {
+        config(['assistant.panel_conversations' => true]);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $admin = User::factory()->admin()->create();
+        $domain = Domain::query()->create(['name' => 'sample.example.test', 'display_name' => 'Sample', 'lifecycle_state' => 'active']);
+        $service = app(AssistantConversations::class);
+        $general = $service->start($admin);
+        $this->actingAs($admin);
+        Livewire::test(Assistant::class)->call('selectConversation', $general->id)->set('topic', 'platform')
+            ->set('question', 'Check the origin for sample.example.test.')->call('send')->assertHasNoErrors()
+            ->assertSet('domainId', $domain->id)->assertSet('topic', 'domain');
+
+        $turn = AssistantTurn::query()->sole();
+        $this->assertSame($domain->id, $turn->conversation->domain_id);
+        $this->assertSame(0, $general->turns()->count());
+        Queue::assertPushed(GenerateAssistantReply::class, 1);
+    }
+
+    public function test_a_domain_user_cannot_queue_a_question_for_an_unassigned_domain(): void
+    {
+        config(['assistant.panel_conversations' => true]);
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $actor = User::factory()->create();
+        Domain::query()->create(['name' => 'other.example.test', 'display_name' => 'Other', 'lifecycle_state' => 'active']);
+        $this->actingAs($actor);
+        Livewire::test(Assistant::class)->set('question', 'Check health for other.example.test.')
+            ->call('send')->assertHasErrors('question')->assertSet('domainId', null);
         Queue::assertNothingPushed();
     }
 

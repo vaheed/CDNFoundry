@@ -86,7 +86,7 @@ if (config('assistant.panel_conversations')) {
     $conversation->forceFill(['updated_at' => '2026-01-02 12:00:00'])->save();
     $conversation->turns()->create([
         'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Domain,
-        'question' => 'Is this domain active?', 'answer' => 'The selected domain is active.', 'status' => 'succeeded', 'finished_at' => now(),
+        'question' => 'Is this domain active?', 'answer' => '**The selected domain is active.**', 'status' => 'succeeded', 'finished_at' => now(),
     ]);
     $conversation->turns()->create([
         'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Domain,
@@ -96,6 +96,10 @@ if (config('assistant.panel_conversations')) {
     $adminConversation->turns()->create([
         'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Platform,
         'question' => 'What is the current platform health?', 'status' => 'pending',
+    ]);
+    $adminConversation->turns()->create([
+        'request_id' => (string) Str::uuid(), 'provider_revision' => $settings->revision, 'topic' => AssistantTopic::Platform,
+        'question' => 'Which services are unavailable?', 'status' => 'failed', 'error' => 'assistant_provider_unavailable', 'finished_at' => now(),
     ]);
 }
 

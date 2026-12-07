@@ -40,6 +40,18 @@ final readonly class AssistantScope
         };
     }
 
+    public function matchesQuestionDomain(AssistantTopic $topic, string $question): bool
+    {
+        if ($topic === AssistantTopic::Documentation && ! AssistantQuestionIntent::from($question)['domain_diagnostic']) {
+            return true;
+        }
+
+        $named = AssistantContentGuard::namedDomains($question);
+
+        return $named === [] || (in_array($topic, [AssistantTopic::Domain, AssistantTopic::Traffic], true)
+            && $named === [$this->domain()?->name]);
+    }
+
     public function actor(): ?User
     {
         $actor = User::query()->find($this->actorId);

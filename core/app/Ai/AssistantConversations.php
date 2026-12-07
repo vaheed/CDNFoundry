@@ -71,6 +71,9 @@ final class AssistantConversations
             $scope = $this->authorize($actor, $conversation);
             $current = $scope->actor();
             abort_unless($current !== null && $scope->allows($topic) && $setting->permits($current), 403);
+            if (! $scope->matchesQuestionDomain($topic, $question)) {
+                throw ValidationException::withMessages(['question' => __('Select the domain named in your question.')]);
+            }
             $existing = $conversation->turns()->where('request_id', $requestId)->first();
             if ($existing !== null) {
                 abort_if($existing->topic !== $topic || ! hash_equals($existing->question, $question), 409);
