@@ -18,6 +18,7 @@ prove that customer traffic reaches both failure domains.
 - [Production best practices](production-best-practices.md): network, secret, DNS, edge, origin, cache, TLS,
   observability, backup, capacity, and change-control checklists. Read it before the first release or any topology change.
 - [Production qualification](production-qualification.md): the two-POP acceptance gate and its evidence.
+- [Assistant development qualification](assistant-development-qualification.md): the tested model, queue, browser and edge canary.
 - [Staging qualification, 2026-11-15](staging-qualification-2026-11-15.md): partial results from the staging fleet.
 - [Hardware requirements](hardware-requirements.md): sizing guidance and capacity planning.
 - [v2.1.3 release notes](releases/v2.1.3.md): WAF body scoring, per-domain budgets, IPv6 client counting, security reporting, and challenge binding.
