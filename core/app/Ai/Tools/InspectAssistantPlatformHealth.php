@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\AssistantScope;
+use App\Models\GeneratedReport;
 use App\Support\SystemHealth;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Cache;
@@ -55,12 +56,18 @@ final readonly class InspectAssistantPlatformHealth implements Tool
         }
 
         $details = is_array($operations) && ($operations['observed_at'] ?? null) === $checkedAt ? $operations : null;
+        $report = GeneratedReport::query()->where('kind', 'operations')->where('format', 'csv')
+            ->orderByDesc('period')->first(['period', 'created_at']);
+        $reportPeriod = $report?->period;
+        $latestReport = is_string($reportPeriod) && preg_match('/\A[0-9]{4}-W(?:0[1-9]|[1-4][0-9]|5[0-3])\z/', $reportPeriod) === 1
+            ? ['period' => $reportPeriod, 'generated_at' => $report?->created_at?->toIso8601String()] : null;
 
         return json_encode([
             'availability' => 'available',
             'observed_at' => gmdate(DATE_ATOM, $timestamp),
             'groups' => $groups,
             'operational_details' => $details,
+            'latest_operations_report' => $latestReport,
         ], JSON_THROW_ON_ERROR);
     }
 

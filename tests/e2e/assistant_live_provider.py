@@ -60,13 +60,28 @@ $actor = App\Models\User::query()->sole();
 $settings = App\Models\AssistantSetting::query()->findOrFail(App\Models\AssistantSetting::ID);
 app(App\Ai\ManageAssistantSettings::class)->save($actor, [
     'model' => $settings->model, 'credential' => null,
-    'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => false, 'external_sharing' => true,
+    'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => true, 'external_sharing' => true,
     'timeout_seconds' => 30, 'daily_requests' => 2, 'daily_user_requests' => 2, 'daily_tokens' => 13312,
 ]);
 $service = app(App\Ai\AssistantConversations::class);
-$conversation = $service->start($actor);
-$turn = $service->send($actor, $conversation, App\Enums\AssistantTopic::Documentation,
-    'How does CDNFoundry use DNS-01 for managed certificates?', (string) Illuminate\Support\Str::uuid());
+$topic = App\Enums\AssistantTopic::Documentation;
+$question = 'How does CDNFoundry use DNS-01 for managed certificates?';
+$domain = null;
+if ($argv[1] === 'traffic') {
+    $actor = App\Models\User::factory()->create();
+    $domain = App\Models\Domain::query()->create([
+        'name' => 'assistant-origin.example.test', 'display_name' => 'Synthetic origin', 'lifecycle_state' => 'active',
+    ]);
+    $domain->users()->attach($actor);
+    $domain->dnsRecords()->create([
+        'name' => $domain->name, 'type' => 'A', 'content' => '192.0.2.1', 'content_hash' => hash('sha256', '192.0.2.1'),
+        'mode' => 'proxied', 'ttl' => 60,
+    ]);
+    $topic = App\Enums\AssistantTopic::Traffic;
+    $question = 'Why is this domain returning 502?';
+}
+$conversation = $service->start($actor, $domain);
+$turn = $service->send($actor, $conversation, $topic, $question, (string) Illuminate\Support\Str::uuid());
 if ($turn->status !== 'pending') {
     exit(93);
 }
@@ -77,7 +92,7 @@ $turn = App\Models\AssistantTurn::query()->sole();
 $operation = App\Models\Operation::query()->findOrFail($turn->operation_id);
 echo json_encode([
     'status' => $turn->status, 'error' => $turn->error, 'operation_status' => $operation->status,
-    'answer_mentions_dns' => is_string($turn->answer) && stripos($turn->answer, 'DNS') !== false,
+    'answer_mentions_evidence' => is_string($turn->answer) && stripos($turn->answer, $argv[1] === 'traffic' ? 'origin' : 'DNS') !== false,
 ], JSON_THROW_ON_ERROR);
 """
 
@@ -120,6 +135,7 @@ def qualify(args, work, redis_port):
         'REDIS_CLIENT': 'predis', 'REDIS_URL': '', 'REDIS_HOST': '127.0.0.1', 'REDIS_PORT': redis_port,
         'REDIS_USERNAME': 'null', 'REDIS_PASSWORD': 'null', 'REDIS_DB': '0',
         'CDNF_ASSISTANT_TEST_MODEL': args.model,
+        'CLICKHOUSE_URL': 'http://127.0.0.1:1',
     }
 
     credential = env.pop('CDNF_ASSISTANT_TEST_API_KEY', '')
@@ -151,12 +167,13 @@ def qualify(args, work, redis_port):
     print(json.dumps({'transport': args.transport, **result}))
     if result['status'] != 'succeeded' or not isinstance(result['latency_ms'], int):
         return 1
-    if args.conversation:
-        php('Queue documentation reply', '-r', BOOT + QUEUE_CONVERSATION)
+    scenario = 'traffic' if args.traffic else 'documentation' if args.conversation else None
+    if scenario:
+        php('Queue assistant reply', '-r', BOOT + QUEUE_CONVERSATION, '--', scenario)
         php('Run conversation worker', *worker)
-        result = json.loads(php('Read conversation result', '-r', BOOT + CONVERSATION_RESULT))
-        print(json.dumps({'conversation': 'documentation', **result}))
-        if result['status'] != 'succeeded' or result['operation_status'] != 'succeeded' or not result['answer_mentions_dns']:
+        result = json.loads(php('Read conversation result', '-r', BOOT + CONVERSATION_RESULT, '--', scenario))
+        print(json.dumps({'conversation': scenario, **result}))
+        if result['status'] != 'succeeded' or result['operation_status'] != 'succeeded' or not result['answer_mentions_evidence']:
             return 1
     return 0
 
@@ -167,7 +184,9 @@ def main():
     parser.add_argument('--private-address', help='exact private IPv4 or IPv6 address for the endpoint')
     parser.add_argument('--model', required=True)
     parser.add_argument('--ca-file', type=Path, help='CA bundle for the private HTTPS fixture')
-    parser.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
+    scenario.add_argument('--traffic', action='store_true', help='also run one synthetic origin-health conversation with analytics unavailable')
     args = parser.parse_args()
     args.transport = 'private' if args.private_address else 'public'
     if args.transport == 'public' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):

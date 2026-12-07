@@ -63,12 +63,23 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
         answer = 'ready'
         if queue and payload['messages'][-1]['content'] != 'Reply with exactly: ready':
-            evidence = payload['messages'][-1]['content']
-            if ('DNS-01' not in evidence or 'previous_answers' in evidence
-                    or 'How does CDNFoundry use DNS-01' in evidence or payload.get('tools')):
+            text = payload['messages'][-1]['content']
+            if 'previous_answers' in text or payload.get('tools'):
                 self.send_error(400)
                 return
-            answer = 'CDNFoundry uses DNS-01 to validate a managed certificate.'
+            evidence = json.loads(text)['evidence']
+            if 'origin_health' in evidence:
+                if (evidence.get('reason') != 'analytics_unavailable'
+                        or evidence['origin_health']['proxied_records_by_health'] != {'unknown': 1}
+                        or 'assistant-origin.example.test' in text or '192.0.2.1' in text or 'Why is this domain' in text):
+                    self.send_error(400)
+                    return
+                answer = 'Traffic is unavailable. The origin health sample has one record with unknown health.'
+            else:
+                if 'DNS-01' not in text or 'How does CDNFoundry use DNS-01' in text:
+                    self.send_error(400)
+                    return
+                answer = 'CDNFoundry uses DNS-01 to validate a managed certificate.'
         response = json.dumps({
             'id': 'fixture-response',
             'model': 'fixture-model',
@@ -126,14 +137,12 @@ def main():
                 if Fixture.seen != ['/v1/chat/completions', '/redirect/chat/completions', '/oversize/chat/completions']:
                     raise RuntimeError('Unexpected requests reached the inference fixture')
                 if args.queue:
-                    subprocess.run([
-                        sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
-                        '--endpoint', f'https://{HOST}:{server.server_port}/queue', '--private-address', address,
-                        '--model', 'fixture-model', '--ca-file', str(cert), '--conversation',
-                    ], check=True, timeout=180, env={
-                        **os.environ,
-                        'CDNF_ASSISTANT_TEST_API_KEY': 'fixture-key',
-                    })
+                    for scenario in ('--conversation', '--traffic'):
+                        subprocess.run([
+                            sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
+                            '--endpoint', f'https://{HOST}:{server.server_port}/queue', '--private-address', address,
+                            '--model', 'fixture-model', '--ca-file', str(cert), scenario,
+                        ], check=True, timeout=180, env={**os.environ, 'CDNF_ASSISTANT_TEST_API_KEY': 'fixture-key'})
             finally:
                 server.shutdown()
                 runner.join()

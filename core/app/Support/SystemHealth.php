@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Throwable;
 
@@ -99,9 +100,16 @@ final class SystemHealth
             $details[$component] = array_filter($counts, fn (mixed $value): bool => is_int($value) || is_bool($value));
         }
 
+        $capacity = $components['edge_capacity']['details'] ?? [];
+        $pressuredEdges = array_filter($capacity['pressured_edges'] ?? [],
+            fn (mixed $count, string|int $edge): bool => Str::isUuid($edge) && is_int($count) && $count > 0,
+            ARRAY_FILTER_USE_BOTH);
+
         return [
             'observed_at' => $observedAt,
             'counts' => array_filter($details),
+            'pressured_edges' => array_slice($pressuredEdges, 0, 20, true),
+            'pressured_edges_truncated' => ($capacity['pressured_edges_truncated'] ?? false) === true,
             'backups' => $this->publicState($components['backups']['status'] ?? null),
         ];
     }
@@ -427,7 +435,8 @@ final class SystemHealth
 
     private function edgeCapacity(): array
     {
-        $cells = EdgeCell::query()->whereHas('edge', fn ($query) => $query->where('enabled', true))->limit(1001)->get(['capacity']);
+        $cells = EdgeCell::query()->whereHas('edge', fn ($query) => $query->where('enabled', true))
+            ->orderBy('id')->limit(1001)->get(['edge_id', 'capacity']);
         $truncated = $cells->count() > 1000;
         $pressured = $cells->take(1000)->filter(function (EdgeCell $cell): bool {
             $capacity = $cell->capacity ?? [];
@@ -445,10 +454,13 @@ final class SystemHealth
             }
 
             return false;
-        })->count();
+        });
+        $edges = $pressured->countBy('edge_id')->sortKeys()->sortDesc();
 
-        return $this->state($truncated || $pressured > 0 ? 'degraded' : 'healthy', [
-            'pressured_cells' => $pressured,
+        return $this->state($truncated || $pressured->isNotEmpty() ? 'degraded' : 'healthy', [
+            'pressured_cells' => $pressured->count(),
+            'pressured_edges' => $edges->take(20)->all(),
+            'pressured_edges_truncated' => $truncated || $edges->count() > 20,
             'scanned_cells' => min(1000, $cells->count()),
             'scan_truncated' => $truncated,
         ]);

@@ -65,8 +65,8 @@ class GenerateAssistantReply implements ShouldQueue
                 'task' => match ($turn->topic) {
                     AssistantTopic::Documentation => 'Explain the relevant CDNFoundry documentation excerpts.',
                     AssistantTopic::Domain => 'Summarize the selected domain lifecycle. Explain observed conditions and suggest the applicable CDNFoundry checks without executing changes.',
-                    AssistantTopic::Traffic => 'Summarize the selected domain traffic and explain what the aggregate evidence can establish.',
-                    AssistantTopic::Platform => 'Summarize the published platform health and highlight degraded or unavailable areas.',
+                    AssistantTopic::Traffic => 'Summarize observed 502 responses and origin health. State when a source is unavailable. If cache misses or expirations were observed, suggest reviewing eligible routes. Do not infer an individual request cause from aggregates or assume bypasses are errors.',
+                    AssistantTopic::Platform => 'Summarize published platform health. Report edges with pressured cells by inventory ID and note the latest operations report when available. Explain when the sample or capacity data is incomplete.',
                 },
                 'evidence' => $evidence,
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -181,7 +181,30 @@ class GenerateAssistantReply implements ShouldQueue
             }
         }
 
-        return ($data['results'] ?? []) !== [] || ($data['availability'] ?? '') === 'available' ? $data : null;
+        if ($turn->topic === AssistantTopic::Traffic) {
+            $data['origin_health'] = $this->originHealthEvidence($agent);
+        }
+
+        return ($data['results'] ?? []) !== [] || ($data['availability'] ?? '') === 'available' || isset($data['origin_health']['observed_at'])
+            ? $data : null;
+    }
+
+    private function originHealthEvidence(PlatformAssistant $agent): array
+    {
+        $tool = $agent->toolFor(AssistantTopic::Domain);
+        $domain = $tool === null ? null : json_decode($tool->handle(new Request), true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($domain) || ($domain['availability'] ?? '') !== 'available') {
+            return ['availability' => 'unavailable'];
+        }
+
+        $states = array_filter(array_column($domain['dns_records'], 'origin_status'), 'is_string');
+
+        return [
+            'availability' => 'available',
+            'observed_at' => $domain['origin_summary_at'],
+            'proxied_records_by_health' => array_count_values($states),
+            'records_truncated' => $domain['dns_records_truncated'],
+        ];
     }
 
     private function finish(?string $error, ?string $answer = null, bool $pending = false): void

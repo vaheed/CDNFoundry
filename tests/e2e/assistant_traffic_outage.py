@@ -52,7 +52,8 @@ if ($mode === 'revoked') {
 }
 $data = json_decode($tool->handle(new Laravel\Ai\Tools\Request), true, flags: JSON_THROW_ON_ERROR);
 $ok = match ($mode) {
-    'healthy' => ($data['source'] ?? null) === 'analytics' && $data['requests'] === 25,
+    'healthy' => ($data['source'] ?? null) === 'analytics' && $data['requests'] === 25
+        && $data['responses_502'] === 25 && $data['cache_misses'] === 25,
     'outage' => ($data['source'] ?? null) === 'accounting' && $data['requests'] === 12
         && $data['partial'] === true && ! array_key_exists('security_blocks', $data),
     'revoked' => $data === ['availability' => 'unavailable'],
@@ -122,9 +123,9 @@ def main():
             ch((ROOT / 'docker/clickhouse/init.sql').read_text())
             run('migrate PostgreSQL', 'php', 'artisan', 'migrate', '--force', '--no-interaction', env=env)
             selected, other = map(int, run('seed domains', 'php', '-r', PHP, 'seed', env=env).stdout.split())
-            ch('INSERT INTO cdnf.edge_hourly (interval_start, domain_id, cache_status, requests) VALUES '
-               f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {selected}, 'HIT', 25), "
-               f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {other}, 'HIT', 700);")
+            ch('INSERT INTO cdnf.edge_hourly (interval_start, domain_id, status, cache_status, requests) VALUES '
+               f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {selected}, 502, 'MISS', 25), "
+               f"(toStartOfHour(now('UTC')) - INTERVAL 1 HOUR, {other}, 502, 'MISS', 700);")
             print(run('healthy traffic check', 'php', '-r', PHP, 'healthy', env=env).stdout.strip())
             run('stop disposable ClickHouse', 'docker', 'stop', clickhouse)
             for mode in ('outage', 'revoked'):

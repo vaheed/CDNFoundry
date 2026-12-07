@@ -51,11 +51,14 @@ final class AnalyticsStore
         return ['from' => $from, 'to' => $to, 'raw' => $raw];
     }
 
-    public function summary(Domain|array|null $domain, array $range): array
+    public function summary(Domain|array|null $domain, array $range, bool $includeDiagnostics = false): array
     {
         $scope = $this->edgeScope($domain);
         $parameters = $this->parameters($range, $domain);
-        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
+        $diagnostics = $includeDiagnostics
+            ? ", sumIf(requests, status = 502) AS responses_502, sumIf(requests, cache_status = 'MISS') AS cache_misses, sumIf(requests, cache_status = 'EXPIRED') AS cache_expirations, sumIf(requests, cache_status = 'BYPASS') AS cache_bypasses"
+            : '';
+        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks{$diagnostics} FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
         $dnsScope = $this->dnsScopeFor($domain, 'interval_start', true);
         $dns = $this->query("SELECT sum(queries) AS dns_queries FROM cdnf.dns_hourly WHERE {$dnsScope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
         $requests = (int) ($edge['requests'] ?? 0);

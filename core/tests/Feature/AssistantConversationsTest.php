@@ -129,6 +129,32 @@ class AssistantConversationsTest extends TestCase
             && ! str_contains($request->body(), 'Is this domain active?'));
     }
 
+    public function test_traffic_investigation_uses_origin_health_when_analytics_is_unavailable(): void
+    {
+        $actor = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'traffic-context.example.test', 'display_name' => 'Traffic context', 'lifecycle_state' => 'active']);
+        $domain->users()->attach($actor);
+        $domain->dnsRecords()->create([
+            'name' => 'traffic-context.example.test', 'type' => 'A', 'content' => '192.0.2.1',
+            'content_hash' => hash('sha256', '192.0.2.1'), 'mode' => 'proxied', 'ttl' => 60,
+        ]);
+        $service = app(AssistantConversations::class);
+        $conversation = $service->start($actor, $domain);
+        $turn = $service->send($actor, $conversation, AssistantTopic::Traffic, 'Why is this domain returning 502?', (string) Str::uuid());
+        Http::fake([
+            config('services.clickhouse.url').'*' => Http::response('', 503),
+            'https://inference.test/v1/chat/completions' => Http::response($this->reply()),
+        ]);
+
+        app()->call([new GenerateAssistantReply($turn->id), 'handle']);
+
+        $this->assertSame('succeeded', $turn->refresh()->status);
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'proxied_records_by_health')
+            && str_contains($request->body(), 'analytics_unavailable')
+            && ! str_contains($request->body(), 'traffic-context.example.test')
+            && ! str_contains($request->body(), '192.0.2.1'));
+    }
+
     public function test_purge_proposals_are_bound_to_actor_domain_revision_and_expiry(): void
     {
         $actor = User::factory()->create();

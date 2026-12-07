@@ -36,7 +36,7 @@ final readonly class InspectAssistantDomainTraffic implements Tool
         $to = CarbonImmutable::now('UTC')->startOfHour();
         $range = ['from' => $to->subDay(), 'to' => $to, 'raw' => false];
         try {
-            $totals = $this->analytics->withinWidgetBudget()->summary($domain, $range);
+            $totals = $this->analytics->withinWidgetBudget()->summary($domain, $range, includeDiagnostics: true);
         } catch (AnalyticsUnavailableException) {
             return $this->accountingSummary($domain->id, $range['from'], $to);
         }
@@ -54,6 +54,10 @@ final readonly class InspectAssistantDomainTraffic implements Tool
             'dns_queries' => (int) ($totals['dns_queries'] ?? 0),
             'cache_hits' => (int) ($totals['cache_hits'] ?? 0),
             'origin_errors' => (int) ($totals['origin_errors'] ?? 0),
+            'responses_502' => (int) ($totals['responses_502'] ?? 0),
+            'cache_misses' => (int) ($totals['cache_misses'] ?? 0),
+            'cache_expirations' => (int) ($totals['cache_expirations'] ?? 0),
+            'cache_bypasses' => (int) ($totals['cache_bypasses'] ?? 0),
             'security_blocks' => (int) ($totals['security_blocks'] ?? 0),
             'bytes_out' => (int) ($totals['bytes_out'] ?? 0),
         ], JSON_THROW_ON_ERROR);

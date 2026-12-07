@@ -15,6 +15,7 @@ use App\Enums\AssistantTopic;
 use App\Enums\UserType;
 use App\Models\AssistantSetting;
 use App\Models\Domain;
+use App\Models\GeneratedReport;
 use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\SystemHealth;
@@ -104,9 +105,15 @@ class PlatformAssistantTest extends TestCase
             'edge_capacity' => ['details' => ['pressured_cells' => 3, 'scan_truncated' => false, 'host' => 'private-edge-fixture']],
             'backups' => ['status' => 'degraded', 'details' => ['target' => 'private-backup-fixture']],
         ], now()->toIso8601String()));
+        GeneratedReport::query()->create([
+            'kind' => 'operations', 'format' => 'csv', 'period' => '2026-W48', 'path' => 'private-storage-path-fixture',
+            'size_bytes' => 1, 'checksum_sha256' => str_repeat('a', 64), 'created_at' => now(),
+        ]);
         $response = $tool->handle(new Request);
         $data = json_decode($response, true);
         $this->assertSame(['dns' => 'degraded'], $data['groups']);
+        $this->assertSame('2026-W48', $data['latest_operations_report']['period']);
+        $this->assertStringNotContainsString('private-storage-path-fixture', $response);
         $this->assertSame(['pressured_cells' => 3, 'scan_truncated' => false], $data['operational_details']['counts']['edge_capacity']);
         $this->assertSame('degraded', $data['operational_details']['backups']);
         $this->assertStringNotContainsString('ignored diagnostic detail', $response);
@@ -131,12 +138,14 @@ class PlatformAssistantTest extends TestCase
         $tool = $tools[2];
         Http::preventStrayRequests();
         Http::fake([config('services.clickhouse.url').'*' => Http::sequence()
-            ->push(json_encode(['requests' => 10, 'bytes_out' => 900, 'cache_hits' => 8, 'origin_errors' => 1]))
+            ->push(json_encode(['requests' => 10, 'bytes_out' => 900, 'cache_hits' => 8, 'origin_errors' => 1, 'responses_502' => 2, 'cache_misses' => 1]))
             ->push(json_encode(['dns_queries' => 14]))
             ->push('private-backend-error-fixture', 503)]);
 
         $result = json_decode($tool->handle(new Request), true);
         $this->assertSame(10, $result['requests']);
+        $this->assertSame(2, $result['responses_502']);
+        $this->assertSame(1, $result['cache_misses']);
         $this->assertSame(14, $result['dns_queries']);
         $this->assertSame(86400, strtotime($result['to']) - strtotime($result['from']));
         $this->assertArrayHasKey('partial', $result);
@@ -171,6 +180,8 @@ class PlatformAssistantTest extends TestCase
         $this->assertSame(1, $data['accounting_hours']);
         $this->assertTrue($data['partial']);
         $this->assertArrayNotHasKey('security_blocks', $data);
+        $this->assertArrayNotHasKey('responses_502', $data);
+        $this->assertArrayNotHasKey('cache_misses', $data);
     }
 
     public function test_sdk_sends_the_domain_catalogue_and_executes_a_read_only_tool_turn(): void
