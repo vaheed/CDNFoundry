@@ -6,6 +6,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import tempfile
@@ -50,6 +51,32 @@ echo json_encode([
     'status' => $operation->status,
     'error' => $operation->error,
     'latency_ms' => $operation->result['latency_ms'] ?? null,
+], JSON_THROW_ON_ERROR);
+"""
+
+QUEUE_CONVERSATION = r"""
+$actor = App\Models\User::query()->sole();
+$settings = App\Models\AssistantSetting::query()->findOrFail(App\Models\AssistantSetting::ID);
+app(App\Ai\ManageAssistantSettings::class)->save($actor, [
+    'provider' => $settings->provider, 'model' => $settings->model, 'credential' => null,
+    'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => false, 'external_sharing' => true,
+    'timeout_seconds' => 30, 'daily_requests' => 2, 'daily_user_requests' => 2, 'daily_tokens' => 13312,
+]);
+$service = app(App\Ai\AssistantConversations::class);
+$conversation = $service->start($actor);
+$turn = $service->send($actor, $conversation, App\Enums\AssistantTopic::Documentation,
+    'How does CDNFoundry use DNS-01 for managed certificates?', (string) Illuminate\Support\Str::uuid());
+if ($turn->status !== 'pending') {
+    exit(93);
+}
+"""
+
+CONVERSATION_RESULT = r"""
+$turn = App\Models\AssistantTurn::query()->sole();
+$operation = App\Models\Operation::query()->findOrFail($turn->operation_id);
+echo json_encode([
+    'status' => $turn->status, 'error' => $turn->error, 'operation_status' => $operation->status,
+    'answer_mentions_dns' => is_string($turn->answer) && stripos($turn->answer, 'DNS') !== false,
 ], JSON_THROW_ON_ERROR);
 """
 
@@ -104,15 +131,32 @@ def qualify(args, work, redis_port):
         )
         if process.returncode:
             raise RuntimeError(f'{label} exited with status {process.returncode}.')
+        for line in process.stderr.splitlines():
+            diagnostic = re.search(
+                r'Assistant reply (?:failed\. (\{"stage":"(?:context|provider)","exception_type":"[A-Za-z0-9_\\\\]+"\})'
+                r'|response rejected\. (\{"finish_reason":"[a-z_]+","answer_bytes":\d+,"tool_calls":\d+\}))', line,
+            )
+            if diagnostic:
+                print(diagnostic.group(1) or diagnostic.group(2))
         return process.stdout.strip()
 
     php('Database isolation guard', '-r', BOOT)
     php('Disposable database migration', 'artisan', 'migrate', '--force', '--no-interaction')
     php('Enqueue connection test', '-r', BOOT + ENQUEUE, extra_env={'CDNF_ASSISTANT_TEST_API_KEY': credential})
-    php('Run connection worker', 'artisan', 'queue:work', 'redis', '--queue=assistant', '--once', '--stop-when-empty', '--no-interaction')
+    worker = ('artisan', 'queue:work', 'redis', '--queue=assistant', '--once', '--stop-when-empty', '--no-interaction')
+    php('Run connection worker', *worker)
     result = json.loads(php('Read operation', '-r', BOOT + RESULT))
     print(json.dumps({'provider': args.provider, **result}))
-    return 0 if result['status'] == 'succeeded' and isinstance(result['latency_ms'], int) else 1
+    if result['status'] != 'succeeded' or not isinstance(result['latency_ms'], int):
+        return 1
+    if args.conversation:
+        php('Queue documentation reply', '-r', BOOT + QUEUE_CONVERSATION)
+        php('Run conversation worker', *worker)
+        result = json.loads(php('Read conversation result', '-r', BOOT + CONVERSATION_RESULT))
+        print(json.dumps({'conversation': 'documentation', **result}))
+        if result['status'] != 'succeeded' or result['operation_status'] != 'succeeded' or not result['answer_mentions_dns']:
+            return 1
+    return 0
 
 
 def main():
@@ -120,6 +164,7 @@ def main():
     parser.add_argument('--provider', choices=('openai', 'private'), required=True)
     parser.add_argument('--model', required=True)
     parser.add_argument('--ca-file', type=Path, help='CA bundle for the private HTTPS fixture')
+    parser.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
     args = parser.parse_args()
     if args.provider == 'openai' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):
         parser.error('OpenAI requires CDNF_ASSISTANT_TEST_API_KEY and the system trust store.')

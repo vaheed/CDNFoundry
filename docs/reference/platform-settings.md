@@ -80,9 +80,10 @@ test, use `--provider openai` and supply the test credential through
 | Requests per user per UTC day | 10 | 1 up to the daily request limit |
 | Tokens per UTC day | 100,000 | 1,024–10,000,000 |
 
-During the foundation stage, these limits apply to connection probes. A probe
-reserves 1,024 tokens against the daily budget. The settings page does not yet
-provide a conversation interface.
+Connection probes reserve 1,024 tokens against the daily budget. Queued
+conversation replies reserve 12,288 tokens and share the same request and
+per-user limits. Panel conversations remain gated until scope and data
+protection qualification.
 
 ## Display
 

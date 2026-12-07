@@ -85,6 +85,12 @@ most recent published health categories and rejects stale snapshots. Gemma compl
 selected-domain tool turn using synthetic data, and a disposable ClickHouse check confirmed traffic
 counts exclude other tenants and become unavailable after membership is revoked. Panel integration,
 remaining tool coverage, assistant-wide qualification, and browser qualification are pending.
+The conversation backend stores encrypted messages, scopes history to the creating user and selected
+domain, and queues bounded replies. A queued reply selects read-only evidence server-side and sends
+that evidence with a fixed task. User questions stay local. Workers recheck authorization before
+inference and publication, honor cancellation, and share the daily budget with connection probes.
+The history migrations passed on disposable PostgreSQL. Gemma completed a synthetic documentation
+conversation through the actual Laravel queue worker.
 Keep panel conversations unavailable to users until the applicable scope and data protection controls in Stage 3 pass.
 
 ## Stage 3: Scope enforcement and prompt-injection defense
@@ -112,7 +118,9 @@ Keep panel conversations unavailable to users until the applicable scope and dat
 Scope classification and model instructions are defense in depth, not authorization boundaries. No LLM-based guardrail is assumed
 infallible.
 
-**Completion gate.** Implementation, documentation, automated and runtime qualification, and browser qualification are pending.
+**Completion gate.** The queued reply path checks that questions have a subject for the selected topic
+and rejects credential-like values, active markup, and truncated replies before publication. Full
+scope enforcement, prompt-injection qualification, documentation, and browser qualification are pending.
 
 ## Stage 4: Authorized actions and proactive insights
 
