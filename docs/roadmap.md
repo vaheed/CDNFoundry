@@ -69,6 +69,7 @@ and security settings remain functional.
 - [ ] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
 - [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
 - [ ] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
+- [ ] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
 - [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
 
 ### Completion gate {#stage-1-completion-gate}
@@ -89,6 +90,8 @@ admitted, and the platform ships no partial ML mode.
 - [ ] Render validated open-appsec policies from authorized desired state and signed edge artifacts; reject unmanaged configuration edits and preserve the last valid state.
 - [ ] Add administrator-controlled engine availability per service pool and domain selection only for engines actually qualified and available on its placement targets.
 - [ ] Support the engine modes in the table below; keep current CRS behavior as the default for existing domains.
+- [ ] Allow domains with different engines in one pool only after measuring how an expensive engine affects its neighbours on the same cell and host; until then, offer ML and Hybrid on separate pools.
+- [ ] Before an engine is turned on for a pool or domain, show the affected domains and the expected CPU and memory against measured headroom, and require confirmation when headroom is not enough.
 - [ ] Independently represent CRS rule IDs and anomaly points, ML confidence/categories (only where supported), engine versions, and inspection status. Do not invent scores or silently conflate the engines' scales.
 - [ ] Apply the native request safety and firewall layers regardless of engine selection. A block by an enforcing engine cannot be undone by an allow from another engine or by cache rules.
 - [ ] Keep inspection before cache/origin forwarding, and avoid duplicated inspections unless intentionally using Hybrid mode. Do not buffer or scan large cache responses, HLS segments or downloads by default.
