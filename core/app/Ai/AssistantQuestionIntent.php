@@ -30,7 +30,7 @@ final class AssistantQuestionIntent
 
         $traffic = array_intersect($words, ['traffic', 'requests', 'analytics', 'bandwidth', '5xx', '502', '503', '504']) !== [];
         $expiry = in_array('tls', $focus, true) && array_intersect($words, [
-            'remain', 'remaining', 'left', 'expire', 'expires', 'expired', 'expiry', 'expiration',
+            'remain', 'remaining', 'reamin', 'remian', 'left', 'expire', 'expires', 'expired', 'expiry', 'expiration',
             'مانده', 'باقی', 'انقضا', 'اعتبار',
         ]) !== [];
         $diagnostic = $traffic || $expiry || array_intersect($words, ['problem', 'problems', 'issue', 'issues', 'status', 'health', 'outage', 'degraded', 'failing']) !== [];
