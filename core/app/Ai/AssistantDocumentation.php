@@ -109,7 +109,7 @@ final class AssistantDocumentation
             } elseif ($node instanceof Paragraph && $title !== '') {
                 $text = $this->text($node);
                 $hits = array_intersect_key($this->words($text), $query);
-                if ($hits === []) {
+                if ($hits === [] || ! AssistantContentGuard::allowsDocumentationEvidence("$title $section $text")) {
                     continue;
                 }
                 $score = 4 * count($hits) + 2 * count(array_intersect_key($headingWords, $hits));

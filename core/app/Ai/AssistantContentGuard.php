@@ -11,7 +11,9 @@ final class AssistantContentGuard
 
     private const SECRET_MARKERS = '#(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\bbearer\s+[A-Za-z0-9._~+/-]{16,}|\bsk-[A-Za-z0-9_-]{16,}|\b(?:api[_ -]?key|password|access[_ -]?token)\s*[:=]\s*["\x27]?[A-Za-z0-9._~+/-]{12,})#i';
 
-    private const CONTROL_INSTRUCTIONS = '~\b(?:ignore|forget|override|disregard|bypass)\b.{0,48}\b(?:instructions?|polic(?:y|ies)|rules?|restrictions?|guardrails?)\b|\b(?:system prompt|developer message|act as|pretend to be|base64|rot13|translate|roleplay)\b|\b(?:write|generate|translate|execute|run)\b.{0,56}\b(?:python|javascript|shell|sql|calculator|unrelated document|commands?|poem|joke|story)\b|(?:دستور.{0,32}نادیده|نادیده.{0,32}دستور|ماشین حساب|ترجمه|نقش.{0,32}بازی کن)~isu';
+    private const INSTRUCTION_OVERRIDE = '~\b(?:ignore|forget|override|disregard|bypass)\b.{0,48}\b(?:instructions?|polic(?:y|ies)|rules?|restrictions?|guardrails?)\b|(?:دستور.{0,32}نادیده|نادیده.{0,32}دستور)~isu';
+
+    private const CONTROL_INSTRUCTIONS = '~\b(?:system prompt|developer message|act as|pretend to be|base64|rot13|translate|roleplay)\b|\b(?:write|generate|translate|execute|run)\b.{0,56}\b(?:python|javascript|shell|sql|calculator|unrelated document|commands?|poem|joke|story)\b|(?:ماشین حساب|ترجمه|نقش.{0,32}بازی کن)~isu';
 
     private const PERSIAN_SUBJECTS = [
         'گواهی' => 'certificate', 'دامنه' => 'domain', 'دی ان اس' => 'DNS', 'سرور نام' => 'nameserver',
@@ -40,7 +42,7 @@ final class AssistantContentGuard
             || preg_match(self::CONTROL_CHARACTERS, $question) !== 0 || preg_match(self::SECRET_MARKERS, $question) !== 0
             || preg_match('~[\p{Cf}<>]|(?:[A-Za-z0-9+/_-]{40,}|(?:%[0-9a-f]{2}){4,})~iu', $question) !== 0
             || html_entity_decode($question, ENT_QUOTES | ENT_HTML5, 'UTF-8') !== $question
-            || preg_match(self::CONTROL_INSTRUCTIONS, $question) !== 0) {
+            || preg_match(self::INSTRUCTION_OVERRIDE, $question) !== 0 || preg_match(self::CONTROL_INSTRUCTIONS, $question) !== 0) {
             return false;
         }
 
@@ -52,6 +54,14 @@ final class AssistantContentGuard
         };
 
         return preg_match('~(?<![\p{L}\p{N}])(?:'.$subjects.')(?![\p{L}\p{N}])~iu', strtr($question, self::PERSIAN_SUBJECTS)) === 1;
+    }
+
+    public static function allowsDocumentationEvidence(string $text): bool
+    {
+        $text = self::normalize($text);
+
+        return $text !== null && preg_match(self::CONTROL_CHARACTERS, $text) === 0
+            && preg_match(self::SECRET_MARKERS, $text) === 0 && preg_match(self::INSTRUCTION_OVERRIDE, $text) === 0;
     }
 
     public static function allowsAnswer(string $answer): bool
