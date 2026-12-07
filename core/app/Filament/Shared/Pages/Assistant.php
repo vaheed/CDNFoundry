@@ -132,6 +132,19 @@ final class Assistant extends Page
         $this->reset('question');
     }
 
+    public function streamReply(string $id): void
+    {
+        abort_if($this->conversationId === null || ! Str::isUuid($id), 404);
+        $turn = $this->conversation($this->conversationId)->turns()->findOrFail($id, ['status', 'answer']);
+        if ($turn->status !== 'succeeded' || ! is_string($turn->answer) || ! AssistantContentGuard::allowsAnswer($turn->answer)) {
+            return;
+        }
+
+        foreach (mb_str_split($turn->answer, 256, 'UTF-8') as $index => $chunk) {
+            $this->stream(to: 'assistant-reply-'.$id, content: e($chunk), replace: $index === 0);
+        }
+    }
+
     public function cancelReply(string $id, AssistantConversations $conversations): void
     {
         abort_if($this->conversationId === null, 404);

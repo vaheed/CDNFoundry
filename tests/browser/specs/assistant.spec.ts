@@ -3,7 +3,7 @@ import { adminPassword, expectAccessible, settle, signIn, userPassword } from '.
 
 test.skip(process.env.CDNF_BROWSER_ASSISTANT !== 'true', 'Uses the isolated assistant qualification fixture.');
 
-test('domain assistant opens scoped history and displays the queued and validated reply states', async ({ page }) => {
+test('domain assistant opens scoped history and displays the queued and validated reply states', async ({ page }, testInfo) => {
     await signIn(page, 'app', 'user@browser.test', userPassword);
     await page.goto('/app/assistant');
     await settle(page);
@@ -11,6 +11,25 @@ test('domain assistant opens scoped history and displays the queued and validate
     await expect(page.getByRole('option', { name: 'Platform health' })).toHaveCount(0);
     await page.getByRole('button', { name: /alpha-browser.example/ }).click();
     await expect(page.getByText('The selected domain is active.')).toBeVisible();
+    if (testInfo.project.name === 'light-desktop') {
+        const ids = await page.getByText('The selected domain is active.').evaluate(answer => {
+            const component = answer.closest('[wire\\:id]')?.getAttribute('wire:id');
+            const turn = answer.closest('li')?.getAttribute('wire:key')?.replace(/^turn-/, '');
+            return { component, turn };
+        });
+        expect(ids.component).toBeTruthy();
+        expect(ids.turn).toBeTruthy();
+        const response = page.waitForResponse(candidate => {
+            const payload = candidate.request().postData() ?? '';
+            return payload.includes('"method":"streamReply"') && payload.includes(ids.turn!);
+        });
+        await page.evaluate(({ component, turn }) => {
+            const runtime = (window as unknown as { Livewire: { find(id: string): { $call(method: string, value: string): Promise<unknown> } } }).Livewire;
+            return runtime.find(component!).$call('streamReply', turn!);
+        }, ids);
+        expect(await (await response).text()).toContain('"stream":true');
+        await expect(page.getByText('The selected domain is active.')).toBeVisible();
+    }
     await expect(page.getByText('Reply queued')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('domain');
     await expectAccessible(page);

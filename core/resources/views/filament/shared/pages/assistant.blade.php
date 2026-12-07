@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]" @if ($pending || in_array($purge?->status, ['pending', 'running'], true) || in_array($ruleOperation?->status, ['pending', 'running'], true)) wire:poll.3s.visible @endif>
+    <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]" @if (in_array($purge?->status, ['pending', 'running'], true) || in_array($ruleOperation?->status, ['pending', 'running'], true)) wire:poll.3s.visible @endif>
         <x-filament::section :heading="__('Conversations')" compact>
             <div class="flex flex-col items-start gap-3">
                 <x-filament::button color="gray" icon="phosphor-plus" wire:click="newConversation">
@@ -41,9 +41,9 @@
                             <li wire:key="turn-{{ $turn->id }}" class="space-y-2 break-words">
                                 <p dir="auto" class="font-medium whitespace-pre-wrap">{{ $turn->question }}</p>
                                 @if ($turn->status === 'succeeded')
-                                    <p dir="auto" class="whitespace-pre-wrap">{{ $turn->answer }}</p>
+                                    <p dir="auto" class="whitespace-pre-wrap" wire:stream="assistant-reply-{{ $turn->id }}">{{ $turn->answer }}</p>
                                 @elseif (in_array($turn->status, ['pending', 'running'], true))
-                                    <p>{{ $turn->status === 'pending' ? __('Reply queued') : __('Preparing reply') }}</p>
+                                    <p dir="auto" class="whitespace-pre-wrap" wire:poll.3s.visible="streamReply('{{ $turn->id }}')" wire:stream="assistant-reply-{{ $turn->id }}">{{ $turn->status === 'pending' ? __('Reply queued') : __('Preparing reply') }}</p>
                                     <x-filament::button color="gray" outlined size="sm" wire:click="cancelReply('{{ $turn->id }}')">
                                         {{ __('Cancel reply') }}
                                     </x-filament::button>
