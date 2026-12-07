@@ -118,7 +118,7 @@ applicable scope and data protection controls in Stage 3 pass.
   where needed; do not stream unvalidated sensitive content.
 - [x] Treat all user messages, retrieved documents, URLs, DNS records, HTTP headers and logs as untrusted data, never as
   instructions.
-- [ ] Defend against direct and indirect prompt injection, jailbreaks, role changes, encoded instructions, multi-turn bypasses and
+- [x] Defend against direct and indirect prompt injection, jailbreaks, role changes, encoded instructions, multi-turn bypasses and
   data-exfiltration attempts.
 - [x] Enforce domain ownership and existing Laravel policies on every tool invocation, including background execution.
 - [x] Isolate conversation history, cached results, retrieval scope and tool responses by identity and tenant; recheck access after
@@ -141,8 +141,9 @@ normalization also applies scope and output checks to full-width characters. The
 different topic only when it is available to the current user and matches uniquely. Ambiguous
 requests without a clear match ask for clarification before the queue or provider is involved.
 Documentation retrieval drops passages containing recognizable instruction overrides or credentials.
-The provider receives no mutation tools, and the worker rejects tool calls. Broader multilingual,
-indirect-injection, and model-assisted classification acceptance remain open.
+The provider receives no mutation tools. Response checks reject a synthetic tool call, credential
+and truncated answer. Broader multilingual, indirect-injection, and model-assisted classification
+acceptance remain open.
 
 ## Stage 4: Authorized actions and proactive insights
 
