@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
@@ -320,14 +321,27 @@ class AssistantConversationsTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_it_never_publishes_a_truncated_answer(): void
+    public static function unsafeProviderChoices(): array
+    {
+        return [
+            'truncated' => [['finish_reason' => 'length']],
+            'unexpected tool' => [['message' => ['tool_calls' => [[
+                'id' => 'call_fixture', 'type' => 'function',
+                'function' => ['name' => 'unexpected_fixture_action', 'arguments' => '{}'],
+            ]]]]],
+            'credential' => [['message' => ['content' => 'Authorization: Bearer synthetic_key_for_tests_only']]],
+        ];
+    }
+
+    #[DataProvider('unsafeProviderChoices')]
+    public function test_it_never_publishes_an_unsafe_provider_reply(array $choice): void
     {
         $actor = User::factory()->create();
         $service = app(AssistantConversations::class);
         $conversation = $service->start($actor);
         $turn = $service->send($actor, $conversation, AssistantTopic::Documentation, 'Managed certificate validation', (string) Str::uuid());
         $reply = $this->reply();
-        $reply['choices'][0]['finish_reason'] = 'length';
+        $reply['choices'][0] = array_replace_recursive($reply['choices'][0], $choice);
         Http::fake(['https://inference.test/v1/chat/completions' => Http::response($reply)]);
 
         app()->call([new GenerateAssistantReply($turn->id), 'handle']);
@@ -335,6 +349,7 @@ class AssistantConversationsTest extends TestCase
         $this->assertSame('failed', $turn->refresh()->status);
         $this->assertSame('assistant_unexpected_response', $turn->error);
         $this->assertNull($turn->answer);
+        Http::assertSentCount(1);
     }
 
     public function test_both_roles_reject_unrelated_requests_before_queueing_work(): void
