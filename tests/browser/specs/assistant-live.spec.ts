@@ -71,6 +71,10 @@ test('domain user receives scoped replies for domain health and traffic', async 
     await expect(page.getByRole('heading', { name: 'alpha-browser.example' })).toBeVisible();
     await expect(page.getByRole('option', { name: 'Platform health' })).toHaveCount(0);
 
+    await test.step('Certificate expiry returns the exact full days and UTC timestamp', async () => {
+        const expiry = await answer(page, 'domain', 'How many days are left on the cert?', /23 full days remaining/);
+        expect(expiry).toMatch(/^23 full days remaining\. Expires at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC\.$/);
+    });
     await test.step('Domain health responds to the selected origin', async () => {
         await answer(page, 'domain', null, /origin/i);
     });

@@ -190,7 +190,7 @@ $certificate = $showcase->tlsCertificates()->create([
     'kind' => 'managed', 'status' => 'active', 'certificate_pem' => 'pem', 'chain_pem' => '', 'private_key_ciphertext' => 'key',
     'names' => ['alpha-browser.example', '*.alpha-browser.example', 'www.alpha-browser.example', 'mail.alpha-browser.example',
         'a-very-long-subject-alternative-name.internal.alpha-browser.example', 'api.alpha-browser.example'],
-    'fingerprint_sha256' => hash('sha256', 'cert'), 'not_before' => now()->subDays(30), 'expires_at' => now()->addDays(60), 'activated_at' => now(),
+    'fingerprint_sha256' => hash('sha256', 'cert'), 'not_before' => now()->subDays(30), 'expires_at' => getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' ? now()->addDays(23)->addHours(6) : now()->addDays(60), 'activated_at' => now(),
 ]);
 DB::table('domains')->where('id', $showcase->id)->update(['active_tls_certificate_id' => $certificate->id]);
 foreach ($clusters as $i => $cluster) {
