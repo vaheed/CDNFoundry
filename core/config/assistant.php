@@ -1,9 +1,11 @@
 <?php
 
+$endpointUrl = env('ASSISTANT_ENDPOINT_URL');
+$legacyPrivateAddress = env('ASSISTANT_PRIVATE_ADDRESS');
+
 return [
-    'cloud_url' => env('ASSISTANT_CLOUD_URL'),
-    'private_url' => env('ASSISTANT_PRIVATE_URL'),
-    'private_address' => env('ASSISTANT_PRIVATE_ADDRESS'),
+    'endpoint_url' => $endpointUrl ?: ($legacyPrivateAddress ? env('ASSISTANT_PRIVATE_URL') : env('ASSISTANT_CLOUD_URL')),
+    'endpoint_address' => $endpointUrl ? env('ASSISTANT_ENDPOINT_ADDRESS') : $legacyPrivateAddress,
     'documentation_path' => env('ASSISTANT_DOCUMENTATION_PATH', base_path('../docs')),
     'documentation_version' => env('ASSISTANT_DOCUMENTATION_VERSION'),
 ];

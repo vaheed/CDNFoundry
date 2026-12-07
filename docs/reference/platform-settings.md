@@ -39,8 +39,9 @@ The platform DNS zone and its nameservers have their own settings endpoint,
 ## Assistant provider
 
 Open **Governance → Assistant settings** in the admin panel. The assistant and
-both role switches start disabled. Select the cloud or private provider, enter
-a model and API key, then save. Leave the key
+both role switches start disabled. Configure one OpenAI-compatible HTTPS base
+URL with `ASSISTANT_ENDPOINT_URL`, then enter its model ID and API key in
+the panel. Leave the key
 blank on later saves to keep the key for the same endpoint. Changing the endpoint
 requires entering its key again. Private services may accept connections without
 an API key.
@@ -48,29 +49,28 @@ an API key.
 **Test saved connection** queues a synthetic prompt on Horizon's dedicated
 `assistant` queue. The test sends no domain data and stores only status and
 latency. A successful test of the current provider configuration is required
-before enabling the assistant. Cloud inference also requires the external
+before enabling the assistant. Public inference also requires the external
 data-sharing switch. Changes to the endpoint, model, key, or timeout require a
 new test.
 
-To use a cloud provider other than OpenAI, set `ASSISTANT_CLOUD_URL` on the
-control plane to its approved HTTPS hostname and API path. The worker resolves
-the hostname, checks that each returned address is public, and pins the TLS
-connection to a validated address. Saving a different endpoint clears the old
-key unless a replacement is entered.
+The endpoint must implement the OpenAI-compatible `POST /chat/completions`
+API relative to the configured base URL. For a public endpoint, the worker
+checks that every DNS answer is public and pins TLS to a validated address.
+For a private endpoint, set `ASSISTANT_ENDPOINT_ADDRESS` to its exact private
+IP. The worker verifies the certificate for the configured hostname and
+declines redirects in both cases. There is no default inference URL.
 
-Private inference requires both
-[private endpoint environment variables](configuration.md#control-plane) on the
-control plane. Use a dedicated inference service and a certificate trusted by
-the control worker. The worker verifies the certificate for the configured
-hostname, pins the connection to the nominated address, and declines redirects.
-If an endpoint configuration is removed, administrators can still
-turn off the assistant from the settings page.
+Existing deployments can move the same URL and address from
+`ASSISTANT_CLOUD_URL` or `ASSISTANT_PRIVATE_URL` and
+`ASSISTANT_PRIVATE_ADDRESS` to the unified settings. An endpoint change
+requires a new test and clears the previous API key unless a replacement is
+entered. Administrators can turn off the assistant if the configured URL
+becomes unavailable.
 
 To qualify a real model without changing a deployed platform, run
-`python3 tests/e2e/assistant_live_provider.py --provider private --model MODEL_ID`
-with the private endpoint environment variables set. The test uses disposable
-SQLite and Valkey, and prints only the operation status and latency. For a cloud
-test, use `--provider openai` and supply the test credential through
+`python3 tests/e2e/assistant_live_provider.py --model MODEL_ID --conversation`
+with the endpoint environment variables set. The test uses disposable SQLite
+and Valkey and reports status and latency. Supply the test key through
 `CDNF_ASSISTANT_TEST_API_KEY` in the process environment.
 
 | Limit | Default | Allowed |

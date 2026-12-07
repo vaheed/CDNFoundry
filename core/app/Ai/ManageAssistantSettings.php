@@ -27,7 +27,6 @@ final class ManageAssistantSettings
     {
         self::authorize($actor);
         $data = Validator::make($input, [
-            'provider' => ['required', 'in:openai,private'],
             'model' => ['nullable', 'string', 'max:128', 'regex:~\\A[a-zA-Z0-9][a-zA-Z0-9_./:-]*\\z~D'],
             'credential' => ['nullable', 'string', 'max:4096', 'regex:/\\A[!-~]+\\z/D'],
             'enabled' => ['required', 'boolean'],
@@ -46,7 +45,9 @@ final class ManageAssistantSettings
             unset($data['credential']);
             $setting->fill($data);
             try {
-                $fingerprint = $this->endpoint($setting->provider)->fingerprint();
+                $endpoint = $this->endpoint();
+                $setting->provider = $endpoint->storageMode();
+                $fingerprint = $endpoint->fingerprint();
             } catch (ValidationException $exception) {
                 if ($setting->enabled || $setting->isDirty(['provider', 'model', 'timeout_seconds']) || $replacementCredential !== null) {
                     throw $exception;
@@ -132,12 +133,12 @@ final class ManageAssistantSettings
         return $operation;
     }
 
-    private function endpoint(string $provider): AssistantProviderEndpoint
+    private function endpoint(?string $provider = null): AssistantProviderEndpoint
     {
         try {
-            return AssistantProviderEndpoint::forProvider($provider);
+            return $provider === null ? AssistantProviderEndpoint::configured() : AssistantProviderEndpoint::forProvider($provider);
         } catch (RuntimeException) {
-            throw ValidationException::withMessages(['provider' => __('The inference endpoint is unavailable or invalid.')]);
+            throw ValidationException::withMessages(['model' => __('The configured inference endpoint is unavailable or invalid.')]);
         }
     }
 

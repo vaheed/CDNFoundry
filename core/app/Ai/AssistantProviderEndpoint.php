@@ -7,23 +7,28 @@ use RuntimeException;
 
 final readonly class AssistantProviderEndpoint
 {
-    private const OPENAI = 'https://api.openai.com/v1';
-
     private const PRIVATE_NETWORKS = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'];
 
     private function __construct(public string $url, public string $host, public int $port, private ?string $privateAddress) {}
 
     public static function forProvider(string $provider): self
     {
-        $cloudUrl = config('assistant.cloud_url');
-        [$url, $address] = match ($provider) {
-            'openai' => [$cloudUrl === null || $cloudUrl === '' ? self::OPENAI : $cloudUrl, null],
-            'private' => [config('assistant.private_url'), config('assistant.private_address')],
-            default => throw new RuntimeException('Invalid inference provider.'),
-        };
+        $endpoint = self::configured();
+        if ($provider !== $endpoint->storageMode()) {
+            throw new RuntimeException('The inference endpoint transport changed.');
+        }
+
+        return $endpoint;
+    }
+
+    public static function configured(): self
+    {
+        $url = config('assistant.endpoint_url');
+        $address = config('assistant.endpoint_address');
+        $address = $address === '' ? null : $address;
         if (! is_string($url) || strlen($url) > 255
             || ! preg_match('#\Ahttps://(?<host>(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)(?::(?<port>[1-9][0-9]{0,4}))?(?:/[a-zA-Z0-9_-]+)+/?\z#D', $url, $parts)
-            || ($provider === 'private' && (! is_string($address)
+            || ($address !== null && (! is_string($address)
                 || ! collect(self::PRIVATE_NETWORKS)->contains(fn (string $network): bool => NetworkAddress::inCidr($address, $network))))) {
             throw new RuntimeException('Invalid inference endpoint configuration.');
         }
@@ -49,9 +54,10 @@ final readonly class AssistantProviderEndpoint
         return hash('sha256', $this->url.'|'.$this->privateAddress);
     }
 
-    public function usesOpenAiCompletionLimit(): bool
+    /** The persisted value distinguishes public egress from an address pinned on a private network. */
+    public function storageMode(): string
     {
-        return $this->url === self::OPENAI;
+        return $this->privateAddress === null ? 'openai' : 'private';
     }
 
     private function publicAddress(): string

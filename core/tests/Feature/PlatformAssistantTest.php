@@ -141,7 +141,7 @@ class PlatformAssistantTest extends TestCase
 
     public function test_sdk_sends_the_domain_catalogue_and_executes_a_read_only_tool_turn(): void
     {
-        config(['assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4']);
+        config(['assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4']);
         $actor = User::factory()->create();
         $domain = $this->domain($actor);
         $agent = PlatformAssistant::forPanelUser($actor, $domain);

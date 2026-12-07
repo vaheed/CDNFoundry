@@ -2,12 +2,12 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Ai\AssistantProviderEndpoint;
 use App\Ai\ManageAssistantSettings;
 use App\Models\AssistantSetting;
 use App\Models\Operation;
 use App\Models\User;
 use App\Support\Impersonation;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -15,6 +15,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /** @property-read Schema $form */
 class AssistantSettings extends Page
@@ -41,7 +42,7 @@ class AssistantSettings extends Page
     public function mount(): void
     {
         $this->form->fill(AssistantSetting::query()->findOrFail(AssistantSetting::ID)->only([
-            'provider', 'model', 'enabled', 'admin_enabled', 'domain_enabled', 'external_sharing',
+            'model', 'enabled', 'admin_enabled', 'domain_enabled', 'external_sharing',
             'timeout_seconds', 'daily_requests', 'daily_user_requests', 'daily_tokens',
         ]));
     }
@@ -49,17 +50,12 @@ class AssistantSettings extends Page
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->components([
-            Section::make(__('Provider'))->compact()->columns(2)->schema([
-                Select::make('provider')->label(__('Provider'))->options([
-                    'openai' => config('assistant.cloud_url') ? __('Cloud OpenAI-compatible endpoint') : 'OpenAI',
-                    'private' => __('Private OpenAI-compatible endpoint'),
-                ])->required(),
+            Section::make(__('OpenAI-compatible endpoint'))->description($this->endpointDescription())->compact()->columns(2)->schema([
                 TextInput::make('model')->label(__('Model'))->maxLength(128),
                 TextInput::make('credential')->label(__('API key'))->password()->autocomplete('new-password')->maxLength(4096)
                     ->helperText(__('Leave blank to keep the key for the current endpoint.'))->columnSpanFull(),
-                Toggle::make('external_sharing')->label(config('assistant.cloud_url')
-                    ? __('Allow the cloud provider to process assistant context')
-                    : __('Allow OpenAI to process assistant context'))->columnSpanFull(),
+                Toggle::make('external_sharing')->label(__('Allow the public endpoint to process assistant context'))
+                    ->visible(fn (): bool => ! config('assistant.endpoint_address'))->dehydratedWhenHidden()->columnSpanFull(),
             ]),
             Section::make(__('Access'))->compact()->schema([
                 Toggle::make('enabled')->label(__('Enable assistant')),
@@ -115,6 +111,15 @@ class AssistantSettings extends Page
         $operationId = AssistantSetting::query()->findOrFail(AssistantSetting::ID)->last_test_operation_id;
 
         return $operationId === null ? null : Operation::query()->whereKey($operationId)->value('status');
+    }
+
+    private function endpointDescription(): string
+    {
+        try {
+            return AssistantProviderEndpoint::configured()->url;
+        } catch (RuntimeException) {
+            return __('Set ASSISTANT_ENDPOINT_URL on the control plane.');
+        }
     }
 
     private function showValidation(ValidationException $exception): void

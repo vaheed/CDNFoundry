@@ -34,7 +34,7 @@ class AssistantConversationsTest extends TestCase
         $docs->put('guides/tls.md', "# TLS\n\nCDNFoundry uses DNS-01 to validate a managed certificate.\n");
         config([
             'assistant.documentation_path' => $docs->path(''), 'assistant.documentation_version' => '2.3.2-fixture',
-            'assistant.private_url' => 'https://inference.test/v1', 'assistant.private_address' => '10.12.0.4',
+            'assistant.endpoint_url' => 'https://inference.test/v1', 'assistant.endpoint_address' => '10.12.0.4',
         ]);
         $setting = AssistantSetting::query()->findOrFail(AssistantSetting::ID);
         $setting->forceFill([

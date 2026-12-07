@@ -27,10 +27,6 @@ final class AssistantProvider extends OpenAiCompatibleProvider
 
     public function textOptions(string $model, int $maxTokens): TextGenerationOptions
     {
-        if ($this->endpoint->usesOpenAiCompletionLimit()) {
-            return new TextGenerationOptions(providerOptions: ['max_completion_tokens' => $maxTokens]);
-        }
-
         $options = preg_match('~(?:^|/)gemma-?4(?:[-:._]|$)~i', $model)
             ? ['chat_template_kwargs' => ['enable_thinking' => false]] : null;
 

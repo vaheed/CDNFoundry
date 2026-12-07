@@ -34,7 +34,6 @@ ENQUEUE = r"""
 $actor = App\Models\User::factory()->admin()->create();
 $settings = app(App\Ai\ManageAssistantSettings::class);
 $settings->save($actor, [
-    'provider' => getenv('CDNF_ASSISTANT_TEST_PROVIDER'),
     'model' => getenv('CDNF_ASSISTANT_TEST_MODEL'),
     'credential' => getenv('CDNF_ASSISTANT_TEST_API_KEY') ?: null,
     'enabled' => false, 'admin_enabled' => false, 'domain_enabled' => false, 'external_sharing' => false,
@@ -58,7 +57,7 @@ QUEUE_CONVERSATION = r"""
 $actor = App\Models\User::query()->sole();
 $settings = App\Models\AssistantSetting::query()->findOrFail(App\Models\AssistantSetting::ID);
 app(App\Ai\ManageAssistantSettings::class)->save($actor, [
-    'provider' => $settings->provider, 'model' => $settings->model, 'credential' => null,
+    'model' => $settings->model, 'credential' => null,
     'enabled' => true, 'admin_enabled' => true, 'domain_enabled' => false, 'external_sharing' => true,
     'timeout_seconds' => 30, 'daily_requests' => 2, 'daily_user_requests' => 2, 'daily_tokens' => 13312,
 ]);
@@ -118,7 +117,7 @@ def qualify(args, work, redis_port):
         'CACHE_STORE': 'array', 'SESSION_DRIVER': 'array', 'QUEUE_CONNECTION': 'redis', 'LOG_CHANNEL': 'stderr',
         'REDIS_CLIENT': 'predis', 'REDIS_URL': '', 'REDIS_HOST': '127.0.0.1', 'REDIS_PORT': redis_port,
         'REDIS_USERNAME': 'null', 'REDIS_PASSWORD': 'null', 'REDIS_DB': '0',
-        'CDNF_ASSISTANT_TEST_PROVIDER': args.provider, 'CDNF_ASSISTANT_TEST_MODEL': args.model,
+        'CDNF_ASSISTANT_TEST_MODEL': args.model,
     }
 
     credential = env.pop('CDNF_ASSISTANT_TEST_API_KEY', '')
@@ -146,7 +145,7 @@ def qualify(args, work, redis_port):
     worker = ('artisan', 'queue:work', 'redis', '--queue=assistant', '--once', '--stop-when-empty', '--no-interaction')
     php('Run connection worker', *worker)
     result = json.loads(php('Read operation', '-r', BOOT + RESULT))
-    print(json.dumps({'provider': args.provider, **result}))
+    print(json.dumps({'transport': args.transport, **result}))
     if result['status'] != 'succeeded' or not isinstance(result['latency_ms'], int):
         return 1
     if args.conversation:
@@ -161,15 +160,15 @@ def qualify(args, work, redis_port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--provider', choices=('openai', 'private'), required=True)
     parser.add_argument('--model', required=True)
     parser.add_argument('--ca-file', type=Path, help='CA bundle for the private HTTPS fixture')
     parser.add_argument('--conversation', action='store_true', help='also run one synthetic documentation conversation')
     args = parser.parse_args()
-    if args.provider == 'openai' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):
-        parser.error('OpenAI requires CDNF_ASSISTANT_TEST_API_KEY and the system trust store.')
-    if args.provider == 'private' and not all(os.environ.get(key) for key in ('ASSISTANT_PRIVATE_URL', 'ASSISTANT_PRIVATE_ADDRESS')):
-        parser.error('Private inference requires ASSISTANT_PRIVATE_URL and ASSISTANT_PRIVATE_ADDRESS.')
+    if not os.environ.get('ASSISTANT_ENDPOINT_URL'):
+        parser.error('Set ASSISTANT_ENDPOINT_URL to the OpenAI-compatible HTTPS base URL.')
+    args.transport = 'private' if os.environ.get('ASSISTANT_ENDPOINT_ADDRESS') else 'public'
+    if args.transport == 'public' and (args.ca_file or not os.environ.get('CDNF_ASSISTANT_TEST_API_KEY')):
+        parser.error('A public endpoint requires CDNF_ASSISTANT_TEST_API_KEY and the system trust store.')
 
     name = 'cdnf-assistant-qualification-' + uuid.uuid4().hex[:12]
     with tempfile.TemporaryDirectory(prefix='cdnf-assistant-live-', dir='/tmp') as directory:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the SDK against a disposable HTTPS chat-completions server."""
 
+import argparse
 import http.server
 import ipaddress
 import json
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 
@@ -51,16 +53,26 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             return
 
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        if (self.path not in ('/v1/chat/completions', '/oversize/chat/completions')
+        queue = self.path == '/queue/chat/completions'
+        if (self.path not in ('/v1/chat/completions', '/oversize/chat/completions', '/queue/chat/completions')
                 or self.headers.get('Authorization') != 'Bearer fixture-key'
-                or payload.get('model') != 'fixture-model' or payload.get('max_tokens') != 32):
+                or payload.get('model') != 'fixture-model'
+                or (not queue and payload.get('max_tokens') != 32)):
             self.send_error(400)
             return
 
+        answer = 'ready'
+        if queue and payload['messages'][-1]['content'] != 'Reply with exactly: ready':
+            evidence = payload['messages'][-1]['content']
+            if ('DNS-01' not in evidence or 'previous_answers' in evidence
+                    or 'How does CDNFoundry use DNS-01' in evidence or payload.get('tools')):
+                self.send_error(400)
+                return
+            answer = 'CDNFoundry uses DNS-01 to validate a managed certificate.'
         response = json.dumps({
             'id': 'fixture-response',
             'model': 'fixture-model',
-            'choices': [{'message': {'role': 'assistant', 'content': 'ready'}, 'finish_reason': 'stop'}],
+            'choices': [{'message': {'role': 'assistant', 'content': answer}, 'finish_reason': 'stop'}],
             'usage': {'prompt_tokens': 20, 'completion_tokens': 1},
         }).encode()
         self.send_response(200)
@@ -71,6 +83,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--queue', action='store_true', help='also run the Laravel queue against this disposable HTTPS provider')
+    args = parser.parse_args()
     interfaces = json.loads(subprocess.check_output(['ip', '-j', '-4', 'address', 'show', 'scope', 'global'], timeout=5))
     addresses = (item['local'] for interface in interfaces for item in interface['addr_info'])
     address = next((ip for ip in addresses if any(ipaddress.ip_address(ip) in subnet for subnet in PRIVATE_NETWORKS)), None)
@@ -103,14 +118,24 @@ def main():
                     result = subprocess.run(
                         ['php', *options, '-r', PROBE], cwd=ROOT / 'core', text=True, capture_output=True, timeout=12,
                         env={**os.environ,
-                             'ASSISTANT_PRIVATE_URL': f'https://{hostname}:{server.server_port}{path}',
-                             'ASSISTANT_PRIVATE_ADDRESS': address,
+                             'ASSISTANT_ENDPOINT_URL': f'https://{hostname}:{server.server_port}{path}',
+                             'ASSISTANT_ENDPOINT_ADDRESS': address,
                              'APP_ENV': 'testing', 'DB_CONNECTION': 'sqlite', 'DB_DATABASE': ':memory:'},
                     )
                     if result.returncode != expected:
                         raise RuntimeError(f'{name} exited {result.returncode}: {result.stderr[:220]}')
                 if Fixture.seen != ['/v1/chat/completions', '/redirect/chat/completions', '/oversize/chat/completions']:
                     raise RuntimeError('Unexpected requests reached the inference fixture')
+                if args.queue:
+                    subprocess.run([
+                        sys.executable, str(ROOT / 'tests/e2e/assistant_live_provider.py'),
+                        '--model', 'fixture-model', '--ca-file', str(cert), '--conversation',
+                    ], check=True, timeout=180, env={
+                        **os.environ,
+                        'ASSISTANT_ENDPOINT_URL': f'https://{HOST}:{server.server_port}/queue',
+                        'ASSISTANT_ENDPOINT_ADDRESS': address,
+                        'CDNF_ASSISTANT_TEST_API_KEY': 'fixture-key',
+                    })
             finally:
                 server.shutdown()
                 runner.join()

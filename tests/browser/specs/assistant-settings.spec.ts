@@ -7,6 +7,9 @@ test('administrators can configure the disabled assistant and validate a connect
     await settle(page);
 
     await expect(page.getByRole('heading', { name: 'Assistant settings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'OpenAI-compatible endpoint' })).toBeVisible();
+    await expect(page.getByText('https://inference.browser.test/v1', { exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'Enable assistant' })).not.toBeChecked();
     await expect(page.getByTestId('assistant-connection-status')).toHaveText('Connection has not been tested');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -17,7 +20,7 @@ test('administrators can configure the disabled assistant and validate a connect
     await expect(page.getByText('Save a model and the required credential before testing the provider.')).toBeVisible();
 
     const model = page.getByRole('textbox', { name: 'Model', exact: true });
-    const roleControls = ['Allow OpenAI to process assistant context', 'Allow administrators', 'Allow domain users'];
+    const roleControls = ['Allow the public endpoint to process assistant context', 'Allow administrators', 'Allow domain users'];
     const limits = [
         ['Request timeout (seconds)', '15', '20'],
         ['Daily requests', '100', '90'],
@@ -26,10 +29,6 @@ test('administrators can configure the disabled assistant and validate a connect
     ];
     const exerciseControls = testInfo.project.name === 'light-desktop';
     if (exerciseControls) {
-        const provider = page.getByRole('combobox', { name: 'Provider' });
-        await provider.selectOption('private');
-        await expect(provider).toHaveValue('private');
-        await provider.selectOption('openai');
         const enabled = page.getByRole('switch', { name: 'Enable assistant' });
         await enabled.focus();
         await enabled.press('Space');
