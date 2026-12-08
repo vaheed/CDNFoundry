@@ -927,6 +927,19 @@ body,
     width: 6.5rem;
 }
 
+/* A table of small counts gives its first column the room on a phone, where three set number widths leave none. */
+@media (max-width: 639px) {
+    .cdn-table-counts .cdn-data-table--fixed th + th,
+    .cdn-table-counts .cdn-data-table--fixed td + td {
+        width: 4.5rem;
+        padding-inline: 0.25rem;
+    }
+
+    .cdn-table-counts .cdn-data-table--fixed td:first-child {
+        white-space: normal;
+    }
+}
+
 /* A state column holds a dot badge and a word such as "Reconciled", which the set number width would cut. */
 .cdn-data-table--fixed .cdn-col-state {
     width: 8.5rem;
