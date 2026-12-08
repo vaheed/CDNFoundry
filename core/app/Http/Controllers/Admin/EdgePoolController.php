@@ -119,6 +119,12 @@ class EdgePoolController extends Controller
         abort_if(isset($data['name']) && $data['name'] !== $pool->name && $pool->cells()->exists(), 409, 'Pool runtime names are immutable after cells have been provisioned.');
         abort_if(($data['waf_capable'] ?? $pool->waf_capable) && blank($data['waf_runtime_version'] ?? $pool->waf_runtime_version), 422, 'A pinned WAF runtime version is required for a WAF-capable pool.');
         $placementPolicyChanged = array_intersect(array_keys($data), ['minimum_ready_cells', 'replicas_per_edge', 'maximum_domains_per_cell', 'cache_profile', 'compression_profile', 'waf_capable', 'waf_runtime_version']) !== [];
+        if ($pool->waf_capable && ($data['waf_capable'] ?? true) == false && ($dependents = $pool->wafDependentDomains()->count()) > 0) {
+            return response()->json([
+                'message' => "{$dependents} domain(s) use managed WAF and no other pool can host them. Turn their WAF off or add a WAF-capable shared pool first.",
+                'code' => 'waf_capability_in_use', 'details' => ['domains' => $dependents],
+            ], 409);
+        }
         $operation = DB::transaction(function () use ($pool, $data, $placementPolicyChanged, $request): ?Operation {
             $pool->update([...$data, 'revision' => $pool->revision + 1]);
             if (array_intersect(array_keys($data), ['routing_mode', 'anycast_ipv4', 'anycast_ipv6']) !== []) {

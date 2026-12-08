@@ -6,6 +6,7 @@ use App\Filament\Admin\Resources\EdgePools\EdgePoolResource;
 use App\Jobs\ReconcileAllEdgeDomains;
 use App\Jobs\ReconcilePlatformDnsIdentity;
 use App\Models\AuditLog;
+use App\Models\EdgePool;
 use App\Models\Operation;
 use App\Support\EdgePoolRoutingData;
 use Filament\Resources\Pages\EditRecord;
@@ -29,6 +30,10 @@ class EditEdgePool extends EditRecord
         }
         if (($data['name'] ?? $this->record->name) !== $this->record->name && $this->record->cells()->exists()) {
             throw ValidationException::withMessages(['name' => 'Pool runtime names are immutable after cells have been provisioned.']);
+        }
+        $pool = $this->record;
+        if ($pool instanceof EdgePool && $pool->waf_capable && ! ($data['waf_capable'] ?? true) && ($dependents = $pool->wafDependentDomains()->count()) > 0) {
+            throw ValidationException::withMessages(['data.waf_capable' => "{$dependents} domain(s) use managed WAF and no other pool can host them. Turn their WAF off or add a WAF-capable shared pool first."]);
         }
         $data['revision'] = $this->record->revision + 1;
 

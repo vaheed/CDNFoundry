@@ -6,6 +6,7 @@ use App\Enums\DomainLifecycleState;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class EdgePool extends Model
 {
@@ -67,6 +68,28 @@ class EdgePool extends Model
             if ($acceptsNew) {
                 $query->orWhere(fn (Builder $unplaced) => $unplaced->whereDoesntHave('edgePlacement')
                     ->when(! $this->waf_capable, fn (Builder $domains) => $domains->where('waf_profile', 'off')));
+            }
+        });
+    }
+
+    /**
+     * Proxied domains with managed WAF on that no pool could host if this one stopped offering it.
+     *
+     * @return Builder<Domain>
+     */
+    public function wafDependentDomains(): Builder
+    {
+        $others = self::query()->whereKeyNot($this->id)->where('enabled', true)->where('withdrawn', false)->where('waf_capable', true);
+        $domains = self::proxiedDomains()->where('waf_profile', '!=', 'off');
+        if ((clone $others)->where('kind', 'shared')->exists()) {
+            return $domains->whereRaw('1 = 0');
+        }
+        $otherIds = $others->pluck('id')->all();
+
+        return $domains->where(function (Builder $query) use ($otherIds): void {
+            $query->whereHas('edgePlacement', fn (Builder $placement) => $placement->whereRaw('COALESCE(target_pool_id, active_pool_id) = ?', [$this->id]));
+            if ($this->kind === 'shared') {
+                $query->orWhereDoesntHave('edgePlacement', fn (Builder $placement) => $placement->whereIn(DB::raw('COALESCE(target_pool_id, active_pool_id)'), $otherIds));
             }
         });
     }
