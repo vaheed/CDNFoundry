@@ -18,7 +18,7 @@ final class AssistantDocumentation
         'guides/domain-panel', 'guides/domains', 'guides/dns', 'guides/geo-dns',
         'guides/tls', 'guides/proxy-and-origins', 'guides/cache', 'guides/compression',
         'guides/request-rules', 'guides/security', 'guides/managed-waf', 'guides/analytics',
-        'guides/log-push', 'guides/notifications', 'reference/dns-records', 'reference/request-rules',
+        'guides/log-push', 'guides/notifications', 'guides/assistant', 'reference/dns-records', 'reference/request-rules',
         'reference/security-rules', 'reference/waf', 'reference/limits', 'reference/glossary',
     ];
 
