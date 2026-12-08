@@ -45,7 +45,9 @@ final class LogDatasets
     {
         return match ($dataset) {
             self::HTTP_REQUESTS => "event_type != 'tls'",
-            self::SECURITY_EVENTS => "event_type != 'tls' AND security_action != ''",
+            // Blocked, challenged or flagged requests only: every row carries an action, and an ordinary one is "allow".
+            self::SECURITY_EVENTS => "event_type != 'tls' AND (security_action NOT IN ('', 'allow') OR security_reason != '' OR security_rule != '' OR shadow_rule != ''"
+                ." OR waf_rule_ids != '')",
             self::DNS_QUERIES => '1',
         };
     }
