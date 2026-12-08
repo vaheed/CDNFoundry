@@ -158,7 +158,7 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 
 Version-specific compatibility belongs in the
 [upgrade guide](https://vaheed.github.io/CDNFoundry/deployment/upgrade) and
-[release notes](https://github.com/vaheed/CDNFoundry/releases).
+[release notes](https://vaheed.github.io/CDNFoundry/operations/releases/).
 
 ## Report a bug or contribute
 
