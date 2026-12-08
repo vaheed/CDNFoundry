@@ -69,13 +69,15 @@ and security settings remain functional.
 - [ ] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
 - [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
 - [ ] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
-- [ ] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
+- [x] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
 - [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
 
 ### Stage 1 checkpoint
 
-- **Safe pool change:** implemented, documented, and covered by Laravel tests. The real-runtime check (a pool change on running
-  edges reaching `succeeded` through their acknowledgements) is not run yet, so the item stays open.
+- **Safe pool change:** implemented, documented, covered by Laravel tests, and run on the development stack with two live
+  edges: a policy change on a pool with three proxied domains re-reconciled those three only, stayed `running` until the
+  edges acknowledged, and then reported `succeeded`. The development fleet is small, so behavior under a large backlog is
+  covered by the queue-lane test, not by load.
 - **Verdict contract:** [Security verdicts](reference/security-verdicts.md), with a contract test.
 - **Thresholds:** [version 1](operations/security-acceptance-thresholds.md) is written. The numbers are proposals that await the
   owner's confirmation, so the item stays open.
