@@ -7,6 +7,7 @@ screen or argument-parsing logic.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import shlex
 from pathlib import Path
@@ -854,7 +855,7 @@ class FleetEngine:
 
 
 class ControlActions:
-    """Backup and restore of the control plane, run on a control node through its own artisan commands."""
+    """Backups, restores and update requests of the control plane, run on a control node through its own artisan commands."""
 
     def __init__(self, engine: FleetEngine) -> None:
         self.e = engine
@@ -881,6 +882,56 @@ class ControlActions:
         if name not in targets:
             raise ValidationError(f"No SSH access stored for {name}; run node-ssh first")
         return name, targets[name]
+
+    # -- update requests ----------------------------------------------------------------------------------
+    # The Admin panel only records that an update is wanted. Fleet reads that over its own SSH access, deploys a signed
+    # release as it always does, and reports the outcome. The panel gets no way to reach Fleet or any host.
+    def _updates(self, arguments: str) -> str:
+        _, target = self._control(self.e.state(), None)
+        result = self.e.transport.run(target, f"cd {actions.REMOTE_ROOT} && docker compose --env-file .env.prod exec -T core php artisan cdnf:updates {arguments}", check=True)
+        lines = result.stdout.strip().splitlines()
+        return lines[-1] if lines else ""
+
+    def update_requests(self) -> list[dict[str, Any]]:
+        try:
+            rows = json.loads(self._updates("list"))
+        except ValueError as exc:
+            raise ValidationError("Cannot read the update requests from the control node.") from exc
+        if not isinstance(rows, list):
+            raise ValidationError("Cannot read the update requests from the control node.")
+        return rows
+
+    def report_update(self, request: str, status: str, *, release: str | None = None, manifest: str | None = None, detail: str | None = None) -> None:
+        options = {"status": status, "release": release, "manifest": manifest, "detail": detail}
+        given = " ".join(f"--{name}={shlex.quote(value)}" for name, value in options.items() if value)
+        self._updates(f"report {shlex.quote(request)} {given}")
+
+    def _report_outcome(self, request: str, status: str, detail: str | None = None) -> None:
+        """A report that cannot be delivered never changes what happened to the fleet; the operator is told instead."""
+        try:
+            self.report_update(request, status, detail=detail)
+        except FleetError as exc:
+            self.e.say(f"The panel was not told that request {request} is {status}: {exc}")
+
+    def upgrade_for_request(self, request: str, document: dict[str, Any], *, key_pem: str | None = None) -> actions.Outcome:
+        plan, manifest, _diff = self.e.upgrade_plan(document, key_pem=key_pem)
+        # Reported before anything changes, so an unknown or already finished request stops the upgrade here.
+        self.report_update(request, "deploying", release=manifest["release"], manifest=hashlib.sha256(mf.canonical(manifest)).hexdigest())
+        if not plan.steps:
+            self._report_outcome(request, "succeeded", "Every host already runs this release")
+            return actions.Outcome(True, [])
+        try:
+            outcome = self.e.upgrade(document, key_pem=key_pem)
+        except BaseException:
+            self._report_outcome(request, "failed", "Fleet stopped before the upgrade finished; see its log")
+            raise
+        self._report_outcome(request, "succeeded" if outcome.ok else "failed", None if outcome.ok else f"{outcome.failed or 'The upgrade'} failed; see the Fleet log")
+        return outcome
+
+    def rollback_for_request(self, request: str) -> list[str]:
+        rolled = self.e.rollback(None)
+        self._report_outcome(request, "rolled_back")
+        return rolled
 
     def backup_now(self) -> str:
         state = self.e.state()

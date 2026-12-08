@@ -742,6 +742,7 @@ def test_cli_parser_exposes_all_commands_and_help() -> None:
         "trust-release-key",
         "bootstrap",
         "upgrade",
+        "updates",
         "apply-config",
         "rollback",
         "recover",

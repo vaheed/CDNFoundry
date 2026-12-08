@@ -31,7 +31,7 @@ DEFAULT_VAULT = Path.home() / ".config" / "cdnfoundry-fleet" / "fleet.db"
 PASSPHRASE_ENV = "CDNF_FLEET_PASSPHRASE"
 PASSPHRASE_FILE_ENV = "CDNF_FLEET_PASSPHRASE_FILE"
 
-ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "move-control-database", "vault-backup", "inventory", "watch", "management-networks"}
+ENGINE_COMMANDS = {"test-connection", "ssh-defaults", "dns-names", "management-tls", "deploy", "set-release", "public-key", "node-ssh", "trust-release-key", "bootstrap", "upgrade", "updates", "apply-config", "reconcile-origin-probe", "rollback", "recover", "security", "backup-now", "backup-list", "restore", "move-control-database", "vault-backup", "inventory", "watch", "management-networks"}
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_VALIDATION = 3
@@ -295,11 +295,17 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--manifest", help="Signed release manifest file (default: Fleet builds it for the release your checkout is on)")
     up.add_argument("--key-file", help="verify with this key instead of the trusted one")
     up.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
+    up.add_argument("--request", help="Update request from the Admin panel that this upgrade answers; its outcome is reported back")
+    updates = sub.add_parser("updates", parents=[command_common], help="update requests recorded in the Admin panel")
+    updates.add_argument("action", nargs="?", choices=["list", "reject"], default="list")
+    updates.add_argument("request", nargs="?", help="request to reject")
+    updates.add_argument("--reason", help="why it is rejected; shown to administrators")
     cfg = sub.add_parser("apply-config", parents=[command_common], help="deploy re-rendered configs to the nodes whose bundle changed")
     cfg.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
     sub.add_parser("reconcile-origin-probe", parents=[command_common], help="start or stop only origin probe workers to match platform policy")
     rb = sub.add_parser("rollback", parents=[command_common], help="return nodes to the previous release and config")
     rb.add_argument("--node", action="append", help="repeatable; default is the whole fleet")
+    rb.add_argument("--request", help="Update request to mark as rolled back; only with a whole-fleet rollback")
     recovery = sub.add_parser("recover", parents=[command_common], help="restore boot material and start existing release containers; deploys no images or configs")
     recovery.add_argument("--node", action="append", help="repeatable; default is every enabled node")
     sec = sub.add_parser("security", parents=[command_common], help="known vulnerabilities in the running release")
@@ -1336,10 +1342,19 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         print("\n".join(plan.describe()))
         if diff.empty:
             print("Nothing changes between the running release and the target.")
-        if args.plan_only or not plan.steps:
+        if args.plan_only or not (plan.steps or args.request):
             return EXIT_OK
-        _confirm(args, f"Upgrade the fleet to {manifest['release']}")
+        _confirm(args, f"Upgrade the fleet to {manifest['release']}" + (f" for update request {args.request}" if args.request else ""))
+        if args.request:
+            return outcome(ControlActions(engine).upgrade_for_request(args.request, document, key_pem=key))
         return outcome(engine.upgrade(document, key_pem=key))
+    elif args.command == "updates":
+        if args.action == "reject":
+            if not args.request or not args.reason:
+                raise ValidationError("updates reject needs the request and --reason")
+            _confirm(args, f"Reject update request {args.request}")
+            ControlActions(engine).report_update(args.request, "rejected", detail=args.reason)
+        print(json.dumps(ControlActions(engine).update_requests(), indent=2))
     elif args.command == "reconcile-origin-probe":
         return outcome(engine.reconcile_origin_probe())
     elif args.command == "apply-config":
@@ -1358,7 +1373,9 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         return outcome(engine.recover(args.node))
     elif args.command == "rollback":
         _confirm(args, "Return " + (", ".join(args.node) if args.node else "the whole fleet") + " to the previous release")
-        rolled = engine.rollback(args.node)
+        if args.request and args.node:
+            raise ValidationError("--request needs a whole-fleet rollback; leave out --node")
+        rolled = ControlActions(engine).rollback_for_request(args.request) if args.request else engine.rollback(args.node)
         print(json.dumps({"status": "rolled-back", "nodes": rolled}))
     elif args.command == "security":
         available = json.loads(Path(args.available_manifest).read_text(encoding="utf-8"))["manifest"] if args.available_manifest else None
