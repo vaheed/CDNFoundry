@@ -15,6 +15,7 @@ Choose a reasonable, reversible approach and keep working through implementation
 - One Laravel modular monolith is the control plane. Filament provides both panels, using the CDNFoundry theme and the patterns in `docs/development/frontend.md`. No screen uses Filament's default theme, and no second frontend is added.
 - PostgreSQL owns desired state. PowerDNS data, edge snapshots, artifacts, and aggregates are derived and rebuildable.
 - DNS and HTTP traffic, security decisions, certificate selection, and raw telemetry never pass through Laravel.
+- A ClickHouse outage never takes the control plane down. Panel pages still load, and only the parts that need ClickHouse say the data is unavailable. Analytics and log APIs answer 503 `analytics_unavailable`, never 500. Panel and API code reads ClickHouse through `AnalyticsStore` and handles `AnalyticsUnavailableException`; `AnalyticsOutageTest` opens every screen with ClickHouse down.
 - External side effects are asynchronous, revisioned, idempotent, coalesced, and preserve the previous valid state.
 - Scale by adding workers, DNS capacity, ClickHouse capacity, edge nodes, and bounded OpenResty cells.
 - Never create a default per-domain process, container, worker, timer, Nginx server block, cache directory, or reload.
