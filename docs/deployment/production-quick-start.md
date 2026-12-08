@@ -138,7 +138,7 @@ python3 -m json.tool fleet.json >/dev/null
 
 ### 2.2 Publish the management DNS records
 
-Before you start the control bundle, create these records at the independent DNS provider that hosts `operator_domain`. In the starter topology the first four names point to the control node, because control, edge-control, telemetry, and Grafana share it. Each PoP management name points to its own host: its own host.
+Before you start the control bundle, create these records at the independent DNS provider that hosts `operator_domain`. In the starter topology the first four names point to the control node, because control, edge-control, telemetry, and Grafana share it. Each PoP management name points to its own host.
 
 | Name | Record | Value |
 | --- | --- | --- |
@@ -540,7 +540,7 @@ Use the Host header your origin expects. `verify_tls` applies only when `scheme`
 | Cache state | `GET /domains/{domain}/cache` | Caching enabled, development mode off; repeated bounded GETs for a cacheable resource produce MISS then HIT after admission |
 | Exact URL purge | `POST /domains/{domain}/cache/purge` with `{"type":"urls","urls":["https://www.customer.test/resource.ico"]}` | Poll `GET /domains/{domain}/cache/purges/{id}` until all edge tasks succeed, then observe fresh fetch followed by HIT |
 | Full purge | Same purge endpoint with `{"type":"all"}` | Epoch advances, every edge acknowledges, and the next request fetches fresh content |
-| Controlled deny | `POST /domains/{domain}/security/rules` with `{"match_type":"ip","value":"PROBE_PUBLIC_IP","action":"block","priority":100,"enabled":true}` | Wait for deployment acknowledgement; probe client denied while an independent client still serves |
+| Controlled deny | `POST /domains/{domain}/security/rules` with `{"name":"Cutover probe deny","conditions":[{"field":"client_ip","operator":"equals","value":"PROBE_PUBLIC_IP"}],"action":"block","priority":100,"enabled":true}` | Wait for deployment acknowledgement; probe client denied while an independent client still serves |
 | Restore | `DELETE /domains/{domain}/security/rules/{rule}` | Wait for deployment acknowledgement and verify the blocked client recovers |
 
 Replace the sample hostnames and paths with your proxied hostname and a real resource. A new record or rule can return `201` before deployment, so check the desired and deployed revisions, not just HTTP acceptance. Purges expose their own task status instead of an operation ID. Keep the deny rule ID and remove it even if its traffic check fails. Use only your probe IP, never a broad range or a shared client address.
