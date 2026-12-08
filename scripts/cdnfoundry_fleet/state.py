@@ -36,6 +36,7 @@ MONITORING_MODES = {"disabled", "colocated", "dedicated"}
 LOG_MODES = {"disabled", "centralized"}
 BACKUP_MODES = {"disabled", "control", "all-stateful"}
 ORIGIN_PROBE_MODES = {"disabled", "enabled"}
+UPLOAD_SCANNER_MODES = {"disabled", "enabled"}
 NULLABLE_NODE_ADDRESSES = {"public_ipv6", "bind_ipv6", "monitor_ipv4", "monitor_ipv6", "log_ipv4", "log_ipv6"}
 
 GLOBAL_SECRET_NAMES = {
@@ -174,6 +175,7 @@ class FleetState:
                 "logs": {"mode": "disabled", "host": None},
                 "backups": {"mode": "disabled", "repository": None, "region": None},
                 "origin_probe": {"mode": "disabled"},
+                "upload_scanner": {"mode": "disabled"},
             },
             "nodes": {},
             "metadata": {
@@ -248,6 +250,8 @@ class FleetState:
         # A state written before the origin probe worker existed has no entry: that is disabled.
         if features.get("origin_probe", {"mode": "disabled"}).get("mode") not in ORIGIN_PROBE_MODES:
             raise ValidationError("Invalid origin probe mode")
+        if features.get("upload_scanner", {"mode": "disabled"}).get("mode") not in UPLOAD_SCANNER_MODES:
+            raise ValidationError("Invalid upload scanner mode")
 
         names: set[str] = set()
         hostnames: set[str] = set()
@@ -458,6 +462,11 @@ class FleetState:
             mode = config["mode"]
             if mode not in ORIGIN_PROBE_MODES:
                 raise ValidationError("Invalid origin probe mode")
+            candidate["features"][feature] = {"mode": mode}
+        elif feature == "upload_scanner":
+            mode = config["mode"]
+            if mode not in UPLOAD_SCANNER_MODES:
+                raise ValidationError("Invalid upload scanner mode")
             candidate["features"][feature] = {"mode": mode}
         else:
             raise ValidationError(f"Unknown feature: {feature}")

@@ -767,6 +767,7 @@ def test_cli_parser_exposes_all_commands_and_help() -> None:
         "configure-database",
         "move-control-database",
         "configure-origin-probe",
+        "configure-upload-scanner",
         "reconcile-origin-probe",
         "render",
         "validate",
@@ -806,6 +807,7 @@ def test_cli_parser_exposes_all_commands_and_help() -> None:
         "configure-logs",
         "configure-backups",
         "configure-origin-probe",
+        "configure-upload-scanner",
         "reconcile-origin-probe",
         "render",
         "validate",
@@ -1596,7 +1598,7 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
     assert "${" in compose_text
     # Only these optional settings may fall back to a documented default; everything else must come from the env file.
     optional_defaults = ("${CORS_ALLOWED_ORIGINS:-}", "${CONTENT_SECURITY_POLICY:-enforce}",
-                         "${EDGE_CELL_CPUS:-0.5}", "${EDGE_CELL_MEMORY:-512m}",
+                         "${EDGE_CELL_CPUS:-0.5}", "${EDGE_CELL_MEMORY:-512m}", "${UPLOAD_SCANNER_CPUS:-1}", "${UPLOAD_SCANNER_MEMORY:-3g}",
                          # The dedicated usage database is optional: unset, usage stays on the control database.
                          "${USAGE_DB_HOST:-}", "${USAGE_DB_PORT:-5432}", "${USAGE_DB_DATABASE:-cdnfoundry_usage}", "${USAGE_DB_USERNAME:-cdnfoundry_usage}",
                          "${USAGE_DB_PASSWORD:-}", "${USAGE_DB_SSLMODE:-verify-full}", "${USAGE_DB_SSLROOTCERT:-/run/secrets/usage-db-ca.crt}",

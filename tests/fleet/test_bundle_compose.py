@@ -120,6 +120,44 @@ def test_the_origin_probe_worker_runs_only_on_edge_hosts_and_only_while_the_feat
     assert impact.widest(rows) == "reconcile"
 
 
+def test_the_upload_scanner_runs_only_on_edge_hosts_and_only_while_the_feature_is_enabled(tmp_path: Path) -> None:
+    import yaml
+
+    nodes = [("control-1", "control", "93.184.216.10"), ("dns-1", "dns", "93.184.216.11"), ("pop-1", "dns-edge", "93.184.216.12"), ("pop-2", "edge", "93.184.216.13")]
+    store = FleetState(tmp_path / "state")
+    state = store.init({"operator_domain": "ops.example.test", "platform_domain": "cdn.example.test", "release": "v2.0.0", "acme_email": "acme@example.test"})
+    for name, role, ip in nodes:
+        state = store.add_node(state, {"name": name, "role": role, "public_ipv4": ip, "extra_env": images()})
+    store.configure_feature(state, "monitoring", {"mode": "colocated"})
+    out = tmp_path / "out"
+
+    def services(name: str) -> dict:
+        return yaml.safe_load((out / name / "compose.yml").read_text())["services"]
+
+    renderer = Renderer(ROOT, store, out)
+    renderer.render(store.load())
+    for name, _, _ in nodes:
+        assert "upload-scanner" not in services(name), f"{name}: the scanner is not deployed while the feature is off"
+        assert "upload-scanner" not in (out / name / "start.sh").read_text()
+
+    store.configure_feature(store.load(), "upload_scanner", {"mode": "enabled"})
+    renderer.render(store.load())
+    for name, role, _ in nodes:
+        start = (out / name / "start.sh").read_text()
+        if role not in {"edge", "dns-edge"}:
+            assert "upload-scanner" not in services(name) and "upload-scanner" not in start
+            continue
+        scanner = services(name)["upload-scanner"]
+        assert scanner["read_only"] and scanner["cap_drop"] == ["ALL"] and "ports" not in scanner
+        assert list(scanner["networks"]) == ["egress"], "the scanner reaches nothing but the signature mirror"
+        assert "upload-scanner-socket:/run/clamav:ro" in services(name)["cell-01"]["volumes"]
+        assert (out / name / "docker" / "clamav" / "clamd.conf").exists()
+        assert "--profile upload-scanner" in start
+        done = subprocess.run(["docker", "compose", "--env-file", ".env.prod", "--profile", "upload-scanner", "--profile", "edge", "config", "--quiet"], cwd=out / name,
+                              capture_output=True, text=True, check=False)
+        assert done.returncode == 0, f"{name}: {done.stderr.strip()[-400:]}"
+
+
 def test_fleet_reads_probe_policy_from_the_installed_primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("time.sleep", lambda _seconds: None)
     calls = []
