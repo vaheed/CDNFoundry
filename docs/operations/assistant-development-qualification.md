@@ -10,8 +10,9 @@ browser checks started from `ccb26558`; the development report catalog repair
 was committed as `19f3566e`. Fixtures used synthetic domains and accounts.
 PostgreSQL and ClickHouse had no pending development migrations after the
 repair. The assistant's
-operator workflow, capability matrix, privacy controls and request limits are
-documented in the [platform settings reference](../reference/platform-settings.md#conversation-qualification).
+workflow, evidence and privacy controls are documented in the
+[assistant guide](../guides/assistant.md), and its limits in the
+[platform settings reference](../reference/platform-settings.md#assistant-provider).
 
 ## Evidence
 

@@ -124,7 +124,8 @@ const guides = [
       { text: 'Upload scanning', link: '/guides/upload-scanning' },
       { text: 'Analytics and usage', link: '/guides/analytics' },
       { text: 'Notifications', link: '/guides/notifications' },
-      { text: 'Log push', link: '/guides/log-push' }
+      { text: 'Log push', link: '/guides/log-push' },
+      { text: 'Assistant', link: '/guides/assistant' }
     ]
   }
 ]

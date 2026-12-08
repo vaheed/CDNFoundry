@@ -14,7 +14,7 @@ the [domain panel](domain-panel.md).
 
 <Screenshot name="admin-overview" alt="The admin panel Overview page, with the menu on the left grouped as Observe, Operate, Infrastructure, Customers, and Governance." />
 
-The menu has five groups. Press `Ctrl+K` (or `⌘K`) at any time to search for a
+The menu has six groups. Press `Ctrl+K` (or `⌘K`) at any time to search for a
 domain, user, edge, or page.
 
 | Group | Screens |
@@ -23,7 +23,8 @@ domain, user, edge, or page.
 | [Operate](#operate) | Operations, Platform rulesets |
 | [Infrastructure](#infrastructure) | Service pools, Edges, System DNS identity, DNS primary |
 | [Customers](#customers) | Users, Domains |
-| [Governance](#governance) | API tokens, Notifications, Platform settings, Audit logs |
+| [Governance](#governance) | API tokens, Notifications, Platform settings, Assistant settings, Audit logs |
+| [Account](#account) | Assistant, when it is turned on for administrators |
 
 ## Observe
 
@@ -142,6 +143,12 @@ telemetry, observability, DNS lifecycle, revision history, rate limits, edge
 runtime, origin safety, and proxy defaults. Each group saves with
 its own button and is audited. See [Platform settings](../reference/platform-settings.md).
 
+### Assistant settings
+
+The endpoint, model, role switches, and limits of the optional assistant. Test
+the saved connection here before you enable it. See
+[Turn on the assistant](assistant.md#turn-it-on).
+
 ### Audit logs
 
 A record of who did what and when: the actor, the subject, the time, and the IP
@@ -152,6 +159,14 @@ address. Use it to answer "who changed this?".
 A short wizard that appears only on a fresh install that has one administrator.
 It walks through the platform settings and shows every default. After you finish
 or skip it, it disappears.
+
+## Account
+
+### Assistant
+
+Ask about the documentation, a domain, or platform health. It appears only when
+**Enable assistant** and **Allow administrators** are both on. See
+[Assistant](assistant.md#ask).
 
 ## Where to go next
 
