@@ -100,6 +100,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::post('/domains/{domain}/disable', [DomainController::class, 'disable'])->middleware('idempotent');
     Route::delete('/domains/{domain}', [DomainController::class, 'destroy'])->middleware('idempotent');
     Route::get('/domains/{domain}/status', [DomainLifecycleController::class, 'status']);
+    Route::get('/domains/{domain}/delivery-status', [DomainController::class, 'deliveryStatus']);
     Route::post('/domains/{domain}/verify-nameservers', [DomainLifecycleController::class, 'verify'])->middleware('idempotent');
     Route::post('/domains/{domain}/activate', [DomainLifecycleController::class, 'activate'])->middleware('idempotent');
     Route::get('/domains/{domain}/dns/records', [DnsRecordController::class, 'index']);

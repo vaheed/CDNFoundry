@@ -60,6 +60,7 @@ for authentication, pagination, response, and retry behaviour.
 | `POST` | `/domains/{domain}/cache/purge` | Required | Supported | `post.domains.domain.cache.purge` |
 | `GET` | `/domains/{domain}/cache` | Required | No | `get.domains.domain.cache` |
 | `PATCH` | `/domains/{domain}/cache` | Required | Supported | `patch.domains.domain.cache` |
+| `GET` | `/domains/{domain}/delivery-status` | Required | No | `get.domains.domain.delivery-status` |
 | `GET` | `/domains/{domain}/deployment` | Required | No | `get.domains.domain.deployment` |
 | `POST` | `/domains/{domain}/deploy` | Required | Supported | `post.domains.domain.deploy` |
 | `POST` | `/domains/{domain}/disable` | Required | Supported | `post.domains.domain.disable` |
