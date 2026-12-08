@@ -82,10 +82,12 @@ and security settings remain functional.
 - **Thresholds:** [version 1](operations/security-acceptance-thresholds.md), confirmed by the owner on 8 December 2026.
 - **Inspection coverage:** XML and malformed XML and JSON bodies are now in the real-runtime body qualification.
 - **Baseline:** [measured again on 8 December 2026](operations/waf-verification-baseline.md#rerun-2026-12-08); detection did not
-  regress. The thresholds ask for cost at a fixed 100 requests per second, and the matrix measures at saturation without an
-  uncached GET, so that measurement still has to be added before an engine is judged.
-- **Open:** build audit write-up, the fixed-rate and uncached measurements, and bottleneck work. The known bottleneck is the
-  second scoring pass for log-only rules.
+  regress. [Cost at a fixed rate](operations/waf-verification-baseline.md#fixed-rate), including cache misses, is recorded.
+- **Audit:** [build and decision audit](operations/waf-verification-baseline.md#audit).
+- **Bottleneck:** the second scoring pass now runs only when a log-only rule matched
+  ([measured](operations/waf-verification-baseline.md#log-only-single-pass)).
+- **Open:** several domains in one latency run beyond the 20 hostnames used, and the gate record. A 1 MiB body still
+  completes no request at saturation on Observe or Recommended.
 
 ### Completion gate {#stage-1-completion-gate}
 

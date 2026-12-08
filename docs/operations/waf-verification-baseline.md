@@ -184,6 +184,50 @@ conditions or the build and is not an improvement to claim. The host also ran th
 build and a few test requests overlapped the latency runs. A 1 MiB body still completes no request on Observe or
 Recommended, and log-only rules still double the cost.
 
+## Cost at a fixed rate {#fixed-rate}
+
+Measured on 8 December 2026 with `waf_latency_matrix.py --rate`, which sends request `i` at `i / rate` seconds whatever the
+earlier ones did and counts latency from that moment. One cell with 1 CPU, bodies as above; `Miss` is the cached GET with
+the cache off. CPU per request and latency P95 / P99 at 100 requests per second:
+
+| Profile | Cached GET | Miss | 4 KiB POST |
+| --- | --- | --- | --- |
+| Off | 1.3 ms, 4 / 5 ms | 2.8 ms, 7 / 9 ms | 2.9 ms, 7 / 9 ms |
+| Observe | 7.5 ms, 33 / 59 ms | 8.2 ms, 73 / 131 ms | 9.8 ms, 195 / 245 ms |
+| Recommended | 7.1 ms, 30 / 54 ms | 8.3 ms, 84 / 142 ms | 9.7 ms, 159 / 185 ms |
+| High | 8.4 ms, 76 / 109 ms | 9.3 ms, 187 / 297 ms | 10.1 ms, 603 / 640 ms |
+
+With a 4 KiB body the inspecting profiles need almost the whole CPU at this rate, so their latency includes queueing. At
+40 requests per second the same 4 KiB case has a P95 / P99 of 117 / 257 ms (Observe), 80 / 171 ms (Recommended), and
+330 / 459 ms (High), with a CPU cost of 18 to 23 ms per request. CPU per request is therefore not the same at the two
+rates, and the difference is not explained.
+
+## Log-only rules after the single pass {#log-only-single-pass}
+
+The cell now runs the second scoring pass only when a log-only rule matched the request. Every rule that adds points names
+itself in the first pass, so when none of the log-only rules is named, leaving them out cannot change the score. Cached GET
+at saturation on Recommended, median of three runs:
+
+| Case | Before | After |
+| --- | --- | --- |
+| No log-only rules | 2.2 ms CPU, 450 requests per second | 2.3 ms, 427 |
+| Ten log-only rules | 4.7 ms CPU, 214 requests per second | 3.1 ms, 326 |
+
+Ten log-only rules still cost about a third more than none (runs from 2.7 to 3.2 ms); that remainder is not explained.
+
+## Build and decision audit {#audit}
+
+Read on 8 December 2026.
+
+| Area | Finding |
+| --- | --- |
+| Build | The base image is pinned by digest; ModSecurity, its Nginx connector, the rule set and Brotli by commit; the OpenResty source by checksum. Alpine packages are pinned by minimum version only. ModSecurity gets a one-line include fix. |
+| Pins | The image records the rule set and engine commits it was built from. A contract test ties them to the control plane's pins, cells report them, and `CellRulesetDiffers` fires on a difference. |
+| Rule catalog | All 286 rules that add anomaly points are in the catalog and name themselves in a score, with nothing extra. `managed_waf.py` now fails if either stops being true; before, nothing checked it. |
+| Scoring and fallback | A loopback listener with 200 ms connect and 2 s read timeouts. When it fails, the inline engine inspects with unadjusted rules and `WafScoringFailing` counts it. A body too large, unreadable or encoded is refused in a blocking profile. |
+| Configuration delivery | Each artifact's checksum, kind, domain and revision are signed with Ed25519, and the agent verifies them before activation. |
+| Pool capability | Placement requires a WAF-capable pool, and removing the capability is refused while domains depend on it. The capability is the operator's statement: the pool's release label is not compared with anything. Cell reports and the rule set alert are what check it. |
+
 ## Limits of this baseline
 
 - A development host and a generated clean corpus. Neither is a statement about production traffic, and none of the rates above is an SLO.

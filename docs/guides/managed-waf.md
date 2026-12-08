@@ -157,7 +157,7 @@ inside the image, and cells never download rules.
 
 Log only is exact about whether a rule matched, not about which one. The event
 says that a log-only rule matched on a request; the domain knows which rules it
-listed. A domain with log-only rules is scored twice per request.
+listed. A request that one of the log-only rules matches is scored twice; other requests are scored once.
 
 ::: warning What changed for inspection
 A request normally has one scoring pass with the domain's adjustments applied.
