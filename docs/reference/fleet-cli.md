@@ -450,6 +450,7 @@ Return nodes to the previous release and config.
 | --- | --- |
 | `--node` `NODE` | repeatable; default is the whole fleet |
 | `--request` `REQUEST` | Update request to mark as rolled back; only with a whole-fleet rollback |
+| `--canary` | Abandon a held canary update: return only that host |
 
 ## rotate-secret
 
@@ -591,6 +592,8 @@ Show, then apply, a rolling upgrade to a signed release manifest.
 | `--request` `REQUEST` | Update request from the Admin panel that this upgrade answers; its outcome is reported back. Needs --image |
 | `--component` `COMPONENT` | Update only this component of the running release. Needs --image (one of `managed_waf`, `upload_scanner`) |
 | `--image` `IMAGE` | Digest-pinned image of the component to update (repository@sha256:...) |
+| `--canary` `CANARY` | Update only this edge host and stop; run the same command without --canary to promote the update |
+| `--image-archive` `IMAGE_ARCHIVE` | `docker save` archive to load on hosts that cannot reach a registry; repeatable |
 
 ## validate
 
