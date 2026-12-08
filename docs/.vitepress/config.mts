@@ -269,6 +269,7 @@ const reference = [
     text: 'API reference',
     items: [
       { text: 'API conventions', link: '/reference/api/' },
+      { text: 'Walkthrough', link: '/reference/api/walkthrough' },
       { text: 'Endpoint catalog', link: '/reference/api/endpoints' },
       { text: 'Edge-agent API', link: '/reference/api/edge-agent' },
       { text: 'Errors', link: '/reference/api/errors' }
