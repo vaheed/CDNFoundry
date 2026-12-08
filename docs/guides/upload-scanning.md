@@ -61,7 +61,7 @@ An edge cell does not buffer more than 8 MiB of a request body, so larger upload
 | Status | Reason | Cause |
 | --- | --- | --- |
 | 403 | `upload_blocked` | The scanner found a threat, or the file breaks your policy |
-| 415 | `upload_unsupported` | The upload cannot be judged: a compressed request body, a malformed multipart body, a part of a resumable or chunked upload, or an archive that is encrypted or past the scanner's limits |
+| 415 | `upload_unsupported` | The upload cannot be judged: a compressed request body, a malformed multipart body, a part of a resumable or chunked upload, an archive that is encrypted or past the scanner's limits, or a zip that declares it expands to more than 100 times its size (once past 4 MiB) |
 | 503 | `upload_scan_unavailable` | The scanner is stopped, busy, or too slow |
 
 A cell runs at most 8 scans at once, and 4 for one domain. A request without a file is forwarded even when the scanner is

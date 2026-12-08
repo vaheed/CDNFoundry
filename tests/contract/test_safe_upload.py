@@ -3,11 +3,13 @@
 Real OpenResty cosockets and a real ClamAV daemon are qualified in tests/e2e/safe_upload.py.
 """
 
+import io
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODULE = ROOT / "docker/openresty"
@@ -28,7 +30,7 @@ def lua(value) -> str:
         return str(value)
     if isinstance(value, (str, bytes)):
         data = value.encode() if isinstance(value, str) else value
-        return '"' + "".join("\\%d" % byte for byte in data) + '"' if len(data) < 4000 else "string.rep(%s, %d)" % (lua(data[:1]), len(data))
+        return '"' + "".join("\\%d" % byte for byte in data) + '"' if len(data) < 4000 or len(set(data)) > 1 else "string.rep(%s, %d)" % (lua(data[:1]), len(data))
     if isinstance(value, list):
         return "{" + ",".join(lua(item) for item in value) + "}"
     return "{" + ",".join("[%s]=%s" % (lua(key), lua(item)) for key, item in value.items()) + "}"
@@ -88,6 +90,20 @@ io.write(verdict, "\\n", reason, "\\n", table.concat(sent))
         self.assert_verdict(("failed", "scanner_error"), body, reply="INSTREAM size limit exceeded. ERROR")
         self.assert_verdict(("timed_out", "scanner_timeout"), body, reply=None)
         self.assert_verdict(("failed", "scanner_unavailable"), body, connect_error="connection refused")
+
+    def test_an_archive_that_expands_too_far_is_not_sent_to_the_scanner(self):
+        def zipped(size: int) -> bytes:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as handle:
+                handle.writestr("zeros.bin", b"\0" * size)
+            return buffer.getvalue()
+
+        limits = {"max_file_bytes": 100000, "max_total_bytes": 200000}
+        verdict, reason, sent = self.inspect(form(part("z.zip", zipped(6 * 1048576))), **limits)
+        self.assertEqual((verdict, reason, sent), ("unsupported", "archive_limit", b""))
+        # Small archives may compress as well as they like, and a damaged one is left to the scanner.
+        self.assert_verdict(("allowed", "clean"), form(part("z.zip", zipped(1048576))), **limits)
+        self.assert_verdict(("allowed", "clean"), form(part("z.zip", zipped(6 * 1048576)[:-10])), **limits)
 
     def test_every_file_must_be_clean(self):
         verdict, _, sent = self.inspect(form(part("a.txt", b"one"), part("b.txt", b"two")))

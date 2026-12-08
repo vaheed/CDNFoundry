@@ -44,6 +44,14 @@ def archive(name: str, data: bytes) -> bytes:
     return buffer.getvalue()
 
 
+def encrypted(data: bytes) -> bytes:
+    """A zip whose one entry is marked as encrypted, in both its local header and the central directory."""
+    marked = bytearray(archive("secret.txt", data))
+    marked[6] |= 1
+    marked[marked.index(b"PK\x01\x02") + 8] |= 1
+    return bytes(marked)
+
+
 def upload(ip: str, hostname: str, data: bytes, *, protocol: str = "http1", content_type: str = BOUNDARY, path: str = "/upload", headers: tuple = ()):
     marker = uuid.uuid4().hex[:10]
     result = body.send(ip, hostname, marker, method="POST", body=data, protocol=protocol, content_type=content_type, headers=headers, prefix=path)
@@ -167,6 +175,8 @@ def qualify(temporary: pathlib.Path) -> None:
     for level in range(12):
         nested = archive(f"level-{level}.zip", nested)
     refused(form(("deep.zip", nested)), 415, "upload_unsupported", "archive nested past the limit")
+    refused(form(("zeros.zip", archive("zeros.bin", b"\0" * 20 * 1048576))), 415, "upload_unsupported", "archive expanding past the ratio")
+    refused(form(("locked.zip", encrypted(b"hidden"))), 415, "upload_unsupported", "encrypted archive")
     refused(form(("a.txt", b"x"))[:-8], 415, "upload_unsupported", "multipart without its closing delimiter")
     refused(form(("a.txt", b"x")), 415, "upload_unsupported", "resumable part", headers=("Content-Range: bytes 0-0/10",))
     refused(b"\x1f\x8b\x08\x00junk", 415, "upload_unsupported", "compressed body", headers=("Content-Encoding: gzip",))

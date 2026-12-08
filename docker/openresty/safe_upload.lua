@@ -194,6 +194,39 @@ function M.judge(files, policy)
     return nil
 end
 
+-- An archive may expand to this many times its own size, once it is past the floor.
+local MAX_EXPANSION_RATIO, EXPANSION_FLOOR_BYTES = 100, 4 * 1048576
+
+-- What a zip says it expands to, from its central directory. Nil for anything that is not a readable zip: clamd judges
+-- those, and it enforces its own size limits whatever a zip declares.
+local function declared_expansion(data)
+    local record, from = nil, math.max(1, #data - 65557)
+    while true do
+        local found = data:find("PK\5\6", from, true)
+        if not found then break end
+        record, from = found, found + 1
+    end
+    if not record or record + 21 > #data then return nil end
+    local function number(offset, size)
+        local value = 0
+        for index = size - 1, 0, -1 do value = value * 256 + data:byte(offset + index) end
+        return value
+    end
+    local entries, offset, total = number(record + 10, 2), number(record + 16, 4) + 1, 0
+    for _ = 1, math.min(entries, 2000) do
+        if offset + 45 > #data or data:sub(offset, offset + 3) ~= "PK\1\2" then return nil end
+        total = total + number(offset + 24, 4)
+        offset = offset + 46 + number(offset + 28, 2) + number(offset + 30, 2) + number(offset + 32, 2)
+    end
+    return total
+end
+
+function M.expands_too_far(data)
+    if data:sub(1, 4) ~= "PK\3\4" then return false end
+    local total = declared_expansion(data)
+    return total ~= nil and total > EXPANSION_FLOOR_BYTES and total > MAX_EXPANSION_RATIO * #data
+end
+
 local function length_prefix(size)
     return string.char(math.floor(size / 16777216) % 256, math.floor(size / 65536) % 256, math.floor(size / 256) % 256, size % 256)
 end
@@ -249,6 +282,9 @@ function M.inspect(request, policy, scanner)
     if #files == 0 then return "skipped", "no_file" end
     local reason = M.judge(files, policy)
     if reason then return "blocked", reason end
+    for _, file in ipairs(files) do
+        if M.expands_too_far(file.data) then return "unsupported", "archive_limit" end
+    end
     for _, file in ipairs(files) do
         local socket, err = scanner()
         if not socket then
