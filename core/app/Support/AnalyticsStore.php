@@ -108,8 +108,7 @@ final class AnalyticsStore
 
     /**
      * Return the bounded hourly evidence used by the administrator operations
-     * overview. Percentile latency is intentionally absent because the current
-     * aggregate schema stores only a latency sum and sample count.
+     * overview. Percentile latency is read by responseTimes().
      *
      * @return array<int, array<string, mixed>>
      */
@@ -230,6 +229,92 @@ final class AnalyticsStore
             ],
             default => throw ValidationException::withMessages(['view' => 'The analytics view is invalid.']),
         };
+    }
+
+    /** Breakdowns of response time and the event columns each one groups by. */
+    public const RESPONSE_TIME_DIMENSIONS = ['hostname' => ['hostname'], 'path' => ['hostname', 'path'], 'country' => ['country'], 'edge' => ['edge_id']];
+
+    /** Most groups one response time breakdown returns. */
+    public const RESPONSE_TIME_ROWS = 100;
+
+    /**
+     * P50, P95, and P99 of total and origin response time with the requests each was measured on. Without a breakdown the
+     * answer is one row for the whole scope. Paths are read from raw events, so that range is at most 24 hours; everything
+     * else comes from the rollup percentile states.
+     *
+     * A total time is recorded only where the event also carries the protocol: the collector stores 0 for a missing timing,
+     * which a sub-millisecond response also has. A missing origin time is null and never enters the origin states.
+     *
+     * @param  Domain|array<int, Domain>|null  $domain
+     * @param  'total'|'origin'  $order  the measure that ranks the groups; groups without a sample of it are left out
+     * @return list<array<string, int|string|null>>
+     */
+    public function responseTimes(Domain|array|null $domain, array $range, ?string $by = null, string $order = 'total', ?string $edgeId = null): array
+    {
+        $keys = $by === null ? [] : (self::RESPONSE_TIME_DIMENSIONS[$by] ?? throw ValidationException::withMessages(['by' => 'The response time breakdown is invalid.']));
+        $order = $order === 'origin' ? 'origin' : 'total';
+        $scope = $this->edgeScope($domain);
+        $parameters = $this->parameters($range, $domain);
+        if ($edgeId !== null) {
+            $scope .= ' AND edge_id = {edge_id:String}';
+            $parameters['edge_id'] = $edgeId;
+        }
+        $levels = '(0.5, 0.95, 0.99)';
+        if ($by === 'path') {
+            if ($range['from']->diffInSeconds($range['to']) > self::RAW_MAX_HOURS * 3600) {
+                throw ValidationException::withMessages(['from' => 'Path ranges must be no longer than 24 hours.']);
+            }
+            $measures = "countIf(server_protocol != '') AS total_requests, quantilesTDigestIf{$levels}(request_time_ms, server_protocol != '') AS total_quantiles, "
+                ."countIf(origin_latency_ms IS NOT NULL) AS origin_requests, quantilesTDigestIf{$levels}(ifNull(origin_latency_ms, 0), origin_latency_ms IS NOT NULL) AS origin_quantiles";
+            $source = "cdnf.edge_events WHERE {$scope} AND event_type != 'tls' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+        } else {
+            $measures = "sumIf(requests, protocol != '') AS total_requests, quantilesTDigestMergeIf{$levels}(edge_latency_q, protocol != '') AS total_quantiles, "
+                ."sum(origin_latency_samples) AS origin_requests, quantilesTDigestMerge{$levels}(origin_latency_q) AS origin_quantiles";
+            [$source, $days] = $this->responseTimeRollup($scope, $range, $keys);
+            $parameters = [...$parameters, ...$days];
+        }
+        $columns = implode(', ', $keys);
+        $grouping = $by === null ? '' : " GROUP BY {$columns} HAVING {$order}_requests > 0 ORDER BY {$order}_requests DESC, {$columns} LIMIT ".self::RESPONSE_TIME_ROWS;
+        $rows = $this->query('SELECT '.($by === null ? '' : "{$columns}, ")."{$measures} FROM {$source}{$grouping}", $parameters);
+
+        return array_map(function (array $row) use ($keys): array {
+            $result = array_intersect_key($row, array_flip($keys));
+            foreach (['total', 'origin'] as $measure) {
+                $requests = (int) ($row["{$measure}_requests"] ?? 0);
+                $result["{$measure}_requests"] = $requests;
+                foreach (['p50', 'p95', 'p99'] as $index => $percentile) {
+                    $value = $row["{$measure}_quantiles"][$index] ?? null;
+                    $result["{$measure}_{$percentile}_ms"] = $requests > 0 && is_numeric($value) ? (int) round((float) $value) : null;
+                }
+            }
+
+            return $result;
+        }, $rows);
+    }
+
+    /**
+     * The hourly rollup holds the whole range. Past two days the whole UTC days in the middle come from the daily rollup,
+     * which has the same states and up to 24 times fewer rows, so both ends keep the hourly boundaries.
+     *
+     * @param  list<string>  $keys
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function responseTimeRollup(string $scope, array $range, array $keys): array
+    {
+        $within = 'interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}';
+        if ($range['from']->diffInSeconds($range['to']) <= 2 * 86400) {
+            return ["cdnf.edge_traffic_hourly WHERE {$scope} AND {$within}", []];
+        }
+        $from = $range['from']->utc();
+        $firstDay = $from->equalTo($from->startOfDay()) ? $from : $from->startOfDay()->addDay();
+        $columns = implode(', ', [...$keys, 'protocol', 'requests', 'origin_latency_samples', 'edge_latency_q', 'origin_latency_q']);
+        $days = 'interval_start >= {first_day:DateTime} AND interval_start < {last_day:DateTime}';
+
+        return [
+            "(SELECT {$columns} FROM cdnf.edge_traffic_hourly WHERE {$scope} AND {$within} AND NOT ({$days}) "
+                ."UNION ALL SELECT {$columns} FROM cdnf.edge_traffic_daily WHERE {$scope} AND {$days})",
+            ['first_day' => $firstDay->format('Y-m-d H:i:s'), 'last_day' => $range['to']->utc()->startOfDay()->format('Y-m-d H:i:s')],
+        ];
     }
 
     public function topUrls(Domain|array $domain, array $range): array
