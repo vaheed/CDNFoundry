@@ -165,6 +165,9 @@ def main() -> None:
             passed = [row for row in balanced if row["status"] == 200]
             assert passed and all(row["waf_action"] == "pass" and row["waf_rule_id"] == 0 for row in passed), balanced[:3]
             assert not any(row["waf_action"] == "inspect" for row in balanced)
+            # Every inspected request names the rule set and engine that judged it; an uninspected one names none.
+            assert all(re.fullmatch(r"crs [0-9a-f]{12} modsecurity [0-9a-f]{12}", row["waf_engine"]) for row in blocks + passed), balanced[:3]
+            assert all(json.loads(line)["waf_engine"] == "" for line in logs.splitlines() if line.startswith("{") and '"waf_profile":"off"' in line)
             assert "---A--" in logs and "---H--" in logs and "---Z--" in logs
             assert '"waf_exclusion_id":0' in logs and '"waf_exclusion_id":7' not in logs and '"waf_body_limit":"exceeded"' in logs
             leaked = [line for line in logs.splitlines() if not line.startswith("{") and ("alert(1)" in line or '{"broken":' in line)]
