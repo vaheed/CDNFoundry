@@ -353,9 +353,9 @@ Administrators already have these views on Telemetry.
   origin and security.
 - [ ] A chart of outcomes (blocked, served from cache, served by origin) that narrows the range.
 - [ ] Rows that expand to every stored field the viewer may see, a column picker, and cursor paging.
-- [ ] A Live switch that reads new rows from ClickHouse every few seconds, shows at most 100 per refresh and says when
-  more matched, stops after ten minutes or when the tab is hidden, and is limited per user.
 - [ ] The log APIs accept the same typed filters.
+
+The page has no live mode (owner, 9 December 2026). Anyone who needs a live stream uses log push.
 
 ### Comparison and alerts
 
