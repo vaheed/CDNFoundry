@@ -68,7 +68,7 @@ and security settings remain functional.
 - [ ] Reuse existing telemetry and deployment paths. Preserve bounded redaction, cache behavior, origin validation and last-known-good artifacts.
 - [ ] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
 - [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
-- [ ] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
+- [x] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
 - [x] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
 - [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
 
@@ -79,8 +79,7 @@ and security settings remain functional.
   edges acknowledged, and then reported `succeeded`. The development fleet is small, so behavior under a large backlog is
   covered by the queue-lane test, not by load.
 - **Verdict contract:** [Security verdicts](reference/security-verdicts.md), with a contract test.
-- **Thresholds:** [version 1](operations/security-acceptance-thresholds.md) is written. The numbers are proposals that await the
-  owner's confirmation, so the item stays open.
+- **Thresholds:** [version 1](operations/security-acceptance-thresholds.md), confirmed by the owner on 8 December 2026.
 - **Inspection coverage:** XML and malformed XML and JSON bodies are now in the real-runtime body qualification.
 - **Open:** build audit write-up, a fresh baseline measurement and any bottleneck work. The
   [26 November 2026 baseline](operations/waf-verification-baseline.md) predates these thresholds.
@@ -92,8 +91,8 @@ and security settings remain functional.
 ## Stage 2: Machine Learning WAF
 
 **Status, 8 December 2026:** no go or no-go yet. The [source review](operations/ml-waf-feasibility.md) is recorded; building
-the Attachment against the pinned runtime and running the agent in isolation are still to do, and the build needs the owner's
-permission in the development session. Stages 3 and 4 wait for this decision.
+the Attachment against the pinned runtime and running the agent in isolation are still to do. The owner allowed both on an
+isolated development network. Stages 3 and 4 wait for this decision.
 
 Start with a time-boxed feasibility check and record a go or no-go decision before further integration. It is a no-go if the
 Attachment cannot be built against the pinned runtime, the agent needs a cloud connection or unrestricted host IPC, the model

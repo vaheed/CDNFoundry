@@ -59,4 +59,4 @@ per second so that latency is not queueing.
 
 | Version | Change | Reason | Approved by |
 | --- | --- | --- | --- |
-| 1 | First set | Set before engine work, from the 2026-11-26 baseline | Awaiting owner confirmation |
+| 1 | First set | Set before engine work, from the 2026-11-26 baseline | Owner, 8 December 2026 |
