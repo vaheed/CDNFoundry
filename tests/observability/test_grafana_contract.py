@@ -311,6 +311,17 @@ class GrafanaContractTest(unittest.TestCase):
                 follows = any(re.search(r"[\$\{]\{?" + name + r"\b", queries) for name in filters)
                 self.assertTrue(follows or "fleet-wide" in panel.get("description", "").lower(), f"{uid}/{panel['title']}: it ignores every scope filter and does not say so")
 
+    def test_a_single_share_or_percentile_of_traffic_is_not_read_from_five_minute_rates(self) -> None:
+        """A quiet five minutes has nothing to divide, so the stat would read empty while ClickHouse holds the range."""
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                if panel["type"] != "stat":
+                    continue
+                for target in targets(panel):
+                    expression = target.get("expr", "")
+                    if re.search(r"cdnf:(edge|dns)_\w+:rate5m", expression):
+                        self.assertNotRegex(expression, r"histogram_quantile|/", f"{uid}/{panel['title']}")
+
     def test_no_panel_turns_an_absent_series_into_zero(self) -> None:
         """`or vector(0)` shows 0 for a source that is not reporting. A panel keeps a zero only while its source exists:
         `or (0 * max(<source>))` is 0 when the source reports and has no value when it does not."""

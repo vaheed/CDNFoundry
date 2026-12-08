@@ -1638,14 +1638,14 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No reports yet"
                 }
               },
               "type": "special"
             }
           ],
           "min": 0,
-          "noValue": "No matching records",
+          "noValue": "No reports yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1712,13 +1712,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No report yet"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No report yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [

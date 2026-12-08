@@ -1,10 +1,10 @@
 {
   "model": {
     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clickhouse"
     },
-    "description": "Share of DNS answers that are SERVFAIL. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
+    "description": "Share of DNS answers that are SERVFAIL over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
     "fieldConfig": {
       "defaults": {
         "color": {
@@ -17,13 +17,13 @@
               "match": "null+nan",
               "result": {
                 "color": "text",
-                "text": "Not reporting"
+                "text": "No queries"
               }
             },
             "type": "special"
           }
         ],
-        "noValue": "Not reporting",
+        "noValue": "No queries",
         "thresholds": {
           "mode": "absolute",
           "steps": [
@@ -62,13 +62,13 @@
     "targets": [
       {
         "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
         },
-        "expr": "100 * sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\",rcode=\"SERVFAIL\"}) / sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\"})",
-        "instant": true,
-        "legendFormat": "servfail",
-        "range": false,
+        "editorType": "sql",
+        "format": 1,
+        "queryType": "table",
+        "rawSql": "SELECT 100 * sumIf(queries, rcode = 'SERVFAIL') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)",
         "refId": "A"
       }
     ],

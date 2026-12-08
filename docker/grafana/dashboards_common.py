@@ -1,7 +1,7 @@
 """Query fragments shared by the dashboard definitions."""
 from __future__ import annotations
 
-from dashboard_lib import SeriesSQL, traffic_sql
+from dashboard_lib import SeriesSQL, ch, traffic_sql
 
 S = 'region=~"$region",pop=~"$pop",edge=~"$edge"'
 SP = 'region=~"$region",pop=~"$pop"'
@@ -13,22 +13,33 @@ def req(extra: str = "") -> str:
 
 RPS = f"sum({req()})"
 BYTES = f"8 * sum(cdnf:edge_bytes_sent:rate5m{{{S}}})"
-ERR_PCT = f'100 * sum({req(",status_class=\"5xx\"")}) / sum({req()})'
-HIT_PCT = f'100 * sum({req(",cache_status=\"HIT\"")}) / sum({req()})'
-P95_MS = f"1000 * histogram_quantile(0.95, sum by (le) (cdnf:edge_latency_bucket:rate5m{{{S}}}))"
-P50_MS = f"1000 * histogram_quantile(0.5, sum by (le) (cdnf:edge_latency_bucket:rate5m{{{S}}}))"
-ORIGIN_P95_MS = f"1000 * histogram_quantile(0.95, sum by (le) (cdnf:edge_origin_latency_bucket:rate5m{{{S}}}))"
 DNS_QPS = f"sum(cdnf:dns_queries:rate5m{{{SP}}})"
 FIRING = 'count(ALERTS{alertstate="firing",alertname!="Watchdog"}) or (0 * max(up))'
 
-# ClickHouse: a share of requests, a quantile, and a rate, over the rollup that fits the selected range.
+# ClickHouse: a share of requests, a quantile, and a rate, over the rollup that fits the selected range. A single share or
+# percentile is read here, not from the 5-minute Prometheus rates, which have nothing to divide in a quiet spell.
 CH_REQUESTS = "sum(requests)"
 CH_ERR_PCT = "100 * sumIf(requests, status >= 500) / nullIf(sum(requests), 0)"
 CH_HIT_PCT = "100 * sumIf(requests, cache_status = 'HIT') / nullIf(sum(requests), 0)"
+CH_P50 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(edge_latency_q)[1]"
 CH_P95 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(edge_latency_q)[2]"
 CH_ORIGIN_P95 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2]"
 CH_TTFB_P95 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(ttfb_q)[2]"
 CH_BYTES = "sum(bytes_sent)"
+CH_ORIGIN_RATIO = f"{CH_ORIGIN_P95} / nullIf({CH_P95}, 0)"
+CH_ORIGIN_FAIL_PCT = "100 * sum(origin_errors) / nullIf(sumIf(requests, cache_status NOT IN ('HIT', 'NONE')), 0)"
+
+
+def over_range(measure: str) -> dict:
+    """One figure for the selected range, for a stat panel."""
+    return ch(traffic_sql(f"{measure} AS value"), table=True)
+
+
+def dns_share(rcode: str) -> dict:
+    """The share of DNS answers with one response code. The 1-minute DNS rollup keeps 48 hours."""
+    return ch(f"SELECT 100 * sumIf(queries, rcode = '{rcode}') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m "
+              "WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime "
+              "AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)", table=True)
 
 
 def top(dim: str, measure: str, alias: str, *, limit: int = 10, where: str = "", hostname: bool = False, coarse: bool = False) -> str:

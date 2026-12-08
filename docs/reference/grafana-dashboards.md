@@ -34,16 +34,16 @@ Refreshes every 10s.
 | Paused | Fleet rollouts paused on a safety threshold. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Requests | Requests per second across the selected PoPs. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Bandwidth | Bits per second sent to clients, headers included. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| 5xx ratio | Share of responses that are server errors. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Cache hit | Share of requests served from cache. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Edge p95 | 95th percentile time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Origin p95 | 95th percentile time an origin takes to answer. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| 5xx ratio | Share of responses that are server errors over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Cache hit | Share of requests served from cache over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Edge p95 | 95th percentile time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Origin p95 | 95th percentile time an origin takes to answer over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Requests by status class | Requests per second across the selected PoPs, split by response class. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Edge p95 by PoP | 95th percentile time to serve a request, per PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | PoPs | Each PoP with its traffic, 5xx ratio, and heartbeat age. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Requests by PoP | Requests per second for each PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | DNS queries | Authoritative queries per second. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
-| SERVFAIL ratio | Share of DNS answers that are SERVFAIL. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
+| SERVFAIL ratio | Share of DNS answers that are SERVFAIL over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | DNS answers by code | Queries per second by response code. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Events dropped | Telemetry events Vector dropped in the last 5 minutes. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Delivery errors | Telemetry delivery errors in the last 5 minutes. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
@@ -61,12 +61,12 @@ Refreshes every 30s.
 
 | Panel | What it shows |
 | --- | --- |
-| Hit ratio (requests) | Share of requests served from cache. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| Hit ratio (requests) | Share of requests served from cache over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Hit ratio (bytes) | Share of bytes served from cache. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Egress saved | Bytes sent from cache instead of fetched from an origin. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Purge pending age | Age of the oldest purge not yet applied on every PoP. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Cache status mix | Requests per second by cache status. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Hit ratio over time | Requests served from cache, as a share of all requests. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| Hit ratio over time | Requests served from cache, as a share of all requests. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Cache fill by PoP | How full the cache volume of each cell is. Follows the pop filter; does not follow region, edge, pool, domain, hostname. |
 | Purge volume | Cache purge requests per hour over the last 7 days, whatever range the dashboard shows. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Purge propagation time | Longest time a purge took to apply on every PoP, over the last hour. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
@@ -81,7 +81,7 @@ Refreshes every 30s.
 | Panel | What it shows |
 | --- | --- |
 | Queries | Authoritative queries per second. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
-| SERVFAIL ratio | Share of DNS answers that are SERVFAIL. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
+| SERVFAIL ratio | Share of DNS answers that are SERVFAIL over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Backends up | DNSdist backends marked up. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Serial pending age | Age of the oldest DNS deployment that has not reached its desired serial. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Queries by response code | Queries per second by response code. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
@@ -100,9 +100,9 @@ Refreshes every 30s.
 
 | Panel | What it shows |
 | --- | --- |
-| Edge p50 | Median time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Edge p95 | 95th percentile time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Origin p95 vs edge p95 | The origin p95 divided by the edge p95. Above 1 means the origins are slower than the edge answers, which is expected when most requests are cache hits. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| Edge p50 | Median time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Edge p95 | 95th percentile time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Origin p95 vs edge p95 | The origin p95 divided by the edge p95. Above 1 means the origins are slower than the edge answers, which is expected when most requests are cache hits. Read over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | TTFB p95 | 95th percentile time for an origin to send its first byte. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Edge latency by PoP | 95th percentile edge time per PoP. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Edge latency by protocol | 95th percentile edge time per HTTP version. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
@@ -119,10 +119,10 @@ Refreshes every 30s.
 | --- | --- |
 | Requests | Requests per second across the selected PoPs. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Bandwidth | Bits per second sent to clients, headers included. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| 5xx ratio | Share of responses that are server errors. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Cache hit | Share of requests served from cache. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Edge p95 | 95th percentile time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Origin p95 | 95th percentile time an origin takes to answer. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| 5xx ratio | Share of responses that are server errors over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Cache hit | Share of requests served from cache over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Edge p95 | 95th percentile time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Origin p95 | 95th percentile time an origin takes to answer over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Requests by region | Requests per second by region. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Requests by PoP | Requests per second for each PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Bandwidth by PoP | Bits per second sent to clients, per PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
@@ -144,15 +144,15 @@ Refreshes every 10s.
 | --- | --- |
 | Requests | Requests per second across all PoPs. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Bandwidth | Bits per second sent to clients. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| 5xx ratio | Share of responses that are server errors. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Cache hit | Share of requests served from cache. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Edge p95 | 95th percentile time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| 5xx ratio | Share of responses that are server errors over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Cache hit | Share of requests served from cache over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Edge p95 | 95th percentile time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Alerts | Alerts firing now. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | PoPs by health | Every enabled PoP by country, green when its heartbeat is fresh and red when it is not. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Probe results | The latest result of every synthetic probe, per PoP and IP version. 1 is up, 0 is down. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Alerts | Every firing alert with how long it has been firing. The full table with team, severity, and dashboard is on Now. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Requests by status class | Requests per second across the selected PoPs, split by response class. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| 5xx and p95 | 5xx ratio and edge p95 on one axis pair. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| 5xx and p95 | 5xx ratio and edge p95 on one axis pair. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 
 ### Origin health
 
@@ -162,9 +162,9 @@ Refreshes every 30s.
 
 | Panel | What it shows |
 | --- | --- |
-| Origin p95 | 95th percentile origin response time. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| Origin p95 | 95th percentile origin response time over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Origin failures | Origin failures per second. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Failure ratio | Share of origin requests that failed. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| Failure ratio | Share of origin requests that failed over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Failover events (1h) | Requests that moved to a backup origin in the last 1 hour (not the dashboard range). Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Origin latency percentiles | Median, 95th, and 99th percentile origin response time. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Origin failures | Origin failures per second by PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
@@ -183,10 +183,10 @@ Refreshes every 30s.
 | --- | --- |
 | Requests | Requests per second across the selected PoPs. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
 | Bandwidth | Bits per second sent to clients, headers included. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| 5xx ratio | Share of responses that are server errors. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Cache hit | Share of requests served from cache. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Edge p95 | 95th percentile time to serve a request. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Origin p95 | 95th percentile time an origin takes to answer. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
+| 5xx ratio | Share of responses that are server errors over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Cache hit | Share of requests served from cache over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Edge p95 | 95th percentile time to serve a request over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Origin p95 | 95th percentile time an origin takes to answer over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Ready gateways | Gateways that are ready in the selected PoPs. Follows the pop filter; does not follow region, edge, pool, domain, hostname. |
 | Active connections | Connections the gateways hold now. Follows the pop filter; does not follow region, edge, pool, domain, hostname. |
 | Rejected connections | Connections the gateways refused, per second. Follows the pop filter; does not follow region, edge, pool, domain, hostname. |
@@ -241,7 +241,7 @@ Refreshes every 30s.
 | Probes up | Probes that succeeded in their last run. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Probes down | Probes that failed in their last run. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Slowest probe | Longest probe duration. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
-| Soonest certificate | Days until the earliest certificate a probe saw expires. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
+| Soonest certificate | Days until the first active certificate expires. The probes use plain HTTP and TCP, so this reads the certificate inventory. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Probe results | The latest result of every synthetic probe, per PoP and IP version. 1 is up, 0 is down. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Probe success by PoP | Share of probes that succeeded, per PoP and IP version. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Probe duration by PoP | Time a probe takes, per PoP and IP version. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
@@ -276,10 +276,10 @@ Refreshes every 30s.
 
 | Panel | What it shows |
 | --- | --- |
-| NXDOMAIN share | Share of answers that are NXDOMAIN. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
+| NXDOMAIN share | Share of answers that are NXDOMAIN over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Response-limit hits | Truncated answers per second sent to limit a client. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Queries | Authoritative queries per second. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
-| REFUSED share | Share of answers that are REFUSED. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
+| REFUSED share | Share of answers that are REFUSED over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | NXDOMAIN rate | NXDOMAIN answers per second; a random-subdomain flood is a steep rise. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Response-limit hits | Truncated answers per second by PoP. Follows the region, pop filters; does not follow edge, pool, domain, hostname. |
 | Top queried zones | Zones that receive the most queries. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
