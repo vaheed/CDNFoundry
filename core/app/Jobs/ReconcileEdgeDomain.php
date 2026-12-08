@@ -46,7 +46,10 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function __construct(public int $domainId, bool $bulk = false)
     {
         $this->bulk = $bulk;
-        $this->onQueue($bulk ? 'bulk_maintenance' : 'edge');
+        $this->onQueue('edge');
+        if ($bulk) {
+            $this->onQueue('bulk_maintenance');
+        }
     }
 
     public function uniqueId(): string
