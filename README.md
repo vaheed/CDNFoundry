@@ -82,12 +82,21 @@ policy stay in the panels and API.
 Read [the four flows](https://vaheed.github.io/CDNFoundry/concepts/the-four-flows)
 for the DNS, HTTP, configuration, and telemetry paths.
 
+## Start here
+
+| I want to | Start here |
+| --- | --- |
+| **Try it locally** on one machine | [Try CDNFoundry locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| **Deploy to production** | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/), then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff) |
+| **Manage my domain** | [Domains](https://vaheed.github.io/CDNFoundry/guides/domains) |
+| **Troubleshoot an incident** | [Troubleshooting](https://vaheed.github.io/CDNFoundry/troubleshooting/) |
+
 ## Pick your setup
 
 | You want | Servers | Start here |
 | --- | --- | --- |
-| To try it | 1 machine with Docker | [Installation](https://vaheed.github.io/CDNFoundry/getting-started/installation) |
-| A first real CDN | 3: one control node and two PoPs | [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) |
+| To try it | 1 machine with Docker | [Try it locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| A first real CDN | 3: one control node and two PoPs | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/) |
 | More regions and traffic | 3 to about 10, added one at a time | [Scaling](https://vaheed.github.io/CDNFoundry/operations/scaling) |
 | A control plane that survives a lost host | Any layout plus a standby | [High availability](https://vaheed.github.io/CDNFoundry/operations/control-plane-high-availability) |
 | A large or multi-region network | 15 or more | [Multi-region quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start-multi-region) |
@@ -128,8 +137,10 @@ and run `python3 scripts/cdnfoundry-fleet recover` with your existing vault. See
 Run the script from the repository root, or by its full path. Do not run files inside
 `scripts/cdnfoundry_fleet/` directly: they are a Python package, not scripts.
 
-Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
-and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
+A guided install has already registered the DNS primary, seeded the platform DNS identity, and enrolled the edges. Create
+the first administrator, then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff).
+The [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web) covers the rest. To install from bundles
+you copy and start yourself, use the [production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) instead.
 
 ## Read the docs
 
