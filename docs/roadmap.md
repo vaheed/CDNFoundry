@@ -47,9 +47,15 @@ and security settings remain functional.
 | Managed WAF | ModSecurity and OWASP CRS | Apache 2.0 |
 | SafeUpload | Independent ClamAV daemon and native validation | GPL-2.0 and Apache 2.0 respectively |
 
-- [ ] Preserve the Apache 2.0 license of CDNFoundry and applicable third-party copyright, license, notice and source-distribution obligations.
-- [ ] Audit actual pinned dependencies, signatures, images and their redistribution rights. Do not assume a repository license covers every downloadable component.
+- [x] Preserve the Apache 2.0 license of CDNFoundry and applicable third-party copyright, license, notice and source-distribution obligations.
+- [x] Audit actual pinned dependencies, signatures, images and their redistribution rights. Do not assume a repository license covers every downloadable component.
 - [x] Require no paid subscription, external account, SaaS management service, vendor API key or mandatory runtime cloud connection.
+
+Licence audit of 8 December 2026: the pinned Composer packages, Go modules, sources compiled into images, upstream images
+and downloaded data are listed in the repository's `NOTICE`, and images that compile third-party code now carry its licence
+texts. No release has been published with this change yet. The short common-password list in
+`docker/openresty/datasets/` has no recorded source.
+
 - [x] Keep all serving and file scanning self-hosted and CPU-only. Optional public update downloads must never be a serving dependency.
 - [x] Keep Coraza out of scope. Do not introduce a second panel, backend, general plugin runtime or new infrastructure stack unrelated to this programme.
 
@@ -61,7 +67,7 @@ and security settings remain functional.
 - [x] Verify complete entity inspection for HTTP/1.1 content-length and chunked requests, HTTP/2, JSON, XML, multipart, disk-buffered bodies and supported content encodings. Do not introduce a bypass when scoring, parsing or buffering fails.
 - [x] Reuse existing telemetry and deployment paths. Preserve bounded redaction, cache behavior, origin validation and last-known-good artifacts.
 - [x] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
-- [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
+- [x] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
 - [x] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
 - [x] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
 - [x] Establish a versioned security capability and verdict contract for CRS and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
@@ -78,10 +84,11 @@ and security settings remain functional.
 - **Baseline:** [measured again on 8 December 2026](operations/waf-verification-baseline.md#rerun-2026-12-08); detection did not
   regress. [Cost at a fixed rate](operations/waf-verification-baseline.md#fixed-rate), including cache misses, is recorded.
 - **Audit:** [build and decision audit](operations/waf-verification-baseline.md#audit).
-- **Bottleneck:** the second scoring pass now runs only when a log-only rule matched
-  ([measured](operations/waf-verification-baseline.md#log-only-single-pass)).
-- **Open:** the gate record. One box stays unchecked: only the log-only bottleneck was worked on, and a 1 MiB body still
-  completes no request at saturation on Observe or Recommended.
+- **Bottlenecks:** the second scoring pass now runs only when a log-only rule matched
+  ([measured](operations/waf-verification-baseline.md#log-only-single-pass)). Large bodies cost CPU in proportion to their
+  size and are inspected once ([measured](operations/waf-verification-baseline.md#large-bodies)); individual rules were not
+  profiled, and a 1 MiB body still completes nothing at saturation on one CPU.
+- **Open:** the gate record.
 
 ### Completion gate {#stage-1-completion-gate}
 
@@ -143,7 +150,7 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 
 ### Update management and supply-chain controls
 
-- [ ] Expose installed, available and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
+- [x] Expose installed, available and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
 - [x] Provide check for updates, approval, cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
 - [x] Never force an unreviewed upgrade or silently change protection. Every deployment is started and confirmed by an operator.
 - [x] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
@@ -169,7 +176,8 @@ vendor account or proprietary update service is required. Fleet retains ownershi
   rule, or a config the image rejects. Run against real local images.
 - **One component at a time:** only the managed WAF or upload scanner image changes. Other third-party components move
   with a platform release. Fleet web cannot link a request.
-- **Unchecked, not shown:** the panel does not show compatibility before a deployment; each host proves it at preflight.
+- **Compatibility:** the panel and API list what an update image must match. Whether a given image does is proven by each
+  host at preflight, not before.
 - **Unchecked, not run:** the Component images workflow has not run on GitHub, so no signed component image or SBOM has
   been published. No update, canary or rollback has run on real hosts, so serving continuity and promotion stops are
   covered by Fleet tests only. Accuracy gates run in the workflow, not on the canary host.
@@ -180,28 +188,29 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 
 ## Stage 4: Unified security management and operational resilience
 
-- [ ] Extend the existing Filament admin and domain panels, API, authorization policies and service-pool capabilities. Read the required UI skills before frontend work; use the existing design system, translations and accessibility requirements.
-- [ ] Expose protection, SafeUpload and update settings with consistent validation, previews, stable error codes, idempotency, signed revisions and audited operations. Only administrators can approve platform updates or change engine availability; domain users manage only authorized domains and offered capabilities.
+- [x] Extend the existing Filament admin and domain panels, API, authorization policies and service-pool capabilities. Read the required UI skills before frontend work; use the existing design system, translations and accessibility requirements.
+- [x] Expose protection, SafeUpload and update settings with consistent validation, previews, stable error codes, idempotency, signed revisions and audited operations. Only administrators can approve platform updates or change engine availability; domain users manage only authorized domains and offered capabilities.
 - [x] Reuse existing native firewall, rate limiting, browser challenges, reputation, incident actions and platform rulesets. Do not duplicate them.
-- [ ] Integrate bounded, redacted security events into Vector, ClickHouse, Grafana, alerts, notifications and log push using existing schemas or additive migrations. Distinguish engine, version, verdict, failure reason and coverage without leaking sensitive request content.
-- [ ] Keep PostgreSQL for minimal desired state, operational summaries and bounded accounting only; ClickHouse remains the source of truth for detailed telemetry. Serving must not depend on analytics availability.
+- [x] Integrate bounded, redacted security events into Vector, ClickHouse, Grafana, alerts, notifications and log push using existing schemas or additive migrations. Distinguish engine, version, verdict, failure reason and coverage without leaking sensitive request content.
+- [x] Keep PostgreSQL for minimal desired state, operational summaries and bounded accounting only; ClickHouse remains the source of truth for detailed telemetry. Serving must not depend on analytics availability.
 - [x] Keep all added services private with least privilege, resource limits, health checks, restart policy, mandatory dependencies only when enabled, and tested last-known-good behavior.
-- [ ] Maintain capability-aware placement and readiness so domains requiring an engine cannot land on unqualified cells. A disabled optional feature must not increase ordinary request cost materially.
-- [ ] Update hardware sizing from measured memory/CPU overhead including multi-domain workloads, per-cell concurrency and upload scans. Do not claim unmeasured capacity.
+- [x] Maintain capability-aware placement and readiness so domains requiring an engine cannot land on unqualified cells. A disabled optional feature must not increase ordinary request cost materially.
+- [x] Update hardware sizing from measured memory/CPU overhead including multi-domain workloads, per-cell concurrency and upload scans. Do not claim unmeasured capacity.
 - [x] Keep public security responses branded generically; no internal engine names, CDNF diagnostics, rule details or sensitive data.
 
 ### Stage 4 checkpoint
 
-- **Checked on 8 December 2026:** a managed WAF refusal returns the neutral page or short JSON with a reference and names no
-  engine or rule. The upload scanner is private, hardened, limited, health-checked and starts only when enabled. Upload
-  scanning and security updates reuse the existing firewall, placement, alerts and panels.
-- **Sizing:** the scanner's measured memory and latency are in
-  [Hardware requirements](operations/hardware-requirements.md). Multi-domain and concurrent-upload cost is not measured.
-- **Security events, read from the code and not run:** a Block mode upload refusal carries its reason code into the request
-  log fields that reach ClickHouse. An Observe finding is only counted in the security report. Neither carries an engine
-  version or says what was not inspected, so the event box stays unchecked.
-- **Open:** the settings review across API and panel (one error shape was corrected), a runtime check of security events up
-  to the dashboards, the cost of the disabled features per request, and the gate record.
+- **Panels, API and settings:** reviewed. SafeUpload has no preview call; Observe mode shows its effect first. Update
+  requests have none, because the owner deferred previews in the panel.
+- **Security events:** edge events carry the inspecting rule set and engine and the upload verdict, reason and scanner
+  version. Checked on real cells and ClickHouse up to the log fields, log push and the WAF dashboard query.
+- **Placement:** a domain that needs the managed WAF or upload scanning is placed only on a pool that offers it (Laravel
+  tests). The pool capability is the operator's statement.
+- **Cost when off:** within 3% of v2.4.1 for a cached GET, a miss and a 4 KiB POST
+  ([measured](operations/waf-verification-baseline.md#disabled-features)).
+- **Sizing:** multi-domain and concurrent upload cost is in [Upload scanning](guides/upload-scanning.md#cost) and
+  [Hardware requirements](operations/hardware-requirements.md). More than one scanner CPU was not measured.
+- **Open:** the gate record.
 
 ### Completion gate {#stage-4-completion-gate}
 
@@ -225,7 +234,7 @@ live staging domains or run disruptive failure/load scenarios without a safe iso
 - [ ] Reuse existing isolated tests and real-runtime qualification suites; exercise all new API actions, RBAC, tenant isolation, revision acknowledgements and failure paths.
 - [ ] Run relevant automated tests, static/formatting checks, Compose/config/artifact validation, documentation checks and browser tests. Match test scope to the contract; never report a skipped test as passed.
 - [ ] Benchmark the configurations on identical hardware, traffic and object sizes, reporting RPS, CPU/request, RAM, P50/P95/P99, tail errors, accuracy and false-positive/negative rates with corpus size and limitations. Use realistic benign traffic and a distinct attack test corpus; verify conclusions against observed origin access.
-- [ ] Document unsupported cases, residual risks and concrete acceptance thresholds justified by Stage 1 measurements. Do not lower gates to make tests pass.
+- [x] Document unsupported cases, residual risks and concrete acceptance thresholds justified by Stage 1 measurements. Do not lower gates to make tests pass.
 - [ ] Validate control, telemetry and scanner outages, resource exhaustion, policy corruption and update interruption. Ensure no unintended bypass or unbounded resource growth.
 - [ ] Verify upgrade and rollback from the existing release with existing domains, profiles and configuration preserved. Complete third-party license, dependency, provenance and SBOM review.
 - [ ] Update README and affected architecture, security, API, deployment, upgrade, troubleshooting, operations and hardware requirements documentation.
