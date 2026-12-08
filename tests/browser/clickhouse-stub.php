@@ -41,6 +41,27 @@ if (str_contains($sql, 'AS total_quantiles')) {
     return;
 }
 
+// Cache and origin diagnosis: awkward rows (a very long hostname and path, punycode, failover attempts, no cache lookup).
+$longHost = 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example';
+$longPath = '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst';
+$diagnosis = match (true) {
+    str_contains($sql, 'AS failures') => [['hostname' => 'alpha-browser.example', 'failures' => '1284', 'origin_error' => '504'], ['hostname' => $longHost, 'failures' => '12', 'origin_error' => '']],
+    str_contains($sql, 'GROUP BY origin_error') => [['origin_error' => '504', 'requests' => '1100'], ['origin_error' => '502, 200', 'requests' => '184']],
+    str_contains($sql, 'AS average_ms') => [['hostname' => $longHost, 'average_ms' => 3105, 'samples' => '12'], ['hostname' => 'alpha-browser.example', 'average_ms' => 91, 'samples' => '98211']],
+    str_contains($sql, 'GROUP BY hostname, path, status') => [['hostname' => 'alpha-browser.example', 'path' => $longPath, 'status' => 504, 'requests' => '640']],
+    str_contains($sql, 'GROUP BY hostname, path, cache_status') => [['hostname' => 'alpha-browser.example', 'path' => $longPath, 'cache_status' => 'MISS', 'requests' => '5120'], ['hostname' => $longHost, 'path' => '/', 'cache_status' => 'BYPASS', 'requests' => '88']],
+    str_contains($sql, "IN ('MISS', 'BYPASS', 'EXPIRED') AND interval_start") || (str_contains($sql, 'GROUP BY hostname ORDER BY') && str_contains($sql, "IN ('MISS', 'BYPASS', 'EXPIRED')")) => [['hostname' => 'alpha-browser.example', 'requests' => '98211'], ['hostname' => $longHost, 'requests' => '312']],
+    str_contains($sql, 'GROUP BY cache_status ORDER BY sum(requests) DESC LIMIT 15') => [['cache_status' => 'HIT', 'requests' => '1186692', 'bytes_out' => '48318382080'], ['cache_status' => 'MISS', 'requests' => '98211', 'bytes_out' => '2147483648'], ['cache_status' => '', 'requests' => '725', 'bytes_out' => '104857']],
+    default => null,
+};
+if ($diagnosis !== null) {
+    foreach ($diagnosis as $row) {
+        echo json_encode($row, JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
 if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
     echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
 
