@@ -2457,3 +2457,285 @@ a.cdn-stat-card:hover {
 .fi-wi-table .fi-ta-header-cell {
     padding-block: 0.375rem;
 }
+
+/* ---------------------------------------------------------------- request logs: filters, outcome chart, expandable rows */
+
+.cdn-logs {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--cdn-space-4);
+}
+
+.cdn-log-filters,
+.cdn-log-filter-list {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cdn-space-2);
+}
+
+.cdn-log-filter {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--cdn-space-1);
+    border-radius: var(--cdn-radius-md);
+    background: var(--cdn-base);
+    box-shadow: 0 0 0 1px var(--cdn-line);
+    padding: 0.25rem 0.25rem 0.25rem 0.625rem;
+    font-size: 0.8125rem;
+}
+
+.cdn-log-filter-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cdn-log-filter-operator {
+    color: var(--cdn-text-subtle);
+}
+
+.cdn-log-filter strong {
+    color: var(--cdn-text-strong);
+    font-weight: 600;
+}
+
+.cdn-log-filter-remove {
+    display: inline-flex;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--cdn-radius-sm);
+    color: var(--cdn-text-subtle);
+}
+
+.cdn-log-filter-remove:hover {
+    background: var(--cdn-tint);
+    color: var(--cdn-text-strong);
+}
+
+.cdn-outcome-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cdn-space-1) var(--cdn-space-4);
+    margin-bottom: var(--cdn-space-1);
+    font-size: 0.875rem;
+}
+
+.cdn-outcome-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+}
+
+.cdn-outcome-legend strong {
+    color: var(--cdn-text-strong);
+    font-weight: 600;
+}
+
+.cdn-outcome-swatch {
+    width: 0.625rem;
+    height: 0.625rem;
+    flex: none;
+    border-radius: 2px;
+}
+
+[data-outcome="cache"]:is(span) { background: var(--cdn-chart-1); }
+[data-outcome="origin"]:is(span) { background: var(--cdn-chart-3); }
+[data-outcome="blocked"]:is(span) { background: var(--cdn-danger); }
+[data-outcome="edge"]:is(span) { background: var(--cdn-neutral); }
+
+.cdn-outcome-bars {
+    display: flex;
+    height: 7rem;
+    margin-top: var(--cdn-space-3);
+    gap: 2px;
+    border-bottom: 1px solid var(--cdn-hairline);
+}
+
+.cdn-outcome-bar {
+    display: flex;
+    min-width: 0;
+    height: 100%;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 2px;
+}
+
+button.cdn-outcome-bar:hover,
+button.cdn-outcome-bar:focus-visible {
+    background: var(--cdn-tint);
+}
+
+.cdn-outcome-bar span {
+    display: block;
+    width: 100%;
+    min-height: 2px;
+}
+
+.cdn-outcome-bar span:first-child {
+    border-radius: var(--cdn-radius-sm) var(--cdn-radius-sm) 0 0;
+}
+
+.cdn-outcome-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: var(--cdn-space-1);
+    color: var(--cdn-text-subtle);
+    font-size: 0.75rem;
+}
+
+.cdn-log-columns {
+    display: grid;
+    gap: var(--cdn-space-2);
+    padding: var(--cdn-space-3);
+    font-size: 0.875rem;
+}
+
+.cdn-log-columns label {
+    display: flex;
+    align-items: center;
+    gap: var(--cdn-space-2);
+    cursor: pointer;
+}
+
+/* The detail of a row stays as wide as the visible table, however many columns scroll sideways. */
+.cdn-log-table {
+    container-type: inline-size;
+}
+
+.cdn-log-table td,
+.cdn-log-table th {
+    white-space: nowrap;
+}
+
+.cdn-log-table tbody + tbody,
+.cdn-log-table thead + tbody {
+    border-top: 1px solid var(--cdn-hairline);
+}
+
+.cdn-log-table tbody tr + tr {
+    border-top: 0;
+}
+
+.cdn-log-table .cdn-log-request {
+    width: 100%;
+    max-width: 0;
+    min-width: 12rem;
+}
+
+.cdn-log-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cdn-log-clip {
+    display: inline-block;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
+.cdn-log-row {
+    cursor: pointer;
+}
+
+.cdn-log-row[data-open="true"] {
+    background: var(--cdn-tint);
+}
+
+.cdn-log-toggle {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.cdn-data-table tbody tr.cdn-log-detail:hover {
+    background: transparent;
+}
+
+.cdn-log-table .cdn-log-detail td {
+    padding: 0;
+    white-space: normal;
+}
+
+.cdn-log-detail-body {
+    position: sticky;
+    left: 0;
+    width: 100cqw;
+    background: var(--cdn-recessed);
+    padding: var(--cdn-space-4);
+}
+
+.cdn-log-groups {
+    columns: 18rem;
+    column-gap: var(--cdn-space-6);
+    margin-bottom: var(--cdn-space-2);
+}
+
+.cdn-log-groups section {
+    break-inside: avoid;
+    margin-bottom: var(--cdn-space-4);
+}
+
+.cdn-log-groups h3 {
+    margin-bottom: var(--cdn-space-1);
+    color: var(--cdn-text-strong);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.cdn-log-groups dl > div {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    gap: var(--cdn-space-2);
+    padding-block: 0.125rem;
+}
+
+.cdn-log-groups dt {
+    color: var(--cdn-text-subtle);
+}
+
+.cdn-log-groups dd {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: var(--cdn-space-1);
+    overflow-wrap: anywhere;
+}
+
+/* A narrower label column leaves room for an IPv6 network on one line. */
+@media (max-width: 40rem) {
+    .cdn-log-groups dl > div {
+        grid-template-columns: 6.5rem minmax(0, 1fr);
+    }
+}
+
+.cdn-log-pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cdn-space-3);
+    margin-top: var(--cdn-space-3);
+}
+
+@media (max-width: 639px) {
+    .cdn-log-table .cdn-log-request {
+        min-width: 0;
+    }
+
+    .cdn-log-table td,
+    .cdn-log-table th {
+        padding-inline: 0.5rem;
+    }
+}

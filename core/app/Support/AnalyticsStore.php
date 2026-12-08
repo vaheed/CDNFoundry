@@ -16,6 +16,8 @@ use Throwable;
 
 final class AnalyticsStore
 {
+    use QueriesLogs;
+
     /** Upper bound for one domain-set query (a user's portfolio), keeping the generated DNS scope small. */
     public const MAX_SCOPE_DOMAINS = 100;
 
