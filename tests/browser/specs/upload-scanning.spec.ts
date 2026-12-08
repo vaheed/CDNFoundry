@@ -46,3 +46,17 @@ test('a blocking path is saved and shown on the overview', async ({ page }) => {
     await again.getByRole('combobox', { name: /^Mode/ }).selectOption('observe');
     await expect(again.getByPlaceholder('/api/files')).toHaveValue('/api/files');
 });
+
+test('an edge that offers upload scanning shows its scanner health', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    for (const [edge, state, version] of [['edge-tehran-a', 'Ready', '1.4.7'], ['edge-tehran-b', 'Unavailable', 'Not reported']]) {
+        await page.goto('/admin/edges');
+        await page.getByRole('row').filter({ hasText: edge }).getByRole('link').first().click();
+        await settle(page);
+        const entry = (label: string) => page.locator('.fi-in-entry').filter({ has: page.getByText(label, { exact: true }) });
+        await expect(entry('Upload scanner')).toContainText(state);
+        await expect(entry('Scanner version')).toContainText(version);
+        await expect(entry('Virus signatures')).toContainText(state === 'Ready' ? '1 day ago' : 'Not reported');
+        await expectAccessible(page);
+    }
+});

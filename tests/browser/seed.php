@@ -116,6 +116,12 @@ foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-ver
     $edge = Edge::query()->create([
         'name' => $edgeName, 'country_code' => $i < 2 ? 'IR' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
         'registered_at' => now(), 'last_heartbeat_at' => $i >= 2 ? now()->subDays(2) : now(),
+        // One working scanner, one that does not answer, and two edges that report none.
+        'capacity' => match ($i) {
+            0 => ['upload_scanner' => ['ready' => true, 'engine' => '1.4.7', 'signatures' => 28203, 'signatures_at' => now()->subDay()->timestamp]],
+            1 => ['upload_scanner' => ['ready' => false]],
+            default => [],
+        },
     ]);
     $edges[] = [$edge, $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $shared->id, 'status' => 'assigned',
         'capacity' => $i === 2 ? [] : ['dataset_versions' => ['ip_lists' => str_repeat($i === 1 ? 'b' : 'a', 64)]],
