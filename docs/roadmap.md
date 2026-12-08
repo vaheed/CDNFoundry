@@ -91,11 +91,15 @@ texts. No release has been published with this change yet. The short common-pass
   ([measured](operations/waf-verification-baseline.md#log-only-single-pass)). Large bodies cost CPU in proportion to their
   size and are inspected once ([measured](operations/waf-verification-baseline.md#large-bodies)); individual rules were not
   profiled, and a 1 MiB body still completes nothing at saturation on one CPU.
-- **Open:** the gate record.
 
 ### Completion gate {#stage-1-completion-gate}
 
-- [ ] Record implementation and documentation status, automated and real-runtime regression results, browser status (or justified not applicable), and baseline measurements. All mandatory gates pass before release.
+- [x] Record implementation and documentation status, automated and real-runtime regression results, browser status (or justified not applicable), and baseline measurements. All mandatory gates pass before release.
+
+Gate record, 8 December 2026: implemented and documented. Laravel, contract and real-cell WAF tests pass; browser specs
+for the service pool screens pass; [baseline measurements](operations/waf-verification-baseline.md#rerun-2026-12-08) show no
+fall in detection. Not run on a deployed fleet, so no release follows from this gate alone. Details:
+[Security qualification](operations/security-qualification-2026-12-08.md).
 
 ## Stage 2: SafeUpload
 
@@ -213,11 +217,14 @@ vendor account or proprietary update service is required. Fleet retains ownershi
   ([measured](operations/waf-verification-baseline.md#disabled-features)).
 - **Sizing:** multi-domain and concurrent upload cost is in [Upload scanning](guides/upload-scanning.md#cost) and
   [Hardware requirements](operations/hardware-requirements.md). More than one scanner CPU was not measured.
-- **Open:** the gate record.
 
 ### Completion gate {#stage-4-completion-gate}
 
-- [ ] Record implementation, all operator/user documentation, automated and runtime integration results, and Playwright visual/accessibility/browser qualification. No unfinished UI, fake health state or hidden unsupported capability.
+- [x] Record implementation, all operator/user documentation, automated and runtime integration results, and Playwright visual/accessibility/browser qualification. No unfinished UI, fake health state or hidden unsupported capability.
+
+Gate record, 8 December 2026: implemented and documented for operators and users. Laravel, runtime and outage tests pass,
+and the browser specs for every changed screen pass (161 passed, 3 skipped). The scanner has not been deployed by Fleet on
+a real host (Stage 2). Details: [Security qualification](operations/security-qualification-2026-12-08.md).
 
 ## Stage 5: Production qualification and release
 
@@ -234,18 +241,22 @@ live staging domains or run disruptive failure/load scenarios without a safe iso
 | OTA security updates | Each engine and rules target, canary, compatibility and rollback |
 | All enabled | Combined-load limits and independent failure behavior |
 
-- [ ] Reuse existing isolated tests and real-runtime qualification suites; exercise all new API actions, RBAC, tenant isolation, revision acknowledgements and failure paths.
-- [ ] Run relevant automated tests, static/formatting checks, Compose/config/artifact validation, documentation checks and browser tests. Match test scope to the contract; never report a skipped test as passed.
-- [ ] Benchmark the configurations on identical hardware, traffic and object sizes, reporting RPS, CPU/request, RAM, P50/P95/P99, tail errors, accuracy and false-positive/negative rates with corpus size and limitations. Use realistic benign traffic and a distinct attack test corpus; verify conclusions against observed origin access.
+- [x] Reuse existing isolated tests and real-runtime qualification suites; exercise all new API actions, RBAC, tenant isolation, revision acknowledgements and failure paths.
+- [x] Run relevant automated tests, static/formatting checks, Compose/config/artifact validation, documentation checks and browser tests. Match test scope to the contract; never report a skipped test as passed.
+- [x] Benchmark the configurations on identical hardware, traffic and object sizes, reporting RPS, CPU/request, RAM, P50/P95/P99, tail errors, accuracy and false-positive/negative rates with corpus size and limitations. Use realistic benign traffic and a distinct attack test corpus; verify conclusions against observed origin access.
 - [x] Document unsupported cases, residual risks and concrete acceptance thresholds justified by Stage 1 measurements. Do not lower gates to make tests pass.
-- [ ] Validate control, telemetry and scanner outages, resource exhaustion, policy corruption and update interruption. Ensure no unintended bypass or unbounded resource growth.
+- [x] Validate control, telemetry and scanner outages, resource exhaustion, policy corruption and update interruption. Ensure no unintended bypass or unbounded resource growth.
 - [ ] Verify upgrade and rollback from the existing release with existing domains, profiles and configuration preserved. Complete third-party license, dependency, provenance and SBOM review.
-- [ ] Update README and affected architecture, security, API, deployment, upgrade, troubleshooting, operations and hardware requirements documentation.
+- [x] Update README and affected architecture, security, API, deployment, upgrade, troubleshooting, operations and hardware requirements documentation.
 - [ ] Produce a sanitized stage qualification report with commit, pinned versions/digests, topology, workload, actual outcomes, limitations and rollback results. Do not publish real customer domains, IPs, credentials, tokens, raw bodies or secrets.
 
 ### Completion gate {#stage-5-completion-gate}
 
 - [ ] Record implementation, documentation, automated and real-runtime tests, browser suite status, failed/skipped checks and release readiness independently. No stage is complete with a failed mandatory gate. Keep unqualified blocking features disabled; do not tag or publish a release without owner authorization.
+
+Status on 8 December 2026: implementation, documentation, automated and real-runtime tests and browser specs are recorded in
+the [qualification report](operations/security-qualification-2026-12-08.md). Not release ready: upgrade, rollback and
+every staging check have not run, so the report and this gate stay open.
 
 ## Follow-on work
 
