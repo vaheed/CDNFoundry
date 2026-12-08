@@ -2906,6 +2906,8 @@ function M.prepare_waf()
     end
     ngx.var.cdn_waf_profile = profile
     ngx.var.cdn_waf_action = mode == "monitor" and "monitor" or (mode == "block" and "inspect" or "off")
+    -- Which rule set and engine judged the request, so an event stays readable after an update.
+    if mode ~= "off" then ngx.var.cdn_waf_engine = M.WAF_ENGINE end
     -- These headers are overwritten before ModSecurity runs and removed again
     -- before proxying. A client therefore cannot select another tenant's mode.
     set_waf_mode(mode)
@@ -2989,6 +2991,11 @@ function M.receive_body_within_limit(limits)
     ngx.thread.kill(clock)
     return finished == true
 end
+
+M.WAF_ENGINE = (function()
+    local crs, engine = ruleset_versions.crs, ruleset_versions.modsecurity
+    return (type(crs) == "string" and type(engine) == "string") and ("crs " .. crs:sub(1, 12) .. " modsecurity " .. engine:sub(1, 12)) or ""
+end)()
 
 -- Concurrent scans are bounded for the cell and for each domain, because every one holds a whole upload in memory. All of this
 -- sits on M: the file is at LuaJIT's limit of local variables.
@@ -3082,7 +3089,12 @@ function M.inspect_upload(config, method)
     if type(settings) ~= "table" or (settings.mode ~= "block" and settings.mode ~= "observe") then return end
     local endpoint = M.upload_endpoint(settings, method, ngx.var.uri or "/")
     if not endpoint then return end
-    local verdict = M.upload_verdict(settings, endpoint, config.domain_id)
+    local verdict, detail = M.upload_verdict(settings, endpoint, config.domain_id)
+    -- Recorded as codes only, never a file name or content. A finding that Observe lets through is "detected".
+    ngx.var.cdn_upload_verdict = (verdict == "blocked" and settings.mode == "observe") and "detected" or verdict
+    ngx.var.cdn_upload_reason = detail or ""
+    local scanner = M.upload_scanner_report()
+    ngx.var.cdn_upload_engine = scanner.engine and ("clamav " .. scanner.engine .. (scanner.signatures and ("/" .. scanner.signatures) or "")) or ""
     local outcome = M.UPLOAD.outcomes[verdict]
     if not outcome then return end
     if settings.mode == "block" then return security_reject(outcome[1], outcome[2]) end

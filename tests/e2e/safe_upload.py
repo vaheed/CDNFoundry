@@ -148,6 +148,8 @@ def qualify(temporary: pathlib.Path) -> None:
         assert result.status == status, (label, result.status)
         row = body.cell_row(CELL, marker)
         assert row["security_action"] == "block" and row["security_reason"] == reason, (label, row)
+        expected = {403: {"blocked"}, 415: {"unsupported"}, 503: {"failed", "timed_out"}}[status]
+        assert row["upload_verdict"] in expected and row["upload_reason"], (label, row)
         assert not body.origin_rows(marker), f"{label}: the upload reached the origin"
         print(f"refused {status} {reason}: {label}")
 
@@ -184,8 +186,10 @@ def qualify(temporary: pathlib.Path) -> None:
     infected = form(("virus.txt", EICAR))
     row = forwarded(infected, "Observe forwards and records a detection", hostname="observe.waf.test")
     assert row["security_action"] != "block", row
-    forwarded(infected, "Off does not inspect", hostname="off.waf.test")
-    forwarded(infected, "an unprotected path is not inspected", path="/other")
+    assert (row["upload_verdict"], row["upload_reason"]) == ("detected", "malware") and row["upload_engine"].startswith("clamav 1.4."), row
+    for options in ({"hostname": "off.waf.test"}, {"path": "/other"}):
+        row = forwarded(infected, f"not inspected: {options}", **options)
+        assert (row["upload_verdict"], row["upload_reason"], row["upload_engine"]) == ("", "", ""), row
 
     large = b"\x89PNG\r\n\x1a\n" + b"x" * (4194304 - 8)
     forwarded(form(("large.png", large)), "a file at the 4 MiB limit")
