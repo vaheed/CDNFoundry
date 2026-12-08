@@ -160,6 +160,7 @@ def qualify(temporary: pathlib.Path) -> None:
     refused(EICAR, 403, "upload_blocked", "EICAR on a raw endpoint", content_type="application/octet-stream", path="/raw")
     refused(form(("shell.php.png", png)), 403, "upload_blocked", "denied extension")
     refused(form(("tool.bin", b"\x7fELF" + b"\0" * 20)), 403, "upload_blocked", "executable")
+    refused(form(("photo.png", b"<?php")), 403, "upload_blocked", "content that does not match its extension")
     refused(form(("a.txt", b"x" * 4194305)), 403, "upload_blocked", "file over the limit")
     refused(form(("big.txt", b"x" * 120000), ("virus.txt", EICAR)), 403, "upload_blocked", "spooled upload, infected file last")
     nested = b"x"
