@@ -71,7 +71,7 @@ class Result:
 
 
 def send(cell_ip: str, hostname: str, marker: str, *, method: str = "GET", body: bytes | None = None, protocol: str = "http1",
-         content_type: str = FORM, headers: tuple[str, ...] = (), query: str = "") -> Result:
+         content_type: str = FORM, headers: tuple[str, ...] = (), query: str = "", prefix: str = "/m") -> Result:
     """protocol: http1 (Content-Length), chunked (HTTP/1.1, no Content-Length), h2 (TLS, no Content-Length), h2c (cleartext)."""
     tls = protocol == "h2"
     port = 8443 if tls else 8080
@@ -80,7 +80,7 @@ def send(cell_ip: str, hostname: str, marker: str, *, method: str = "GET", body:
     for header in headers:
         command += ["-H", header]
     scheme = "https" if tls else "http"
-    url = f"{scheme}://{hostname}:{port}/m/{marker}{query}"
+    url = f"{scheme}://{hostname}:{port}{prefix}/{marker}{query}"
     stdin = None
     if protocol in ("h2", "h2c"):
         command += ["--http2"] if tls else ["--http2-prior-knowledge"]
@@ -124,7 +124,7 @@ def logs(container: str) -> list[dict]:
 def cell_row(cell: str, marker: str) -> dict:
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
-        rows = [row for row in logs(cell) if f"/m/{marker}" in str(row.get("path", "")) and "waf_profile" in row]
+        rows = [row for row in logs(cell) if marker in str(row.get("path", "")) and "waf_profile" in row]
         if rows:
             return rows[-1]
         time.sleep(0.5)
@@ -132,7 +132,7 @@ def cell_row(cell: str, marker: str) -> dict:
 
 
 def origin_rows(marker: str) -> list[dict]:
-    return [row for row in logs(ORIGIN) if row.get("origin_request") and f"/m/{marker}" in row["path"]]
+    return [row for row in logs(ORIGIN) if row.get("origin_request") and marker in row["path"]]
 
 
 def expect_blocked_by_waf(cell: str, marker: str, status: Result, label: str) -> None:
@@ -168,7 +168,7 @@ def expect_forwarded(cell: str, marker: str, result: Result, body: bytes, teleme
     return row
 
 
-def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config: pathlib.Path | None = None) -> str:
+def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config: pathlib.Path | None = None, volumes: tuple[str, ...] = ()) -> str:
     command = ["docker", "run", "-d", "--name", name, "--network", NETWORK,
                "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", "EDGE_STATUS_TOKEN=e2e",
                # The assertions read access-log rows from the container log.
@@ -177,6 +177,8 @@ def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config
                "-v", f"{temporary / 'tls.crt'}:/run/edge/tls.crt:ro", "-v", f"{temporary / 'tls.key'}:/run/edge/tls.key:ro"]
     if config is not None:
         command += ["-v", f"{config}:/etc/nginx/conf.d/default.conf:ro"]
+    for volume in volumes:
+        command += ["-v", volume]
     command += ["--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE]
     run(*command)
     ip = address(name)
@@ -266,6 +268,21 @@ def main() -> None:
             multipart = (b'--B\r\nContent-Disposition: form-data; name="q"\r\n\r\n<script>alert(1)</script>\r\n--B--\r\n')
             expect_blocked_by_waf(CELL, marker, send(ip, "balanced.waf.test", marker, method="POST", protocol="chunked",
                                                      content_type="multipart/form-data; boundary=B", body=multipart), "chunked multipart XSS")
+
+            # XML is parsed as XML on every framing, and a body the parser rejects is never treated as clean.
+            for protocol in ("http1", "chunked", "h2"):
+                marker = f"xml-{protocol}-{uuid.uuid4().hex[:8]}"
+                expect_blocked_by_waf(CELL, marker, send(ip, "balanced.waf.test", marker, method="POST", protocol=protocol, content_type="application/xml",
+                                                         body=b"<order><note>&lt;script&gt;alert(1)&lt;/script&gt;</note></order>"), f"XML XSS over {protocol}")
+            marker = "xml-benign-" + uuid.uuid4().hex[:8]
+            document = b"<order><sku>A-100</sku><quantity>2</quantity></order>"
+            expect_forwarded(CELL, marker, send(ip, "balanced.waf.test", marker, method="POST", protocol="chunked",
+                                                content_type="application/xml", body=document), document, "inspected", "benign XML")
+            for content_type, broken in (("application/xml", b"<order><sku>A-100</order>"), ("application/json", b'{"q": "open')):
+                marker = "malformed-" + uuid.uuid4().hex[:8]
+                result = send(ip, "balanced.waf.test", marker, method="POST", protocol="chunked", content_type=content_type, body=broken)
+                assert result.status >= 400, (content_type, result.status)
+                assert not origin_rows(marker), f"a malformed {content_type} body reached the origin"
 
             # No body and empty bodies are told apart from a body and never fail.
             marker = "nobody-" + uuid.uuid4().hex[:8]
