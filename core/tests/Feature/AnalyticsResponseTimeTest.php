@@ -104,7 +104,7 @@ class AnalyticsResponseTimeTest extends TestCase
         [$user, $domain] = $this->ownedDomain();
         Http::fake(['clickhouse.test*' => Http::response('')]);
 
-        $this->actingAs(User::factory()->create())->getJson("/api/domains/{$domain->id}/analytics/response-time")->assertForbidden();
+        $this->actingAs(User::factory()->create())->getJson("/api/domains/{$domain->id}/analytics/response-time")->assertNotFound();
         $this->actingAs($user)->getJson("/api/domains/{$domain->id}/analytics/response-time?by=edge")->assertUnprocessable();
         $this->actingAs($user)->getJson('/api/admin/analytics/response-time')->assertForbidden();
 
@@ -164,7 +164,7 @@ class AnalyticsResponseTimeTest extends TestCase
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Http::fake(['clickhouse.test*' => Http::response(json_encode([
-            'edge_id' => 'edge-not-registered', 'total_requests' => 9, 'total_quantiles' => [1, 2, 3], 'origin_requests' => 4, 'origin_quantiles' => [1, 2, 3],
+            'hostname' => 'www.example.test', 'edge_id' => 'edge-not-registered', 'total_requests' => 9, 'total_quantiles' => [1, 2, 3], 'origin_requests' => 4, 'origin_quantiles' => [1, 2, 3],
         ]))]);
 
         Livewire::withoutLazyLoading()->actingAs(User::factory()->admin()->create())
