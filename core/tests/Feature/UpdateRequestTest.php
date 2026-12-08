@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\UpdateRequest;
 use App\Models\User;
+use App\Support\RulesetPins;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -30,6 +32,24 @@ class UpdateRequestTest extends TestCase
         $this->getJson('/api/admin/updates')->assertOk()->assertJsonPath('installed.platform', config('release.version'))
             ->assertJsonPath('installed.managed_waf.ruleset', 'owasp-crs/4.30.0')->assertJsonCount(1, 'data.data');
         $this->assertDatabaseHas('audit_logs', ['action' => 'update.requested']);
+    }
+
+    public function test_a_waf_update_of_this_release_changes_what_cells_are_expected_to_run(): void
+    {
+        $admin = User::factory()->create(['type' => 'admin']);
+        $update = UpdateRequest::open('managed_waf', null, $admin, null);
+        $newer = ['crs' => str_repeat('c', 40), 'modsecurity' => str_repeat('d', 40)];
+        $report = fn (array $options): int => Artisan::call('cdnf:updates', ['action' => 'report', 'id' => $update->id, ...$options]);
+        $this->assertSame(0, $report(['--status' => 'deploying', '--release' => 'v'.config('release.version')]));
+        $this->assertSame(1, $report(['--status' => 'succeeded', '--ruleset' => '{"crs":"short"}']));
+        $this->assertSame(RulesetPins::DIFFERENT, RulesetPins::state($newer));
+
+        $this->assertSame(0, $report(['--status' => 'succeeded', '--ruleset' => json_encode($newer)]));
+        Once::flush();
+        $this->assertSame(RulesetPins::MATCHING, RulesetPins::state($newer));
+        config()->set('release.version', '99.0.0');
+        Once::flush();
+        $this->assertSame(RulesetPins::DIFFERENT, RulesetPins::state($newer), 'a later platform release is judged by its own pins');
     }
 
     public function test_fleet_reports_move_the_request_and_cannot_skip_or_cancel(): void

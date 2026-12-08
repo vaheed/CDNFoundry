@@ -35,6 +35,11 @@ class UpdateRequest extends Model
 
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return ['ruleset' => 'array'];
+    }
+
     /** Returns null when an unfinished request for the component already exists. */
     public static function open(string $component, ?string $note, User $actor, ?string $ip): ?self
     {
@@ -56,7 +61,7 @@ class UpdateRequest extends Model
     }
 
     /**
-     * @param  array{release?: ?string, manifest_sha256?: ?string, detail?: ?string}  $report
+     * @param  array{release?: ?string, manifest_sha256?: ?string, detail?: ?string, ruleset?: ?array<string, string>}  $report
      */
     public function transition(string $status, array $report, ?User $actor, ?string $ip = null): bool
     {
@@ -65,7 +70,7 @@ class UpdateRequest extends Model
             if (! $current->canBecome($status)) {
                 return false;
             }
-            $current->update(['status' => $status, ...array_filter($report, fn (?string $value): bool => $value !== null)]);
+            $current->update(['status' => $status, ...array_filter($report, fn (string|array|null $value): bool => $value !== null)]);
             AuditLog::record($actor, 'update.'.$status, $current, ['component' => $current->component, 'release' => $current->release], $ip);
             $this->setRawAttributes($current->getAttributes(), true);
 

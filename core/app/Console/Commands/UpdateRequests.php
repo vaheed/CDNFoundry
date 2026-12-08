@@ -16,7 +16,8 @@ class UpdateRequests extends Command
         {--status= : deploying|succeeded|failed|rejected|rolled_back}
         {--release= : Release Fleet deployed}
         {--manifest= : SHA-256 of the signed release manifest}
-        {--detail= : Short outcome}';
+        {--detail= : Short outcome}
+        {--ruleset= : Rule engine and rule set commits of a deployed edge image, as JSON}';
 
     protected $description = 'Read update requests and record what Fleet did (used by cdnfoundry-fleet)';
 
@@ -40,7 +41,13 @@ class UpdateRequests extends Command
     private function report(): int
     {
         $input = ['id' => $this->argument('id'), 'status' => $this->option('status'), 'release' => $this->option('release'),
-            'manifest_sha256' => $this->option('manifest'), 'detail' => $this->option('detail')];
+            'manifest_sha256' => $this->option('manifest'), 'detail' => $this->option('detail'),
+            'ruleset' => $this->option('ruleset') === null ? null : json_decode((string) $this->option('ruleset'), true, 2)];
+        if ($this->option('ruleset') !== null && $input['ruleset'] === null) {
+            $this->error('The ruleset is not valid JSON.');
+
+            return self::FAILURE;
+        }
         $validator = Validator::make($input, [
             'id' => ['required', 'uuid'],
             // Cancelling belongs to the administrator who asked, so Fleet cannot report it.
@@ -48,6 +55,9 @@ class UpdateRequests extends Command
             'release' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._+-]+$/'],
             'manifest_sha256' => ['nullable', 'regex:/^[a-f0-9]{64}$/'],
             'detail' => ['nullable', 'string', 'max:500'],
+            'ruleset' => ['nullable', 'array:crs,modsecurity'],
+            'ruleset.crs' => ['required_with:ruleset', 'regex:/^[a-f0-9]{40}$/'],
+            'ruleset.modsecurity' => ['required_with:ruleset', 'regex:/^[a-f0-9]{40}$/'],
         ]);
         if ($validator->fails()) {
             $this->error($validator->errors()->first());
@@ -55,7 +65,7 @@ class UpdateRequests extends Command
             return self::FAILURE;
         }
         $update = UpdateRequest::query()->find($input['id']);
-        if ($update === null || ! $update->transition($input['status'], ['release' => $input['release'], 'manifest_sha256' => $input['manifest_sha256'], 'detail' => $input['detail']], null)) {
+        if ($update === null || ! $update->transition($input['status'], ['release' => $input['release'], 'manifest_sha256' => $input['manifest_sha256'], 'detail' => $input['detail'], 'ruleset' => $input['ruleset']], null)) {
             $this->error($update === null ? 'No such update request.' : "A {$update->status} request cannot become {$input['status']}.");
 
             return self::FAILURE;
