@@ -21,6 +21,7 @@ use App\Http\Controllers\DetectionSettingsController;
 use App\Http\Controllers\DnsDeploymentController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\JwtValidationController;
+use App\Http\Controllers\SafeUploadController;
 use App\Http\Controllers\SecurityAlertController;
 use App\Http\Controllers\SensitiveDataController;
 use App\Http\Controllers\WafController;
@@ -49,6 +50,7 @@ use App\Support\JwtValidationData;
 use App\Support\ManagedWafTuning;
 use App\Support\PlatformSettings;
 use App\Support\ProxyRevisionRollback;
+use App\Support\SafeUploadData;
 use App\Support\SecurityAlertData;
 use App\Support\SecurityConfig;
 use App\Support\SensitiveDataCheckData;
@@ -539,6 +541,51 @@ class ViewDomain extends ViewRecord
                         'strict' => 'High-sensitivity protection will block more aggressively; watch for false positives.',
                     })->send();
                 }),
+            Action::make('safeUpload')->label('Upload scanning')->icon('phosphor-file-magnifying-glass')->extraAttributes(['data-testid' => 'safe-upload-action'])
+                ->modalHeading('Scan uploaded files')
+                ->modalDescription('Files sent to the paths you name are scanned on the edge before they reach your server. Files are not stored or logged.')
+                ->schema([
+                    Select::make('mode')->label(FilamentHelp::label('Mode', 'Observe records what would be refused and lets every upload through. Block refuses infected files, files this policy denies, and uploads that cannot be scanned.'))
+                        ->options(['off' => 'Off', 'observe' => 'Observe: record, allow every upload', 'block' => 'Block: refuse unsafe or unscanned uploads'])->required()->live(),
+                    Repeater::make('endpoints')->label('Upload paths')->addActionLabel('Add a path')->minItems(1)->maxItems(10)->reorderable(false)
+                        ->visible(fn (Get $get): bool => $get('mode') !== 'off')
+                        ->schema([
+                            TextInput::make('path_prefix')->label(FilamentHelp::label('Path starts with', 'Applies to this path and everything below it. Leave out the query string.'))
+                                ->required()->maxLength(200)->regex('#^/([A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*/?)?$#')->notRegex('#(^|/)\.\.?(/|$)#')->placeholder('/api/files'),
+                            Select::make('methods')->label('Methods')->multiple()->required()->options(array_combine(SafeUploadData::METHODS, SafeUploadData::METHODS))->default(['POST'])->placeholder('For example POST'),
+                            Toggle::make('raw')->label(FilamentHelp::label('Body is the file', 'Turn on when the request body is one file, as in a direct PUT. Leave it off for ordinary form uploads.')),
+                        ]),
+                    Section::make('Limits and file types')->collapsed()->compact()->visible(fn (Get $get): bool => $get('mode') !== 'off')->schema([
+                        TextInput::make('max_files')->label('Files in one request')->numeric()->integer()->required()->minValue(1)->maxValue(50)->placeholder('10'),
+                        TextInput::make('max_file_mib')->label('Largest file (MiB)')->numeric()->required()->minValue(0.001)->maxValue(8)->placeholder('8'),
+                        TextInput::make('max_total_mib')->label(FilamentHelp::label('Largest upload (MiB)', 'All files of one request together. The edge cannot inspect more than 8 MiB.'))->numeric()->required()->minValue(0.001)->maxValue(8)->placeholder('8'),
+                        TagsInput::make('denied_extensions')->label('Refused extensions')->placeholder('Type an extension and press Enter')->nestedRecursiveRules(['regex:/^[a-z0-9]{1,16}$/']),
+                        TagsInput::make('allowed_extensions')->label(FilamentHelp::label('Only these extensions', 'Leave empty to accept every extension that is not refused.'))->placeholder('For example pdf')->nestedRecursiveRules(['regex:/^[a-z0-9]{1,16}$/']),
+                        Toggle::make('deny_executables')->label(FilamentHelp::label('Refuse programs', 'Refuses files that begin like a Windows, Linux, or macOS program, or a script with a shebang line, whatever their name says.')),
+                    ]),
+                ])->fillForm(function (): array {
+                    $settings = SafeUploadData::forDomain($this->domain());
+
+                    return [...$settings, 'endpoints' => $settings['endpoints'] ?: [['path_prefix' => '', 'methods' => ['POST'], 'raw' => false]],
+                        'max_file_mib' => round($settings['max_file_bytes'] / 1048576, 6), 'max_total_mib' => round($settings['max_total_bytes'] / 1048576, 6)];
+                })
+                ->action(function (array $data): void {
+                    foreach (['max_file', 'max_total'] as $limit) {
+                        if (isset($data[$limit.'_mib'])) {
+                            $data[$limit.'_bytes'] = (int) round((float) $data[$limit.'_mib'] * 1048576);
+                            unset($data[$limit.'_mib']);
+                        }
+                    }
+                    // Hidden fields are not submitted when the mode is Off, so the saved paths and limits stay as they were.
+                    $response = app(SafeUploadController::class)->update(request()->merge([...SafeUploadData::forDomain($this->domain()), ...$data]), $this->domain());
+                    if ($response->getStatusCode() === 409) {
+                        Notification::make()->danger()->title('Upload scanning is unavailable')->body('No enabled pool offers upload scanning yet. Ask an administrator to enable it on a shared pool; nothing was changed.')->send();
+
+                        return;
+                    }
+                    $this->record->refresh();
+                    Notification::make()->success()->title('Upload scanning change queued')->send();
+                }),
             Action::make('securityAlert')->label('Security alert')->icon('phosphor-bell-ringing')->extraAttributes(['data-testid' => 'security-alert-action'])
                 ->modalHeading('Alert on mitigated requests')
                 ->modalDescription('Send one notification when your rules and the managed firewall block this many requests in a period. It is sent once for each attack, and again only after five quiet minutes.')
@@ -869,12 +916,12 @@ class ViewDomain extends ViewRecord
             }),
         ];
         // Long forms open as a right-side sheet; a form of one or two fields opens as a small centered dialog.
-        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
+        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'safeUpload', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
         $dialogs = ['moveEdgePool', 'developmentMode', 'purgeCache', 'tlsMode', 'securityAlert', 'reputationSharing', 'startIncident', 'startMaintenance', 'rollbackProxy'];
 
         // Every form names what its button does; a generic "Submit" never shows.
         $submit = ['importZone' => 'Import', 'uploadCertificate' => 'Upload', 'tlsMode' => 'Save', 'developmentMode' => 'Turn on', 'startMaintenance' => 'Start maintenance',
-            'moveEdgePool' => 'Move', 'rollbackProxy' => 'Roll back', 'proxyDefaults' => 'Save', 'cacheSettings' => 'Save', 'securitySettings' => 'Save', 'wafProfile' => 'Save',
+            'moveEdgePool' => 'Move', 'rollbackProxy' => 'Roll back', 'proxyDefaults' => 'Save', 'cacheSettings' => 'Save', 'securitySettings' => 'Save', 'wafProfile' => 'Save', 'safeUpload' => 'Save',
             'securityAlert' => 'Save', 'credentialCheck' => 'Save', 'sensitiveDataCheck' => 'Save', 'aiProtection' => 'Save', 'apiSchema' => 'Save', 'jwtValidation' => 'Save', 'clientSecurity' => 'Save', 'reputationSharing' => 'Save'];
 
         // Before the nameservers are verified only the delegation, the DNS records, and the domain itself can be changed.

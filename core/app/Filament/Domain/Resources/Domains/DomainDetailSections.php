@@ -11,6 +11,7 @@ use App\Models\PlatformDnsSetting;
 use App\Support\EdgeRoutingCompiler;
 use App\Support\IncidentProfile;
 use App\Support\PlatformSettings;
+use App\Support\SafeUploadData;
 use App\Support\SecurityAlertData;
 use App\Support\SecurityConfig;
 
@@ -208,6 +209,7 @@ class DomainDetailSections
             self::row('Firewall (WAF)', match ($domain->waf_profile) {
                 'off' => 'Off', 'monitor' => 'Observe', 'balanced' => 'Recommended', 'strict' => 'High sensitivity', default => $domain->waf_profile,
             }, 'text', action: self::action('wafProfile', 'Edit')),
+            self::row('Upload scanning', SafeUploadData::enabled($domain) ? (SafeUploadData::forDomain($domain)['mode'] === 'block' ? 'Block' : 'Observe').' on '.$plural(count(SafeUploadData::forDomain($domain)['endpoints']), 'path') : 'Off', 'text', action: self::action('safeUpload', $setUp($domain->safe_upload))),
             self::row('Security alert', $alert === null ? 'Off' : number_format((int) $alert['threshold']).' blocked in '.SecurityAlertData::PERIODS[$alert['period_minutes']], 'text', action: self::action('securityAlert', $setUp($alert))),
             self::row('Credential check', $credential === null ? 'Off' : $plural(count($credential['login_paths']), 'login path'), 'text', action: self::action('credentialCheck', $setUp($credential))),
             self::row('Sensitive data', $sensitive === null ? 'Off' : collect($sensitive['kinds'])->map(fn (string $kind): string => ['card' => 'Cards', 'iban' => 'IBANs', 'private_key' => 'Private keys', 'api_key' => 'API keys'][$kind] ?? $kind)->implode(', '), 'text', action: self::action('sensitiveDataCheck', $setUp($sensitive))),

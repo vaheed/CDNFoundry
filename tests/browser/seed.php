@@ -109,6 +109,7 @@ $clusters = [
 ];
 $shared = EdgePool::query()->where('kind', 'shared')->orderBy('id')->first()
     ?? EdgePool::query()->create(['name' => 'shared-default', 'kind' => 'shared', 'enabled' => true]);
+$shared->update(['upload_scan_capable' => true]);
 $reserved = EdgePool::query()->create(['name' => 'quarantine-pool-for-suspicious-traffic', 'kind' => 'reserved', 'enabled' => true]);
 $edges = [];
 foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
