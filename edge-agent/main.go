@@ -93,6 +93,7 @@ type client struct {
 	rateMitigationsFetched             time.Time
 	longRate                           []map[string]any
 	offenders                          []map[string]any
+	uploadScanner                      map[string]any
 	statusURLs                         []string
 	usageSyncedAt                      time.Time
 	cellAssignments                    map[string]string
@@ -1909,6 +1910,9 @@ func (c *client) heartbeat(sequence uint64) error {
 	if len(c.longRate) > 0 {
 		payload["long_rate"] = c.longRate
 	}
+	if c.uploadScanner != nil {
+		payload["upload_scanner"] = c.uploadScanner
+	}
 	if versions := runtimeVersions(); len(versions) == 4 {
 		payload["runtime_versions"] = versions
 	}
@@ -2038,6 +2042,7 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 	c.refreshRateMitigations()
 	c.longRate = c.longRate[:0]
 	c.offenders = c.offenders[:0]
+	c.uploadScanner = nil
 	for _, endpoint := range c.statusURLs {
 		decoded, ok := c.runtimeEndpointStatus(endpoint)
 		if !ok {
@@ -2057,6 +2062,9 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		cellName, _ := decoded.Cell["name"].(string)
 		c.collectLongRate(cellName, decoded.Cell["long_rate"])
 		c.collectOffenders(cellName, decoded.Cell["client_offenders"])
+		if report, ok := decoded.Cell["upload_scanner"].(map[string]any); ok {
+			c.uploadScanner = worseScannerReport(c.uploadScanner, report)
+		}
 		if decoded.Cell != nil && len(cells) < 32 {
 			name, _ := decoded.Cell["name"].(string)
 			if desiredDrained, configured := controls[name]; configured {
@@ -2099,6 +2107,26 @@ func (c *client) runtimeStatus() ([]map[string]any, []map[string]any, []map[stri
 		c.probeHeadroomAt = sampledAt
 	}
 	return cells, failures, mergeSecurityEvents(security)
+}
+
+// The cells of a host share one scanner, so one report describes it: a cell that cannot reach it wins over one that can,
+// and between two that can, the older signature database wins.
+func worseScannerReport(current, next map[string]any) map[string]any {
+	if current == nil {
+		return next
+	}
+	if current["ready"] != true {
+		return current
+	}
+	if next["ready"] != true {
+		return next
+	}
+	currentAt, _ := current["signatures_at"].(float64)
+	nextAt, _ := next["signatures_at"].(float64)
+	if nextAt < currentAt {
+		return next
+	}
+	return current
 }
 
 func (c *client) cellStatus(endpoint string) (map[string]any, bool) {

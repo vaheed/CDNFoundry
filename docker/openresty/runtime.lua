@@ -3009,12 +3009,30 @@ function M.upload_body()
     return body or ""
 end
 
-function M.upload_scanner()
+function M.upload_scanner(timeout)
     local socket = ngx.socket.tcp()
-    socket:settimeouts(1000, 5000, 15000)
+    socket:settimeouts(1000, timeout or 5000, timeout or 15000)
     local ok, err = socket:connect("unix:" .. (os.getenv("EDGE_SCANNER_SOCKET") or "/run/clamav/clamd.sock"))
     if not ok then return nil, err end
     return socket
+end
+
+-- Reported with the cell status, so the control plane can tell whether this host really has a working scanner. The answer
+-- is kept for a minute, and for fifteen seconds after a failure.
+function M.upload_scanner_report()
+    local cached = ngx.shared.runtime_limits:get("upload:scanner")
+    if cached then return cjson.decode(cached) end
+    local report
+    local socket = M.upload_scanner(1000)
+    if socket then
+        report = require("safe_upload").version(socket, ngx.parse_http_time)
+        socket:close()
+    end
+    local ready = report ~= nil
+    report = report or {}
+    report.ready = ready
+    ngx.shared.runtime_limits:set("upload:scanner", cjson.encode(report), ready and 60 or 15)
+    return report
 end
 
 function M.upload_verdict(settings, endpoint, domain_id)
@@ -4054,6 +4072,7 @@ function M.passive_failures()
             rate_mitigations_version = ngx.shared.runtime_limits:get("ratemit:version"),
             long_rate = RATE.long_report(),
             client_offenders = REP.report(),
+            upload_scanner = M.upload_scanner_report(),
 			-- What each counter dictionary holds, so exhaustion under a flood can be seen and recorded.
 			shared_memory = shared_memory_report(),
 			capacity = {

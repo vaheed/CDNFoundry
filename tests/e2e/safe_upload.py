@@ -50,6 +50,21 @@ def upload(ip: str, hostname: str, data: bytes, *, protocol: str = "http1", cont
     return marker, result
 
 
+def scanner_report(cell: str) -> dict:
+    status = run("docker", "exec", cell, "wget", "-qO-", "--header", "X-Edge-Status-Token: e2e", "http://127.0.0.1:9080/passive-failures")
+    return json.loads(status.stdout)["cell"]["upload_scanner"]
+
+
+def await_report(cell: str, ready: bool) -> dict:
+    deadline = time.monotonic() + 90
+    while True:
+        report = scanner_report(cell)
+        if report["ready"] is ready:
+            return report
+        assert time.monotonic() < deadline, f"the cell still reports {report}"
+        time.sleep(3)
+
+
 def temporary_files(cell: str) -> str:
     # The top level holds the configuration the entrypoint writes; request bodies are spooled below it.
     return run("docker", "exec", cell, "find", "/var/lib/nginx/tmp", "-mindepth", "2", "-type", "f").stdout.strip()
@@ -114,6 +129,11 @@ def qualify(temporary: pathlib.Path) -> None:
         file.chmod(0o644)
     start_scanner()
     ip = body.start_cell(CELL, runtime, temporary, volumes=(f"{SOCKETS}:/run/clamav",), options=("--tmpfs", TEMPORARY.format("64m")))
+
+    report = await_report(CELL, True)
+    assert report["engine"].startswith("1.4.") and report["signatures"] > 20000, report
+    assert 0 < time.time() - report["signatures_at"] < 400 * 86400, report
+    print(f"cell reports the scanner: ClamAV {report['engine']}, signatures {report['signatures']}")
 
     def refused(data: bytes, status: int, reason: str, label: str, **options) -> None:
         marker, result = upload(ip, "block.waf.test", data, **options)
@@ -196,6 +216,8 @@ def qualify(temporary: pathlib.Path) -> None:
     print("full temporary storage: 500, nothing forwarded, the cell keeps scanning small uploads")
 
     run("docker", "stop", SCANNER)
+    await_report(CELL, False)
+    print("cell reports the stopped scanner")
     refused(form(("a.txt", b"clean")), 503, "upload_scan_unavailable", "scanner stopped")
     forwarded(b'{"q":"hello"}', "a request without a file needs no scanner", content_type="application/json")
     forwarded(form(("a.txt", b"clean")), "Observe keeps serving without a scanner", hostname="observe.waf.test")

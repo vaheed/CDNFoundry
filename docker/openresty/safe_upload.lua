@@ -224,6 +224,23 @@ function M.scan(socket, data)
     return "blocked", "malware"
 end
 
+-- What clamd says it is running: its version, its signature database number and when that database was built. clamd
+-- prints the build time in its own clock, which is UTC in the shipped image. Returns nil when it does not answer.
+function M.version(socket, parse_http_time)
+    if not socket:send("zVERSION\0") then return nil end
+    local reply = socket:receiveuntil("\0")()
+    if not reply then return nil end
+    local engine = reply:match("^ClamAV ([%w%.%-]+)")
+    if not engine then return nil end
+    local report = {engine = engine:sub(1, 20)}
+    local number, weekday, month, day, clock, year = reply:match("^[^/]+/(%d+)/(%a+) (%a+) +(%d+) (%d+:%d+:%d+) (%d+)")
+    if number then
+        report.signatures = tonumber(number)
+        report.signatures_at = parse_http_time(string.format("%s, %02d %s %s %s GMT", weekday, tonumber(day), month, year, clock))
+    end
+    return report
+end
+
 -- The whole decision for one request. scanner() returns a connected socket, or nil and an error.
 function M.inspect(request, policy, scanner)
     if M.split_upload(request.headers, request.args) then return "unsupported", "split_upload" end
