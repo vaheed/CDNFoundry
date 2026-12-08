@@ -9,6 +9,9 @@ description: A measured managed WAF, safe file uploads and administrator-request
 platform assistant roadmap, whose history stays in git. The contract changes below are in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
+The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. It has not
+started.
+
 Machine learning detection, adaptive learning and distributed learning were part of this programme. The owner removed them on
 8 December 2026 after testing found no engine that passes the thresholds; see
 [the record](operations/ml-waf-feasibility.md).
@@ -244,6 +247,111 @@ live staging domains or run disruptive failure/load scenarios without a safe iso
 
 - [ ] Record implementation, documentation, automated and real-runtime tests, browser suite status, failed/skipped checks and release readiness independently. No stage is complete with a failed mandatory gate. Keep unqualified blocking features disabled; do not tag or publish a release without owner authorization.
 
+## Follow-on work
+
+Added on 8 December 2026 from a platform review. It does not block a release of the security programme. Items are in
+priority order and each ships on its own.
+
+### Cache admission limits
+
+Found by reading `docker/openresty/runtime.lua`; not yet reproduced on a running cell.
+
+- [ ] Reproduce on a real cell, then count only requests that can store a new object. Today cache hits, bypasses and
+  uncacheable methods also spend the domain's per-second admission budget, so a busy domain can stop storing new objects.
+- [ ] Apply the tighter of the pool cache profile limit and the domain security limit. Today the profile value always
+  wins, so the `cache_admissions_per_second` setting and its incident and quarantine values have no effect.
+- [ ] Skip the admission and variant counters on requests that bypass the cache, and measure the CPU difference.
+
+### Dashboard correctness
+
+- [ ] Check the main number of each cache, origin, traffic, security and usage dashboard against a value computed from the
+  seed data. Today one panel has such a check and the others check row counts only.
+- [ ] Add the four panels that have no fixture entry: three on Usage and billing and the upload scanning panel on WAF.
+- [ ] Define the origin failure ratio. Its denominator counts every request that was not a cache hit, which is not the
+  number of origin attempts.
+
+### Domain delivery status
+
+- [ ] Show on the domain page and API whether the latest change is live: desired and applied revision, edges still
+  pending, certificate state, the failing step and the next action. Reuse existing operations and acknowledgements.
+
+### Cache decision explanation
+
+- [ ] For a given URL and method, show the matched cache rule, the effective cache key inputs and why the response would
+  or would not be stored. Use the same key vectors as the runtime and label the result as a prediction.
+
+### Purge by tag
+
+- [ ] Owner decision needed before design: whether any domain needs to purge a group of objects that exact-URL and full
+  purge cannot serve.
+
+## Analytics and observability
+
+Admitted by the owner on 8 December 2026. It is separate from the security programme and does not block its release. The
+goal is that both panels answer why a site is slow or failing, not only how much traffic it had.
+
+Rules for every item:
+
+- Improve the existing Analytics, Telemetry and overview pages. The Logs page below is the only new page.
+- Domain users and administrators share the same components. Users see only their assigned domains and never edge, cell or
+  internal names in the new views. Comparing edges, pools and domains is for administrators.
+- Queries keep today's bounds: raw events at most 24 hours per query and kept 7 days, masked client addresses, a deadline
+  per component, and an outage message that never affects serving.
+- No query language, no SQL entry, no new datastore and no telemetry stream through Laravel.
+
+The first three items come first, in this order.
+
+### Response time
+
+Total and origin response time are recorded on every request, and Grafana shows them to operators, but neither panel
+does. The `edge_traffic_1m`, `edge_traffic_hourly` and `edge_traffic_daily` rollups already keep percentile states.
+
+- [ ] Show P50, P95 and P99 of total response time and origin response time, with the number of requests measured, from
+  the existing rollups over the selected range. Paths are not in the rollups, so the path breakdown reads at most 24 hours
+  of raw events.
+- [ ] Break them down by hostname, path and country, and for administrators by edge.
+- [ ] Say in the panel that total time includes sending the response to the client. Leave out rows with no recorded timing
+  instead of counting them as zero.
+- [ ] Offer the same numbers from the domain and administrator analytics APIs.
+- [ ] Measure the queries on a seeded high-volume dataset and keep them inside the component deadline.
+
+### Origin and cache diagnosis for domain users
+
+Administrators already have these views on Telemetry.
+
+- [ ] Give domain users origin failures by hostname, origin error reasons, slowest origins and failed paths.
+- [ ] Give them cache outcomes, and the hostnames and paths that most often miss or bypass the cache.
+- [ ] Reuse the existing administrator queries with the user's domain scope, and test that no other domain's rows appear.
+
+### Click to filter
+
+- [ ] Choosing a status code, country, hostname or path filters the whole page. Active filters are visible, removable and
+  kept in the URL.
+- [ ] Choosing a point on a chart narrows the time range to it. This needs a range with hours, not only dates.
+- [ ] A component that cannot apply a filter, such as an hourly total filtered by path, says so and never shows
+  unfiltered numbers as filtered.
+
+### Logs page
+
+- [ ] One Logs page in each panel with typed filters (field, operator, value) grouped by request, client, response, cache,
+  origin and security.
+- [ ] A chart of outcomes (blocked, served from cache, served by origin) that narrows the range.
+- [ ] Rows that expand to every stored field the viewer may see, a column picker, and cursor paging.
+- [ ] A Live switch that reads new rows from ClickHouse every few seconds, shows at most 100 per refresh and says when
+  more matched, stops after ten minutes or when the tab is hidden, and is limited per user.
+- [ ] The log APIs accept the same typed filters.
+
+### Comparison and alerts
+
+- [ ] Compare the domain Analytics numbers with the previous period, as the administrator overview does.
+- [ ] Alert on a jump in server errors or in response time through the existing notifications, with a minimum request
+  count and no repeat while the condition lasts. Origin error and security mitigation alerts already exist.
+
+### Completion gate {#analytics-completion-gate}
+
+- [ ] For each item record implementation, documentation, automated tests including tenant isolation, a real ClickHouse
+  check of the numbers against seeded values, and Playwright visual and accessibility results.
+
 ## Deferred scope
 
 Scheduled or automatic updates, and staging or previewing an update in the panel (owner, 8 December 2026: the panel only
@@ -251,7 +359,14 @@ records a request and Fleet deploys it, so these would add a second control path
 
 Machine learning detection in any form, until a candidate passes the
 [thresholds](operations/security-acceptance-thresholds.md) in a new owner-admitted proposal. No new WAF engine, standalone
-third-party dashboard, or unrelated platform feature is admitted by this roadmap.
+third-party dashboard, or platform feature beyond the follow-on work and the analytics and observability work above is
+admitted by this roadmap.
+
+Bot scoring, shared reputation enforcement and an interactive CAPTCHA. Reputation stays in shadow mode: two cells on one
+edge and a single domain can currently band a client, so any proposal to act on a band must first require independent
+edges and domains and measured false positives.
+
+Origin shield, HTTP/3, and a rewrite of the documentation site or of all dashboards.
 
 ## Definition of done
 
