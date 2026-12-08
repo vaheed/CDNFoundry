@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\UpdateRequests;
 use App\Filament\Admin\Resources\UpdateRequests\Pages\ListUpdateRequests;
 use App\Models\UpdateRequest;
 use Filament\Actions\Action;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
@@ -57,8 +58,19 @@ class UpdateRequestResource extends Resource
             TextColumn::make('created_at')->label('Requested')->since()->dateTimeTooltip()->visibleFrom('md'),
         ])->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('deployment')->label('Deployment')->icon('phosphor-list-checks')->color('gray')->iconButton()
+                    ->visible(fn (UpdateRequest $record): bool => $record->release !== null)
+                    ->extraAttributes(['data-testid' => 'update-row-deployment'])
+                    ->modalWidth('lg')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->schema(fn (UpdateRequest $record): array => [
+                        TextEntry::make('release')->label('Platform release')->state($record->release),
+                        TextEntry::make('image')->state($record->image)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'break-all']),
+                        TextEntry::make('manifest')->label('Signed manifest SHA-256')->state($record->manifest_sha256)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'break-all']),
+                        TextEntry::make('hosts')->label('Hosts')->listWithLineBreaks()->placeholder('Not reported yet')
+                            ->state(collect($record->hosts ?? [])->map(fn (string $result, string $host): string => $host.': '.str_replace('_', ' ', $result))->values()->all()),
+                    ]),
                 Action::make('cancel')->label(fn (UpdateRequest $record): string => $record->status === 'failed' ? 'Dismiss' : 'Cancel')
-                    ->icon('phosphor-x')->color('gray')
+                    ->icon('phosphor-x')->color('gray')->iconButton()
                     ->visible(fn (UpdateRequest $record): bool => $record->canBecome('cancelled'))
                     ->requiresConfirmation()
                     ->modalDescription('Fleet will no longer offer this request. Nothing that is already deployed changes.')

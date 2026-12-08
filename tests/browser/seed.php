@@ -26,6 +26,8 @@ use App\Models\SecurityEvent;
 use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
 use App\Models\UpdateRequest;
+use App\Models\UpstreamRelease;
+use App\Support\RulesetPins;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use App\Support\OriginHealth;
@@ -139,7 +141,14 @@ foreach ([0, 1] as $observer) {
 // A finished, a failed and a waiting request, so every row action and status is on screen.
 foreach ([['managed_waf', 'succeeded', 'v2.4.1', null, 5], ['upload_scanner', 'failed', 'v2.5.0', 'edge-frankfurt-a did not pass its health check; the fleet was returned to the previous release', 2], ['managed_waf', 'requested', null, null, 0]] as [$component, $status, $release, $detail, $days]) {
     UpdateRequest::query()->create(['component' => $component, 'status' => $status, 'release' => $release, 'detail' => $detail,
-        'note' => $status === 'requested' ? 'New protocol attack rules announced upstream' : null, 'created_at' => now()->subDays($days)]);
+        'note' => $status === 'requested' ? 'New protocol attack rules announced upstream' : null, 'created_at' => now()->subDays($days),
+        'image' => $status === 'failed' ? 'clamav/clamav@sha256:'.str_repeat('a1b2', 16) : null, 'manifest_sha256' => $status === 'failed' ? str_repeat('c3d4', 16) : null,
+        'hosts' => $status === 'failed' ? ['edge-frankfurt-a' => 'rolled_back', 'edge-singapore-with-a-long-name-b' => 'unchanged'] : null]);
+}
+foreach ([['crs', '4.31.0', str_repeat('c', 40), 'coreruleset/coreruleset', 'v4.31.0'], ['modsecurity', '3.0.17', RulesetPins::pinned()['modsecurity'], 'owasp-modsecurity/ModSecurity', 'v3.0.17'],
+    ['clamav', '1.5.1', 'sha256:'.str_repeat('b', 64), 'Cisco-Talos/clamav', 'clamav-1.5.1']] as [$name, $version, $reference, $repository, $tag]) {
+    UpstreamRelease::query()->create(['name' => $name, 'version' => $version, 'reference' => $reference, 'source_url' => "https://github.com/{$repository}/releases/tag/{$tag}",
+        'released_at' => '2026-11-20 09:00:00', 'checked_at' => now()->subHours(3)]);
 }
 
 $showcase = $domains['alpha-browser.example'];

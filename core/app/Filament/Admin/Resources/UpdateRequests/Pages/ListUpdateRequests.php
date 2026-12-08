@@ -16,6 +16,7 @@ use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 
 class ListUpdateRequests extends ListRecords
 {
@@ -32,6 +33,7 @@ class ListUpdateRequests extends ListRecords
         $cells = $installed['managed_waf']['cells'];
         $scanner = $installed['upload_scanner'];
         $signatures = $scanner['oldest_signatures_at'] === null ? null : CarbonImmutable::parse($scanner['oldest_signatures_at']);
+        $upstream = InstalledSecurityVersions::upstream($installed);
 
         return $schema->components([
             Section::make('Running now')->columns(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
@@ -48,6 +50,15 @@ class ListUpdateRequests extends ListRecords
                     ->helperText($scanner['edges'] === 0 ? null : $scanner['ready'].' of '.$scanner['edges'].' edges ready'),
                 TextEntry::make('signatures')->label('Oldest virus signatures')->state($signatures)->since()->dateTimeTooltip()->placeholder('Not reported'),
             ]),
+            Section::make('Newest upstream releases')
+                ->description($upstream === [] ? 'Not checked yet. An operator runs cdnfoundry-fleet updates check.' : 'Checked by Fleet '.CarbonImmutable::parse(max(array_column($upstream, 'checked_at')))->diffForHumans().'.')
+                ->columns(['default' => 1, 'md' => 3])->schema(array_map(fn (array $release): TextEntry => TextEntry::make($release['name'])->label($release['label'])
+                ->state($release['version'])->url($release['source_url'], shouldOpenInNewTab: true)->icon('phosphor-arrow-square-out')->iconPosition(IconPosition::After)
+                ->helperText(match ($release['current']) {
+                    true => 'The fleet runs this release',
+                    false => 'Not what the fleet runs',
+                    null => 'Cannot compare with the fleet',
+                }.', published '.CarbonImmutable::parse($release['released_at'])->isoFormat('D MMM YYYY')), $upstream)),
             EmbeddedTable::make(),
         ]);
     }
