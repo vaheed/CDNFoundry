@@ -14,6 +14,16 @@ const harmless = [/Failed to load resource: the server responded with a status o
 
 type QueryResponse = { url: string; body: string };
 
+/** True when Grafana answers a query with an error for any of its targets, or the body is an error message instead of results. */
+function queryError(body: string): boolean {
+    try {
+        const parsed = JSON.parse(body) as { error?: unknown; results?: Record<string, { error?: unknown }> };
+        return parsed.error !== undefined || Object.values(parsed.results ?? {}).some((result) => result.error !== undefined);
+    } catch {
+        return /"error"\s*:/.test(body);
+    }
+}
+
 async function collectQueries(page: Page): Promise<QueryResponse[]> {
     const responses: QueryResponse[] = [];
     page.on('response', async (response) => {
@@ -44,7 +54,8 @@ for (const dashboard of dashboards()) {
             expect(defined.filter((title) => !drawn.includes(title)), 'panels that were not drawn').toEqual([]);
 
             // No panel reports an error or a failed query.
-            const failed = responses.filter((response) => /"error"\s*:/.test(response.body)).map((response) => response.body.slice(0, 240));
+            // Only the data source's own error field counts: a log line or a parsed log field may also be named "error".
+            const failed = responses.filter((response) => queryError(response.body)).map((response) => response.body.slice(0, 240));
             expect(failed, 'query errors').toEqual([]);
             const erroring = await page.locator('[data-testid="data-testid Panel status error"], [aria-label="Panel status error"]').evaluateAll((badges) =>
                 badges.map((badge) => badge.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'panel'));

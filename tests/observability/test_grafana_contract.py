@@ -143,6 +143,12 @@ class GrafanaContractTest(unittest.TestCase):
                 self.assertTrue(variable["includeAll"], f"{uid} {variable['name']}")
                 self.assertIn("$__all", variable["current"]["value"], f"{uid} {variable['name']}")
 
+    def test_no_dashboard_defines_a_variable_twice(self) -> None:
+        # Grafana keeps the first of two variables with one name, so a text filter named like a standard picker takes the picker's value.
+        for uid, dashboard in self.by_uid.items():
+            names = [variable["name"] for variable in dashboard["templating"]["list"]]
+            self.assertEqual(sorted(set(names)), sorted(names), uid)
+
     def test_every_dashboard_links_to_its_parent_siblings_and_runbook(self) -> None:
         for uid, dashboard in self.by_uid.items():
             links = dashboard["links"]

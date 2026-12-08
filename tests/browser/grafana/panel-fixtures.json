@@ -1987,36 +1987,36 @@
   "3": {
    "title": "All errors and critical events",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "4": {
    "title": "Control plane",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "5": {
    "title": "Jobs and scheduler",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "6": {
    "title": "Edge agent",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "7": {
    "title": "Gateway and cells",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "8": {
@@ -2029,15 +2029,15 @@
   "9": {
    "title": "DNS and zone synchronization",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "10": {
    "title": "Certificate issuance and renewal",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "11": {
@@ -2057,43 +2057,43 @@
   "13": {
    "title": "Shared rate-limit and reputation",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "14": {
    "title": "Configuration deployment and revision mismatch",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "15": {
    "title": "Telemetry delivery",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "16": {
    "title": "Database and queue",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "17": {
    "title": "Backup, rollback and recovery",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "18": {
    "title": "Request and operation correlation",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "19": {

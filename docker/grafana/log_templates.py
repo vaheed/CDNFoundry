@@ -9,7 +9,7 @@ from __future__ import annotations
 # The identifiers an operator can narrow by. Each is a field of the structured log line, applied after `| json`, never a label.
 # (variable name, parsed field, label shown on the dashboard)
 FIELDS = (
-    ("domain", "domain_id", "Domain ID"), ("edge", "edge_id", "Edge ID"), ("cell", "cell", "Cell"), ("request_id", "request_id", "Request ID"),
+    ("log_domain", "domain_id", "Domain ID"), ("log_edge", "edge_id", "Edge ID"), ("cell", "cell", "Cell"), ("request_id", "request_id", "Request ID"),
     ("operation_id", "operation_id", "Operation ID"), ("task_id", "task_id", "Task ID"), ("revision", "revision_id", "Revision"),
     ("event_type", "event", "Event type"),
 )

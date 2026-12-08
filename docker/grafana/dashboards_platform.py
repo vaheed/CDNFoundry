@@ -278,7 +278,7 @@ def logs_explorer() -> dict:
         return {"name": name, "label": label, "type": "query", "datasource": LOKI, "query": {"label": name, "refId": name, "stream": "", "type": 1}, "definition": f"label_values({name})", "includeAll": True, "multi": True, "allValue": ".+",
                 "current": {"selected": True, "text": ["All"], "value": ["$__all"]}, "refresh": 2, "hide": 0, "options": [], "sort": 1}
 
-    filters = [label_var("environment", "Environment"), label_var("host", "Host"), *[textbox(variable, label) for variable, _, label in FIELDS], textbox("free_text", "Free text")]
+    filters = [label_var("host", "Host"), *[textbox(variable, label) for variable, _, label in FIELDS], textbox("free_text", "Free text")]
     templates = [logs(title, f"{what} Narrow it with the filters above; identifiers are read from the structured line, not from labels.", [loki(template_logql(key))], w=12, h=9) for key, title, what, _service, _filter in TEMPLATES]
     template_rows = [templates[i:i + 2] for i in range(0, len(templates), 2)]
     rows = [
