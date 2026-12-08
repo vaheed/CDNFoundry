@@ -38,14 +38,20 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $uniqueFor = 300;
 
-    public function __construct(public int $domainId)
+    /** Declared outside the constructor so jobs queued by the previous release still unserialize. */
+    public bool $bulk = false;
+
+    /** Fleet-wide and pool-wide work uses the bulk lane, so it never queues ahead of a customer's change. */
+    public function __construct(public int $domainId, bool $bulk = false)
     {
-        $this->onQueue('edge');
+        $this->bulk = $bulk;
+        $this->onQueue($bulk ? 'bulk_maintenance' : 'edge');
     }
 
     public function uniqueId(): string
     {
-        return (string) $this->domainId;
+        // Each lane coalesces on its own: a queued bulk job must not swallow a customer's dispatch.
+        return ($this->bulk ? 'bulk:' : '').$this->domainId;
     }
 
     public function handle(): void
@@ -111,7 +117,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
             });
             if ($obsolete) {
                 $operation?->update(['status' => 'pending']);
-                self::dispatch($domain->id);
+                self::dispatch($domain->id, $this->bulk);
 
                 return;
             }
@@ -257,7 +263,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
         });
         if (! $published) {
             $operation?->update(['status' => 'pending']);
-            self::dispatch($domain->id);
+            self::dispatch($domain->id, $this->bulk);
 
             return;
         }

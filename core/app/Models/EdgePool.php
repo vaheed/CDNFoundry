@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DomainLifecycleState;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -48,6 +50,32 @@ class EdgePool extends Model
     public static function defaultShared(): ?self
     {
         return static::query()->where('enabled', true)->where('withdrawn', false)->where('kind', 'shared')->orderBy('id')->first();
+    }
+
+    /**
+     * Proxied domains a change to this pool can reach: those placed on it, and those still
+     * without a placement that automatic placement could put here.
+     *
+     * @return Builder<Domain>
+     */
+    public function affectedDomains(): Builder
+    {
+        $acceptsNew = $this->enabled && ! $this->withdrawn && $this->kind === 'shared';
+
+        return self::proxiedDomains()->where(function (Builder $query) use ($acceptsNew): void {
+            $query->whereHas('edgePlacement', fn (Builder $placement) => $placement->where('active_pool_id', $this->id)->orWhere('target_pool_id', $this->id));
+            if ($acceptsNew) {
+                $query->orWhere(fn (Builder $unplaced) => $unplaced->whereDoesntHave('edgePlacement')
+                    ->when(! $this->waf_capable, fn (Builder $domains) => $domains->where('waf_profile', 'off')));
+            }
+        });
+    }
+
+    /** @return Builder<Domain> */
+    private static function proxiedDomains(): Builder
+    {
+        return Domain::query()->where('lifecycle_state', '!=', DomainLifecycleState::Deprovisioning->value)
+            ->whereHas('dnsRecords', fn (Builder $query) => $query->where('mode', 'proxied'));
     }
 
     public function isReady(): bool
