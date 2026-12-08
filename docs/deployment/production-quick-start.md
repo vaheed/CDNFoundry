@@ -5,7 +5,7 @@ description: Install CDNFoundry on one control node and two combined DNS and edg
 
 # Production quick start: starter fleet
 
-This page installs the smallest practical production fleet. You use a JSON file that describes your hosts. Fleet, the infrastructure tool, turns it into one deployment bundle per host. You then start each bundle, configure DNS and edges in the admin panel (or the API), and prove that traffic works.
+This page installs the smallest practical production fleet by hand from Fleet bundles. You use a JSON file that describes your hosts. Fleet, the infrastructure tool, turns it into one deployment bundle per host. You then start each bundle, configure DNS and edges in the admin panel (or the API), and prove that traffic works.
 
 This is the explicit **setup, render, transfer, and start** workflow. For the
 guided SSH installation, start with [Fleet web](../operations/fleet-web.md#deploy)
@@ -618,6 +618,8 @@ On every node, run `docker compose --env-file .env.prod ps`. Long-running servic
 - a restart and a rollback to the previous bundle, without deleting volumes.
 
 Never run `docker compose down -v`. Never regenerate application or CA keys during an ordinary upgrade. Never copy one edge identity volume to another host.
+
+Then run [Verify and hand over](verify-and-handoff.md), which both installation methods share.
 
 Next, continue with [Production setup after quick start](production-setup-after-quick-start.md) and the [Production fleet operator guide](production-fleet-operator-guide.md). For separated roles across several regions, use the [multi-region quick start](production-quick-start-multi-region.md).
 

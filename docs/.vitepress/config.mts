@@ -146,6 +146,7 @@ const operate = [
       { text: 'Fleet configuration', link: '/deployment/production-fleet-config-reference' },
       { text: 'Fleet architecture', link: '/deployment/production-fleet' },
       { text: 'Manual Docker Compose deployment', link: '/deployment/manual-compose' },
+      { text: 'Verify and hand over', link: '/deployment/verify-and-handoff' },
       { text: 'Topology', link: '/deployment/topology' },
       { text: 'Certificates', link: '/deployment/certificates' },
       { text: 'Upgrade', link: '/deployment/upgrade' }

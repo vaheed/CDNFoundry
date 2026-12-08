@@ -19,18 +19,30 @@ Production uses `compose.prod.yml`, a per-host `.env.prod` file, and immutable i
 
 ## Choose a path
 
-<CardGrid>
-<Card title="Fleet (recommended)" link="/deployment/production-quick-start">
-Copy a JSON topology, validate it, and let Fleet generate and deploy a bundle for every node.
-</Card>
-<Card title="Manual Docker Compose" link="/deployment/manual-compose">
-Run the same three-host layout with hand-managed environments, secrets, certificates, and migrations. It uses no repository scripts or Make targets.
-</Card>
-</CardGrid>
+Pick one method before you run a command. They produce the same kind of fleet,
+and mixing them repeats work that is already done.
 
-The [production quick start](production-quick-start.md) is the first-install procedure. It covers bootstrap DNS, private certificates, explicit migrations, cluster checks, edge enrollment, acceptance checks, and diagnosis. The other pages explain single decisions and are linked from it where they matter.
+| | Guided Fleet | Manual bundles | Manual Docker Compose |
+| --- | --- | --- | --- |
+| Start at | [Fleet web: Deploy](../operations/fleet-web.md#deploy) | [Production quick start](production-quick-start.md) | [Manual Compose](manual-compose.md) |
+| You run | A local page, or `cdnfoundry-fleet` over SSH | Fleet writes bundles; you copy and start them | Everything by hand |
+| Install host packages, pull images, migrate, start | Fleet | You | You |
+| Register the DNS primary and seed the DNS identity | Fleet | You | You |
+| Enroll edges, join the shared pool, add service addresses, place edge keys | Fleet | You | You |
+| Create the first administrator | You | You | You |
+| Management DNS records, registrar glue, customer domains | You | You | You |
 
-For several regions or separated roles, use the [multi-region quick start](production-quick-start-multi-region.md).
+After a guided install, do not run the registration, identity, or enrollment
+steps of the manual guides again. Create the administrator on the control host,
+then check what Fleet registered in the panel:
+
+```sh
+cd /opt/cdnfoundry
+docker compose --env-file .env.prod exec core php artisan cdnf:admin:create
+```
+
+All three methods end at the same checklist:
+**[Verify and hand over](verify-and-handoff.md)**.
 
 ## Layout
 
@@ -44,8 +56,9 @@ The smallest documented layout is one control and telemetry host plus two combin
 4. [Certificates](certificates.md): the edge-control and DNS API certificate authorities.
 5. [Configuration](../reference/configuration.md): every `.env.prod` key.
 6. [Production quick start](production-quick-start.md): the first install, end to end.
-7. [Production setup after the quick start](production-setup-after-quick-start.md): administrator handoff and daily operations.
-8. [Upgrade](upgrade.md): schema, worker, DNS, and edge order, and rollback.
+7. [Verify and hand over](verify-and-handoff.md): the checks before customer traffic.
+8. [Production setup after the quick start](production-setup-after-quick-start.md): users, domains, and daily operations.
+9. [Upgrade](upgrade.md): schema, worker, DNS, and edge order, and rollback.
 
 Fleet details are in the [Fleet operator guide](production-fleet-operator-guide.md), the [Fleet configuration reference](production-fleet-config-reference.md), and the [Fleet architecture reference](production-fleet.md).
 
@@ -58,4 +71,4 @@ Fleet details are in the [Fleet operator guide](production-fleet-operator-guide.
 - Keep these off public networks: the control database, Valkey, PowerDNS, the PowerDNS database, ClickHouse, internal metrics, and Grafana port 3000.
 - Never remove named volumes during an upgrade. The control PostgreSQL volume must survive.
 
-**Check it worked:** after the first install, `/api/health` and `/api/ready` on the control host answer, and the quick start's acceptance checks pass.
+**Check it worked:** [Verify and hand over](verify-and-handoff.md) passes. Healthy containers alone do not mean the fleet is ready for customers.

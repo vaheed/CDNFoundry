@@ -36,11 +36,12 @@ a domain you can change the nameservers of, and root SSH access to the hosts.
 
 3. **Install the first control node and two PoPs.**
 
-   Follow the [production quick start](production-quick-start.md). Fleet writes
-   the host bundles, you copy them, and you start each role in order.
+   [Choose one method](index.md#choose-a-path): guided Fleet, or the
+   [production quick start](production-quick-start.md) with bundles you copy and
+   start yourself.
 
-   **Check:** `scripts/cdnfoundry-fleet status` lists every node, and the control
-   panel answers on its HTTPS name.
+   **Check:** `scripts/cdnfoundry-fleet watch --once` shows every host healthy,
+   and the control panel answers on its HTTPS name.
 
 4. **Delegate your platform nameservers.**
 
@@ -95,7 +96,7 @@ a domain you can change the nameservers of, and root SSH access to the hosts.
 
 10. **Qualify before customer traffic.**
 
-    Run the [production qualification](../operations/production-qualification.md)
+    Complete [Verify and hand over](verify-and-handoff.md). Then run the [production qualification](../operations/production-qualification.md)
     on your hardware, including the failure exercises.
 
     **Check:** the release decision in that page is recorded as pass.
