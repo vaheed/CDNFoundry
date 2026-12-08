@@ -105,3 +105,11 @@ with its heartbeat, up to a minute after a change. Two alerts follow it:
 
 A cell removes the temporary copy of a request body when the request ends, including when the client disconnects. The
 storage is held in memory, so a restart empties it.
+
+## Try it on a development stack
+
+The development Compose file has the same scanner behind a profile. It needs about 2 GiB of memory:
+
+```bash
+docker compose -f compose.dev.yml --profile upload-scanner up -d upload-scanner
+```
