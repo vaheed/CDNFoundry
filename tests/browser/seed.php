@@ -14,6 +14,7 @@ use App\Models\Domain;
 use App\Models\DomainEdgeCell;
 use App\Models\DomainEdgePlacement;
 use App\Models\Edge;
+use App\Models\EdgeArtifact;
 use App\Models\EdgePool;
 use App\Models\EdgeProbeResult;
 use App\Models\EdgeRevision;
@@ -222,6 +223,15 @@ foreach ($clusters as $i => $cluster) {
         'status' => $i === 0 ? 'succeeded' : 'failed', 'deployed_at' => now()->subHour(),
         'last_error' => $i === 0 ? null : 'PowerDNS API returned 502 Bad Gateway while patching the zone; the previous valid zone stays active and the job will retry with backoff.',
     ]);
+}
+// One edge has applied the latest configuration and two silent ones have not, so the delivery status shows work in progress.
+// Only edges without a live heartbeat wait, so the card reads the same however long the run has been going.
+foreach ([$edges[0], $edges[2], $edges[3]] as $i => [$edge]) {
+    $artifact = EdgeArtifact::query()->create(['edge_id' => $edge->id, 'domain_id' => $showcase->id, 'revision' => 100, 'kind' => 'domain',
+        'checksum' => hash('sha256', $edge->id), 'signature' => 'browser', 'payload' => []]);
+    if ($i === 0) {
+        $edge->forceFill(['active_sequence' => $artifact->sequence])->save();
+    }
 }
 foreach (['waf_block_sqli', 'rate_limit_client', 'origin_timeout', 'geo_block', 'bad_bot', 'rate_limit_domain', 'waf_block_xss', 'tls_handshake_fail', 'origin_5xx', 'ip_deny'] as $i => $reason) {
     SecurityEvent::query()->create(['domain_id' => $showcase->id, 'reason_code' => $reason, 'occurred_at' => now()->subMinutes($i * 7), 'details' => []]);

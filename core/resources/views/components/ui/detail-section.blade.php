@@ -52,7 +52,7 @@
                 <dd>
                     <div class="cdn-dl-value">
                     @if ($row['badge'])
-                        <x-ui.status-pill :tone="$tone((string) $row['badge'])" appearance="dot" class="cdn-dl-badge">{{ ucfirst(str_replace('_', ' ', (string) $row['badge'])) }}</x-ui.status-pill>
+                        <x-ui.status-pill :tone="$row['tone'] ?? $tone((string) $row['badge'])" appearance="dot" class="cdn-dl-badge">{{ ucfirst(str_replace('_', ' ', (string) $row['badge'])) }}</x-ui.status-pill>
                     @endif
                     @if ($empty && ! $row['badge'])
                         <span class="cdn-dl-empty">{{ $row['empty'] ?? 'None' }}</span>

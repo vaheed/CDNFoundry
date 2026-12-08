@@ -8,6 +8,7 @@ use App\Models\Domain;
 use App\Models\EdgeRevision;
 use App\Models\Operation;
 use App\Models\PlatformDnsSetting;
+use App\Support\DomainDeliveryStatus;
 use App\Support\EdgeRoutingCompiler;
 use App\Support\IncidentProfile;
 use App\Support\PlatformSettings;
@@ -63,9 +64,43 @@ class DomainDetailSections
         }
 
         return [
-            'left' => array_map($visible, [self::delegation($domain), self::dns($domain), self::delivery($domain)]),
+            'left' => array_map($visible, [self::latestChange($domain), self::delegation($domain), self::dns($domain), self::delivery($domain)]),
             'right' => array_map($visible, [self::protection($domain), self::tls($domain), self::cache($domain)]),
         ];
+    }
+
+    /** Whether the latest change is live, step by step. Raw errors already shown by another card are not repeated here. */
+    private static function latestChange(Domain $domain): array
+    {
+        $status = DomainDeliveryStatus::for($domain, auth()->user()?->isAdmin() === true);
+        $tone = fn (string $state): string => match ($state) {
+            'live', 'active' => 'success',
+            'failed' => 'danger',
+            'disabled', 'deprovisioning' => 'neutral',
+            default => 'warning',
+        };
+        $step = fn (string $label, string $name, ?string $progress = null): array => $status[$name]['state'] === 'not_required'
+            ? self::row($label, null, 'text')
+            : self::row($label, $status[$name]['state'] === 'live' ? null : $progress, 'text', badge: $status[$name]['state'], tone: $tone($status[$name]['state']));
+        $dns = $status['dns'];
+        $edge = $status['edge'];
+        $error = match ($status['failing_step']) {
+            'edge' => filled($domain->edgePlacement()->value('last_error')) ? null : ($edge['error'] ?? null),
+            'dns' => collect($dns['errors'] ?? [])->firstWhere('cluster', null)['message'] ?? null,
+            default => null,
+        };
+
+        return ['title' => 'Latest change', 'rows' => [
+            self::row('Status', $status['state'], 'badge', tone: $tone($status['state'])),
+            self::row('Revision', ['Desired #'.$status['desired_revision'], 'Applied '.($status['applied_revision'] === null ? 'none' : '#'.$status['applied_revision'])], 'chips'),
+            $step('DNS', 'dns', $dns['targets'] ? "{$dns['current_targets']} of {$dns['targets']} DNS targets updated" : null),
+            $step('Edges', 'edge', $edge['edges'] ? ($edge['edges'] - $edge['pending_edges'])." of {$edge['edges']} edges updated" : null),
+            $step('Certificate', 'certificate', ($status['certificate']['reason'] ?? null) === null ? null : ucfirst(str_replace('_', ' ', $status['certificate']['reason']))),
+            self::row('Failing step', ['dns' => 'DNS', 'edge' => 'Edges', 'certificate' => 'Certificate'][$status['failing_step']] ?? null, 'text'),
+            self::row('Waiting for', collect($edge['waiting'] ?? [])->map(fn (array $row): string => $row['name'].($row['rejected'] ? ' (rejected)' : ($row['reporting'] ? '' : ' (not reporting)')))->all() ?: null, 'list', collapse: 3),
+            self::row('Error', $error, 'text'),
+            self::row('Next step', $status['next_action']['message'] ?? null, 'text'),
+        ]];
     }
 
     private static function delegation(Domain $domain): array
