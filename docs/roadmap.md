@@ -191,8 +191,11 @@ admitted, and the platform ships no partial ML mode.
   scanner memory across a reload (1.9 GiB of 3 GiB) are within the thresholds on one development host. See
   [Upload scanning](guides/upload-scanning.md).
 - **Behavior chosen:** stale signatures do not stop scanning; they raise an alert after three days.
-- **Open:** one signature mirror for the fleet (each scanner updates from upstream once a day); a check of the upload event
-  fields in telemetry against the privacy rules; a scanner in the development Compose stack.
+- **Events:** the cell records upload decisions as reason codes with counts. A run confirmed that no file name or content
+  reaches its logs or its security report.
+- **Open:** one signature mirror for the fleet (each scanner updates from upstream once a day). It needs an owner decision,
+  because serving signatures to edges adds a service or a new route that the contract does not name. A scanner in the
+  development Compose stack is also not done.
 
 ### Completion gate {#stage-5-completion-gate}
 
