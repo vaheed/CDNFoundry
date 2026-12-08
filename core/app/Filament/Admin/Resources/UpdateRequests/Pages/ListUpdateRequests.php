@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\UpdateRequests\Pages;
 
 use App\Filament\Admin\Resources\UpdateRequests\UpdateRequestResource;
 use App\Models\UpdateRequest;
+use App\Support\FilamentHelp;
 use App\Support\InstalledSecurityVersions;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -60,8 +61,8 @@ class ListUpdateRequests extends ListRecords
                 ->modalWidth('lg')
                 ->modalSubmitActionLabel('Request update')
                 ->schema([
-                    Select::make('component')->label('Update')->options(UpdateRequest::COMPONENTS)->required()->default('managed_waf')->selectablePlaceholder(false),
-                    TextInput::make('note')->label('Note for the operator')->maxLength(500)->placeholder('Rule update announced upstream'),
+                    Select::make('component')->label(FilamentHelp::label('Update', 'The security component to update. The platform itself is upgraded with Fleet.'))->options(UpdateRequest::COMPONENTS)->required()->default('managed_waf')->selectablePlaceholder(false),
+                    TextInput::make('note')->label(FilamentHelp::label('Note for the operator', 'Shown in Fleet when the operator reviews the request.'))->maxLength(500)->placeholder('Rule update announced upstream'),
                 ])
                 ->action(function (array $data, Action $action): void {
                     if (UpdateRequest::open($data['component'], $data['note'] ?? null, auth()->user(), request()->ip()) === null) {
