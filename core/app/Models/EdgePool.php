@@ -26,6 +26,28 @@ class EdgePool extends Model
         return $this->hasMany(EdgePoolEndpoint::class);
     }
 
+    /**
+     * Why a change may not remove a capability, or null when it may.
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array{field: string, code: string, domains: int, message: string}|null
+     */
+    public function capabilityRefusal(array $changes): ?array
+    {
+        $capabilities = [
+            'waf_capable' => ['waf_capability_in_use', 'managed WAF'],
+            'upload_scan_capable' => ['upload_scan_capability_in_use', 'upload scanning'],
+        ];
+        foreach ($capabilities as $field => [$code, $label]) {
+            if ($this->{$field} && array_key_exists($field, $changes) && ! $changes[$field] && ($domains = $this->dependentDomains($field)->count()) > 0) {
+                return ['field' => $field, 'code' => $code, 'domains' => $domains,
+                    'message' => "{$domains} domain(s) use {$label} and no other pool can host them. Turn it off for them or add a shared pool that offers it first."];
+            }
+        }
+
+        return null;
+    }
+
     /** @return array{reported: int, total: int, versions: list<string>} */
     public function ipListVersionSummary(): array
     {
@@ -67,20 +89,23 @@ class EdgePool extends Model
             $query->whereHas('edgePlacement', fn (Builder $placement) => $placement->where('active_pool_id', $this->id)->orWhere('target_pool_id', $this->id));
             if ($acceptsNew) {
                 $query->orWhere(fn (Builder $unplaced) => $unplaced->whereDoesntHave('edgePlacement')
-                    ->when(! $this->waf_capable, fn (Builder $domains) => $domains->where('waf_profile', 'off')));
+                    ->when(! $this->waf_capable, fn (Builder $domains) => $domains->where('waf_profile', 'off'))
+                    ->when(! $this->upload_scan_capable, fn (Builder $domains) => self::whereUploadScanning($domains, false)));
             }
         });
     }
 
     /**
-     * Proxied domains with managed WAF on that no pool could host if this one stopped offering it.
+     * Proxied domains using a capability that no pool could host if this one stopped offering it.
      *
+     * @param  'waf_capable'|'upload_scan_capable'  $capability
      * @return Builder<Domain>
      */
-    public function wafDependentDomains(): Builder
+    public function dependentDomains(string $capability): Builder
     {
-        $others = self::query()->whereKeyNot($this->id)->where('enabled', true)->where('withdrawn', false)->where('waf_capable', true);
-        $domains = self::proxiedDomains()->where('waf_profile', '!=', 'off');
+        $others = self::query()->whereKeyNot($this->id)->where('enabled', true)->where('withdrawn', false)->where($capability, true);
+        $domains = $capability === 'waf_capable' ? self::proxiedDomains()->where('waf_profile', '!=', 'off')
+            : self::whereUploadScanning(self::proxiedDomains(), true);
         if ((clone $others)->where('kind', 'shared')->exists()) {
             return $domains->whereRaw('1 = 0');
         }
@@ -92,6 +117,31 @@ class EdgePool extends Model
                 $query->orWhereDoesntHave('edgePlacement', fn (Builder $placement) => $placement->whereIn(DB::raw('COALESCE(target_pool_id, active_pool_id)'), $otherIds));
             }
         });
+    }
+
+    /**
+     * Whether a domain that turns a capability on could be placed: on a shared pool, or on the pool it already uses.
+     *
+     * @param  'waf_capable'|'upload_scan_capable'  $capability
+     */
+    public static function canHost(Domain $domain, string $capability): bool
+    {
+        $placement = DomainEdgePlacement::query()->where('domain_id', $domain->id)->first();
+        $current = $placement === null ? null : ($placement->target_pool_id ?? $placement->active_pool_id);
+
+        return self::query()->where('enabled', true)->where('withdrawn', false)->where($capability, true)
+            ->where(fn (Builder $query) => $query->where('kind', 'shared')->when($current !== null, fn (Builder $pool) => $pool->orWhere('id', $current)))
+            ->exists();
+    }
+
+    /**
+     * @param  Builder<Domain>  $domains
+     * @return Builder<Domain>
+     */
+    private static function whereUploadScanning(Builder $domains, bool $on): Builder
+    {
+        return $on ? $domains->whereIn('safe_upload->mode', ['observe', 'block'])
+            : $domains->where(fn (Builder $query) => $query->whereNull('safe_upload')->orWhere('safe_upload->mode', 'off'));
     }
 
     /** @return Builder<Domain> */
@@ -112,7 +162,7 @@ class EdgePool extends Model
 
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'withdrawn' => 'boolean', 'dns_fail_static' => 'boolean', 'waf_capable' => 'boolean', 'minimum_ready_cells' => 'integer', 'replicas_per_edge' => 'integer', 'maximum_domains_per_cell' => 'integer'];
+        return ['enabled' => 'boolean', 'withdrawn' => 'boolean', 'dns_fail_static' => 'boolean', 'waf_capable' => 'boolean', 'upload_scan_capable' => 'boolean', 'minimum_ready_cells' => 'integer', 'replicas_per_edge' => 'integer', 'maximum_domains_per_cell' => 'integer'];
     }
 
     public function isSimpleAnycast(): bool

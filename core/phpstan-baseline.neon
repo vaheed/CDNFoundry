@@ -1375,24 +1375,6 @@ parameters:
 			path: app/Http/Controllers/WafController.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$active_pool_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/WafController.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$target_pool_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/WafController.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>target_pool_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Controllers/WafController.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>customer_nameserver_pairs" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1

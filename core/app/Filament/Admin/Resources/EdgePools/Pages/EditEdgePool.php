@@ -32,8 +32,8 @@ class EditEdgePool extends EditRecord
             throw ValidationException::withMessages(['name' => 'Pool runtime names are immutable after cells have been provisioned.']);
         }
         $pool = $this->record;
-        if ($pool instanceof EdgePool && $pool->waf_capable && ! ($data['waf_capable'] ?? true) && ($dependents = $pool->wafDependentDomains()->count()) > 0) {
-            throw ValidationException::withMessages(['data.waf_capable' => "{$dependents} domain(s) use managed WAF and no other pool can host them. Turn their WAF off or add a WAF-capable shared pool first."]);
+        if ($pool instanceof EdgePool && ($refusal = $pool->capabilityRefusal($data)) !== null) {
+            throw ValidationException::withMessages(['data.'.$refusal['field'] => $refusal['message']]);
         }
         $data['revision'] = $this->record->revision + 1;
 
@@ -47,7 +47,7 @@ class EditEdgePool extends EditRecord
         }
         AuditLog::record(auth()->user(), 'edge.pool_updated', $this->record, [], request()->ip());
         ReconcilePlatformDnsIdentity::dispatchForRoutingChange();
-        if ($this->record->wasChanged(['minimum_ready_cells', 'replicas_per_edge', 'maximum_domains_per_cell', 'cache_profile', 'compression_profile', 'waf_capable', 'waf_runtime_version'])) {
+        if ($this->record->wasChanged(['minimum_ready_cells', 'replicas_per_edge', 'maximum_domains_per_cell', 'cache_profile', 'compression_profile', 'waf_capable', 'waf_runtime_version', 'upload_scan_capable'])) {
             $operation = Operation::query()->create([
                 'actor_id' => auth()->id(), 'type' => 'edge.global_reconcile', 'status' => 'pending',
                 'input' => ['pool_id' => $this->record->id, 'reason' => 'pool_policy_changed'],

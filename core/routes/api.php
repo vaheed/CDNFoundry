@@ -50,6 +50,7 @@ use App\Http\Controllers\NotificationChannelController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProxyController;
 use App\Http\Controllers\RequestRuleController;
+use App\Http\Controllers\SafeUploadController;
 use App\Http\Controllers\SecurityAlertController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SecurityEpisodeController;
@@ -198,6 +199,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::get('/domains/{domain}/security/ddos/status', [SecurityController::class, 'status']);
     Route::get('/domains/{domain}/security/ddos/events', [SecurityController::class, 'events']);
     Route::get('/domains/{domain}/security/events', [SecurityController::class, 'events']);
+    Route::get('/domains/{domain}/safe-upload', [SafeUploadController::class, 'show']);
+    Route::patch('/domains/{domain}/safe-upload', [SafeUploadController::class, 'update'])->middleware('idempotent');
     Route::get('/domains/{domain}/waf', [WafController::class, 'show']);
     Route::patch('/domains/{domain}/waf', [WafController::class, 'update'])->middleware('idempotent');
     Route::get('/domains/{domain}/waf/rules', [WafController::class, 'rules']);
