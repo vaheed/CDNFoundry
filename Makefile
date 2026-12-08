@@ -219,6 +219,7 @@ docs-check: check-no-screenshots
 	python3 scripts/ci/generate_fleet_cli_reference.py --check
 	python3 scripts/ci/generate_grafana_reference.py --check
 	python3 scripts/ci/generate_alert_reference.py --check
+	python3 scripts/ci/generate_release_index.py --check
 	python3 tests/docs/check_links.py
 	python3 tests/docs/run_test_blocks.py
 	npm --prefix docs run lint

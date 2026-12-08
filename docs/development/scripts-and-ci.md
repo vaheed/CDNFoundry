@@ -109,6 +109,8 @@ the generated Fleet CLI reference check, the link and environment-key checks, ev
 shell block marked `test`, the Markdown lint, the VitePress build, and the built-site
 check. Each step is a script under `tests/docs/` or `scripts/ci/`. Regenerate the Fleet CLI reference with
 `python3 scripts/ci/generate_fleet_cli_reference.py` after changing a Fleet command.
+Regenerate the release notes index with `python3 scripts/ci/generate_release_index.py` when you add a release note; the
+check fails when `VERSION` has no note, and the built-site check fails when the navigation does not link it.
 Regenerate the documentation screenshots with
 `tests/browser/run.sh docs-screenshots` at every release;
 `scripts/ci/check_no_screenshots.py` fails when they are older than `VERSION`.
