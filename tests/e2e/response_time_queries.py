@@ -6,6 +6,9 @@ ClickHouse and databases are never touched. Run from the repository root:
 
     python3 tests/e2e/response_time_queries.py [--events 5000000] [--combinations 2000] [--days 90]
 
+The same dataset then runs every other view that ranks request paths, which must stay inside the query memory limit and still
+count the busiest paths exactly.
+
 Correctness uses a domain with known timings, including rows with no recorded timing. Speed seeds raw events for the last 24
 hours and hourly rollup history, then times each component (overall plus one breakdown) against its shared deadline.
 """
@@ -48,6 +51,36 @@ foreach (['hourly' => 1, 'daily' => 6] as $source => $days) {
 }
 $day = ['from' => $to->subDay(), 'to' => $to];
 echo "RESULT path " . json_encode($store->responseTimes($known, $day, 'path')) . "\n";
+"""
+
+PATH_VIEWS = r"""
+$domains = array_map($domain, range(1, 20));
+$day = ['from' => $to->subDay(), 'to' => $to, 'raw' => true];
+$views = [
+    'top-urls one domain' => fn () => $store->topUrls($domains[0], $day),
+    'top-urls twenty domains' => fn () => $store->topUrls($domains, $day),
+    'focus traffic' => fn () => $store->investigation(null, $day, $day, 'traffic'),
+    'focus cache' => fn () => $store->investigation(null, $day, $day, 'cache'),
+    'focus origin' => fn () => $store->investigation(null, $day, $day, 'origin'),
+    'security paths' => fn () => $store->aggregate($domains[0], $day, 'security-paths'),
+    'security paths all domains' => fn () => $store->aggregate(null, $day, 'security-paths'),
+    'blocked paths' => fn () => $store->blockedBreakdown($domains[0], $day, 'path'),
+];
+foreach ($views as $name => $view) {
+    $started = hrtime(true);
+    try {
+        $view();
+        $outcome = 'ok';
+    } catch (Throwable $error) {
+        $outcome = 'FAIL ' . class_basename($error);
+    }
+    echo "VIEW {$name}|" . (int) ((hrtime(true) - $started) / 1e6) . "|{$outcome}\n";
+}
+try {
+    echo 'HOT ' . json_encode(array_slice($store->topUrls($domains[0], $day), 0, 3)) . "\n";
+} catch (Throwable $error) {
+    echo "HOT []\n";
+}
 """
 
 SPEED = r"""
@@ -143,10 +176,14 @@ def main() -> None:
                 assert abs(row[key] - expected) <= 2, (source, key, row[key], expected)
         print('correctness passed: ' + json.dumps(results))
 
-        query('INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, cache_status, country, edge_id, event_type, server_protocol, request_time_ms, origin_latency_ms) '
+        query('INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, cache_status, country, edge_id, event_type, server_protocol, request_time_ms, origin_latency_ms, security_action) '
               f"SELECT now64(3) - toIntervalSecond(intDiv(number * 86000, {options.events})), 1 + number % 20, concat('h', toString(number % 200), '.example.test'), 'GET', "
-              "concat('/p/', toString(cityHash64(number) % 200000)), 200, 'MISS', concat('C', toString(number % 50)), concat('edge-', toString(number % 8)), 'request', 'h2', "
-              f'cityHash64(number, 1) % 2000, if(number % 3 = 0, cityHash64(number, 2) % 1500, NULL) FROM numbers({options.events})')
+              "concat('/p/', toString(cityHash64(number) % 200000)), if(cityHash64(number, 3) % 4 = 0, 502, 200), 'MISS', concat('C', toString(number % 50)), concat('edge-', toString(number % 8)), 'request', 'h2', "
+              f"cityHash64(number, 1) % 2000, if(number % 3 = 0, cityHash64(number, 2) % 1500, NULL), if(cityHash64(number, 4) % 4 = 0, 'block', 'allow') FROM numbers({options.events})")
+        # Three paths far busier than the long tail: the ranking must find them and count them exactly.
+        for path, requests in (('/hot/first', 3000), ('/hot/second', 2000), ('/hot/third', 1000)):
+            query('INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, path, status, event_type, server_protocol, request_time_ms) '
+                  f"SELECT now64(3) - INTERVAL 1 HOUR, 1, 'h0.example.test', '{path}', 200, 'request', 'h2', 5 FROM numbers({requests})")
         # Raw events expire after seven days, so older history goes straight into the hourly rollup; the daily view follows it.
         for day in range(2, options.days + 1):
             query('INSERT INTO cdnf.edge_traffic_hourly (interval_start, domain_id, hostname, country, edge_id, protocol, status, requests, origin_latency_samples, edge_latency_q, origin_latency_q) '
@@ -157,13 +194,20 @@ def main() -> None:
         counts = {table: int(query(f'SELECT count() FROM cdnf.{table}')) for table in ('edge_events', 'edge_traffic_hourly', 'edge_traffic_daily')}
         print('seeded rows: ' + json.dumps(counts))
 
+        output = tinker(PATH_VIEWS).splitlines()
+        views = [line.removeprefix('VIEW ') for line in output if line.startswith('VIEW ')]
+        print('path view|milliseconds|outcome')
+        print('\n'.join(views))
+        hot = json.loads(next(line for line in output if line.startswith('HOT ')).removeprefix('HOT '))
+
         lines = [line.removeprefix('TIMING ') for line in tinker(SPEED % {'days': options.days}).splitlines() if line.startswith('TIMING ')]
         assert lines, 'no timings were reported'
         print('range|scope|breakdown|milliseconds|outcome')
         print('\n'.join(lines))
-        failed = [line for line in lines if '|FAIL' in line]
+        failed = [line for line in views + lines if '|FAIL' in line]
         assert not failed, f'components over their deadline or refused by a query limit: {failed}'
-        print('e2e response time queries passed')
+        assert [(row['path'], int(row['requests'])) for row in hot] == [('/hot/first', 3000), ('/hot/second', 2000), ('/hot/third', 1000)], hot
+        print('e2e response time and path view queries passed')
     finally:
         run('docker', 'rm', '-f', app, check=False)
         run('docker', 'rm', '-f', name, check=False)
