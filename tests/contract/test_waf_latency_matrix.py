@@ -12,7 +12,7 @@ import waf_latency_matrix as matrix  # noqa: E402
 
 
 class LatencyMatrixTest(unittest.TestCase):
-    ARGS = type("Args", (), {"image": "i", "cpus": 1.0, "connections": 32, "duration": 20, "repeat": 3, "warmup": 5, "mmdb_volume": None})()
+    ARGS = type("Args", (), {"image": "i", "cpus": 1.0, "connections": 32, "duration": 20, "repeat": 3, "warmup": 5, "mmdb_volume": None, "rate": 0})()
 
     def test_matrix_covers_every_profile_body_rule_count_and_detection(self) -> None:
         names = {case["name"] for case in matrix.matrix()}
@@ -35,6 +35,14 @@ class LatencyMatrixTest(unittest.TestCase):
         arguments = matrix.command(next(case for case in matrix.matrix() if case["name"] == "strict-body-0"), self.ARGS)
         self.assertNotIn("--no-cache", arguments)
         self.assertNotIn("--body-bytes", arguments)
+
+    def test_misses_and_a_fixed_rate_can_be_measured(self) -> None:
+        case = next(case for case in matrix.matrix() if case["name"] == "balanced-uncached-get")
+        self.assertIn("--no-cache", matrix.command(case, self.ARGS))
+        self.assertNotIn("--rate", matrix.command(case, self.ARGS))
+        fixed = type("Args", (), {**{key: getattr(self.ARGS, key) for key in ("image", "cpus", "connections", "duration", "repeat", "warmup", "mmdb_volume")}, "rate": 100})()
+        arguments = matrix.command(case, fixed)
+        self.assertEqual(arguments[arguments.index("--rate") + 1], "100")
 
     def test_benchmark_builds_the_requested_rule_counts(self) -> None:
         args = type("A", (), {"security_rules": 100, "rate_limit_rules": 20, "detection": "sensitive_data", "waf": "balanced", "log_only_rules": 10})()

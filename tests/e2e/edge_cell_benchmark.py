@@ -40,8 +40,8 @@ CELL = "cdnf-bench-cell"
 ORIGIN = "cdnf-bench-origin"
 SINK = "vector"  # the cell's syslog target name
 SINK_CONTAINER = "cdnf-bench-vector"
-LOADGEN_IMAGE = "cdnf-bench-load:local"
-LOADGEN_DOCKERFILE = "FROM alpine:3.22\nRUN apk add --no-cache wrk curl\n"
+LOADGEN_IMAGE = "cdnf-bench-load:paced"
+LOADGEN_DOCKERFILE = "FROM alpine:3.22\nRUN apk add --no-cache wrk curl python3\n"
 ORIGIN_IMAGE = "nginx:1.31.9-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7"
 ORIGIN_CONF = """server {
     listen 80;
@@ -369,6 +369,8 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
     run("docker", "run", "-d", "--name", "cdnf-bench-load", "--network", NETWORK, "--cpus", str(args.loadgen_cpus),
         "--entrypoint", "sleep", LOADGEN_IMAGE, "infinity")
     subprocess.run(["docker", "exec", "-i", "cdnf-bench-load", "sh", "-c", "cat > /bench.lua"], input=WRK_SCRIPT, text=True, check=True)
+    subprocess.run(["docker", "exec", "-i", "cdnf-bench-load", "sh", "-c", "cat > /paced_load.py"],
+                   input=(ROOT / "tests/e2e/paced_load.py").read_text(), text=True, check=True)
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         probe = run("docker", "exec", "cdnf-bench-load", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
@@ -418,8 +420,11 @@ def measure(args: argparse.Namespace, hostnames: list[str], label: str) -> dict:
     dockerd_before = process_cpu_seconds("dockerd")
     shim_before = process_cpu_seconds("containerd-shim")
     started = time.monotonic()
-    result = run(*exec_prefix, "cdnf-bench-load", "wrk", "-t", str(args.threads), "-c", str(args.connections), "-d", f"{args.duration}s",
-                 "--timeout", "5s", "-s", "/bench.lua", url, timeout=args.duration + 60)
+    if args.rate:
+        load = ["python3", "/paced_load.py", url, str(args.rate), str(args.duration)]
+    else:
+        load = ["wrk", "-t", str(args.threads), "-c", str(args.connections), "-d", f"{args.duration}s", "--timeout", "5s", "-s", "/bench.lua", url]
+    result = run(*exec_prefix, "cdnf-bench-load", *load, timeout=args.duration + 60)
     elapsed = time.monotonic() - started
     after = cpu_stat(cgroup)
     dockerd_after = process_cpu_seconds("dockerd")
@@ -449,7 +454,7 @@ def measure(args: argparse.Namespace, hostnames: list[str], label: str) -> dict:
         **accounting,
         "label": label, "workers": args.workers or "cpu-limit", "waf": args.waf, "request_rules_per_type": args.request_rules, "scheme": args.scheme, "path": args.path, "method": args.method,
         "body_bytes": args.body_bytes, "cache": not args.no_cache, "log_only_rules": args.log_only_rules,
-        "security_rules": args.security_rules, "rate_limit_rules": args.rate_limit_rules, "detection": args.detection, "cell_cpus": args.cpus, "connections": args.connections,
+        "security_rules": args.security_rules, "rate_limit_rules": args.rate_limit_rules, "detection": args.detection, "cell_cpus": args.cpus, "connections": args.connections, "offered_rps": args.rate,
         "hostnames": len(hostnames), "duration_s": round(seconds, 2),
         "requests": data["requests"], "rps": round(rps, 1), "errors": errors, "status_errors": data["errors_status"],
         "p50_ms": round(data["p50_ms"], 2), "p95_ms": round(data["p95_ms"], 2), "p99_ms": round(data["p99_ms"], 2),
@@ -479,6 +484,7 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--loadgen-cpus", type=float, default=6)
     parser.add_argument("--duration", type=int, default=30)
+    parser.add_argument("--rate", type=int, default=0, help="offer this many requests per second (HTTP only) instead of loading the cell to saturation")
     parser.add_argument("--hostnames", type=int, default=20)
     parser.add_argument("--path", default="/f10k.bin")
     parser.add_argument("--method", default="GET")
