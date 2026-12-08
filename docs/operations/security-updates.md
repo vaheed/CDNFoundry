@@ -8,16 +8,11 @@ description: Ask for an update of the managed WAF or the upload scanner in the A
 An administrator asks for an update in the Admin panel. An operator deploys it with Fleet. The panel never deploys: it has
 no access to a host, a container, or a signing key.
 
-This page is about security components: the managed WAF rules and engine, and the upload scanner. The platform itself is
-upgraded only with Fleet and its Compose files, and cannot be requested here.
+This page is about security components: the managed WAF (ModSecurity and the OWASP rules) and the upload scanner. Each can
+be updated on its own: only that component's image changes, and the platform stays on the release it runs. The platform
+itself is upgraded only with Fleet and its Compose files, and cannot be requested here.
 
-::: warning
-Today the managed WAF rules, the ModSecurity engine, and the ClamAV engine ship inside a signed platform release. Deploying
-a request therefore upgrades the whole release, not only the component you asked for. Read the plan Fleet prints before you
-confirm it.
-:::
-
-Virus signatures are different: each scanner downloads them itself once a day (see
+Virus signatures need no update: each scanner downloads them itself once a day (see
 [Upload scanning](../guides/upload-scanning.md#signatures)).
 
 ## What the panel can and cannot do {#safety}
@@ -39,15 +34,34 @@ unfinished request at a time. A waiting request can be cancelled.
 
 ## Deploy it {#deploy}
 
-On the machine that runs Fleet, check out the release you want and:
+You need the new image of the component, pinned by digest, from the same repository the running one comes from:
+
+| Component | Image | Where a newer one comes from |
+| --- | --- | --- |
+| Upload scanner | `clamav/clamav` | the ClamAV project's published images |
+| Managed WAF | `ghcr.io/vaheed/cdnfoundry-edge-runtime` | the edge runtime built from the **running** release with newer `MODSECURITY_COMMIT` or `OWASP_CRS_COMMIT` build arguments |
+
+On the machine that runs Fleet, with the running release checked out:
 
 ```bash
 cdnfoundry-fleet updates
-cdnfoundry-fleet upgrade --request REQUEST_ID
+cdnfoundry-fleet upgrade --request REQUEST_ID --image REPOSITORY@sha256:DIGEST
 ```
 
-`upgrade` shows the plan and asks for confirmation as usual. It verifies the signed release manifest, upgrades the hosts
-in order, and checks each one. The request then shows what Fleet reported:
+`upgrade` shows the plan and asks for confirmation. Only the image you named changes, and only edge hosts are touched.
+Fleet signs the new manifest with its own key, rolls the hosts in order, and checks each one. Without a request, use
+`upgrade --component managed_waf --image ...`; a WAF update made that way is reported as
+[a different rule set](runbooks.md) until the next platform release, because the control plane was not told.
+
+::: warning
+The managed WAF image also holds the edge code. Build it from the running release's tag, or you change more than the WAF.
+The build fails if a rule the panel can tune is missing from the new rule set. Rules the new set adds are enforced, but
+they are not listed for tuning until a platform release updates the catalogue. No published job builds these images yet.
+:::
+
+A later platform upgrade returns every component to the versions that release ships.
+
+The request then shows what Fleet reported:
 
 | Status | Meaning |
 | --- | --- |

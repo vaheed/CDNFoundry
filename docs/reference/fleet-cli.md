@@ -588,7 +588,9 @@ Show, then apply, a rolling upgrade to a signed release manifest.
 | `--manifest` `MANIFEST` | Signed release manifest file (default: Fleet builds it for the release your checkout is on) |
 | `--key-file` `KEY_FILE` | verify with this key instead of the trusted one |
 | `--plan-only` | Show the plan and change nothing |
-| `--request` `REQUEST` | Update request from the Admin panel that this upgrade answers; its outcome is reported back |
+| `--request` `REQUEST` | Update request from the Admin panel that this upgrade answers; its outcome is reported back. Needs --image |
+| `--component` `COMPONENT` | Update only this component of the running release. Needs --image (one of `managed_waf`, `upload_scanner`) |
+| `--image` `IMAGE` | Digest-pinned image of the component to update (repository@sha256:...) |
 
 ## validate
 

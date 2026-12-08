@@ -175,7 +175,7 @@ admitted, and the platform ships no partial ML mode.
 - [x] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
 - [x] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
 - [x] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
-- [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
+- [x] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [x] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
 - [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
 - [x] Size scanner memory for the signature database, including the extra copy held during a reload. Each edge downloads signatures from the ClamAV update servers; there is no fleet mirror (owner decision, 8 December 2026: a mirror would add a service to run, and every download is already signature-verified).
@@ -196,10 +196,10 @@ admitted, and the platform ships no partial ML mode.
 - **Events:** the cell records upload decisions as reason codes with counts. A run confirmed that no file name or content
   reaches its logs or its security report.
 - **Decided:** no signature mirror (owner, 8 December 2026). Each scanner checks the ClamAV update servers once a day.
-- **Open:** a scanner in the development Compose stack, and the gate record.
-- **Unchecked boxes:** the scanner has not been deployed by Fleet on a real host; archives are bounded by depth, size, file
-  count and time but have no expansion ratio limit, and encrypted archives are tested only against a recorded scanner reply;
-  temporary files are private and removed, but Nginx numbers them instead of naming them randomly.
+- **Development stack:** the scanner runs there behind the `upload-scanner` Compose profile.
+- **Open:** the gate record.
+- **Unchecked boxes:** the scanner has not been deployed by Fleet on a real host, and temporary files are private and
+  removed, but Nginx numbers them instead of naming them randomly.
 
 ### Completion gate {#stage-5-completion-gate}
 
@@ -247,8 +247,9 @@ if it is ever admitted). The platform as a whole is upgraded only with Compose a
 - **Done:** an administrator requests an update in the panel or API; Fleet lists it, deploys it with its signed manifest and
   rolling upgrade, and reports the release, manifest digest and outcome back, or rejects or rolls it back. The panel shows the
   versions the fleet reports, and failed or stalled deployments raise alerts. See [Security updates](operations/security-updates.md).
-- **Does not meet the scope yet:** the components ship inside the platform release, so deploying a request upgrades the
-  whole release. Updating one component alone needs its own design.
+- **One component at a time:** `upgrade --request ... --image ...` changes only the managed WAF or upload scanner image of
+  the running release, touches only edge hosts, and rolls back the same way. Covered by Fleet tests, not run on real hosts.
+  No job publishes rebuilt WAF images yet, and other third-party components cannot be updated on their own.
 - **Not built:** checking upstream for new versions, staging and previewing in the panel, scheduling or automatic updates,
   a canary choice in the request, manual import of update bundles, rule-only updates, SBOMs, and linking a request in Fleet web.
 - **Not run:** an upgrade and rollback driven by a request on real hosts, and the failure cases listed above.
