@@ -388,6 +388,7 @@ Refreshes every 30s.
 | Top rules | The WAF rules matched most often in the last 7 days. Select a rule to list its requests below. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Top rules by domain | Which hostnames trigger each rule, over the last 7 days (not the dashboard range). Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Requests for the selected rule | Requests that matched the rule in the WAF rule field above. Choose a rule from the top rules table. Looks back 7 days, whatever the dashboard range. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
+| Upload scanning | Inspected uploads of the last 7 days (not the dashboard range) by verdict and reason, with the scanner that judged them. Uploads outside a configured endpoint are not inspected and are not counted. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 
 ## Platform admin
 

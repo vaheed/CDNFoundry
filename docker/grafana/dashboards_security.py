@@ -82,6 +82,8 @@ def waf() -> dict:
                [ch(f"SELECT occurred_at AS time, request_id, hostname, path, status, waf_score, waf_action FROM cdnf.edge_events WHERE {RAW_WEEK} AND waf_rule_id = toUInt32OrZero('${{rule_id}}') AND waf_rule_id != 0 ORDER BY occurred_at DESC LIMIT 100", table=True)], w=24, h=8,
                overrides=[{"matcher": {"id": "byName", "options": "request_id"}, "properties": [{"id": "links", "value": [{"title": "Trace this request", "url": "/d/cdnf-request-trace?var-request_id=${__value.raw}"}]}]}])],
     ]
+    rows.append([table("Upload scanning", "Inspected uploads of the last 7 days (not the dashboard range) by verdict and reason, with the scanner that judged them. Uploads outside a configured endpoint are not inspected and are not counted.",
+                       [ch(f"SELECT upload_verdict AS verdict, upload_reason AS reason, upload_engine AS scanner, count() AS uploads FROM cdnf.edge_events WHERE {RAW_WEEK} AND upload_verdict != '' GROUP BY verdict, reason, scanner ORDER BY uploads DESC LIMIT 20", table=True)], w=24, h=8)])
     return dashboard("cdnf-waf", "WAF", "cdnf-soc", "Actions, rules, scores, processing time, body-limit hits, exclusions in use, and the top rules by domain.", rows, runbook="waf-block-spike", extra_variables=[rule_var])
 
 
