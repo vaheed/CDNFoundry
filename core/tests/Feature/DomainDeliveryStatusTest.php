@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\PromoteReadyEdgePlacements;
 use App\Enums\UserType;
+use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\DnsCluster;
 use App\Models\DnsDeployment;
@@ -19,10 +20,12 @@ use App\Support\DomainDeliveryStatus;
 use App\Support\EdgeCertificateAuthority;
 use App\Support\ManagedCertificateNames;
 use App\Support\PowerDnsZone;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class DomainDeliveryStatusTest extends TestCase
@@ -307,6 +310,25 @@ class DomainDeliveryStatusTest extends TestCase
 
         $this->assertSame($before, $count());
         Queue::assertNothingPushed();
+    }
+
+    public function test_the_domain_page_shows_the_status_without_internal_names_to_a_domain_user(): void
+    {
+        $domain = $this->domain();
+        $this->proxy($domain);
+        $this->edge('edge-internal-one');
+        (new ReconcileEdgeDomain($domain->id))->handle();
+        $this->publishDns($domain);
+
+        Filament::setCurrentPanel('app');
+        $this->actingAs($this->user);
+        $page = Livewire::test(ViewDomain::class, ['record' => $domain->id])
+            ->assertSee('Latest change')->assertSee('0 of 1 edges updated')->assertSee('No action needed while the change spreads.');
+        $this->assertStringNotContainsString('Waiting for</dt>', $page->html());
+
+        Filament::setCurrentPanel('admin');
+        $this->actingAs($this->admin);
+        Livewire::test(ViewDomain::class, ['record' => $domain->id])->assertSee('Latest change')->assertSee('Waiting for');
     }
 
     private function delivery(Domain $domain, ?User $actor = null): TestResponse
