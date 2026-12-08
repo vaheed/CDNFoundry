@@ -20,7 +20,7 @@ domain, user, edge, or page.
 | Group | Screens |
 | --- | --- |
 | [Observe](#observe) | Overview, Traffic and telemetry, Live Logs |
-| [Operate](#operate) | Operations, Platform rulesets |
+| [Operate](#operate) | Operations, Platform rulesets, Security updates |
 | [Infrastructure](#infrastructure) | Service pools, Edges, System DNS identity, DNS primary |
 | [Customers](#customers) | Users, Domains |
 | [Governance](#governance) | API tokens, Notifications, Platform settings, Assistant settings, Audit logs |
@@ -69,6 +69,13 @@ domains or a selected list. These rules run before domain firewall rules.
 Domain owners see the applied ruleset names and descriptions, not their rules.
 See [Platform rulesets](security.md#platform-rulesets) for configuration,
 permissions, limits, and rollout verification.
+
+### Security updates
+
+Ask for a newer managed WAF or upload scanner image and watch its state. The
+panel only records the request; an operator deploys it with Fleet. This screen
+is not in a published release yet. See
+[Security updates](../operations/security-updates.md).
 
 ## Infrastructure
 
