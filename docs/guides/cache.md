@@ -141,6 +141,21 @@ profile size or lower. Changing a profile never creates a directory, process, or
 
 Cache-only and stale-only modes still serve cache hits. A miss that would go to the origin is rejected with the reason `cache_mode_origin_disabled`. Use these modes to isolate a failing origin. The request path never calls the control plane.
 
+### When a new object is stored
+
+A new object is stored when the request can be cached, the key has been asked for as often as **admission requests** says
+within a minute, the resource is within its variants, and the domain still has admissions left in the current second.
+
+- The admission limit is per domain and per cell, and is the lower of the pool profile's **Admissions/s** and the domain's
+  **Cache admissions per second** security limit, including the lower values of the protected and quarantine profiles and of
+  an incident. The [security limit profiles](../reference/limits.md) stop at 50, so a Large pool stores at most 50 new
+  objects per domain each second on one cell.
+- Only a miss that is about to be stored spends an admission. Hits, bypassed requests, uncacheable methods, responses the
+  origin forbids to cache, and refreshes of an object the cell already holds spend none.
+- A bypassed request does not count toward admission requests or variants.
+
+An object refused this way is served from the origin, reported as `BYPASS`, and can be stored by a later request.
+
 ## Development mode
 
 Development mode bypasses the cache for 1 to 1,440 minutes.

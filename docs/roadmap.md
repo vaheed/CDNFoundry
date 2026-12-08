@@ -265,13 +265,17 @@ priority order and each ships on its own.
 
 ### Cache admission limits
 
-Found by reading `docker/openresty/runtime.lua`; not yet reproduced on a running cell.
+- [x] Reproduce on a real cell, then count only requests that can store a new object. Cache hits, bypasses and uncacheable
+  methods also spent the domain's per-second admission budget, so a busy domain could stop storing new objects.
+- [x] Apply the tighter of the pool cache profile limit and the domain security limit. The profile value always won, so the
+  `cache_admissions_per_second` setting and its incident and quarantine values had no effect.
+- [x] Skip the admission and variant counters on requests that bypass the cache, and measure the CPU difference.
 
-- [ ] Reproduce on a real cell, then count only requests that can store a new object. Today cache hits, bypasses and
-  uncacheable methods also spend the domain's per-second admission budget, so a busy domain can stop storing new objects.
-- [ ] Apply the tighter of the pool cache profile limit and the domain security limit. Today the profile value always
-  wins, so the `cache_admissions_per_second` setting and its incident and quarantine values have no effect.
-- [ ] Skip the admission and variant counters on requests that bypass the cache, and measure the CPU difference.
+Done on 9 December 2026: both faults were reproduced on a real cell and `tests/e2e/cache_admission.py` covers the three
+items. Behavior is in [Cache](guides/cache.md#when-a-new-object-is-stored). Because the security limit profiles stop at 50
+a second, a Large pool now stores at most 50 new objects per domain each second on one cell. The CPU difference was not
+resolved: six alternating rounds of bypassed POSTs on a one-CPU cell gave medians of 1,192 µs per request before and
+1,243 µs after, inside a spread of 1,038 to 1,461 µs on a shared development host.
 
 ### Dashboard correctness
 

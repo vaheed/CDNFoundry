@@ -17,6 +17,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `cdnf:reports:build` | `BuildReport.php` | `ReportsTest.php` |
 | `cdnf:scheduler:check` | `CheckSchedulerLiveness.php` | **none** |
 | `cdnf:usage:compact` | `CompactUsageRollups.php` | `DataRetentionTest.php`, `UsageAccountingTest.php` |
+| `cache_admission.py` | Real-cell qualification of the cache admission limits: what spends the budget, which limit applies and what bypasses count toward. |
 | `cdnf:edge:complete-placement-drains` | `CompleteEdgePlacementDrains.php` | `EdgeProxyTest.php`, `MultiCellPlacementTest.php`, `edge_distribution.py` |
 | `cdnf:control:fingerprints` | `ControlFingerprints.php` | `ControlPlaneHighAvailabilityTest.php` |
 | `cdnf:control:guard` | `ControlGuard.php` | `ControlPlaneHighAvailabilityTest.php`, `control_ha.py` |
