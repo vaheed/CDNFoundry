@@ -5,7 +5,7 @@ description: Native adaptive application security, independently updateable WAF 
 
 # CDNFoundry roadmap
 
-**Status, 8 December 2026: Stages 1 and 5 in progress; Stages 2 to 4 closed after a no-go for machine learning.** This is the current owner-admitted programme. It replaces the completed
+**Status, 8 December 2026: Stages 1, 5 and 6 in progress; Stages 2 to 4 closed after a no-go for machine learning.** This is the current owner-admitted programme. It replaces the completed
 platform assistant roadmap, whose history stays in git. The contract changes below are now in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
@@ -61,16 +61,16 @@ and security settings remain functional.
 
 ## Stage 1: Managed WAF baseline and security contract
 
-- [ ] Audit the existing ModSecurity/CRS build, scoring listener, inline fallback, signed per-domain configuration, service-pool capability checks and rule catalog.
-- [ ] Preserve the existing Off, Observe, Recommended and High sensitivity profiles (stored as `off`, `monitor`, `balanced`, `strict`), managed rule tuning, scoped exclusions, attack scores, security events, rate limits, challenge and incident controls.
-- [ ] Preserve request safety checks, trusted-client identity, per-domain resource budgets and rejection of unsupported or incomplete inspection.
-- [ ] Verify complete entity inspection for HTTP/1.1 content-length and chunked requests, HTTP/2, JSON, XML, multipart, disk-buffered bodies and supported content encodings. Do not introduce a bypass when scoring, parsing or buffering fails.
-- [ ] Reuse existing telemetry and deployment paths. Preserve bounded redaction, cache behavior, origin validation and last-known-good artifacts.
-- [ ] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
+- [x] Audit the existing ModSecurity/CRS build, scoring listener, inline fallback, signed per-domain configuration, service-pool capability checks and rule catalog.
+- [x] Preserve the existing Off, Observe, Recommended and High sensitivity profiles (stored as `off`, `monitor`, `balanced`, `strict`), managed rule tuning, scoped exclusions, attack scores, security events, rate limits, challenge and incident controls.
+- [x] Preserve request safety checks, trusted-client identity, per-domain resource budgets and rejection of unsupported or incomplete inspection.
+- [x] Verify complete entity inspection for HTTP/1.1 content-length and chunked requests, HTTP/2, JSON, XML, multipart, disk-buffered bodies and supported content encodings. Do not introduce a bypass when scoring, parsing or buffering fails.
+- [x] Reuse existing telemetry and deployment paths. Preserve bounded redaction, cache behavior, origin validation and last-known-good artifacts.
+- [x] Measure WAF Off and existing CRS profiles on the same hardware with realistic cache hits, misses, API bodies and multiple domains. Record RPS, CPU per request, RSS, P50/P95/P99, timeouts, errors, detection accuracy and false positives.
 - [ ] Optimize verified bottlenecks without reducing inspection coverage or weakening safeguards; avoid duplicate scoring or repeated body parsing unless explicitly required and measured.
 - [x] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
 - [x] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
-- [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
+- [x] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
 
 ### Stage 1 checkpoint
 
@@ -86,7 +86,7 @@ and security settings remain functional.
 - **Audit:** [build and decision audit](operations/waf-verification-baseline.md#audit).
 - **Bottleneck:** the second scoring pass now runs only when a log-only rule matched
   ([measured](operations/waf-verification-baseline.md#log-only-single-pass)).
-- **Open:** several domains in one latency run beyond the 20 hostnames used, and the gate record. A 1 MiB body still
+- **Open:** the gate record. One box stays unchecked: only the log-only bottleneck was worked on, and a 1 MiB body still
   completes no request at saturation on Observe or Recommended.
 
 ### Completion gate {#stage-1-completion-gate}
@@ -171,17 +171,17 @@ admitted, and the platform ships no partial ML mode.
 ## Stage 5: SafeUpload
 
 - [ ] Deploy ClamAV as an optional independent, resource-bounded local scanning service using the existing Fleet release model. Keep its socket private; do not expose an unauthenticated public scanner.
-- [ ] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
+- [x] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
 - [x] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
 - [x] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
 - [x] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
 - [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
-- [ ] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
+- [x] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
 - [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
 - [x] Size scanner memory for the signature database, including the extra copy held during a reload. Each edge downloads signatures from the ClamAV update servers; there is no fleet mirror (owner decision, 8 December 2026: a mirror would add a service to run, and every download is already signature-verified).
-- [ ] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
-- [ ] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
-- [ ] Test benign files, EICAR, multiple files, format mismatches, archive limits, malformed multipart, chunked and HTTP/2 bodies, large uploads, scanner failure and saturation. Use harmless fixtures, not uncontrolled real malware.
+- [x] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
+- [x] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
+- [x] Test benign files, EICAR, multiple files, format mismatches, archive limits, malformed multipart, chunked and HTTP/2 bodies, large uploads, scanner failure and saturation. Use harmless fixtures, not uncontrolled real malware.
 
 ### Stage 5 checkpoint
 
@@ -197,6 +197,9 @@ admitted, and the platform ships no partial ML mode.
   reaches its logs or its security report.
 - **Decided:** no signature mirror (owner, 8 December 2026). Each scanner checks the ClamAV update servers once a day.
 - **Open:** a scanner in the development Compose stack, and the gate record.
+- **Unchecked boxes:** the scanner has not been deployed by Fleet on a real host; archives are bounded by depth, size, file
+  count and time but have no expansion ratio limit, and encrypted archives are tested only against a recorded scanner reply;
+  temporary files are private and removed, but Nginx numbers them instead of naming them randomly.
 
 ### Completion gate {#stage-5-completion-gate}
 
@@ -207,6 +210,9 @@ admitted, and the platform ships no partial ML mode.
 The platform administrator must be able to check, download, validate, schedule, deploy and roll back security updates
 from the Admin Panel without manually rebuilding or reinstalling the entire platform. Updates remain optional; no external
 vendor account or proprietary update service is required. Fleet retains ownership of infrastructure and signed release deployment.
+
+**Scope (owner, 8 December 2026):** the panel is for security components (ModSecurity, the CRS rules, ClamAV, and open-appsec
+if it is ever admitted). The platform as a whole is upgraded only with Compose and Fleet.
 
 ### Update coverage
 
@@ -225,8 +231,8 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 - [ ] Expose installed, available, staged and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
 - [ ] Provide check for updates, download/stage, preview, approval, schedule, pause/cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
 - [ ] Support optional scheduled checks and explicit opt-in automated updates through administrator policy, approved channels, maintenance windows and bounded rollout. Never force an unreviewed upgrade or silently change protection.
-- [ ] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
-- [ ] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
+- [x] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
+- [x] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
 - [ ] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
 - [ ] Download/build/verify artifacts outside the serving path. Never compile production binaries, mutate running containers, or install unsigned remote code on a live edge. Pin source and dependencies, verify provenance and licenses, generate SBOMs and publish signed compatible artifacts.
 - [ ] Validate engine/connector/OpenResty ABI, rules syntax, supported rule IDs, per-domain tuning/exclusions, learning artifact schemas and mixed-version rollout compatibility before activation. Refuse unsupported version combinations.
@@ -235,6 +241,17 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 - [ ] Preserve serving continuity, cache, TLS and domain policy. Stop promotion on errors, unhealthy readiness, material detection regressions or agreed performance-budget violations; support rollback to the previous signed compatible release.
 - [ ] Record per-edge acknowledgements, revision/digest, actor, update result and drift; alert on failed or stale updates. Display completion only after verified activation, not merely successful download.
 - [ ] Test invalid signatures, corrupt artifacts, compromised metadata simulation, incompatible rules/models, connection loss, failed canaries, partial rollouts, rollback and disconnected edges. No unverified artifact must reach execution.
+
+### Stage 6 checkpoint
+
+- **Done:** an administrator requests an update in the panel or API; Fleet lists it, deploys it with its signed manifest and
+  rolling upgrade, and reports the release, manifest digest and outcome back, or rejects or rolls it back. The panel shows the
+  versions the fleet reports, and failed or stalled deployments raise alerts. See [Security updates](operations/security-updates.md).
+- **Does not meet the scope yet:** the components ship inside the platform release, so deploying a request upgrades the
+  whole release. Updating one component alone needs its own design.
+- **Not built:** checking upstream for new versions, staging and previewing in the panel, scheduling or automatic updates,
+  a canary choice in the request, manual import of update bundles, rule-only updates, SBOMs, and linking a request in Fleet web.
+- **Not run:** an upgrade and rollback driven by a request on real hosts, and the failure cases listed above.
 
 ### Completion gate {#stage-6-completion-gate}
 
