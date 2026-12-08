@@ -220,7 +220,7 @@ def origin_health() -> dict:
     rows = [
         [stat("Origin p95", "95th percentile origin response time over the selected range.", [over_range(CH_ORIGIN_P95)], "ms", "latency_ms", w=6, decimals=0, idle="No origin requests"),
          stat("Origin failures", "Origin failures per second.", [prom(f"sum(cdnf:edge_origin_failures:rate5m{{{S}}})", "failures", instant=True)], "reqps", "zero_warn", w=6, decimals=3),
-         stat("Failure ratio", "Share of origin requests that failed over the selected range.", [over_range(CH_ORIGIN_FAIL_PCT)], "percent", "error_percent", w=6, decimals=2, idle="No origin requests"),
+         stat("Failure ratio", "Failed origin requests as a share of the requests sent to an origin, over the selected range.", [over_range(CH_ORIGIN_FAIL_PCT)], "percent", "error_percent", w=6, decimals=2, idle="No origin requests"),
          stat("Failover events (1h)", "Requests that moved to a backup origin in the last 1 hour (not the dashboard range).", [ch("SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND origin_transition != 'none'", table=True)], "short", "zero_warn", w=6)],
         [timeseries("Origin latency percentiles", "Median, 95th, and 99th percentile origin response time.", [ch("SELECT time, q[1] AS p50, q[2] AS p95, q[3] AS p99 FROM (" + traffic_sql("quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q", time=True) + ")")], "ms", w=12),
          timeseries("Origin failures", "Origin failures per second by PoP.", [prom(f"sum by (pop) (cdnf:edge_origin_failures:rate5m{{{S}}})", "{{pop}}")], "reqps", w=12)],

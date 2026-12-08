@@ -27,7 +27,9 @@ CH_ORIGIN_P95 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2]"
 CH_TTFB_P95 = "quantilesTDigestMerge(0.5, 0.95, 0.99)(ttfb_q)[2]"
 CH_BYTES = "sum(bytes_sent)"
 CH_ORIGIN_RATIO = f"{CH_ORIGIN_P95} / nullIf({CH_P95}, 0)"
-CH_ORIGIN_FAIL_PCT = "100 * sum(origin_errors) / nullIf(sumIf(requests, cache_status NOT IN ('HIT', 'NONE')), 0)"
+# An origin attempt is a request the edge sent upstream and timed. Requests answered from the cache or refused at the edge have
+# no origin timing, so they are neither attempts nor failures.
+CH_ORIGIN_FAIL_PCT = "100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0)"
 
 
 def over_range(measure: str) -> dict:

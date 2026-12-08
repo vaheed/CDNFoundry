@@ -531,3 +531,22 @@ tests:
         summary: A requested update has been deploying for over four hours without a result
         runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
         dashboard_url: /d/cdnf-security-overview
+# The origin failure ratio divides by requests sent to an origin: 30 failures in 120 attempts a minute is a quarter, even though
+# the PoP also bypassed the cache far more often than it reached the origin.
+- interval: 1m
+  input_series:
+  - series: cdnf_edge_origin_failures_total{pop="a"}
+    values: 0+30x20
+  - series: cdnf_edge_origin_duration_seconds_count{pop="a"}
+    values: 0+120x20
+  - series: cdnf_edge_requests_total{pop="a",cache_status="BYPASS"}
+    values: 0+6000x20
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: EdgeOriginFailureRatioHigh
+    exp_alerts:
+    - exp_labels: { team: noc, severity: warning, dashboard: cdnf-origin-health }
+      exp_annotations:
+        summary: More than 10 percent of requests that reached an origin failed there
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-failure
+        dashboard_url: /d/cdnf-origin-health

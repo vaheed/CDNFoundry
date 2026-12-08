@@ -164,7 +164,7 @@ Refreshes every 30s.
 | --- | --- |
 | Origin p95 | 95th percentile origin response time over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Origin failures | Origin failures per second. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
-| Failure ratio | Share of origin requests that failed over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
+| Failure ratio | Failed origin requests as a share of the requests sent to an origin, over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Failover events (1h) | Requests that moved to a backup origin in the last 1 hour (not the dashboard range). Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters. |
 | Origin latency percentiles | Median, 95th, and 99th percentile origin response time. Follows the region, pop, edge, domain filters; does not follow pool, hostname. |
 | Origin failures | Origin failures per second by PoP. Follows the region, pop, edge filters; does not follow pool, domain, hostname. |
