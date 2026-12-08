@@ -11,8 +11,13 @@ A domain is the unit you own and manage: its DNS records, proxied hostnames,
 certificates, and settings all belong to it. This page shows how to add one,
 prove you control it, turn it on, and remove it.
 
+**Role:** domain owner or administrator.
+
 **You need:** a domain name, and access to the registrar (or the parent zone, for
 a subdomain) where its nameservers are set.
+
+**Undo:** [disable or delete](#disable-and-delete) the domain. Change the
+nameservers at the registrar back first if the site must stay online.
 
 ## The steps
 

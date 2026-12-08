@@ -166,6 +166,9 @@ Open the domain and choose **Enable development mode**, enter **Duration (minute
 
 ## Purge
 
+**Role:** domain owner or administrator. A purge cannot be undone: the cache fills
+again from your origin, so expect more origin requests after a full purge.
+
 <DocTabs :labels="['Panel', 'API']">
 <template #tab-1>
 

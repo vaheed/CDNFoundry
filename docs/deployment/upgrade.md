@@ -7,6 +7,8 @@ description: Upgrade a running CDNFoundry fleet to a new release with Fleet or b
 
 This page shows how to move a running fleet to a new release, check it, and go back if needed.
 
+**Role:** the operator who holds the Fleet vault, or root on each host.
+
 **You need:** a working fleet, your checkout on the target release tag (`git fetch --tags && git checkout vX.Y.Z`), and a verified off-host backup.
 
 ::: danger Compatibility with installations before 2.x
