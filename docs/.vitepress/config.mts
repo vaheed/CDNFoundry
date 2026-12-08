@@ -232,6 +232,7 @@ const reference = [
       { text: 'Firewall rules', link: '/reference/security-rules' },
       { text: 'Request rules', link: '/reference/request-rules' },
       { text: 'Managed WAF', link: '/reference/waf' },
+      { text: 'Security verdicts', link: '/reference/security-verdicts' },
       { text: 'Limits', link: '/reference/limits' },
       { text: 'CLI and scheduler', link: '/reference/cli-and-scheduler' },
       { text: 'Fleet CLI', link: '/reference/fleet-cli' },

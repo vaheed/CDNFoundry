@@ -1,0 +1,43 @@
+{
+    "version": 1,
+    "engines": [
+        "crs",
+        "ml",
+        "safe_upload"
+    ],
+    "verdicts": {
+        "allowed": "The configured inspection finished and found nothing. The only verdict that means clean.",
+        "detected": "The inspection finished, found something, and did not block.",
+        "blocked": "The request was refused because of what the inspection found.",
+        "skipped": "No inspection was configured for this request, or a rule switched it off.",
+        "unsupported": "The input cannot be inspected: too large, encoded, or a format the engine does not read.",
+        "timed_out": "The inspection did not answer within its time limit.",
+        "failed": "The inspection did not complete: unreadable input or an engine fault."
+    },
+    "precedence": [
+        "blocked",
+        "failed",
+        "timed_out",
+        "unsupported",
+        "detected",
+        "allowed",
+        "skipped"
+    ],
+    "crs": {
+        "waf_action": {
+            "off": "skipped",
+            "monitor": "decided_by_body_and_matches",
+            "pass": "decided_by_body_and_matches",
+            "block": "blocked"
+        },
+        "waf_body_limit": {
+            "none": null,
+            "inspected": null,
+            "no_body": null,
+            "exceeded": "unsupported",
+            "unsupported_enc": "unsupported",
+            "unreadable": "failed",
+            "scoring_failed": "failed"
+        }
+    }
+}
