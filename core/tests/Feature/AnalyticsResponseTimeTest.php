@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Enums\DomainLifecycleState;
+use App\Filament\Admin\Widgets\ResponseTime;
+use App\Filament\Domain\Widgets\AnalyticsResponseTime;
 use App\Models\Domain;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -130,6 +134,52 @@ class AnalyticsResponseTimeTest extends TestCase
 
         $this->actingAs($user)->getJson("/api/domains/{$domain->id}/analytics/response-time")
             ->assertStatus(503)->assertJsonPath('code', 'analytics_unavailable');
+    }
+
+    public function test_the_domain_card_shows_both_measures_for_assigned_domains_only(): void
+    {
+        [$user, $domain] = $this->ownedDomain();
+        $other = Domain::query()->create(['name' => 'other.example.test', 'display_name' => 'Other', 'lifecycle_state' => DomainLifecycleState::Active, 'revision' => 1, 'nameservers_verified_at' => now()]);
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        Http::fake(['clickhouse.test*' => Http::response(json_encode([
+            'hostname' => 'www.timing.example.test', 'total_requests' => 1200, 'total_quantiles' => [10, 20, 30],
+            'origin_requests' => 0, 'origin_quantiles' => [null, null, null],
+        ]))]);
+
+        Livewire::withoutLazyLoading()->actingAs($user)
+            ->test(AnalyticsResponseTime::class, ['pageFilters' => ['range' => '24h', 'domains' => [(string) $domain->id, (string) $other->id]]])
+            ->assertSee('Total time includes sending the response to the client.')
+            ->assertSee('Requests measured')->assertSee('1,200')->assertSee('No data')->assertSee('www.timing.example.test')
+            ->assertDontSee('Edges')
+            ->call('selectTab', 'edge')->assertStatus(404);
+
+        Http::assertSent(function (Request $request) use ($domain): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return $query['param_domain_ids'] === "[{$domain->id}]";
+        });
+    }
+
+    public function test_the_administrator_card_breaks_down_by_edge(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Http::fake(['clickhouse.test*' => Http::response(json_encode([
+            'edge_id' => 'edge-not-registered', 'total_requests' => 9, 'total_quantiles' => [1, 2, 3], 'origin_requests' => 4, 'origin_quantiles' => [1, 2, 3],
+        ]))]);
+
+        Livewire::withoutLazyLoading()->actingAs(User::factory()->admin()->create())
+            ->test(ResponseTime::class, ['pageFilters' => ['range' => '24h']])
+            ->call('selectTab', 'edge')->assertSee('edge-not-registered');
+    }
+
+    public function test_the_card_reports_an_outage_instead_of_zeros(): void
+    {
+        [$user] = $this->ownedDomain();
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        Http::fake(['clickhouse.test*' => Http::response('', 500)]);
+
+        Livewire::withoutLazyLoading()->actingAs($user)->test(AnalyticsResponseTime::class, ['pageFilters' => ['range' => '24h']])
+            ->assertSee('Response times could not be loaded.')->assertDontSee('Requests measured');
     }
 
     /** @return array{0: User, 1: Domain} */
