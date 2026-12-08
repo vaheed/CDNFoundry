@@ -27,7 +27,7 @@ class UpdateRequestTest extends TestCase
             ->assertCreated()->assertJsonPath('data.status', 'requested')->json('data.id');
         $this->withHeader('Idempotency-Key', $key)->postJson('/api/admin/updates', ['component' => 'managed_waf', 'note' => 'New rules'])->assertCreated()->assertJsonPath('data.id', $first);
         $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/admin/updates', ['component' => 'managed_waf'])
-            ->assertConflict()->assertJsonPath('error.code', 'update_already_open');
+            ->assertConflict()->assertJsonPath('code', 'update_already_open');
         $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/admin/updates', ['component' => 'kernel'])->assertUnprocessable();
         $this->getJson('/api/admin/updates')->assertOk()->assertJsonPath('installed.platform', config('release.version'))
             ->assertJsonPath('installed.managed_waf.ruleset', 'owasp-crs/4.30.0')->assertJsonCount(1, 'data.data');
@@ -65,7 +65,7 @@ class UpdateRequestTest extends TestCase
         $this->assertSame(1, $report(['--status' => 'deploying', '--release' => 'v1; rm -rf /']));
         $this->assertSame(0, $report(['--status' => 'deploying', '--release' => 'v2.5.0', '--manifest' => str_repeat('a', 64)]));
         $this->actingAs($admin)->withHeader('Idempotency-Key', (string) Str::uuid())->postJson("/api/admin/updates/{$update->id}/cancel")
-            ->assertConflict()->assertJsonPath('error.code', 'update_not_cancellable');
+            ->assertConflict()->assertJsonPath('code', 'update_not_cancellable');
         $this->assertSame(0, $report(['--status' => 'failed', '--detail' => 'edge-a:verify failed']));
         $this->assertSame(['failed', 'v2.5.0'], [$update->refresh()->status, $update->release]);
         $this->assertNull(UpdateRequest::open('upload_scanner', null, $admin, null), 'a failed request is still open');

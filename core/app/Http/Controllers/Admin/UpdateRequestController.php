@@ -27,9 +27,9 @@ class UpdateRequestController extends Controller
         ]);
         $update = UpdateRequest::open($data['component'], $data['note'] ?? null, $request->user(), $request->ip());
         if ($update === null) {
-            return response()->json(['error' => [
-                'code' => 'update_already_open', 'message' => 'This component already has an unfinished update request.', 'details' => (object) [],
-            ]], 409);
+            return response()->json([
+                'message' => 'This component already has an unfinished update request.', 'code' => 'update_already_open', 'details' => (object) [],
+            ], 409);
         }
 
         return response()->json(['data' => $update->refresh()], 201);
@@ -38,9 +38,9 @@ class UpdateRequestController extends Controller
     public function cancel(Request $request, UpdateRequest $update): JsonResponse
     {
         if (! $update->transition('cancelled', [], $request->user(), $request->ip())) {
-            return response()->json(['error' => [
-                'code' => 'update_not_cancellable', 'message' => 'Only a waiting or failed request can be cancelled.', 'details' => (object) [],
-            ]], 409);
+            return response()->json([
+                'message' => 'Only a waiting or failed request can be cancelled.', 'code' => 'update_not_cancellable', 'details' => (object) [],
+            ], 409);
         }
 
         return response()->json(['data' => $update]);
