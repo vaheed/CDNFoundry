@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Filament\Admin\Resources\UpdateRequests\Pages;
+
+use App\Filament\Admin\Resources\UpdateRequests\UpdateRequestResource;
+use App\Models\UpdateRequest;
+use App\Support\InstalledSecurityVersions;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+
+class ListUpdateRequests extends ListRecords
+{
+    protected static string $resource = UpdateRequestResource::class;
+
+    public function getSubheading(): string
+    {
+        return 'What the fleet runs, and updates you have asked an operator to deploy.';
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        $installed = InstalledSecurityVersions::summary();
+        $cells = $installed['managed_waf']['cells'];
+        $scanner = $installed['upload_scanner'];
+        $signatures = $scanner['oldest_signatures_at'] === null ? null : CarbonImmutable::parse($scanner['oldest_signatures_at']);
+
+        return $schema->components([
+            Section::make('Running now')->columns(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
+                TextEntry::make('platform')->label('Platform release')->state('v'.$installed['platform']),
+                TextEntry::make('ruleset')->label('Managed WAF rules')->state(str_replace('owasp-crs/', 'OWASP CRS ', $installed['managed_waf']['ruleset']))
+                    ->helperText(match (true) {
+                        array_sum($cells) === 0 => 'No cell is assigned to a pool',
+                        $cells['different'] > 0 => $cells['different'].' of '.array_sum($cells).' cells run other rules',
+                        $cells['unreported'] > 0 => $cells['unreported'].' of '.array_sum($cells).' cells have not reported',
+                        default => 'All '.array_sum($cells).' cells match',
+                    }),
+                TextEntry::make('scanner')->label('Upload scanner')->state($scanner['versions'] === [] ? null : 'ClamAV '.implode(', ', $scanner['versions']))
+                    ->placeholder($scanner['edges'] === 0 ? 'Not offered' : 'Not reported')
+                    ->helperText($scanner['edges'] === 0 ? null : $scanner['ready'].' of '.$scanner['edges'].' edges ready'),
+                TextEntry::make('signatures')->label('Oldest virus signatures')->state($signatures)->since()->dateTimeTooltip()->placeholder('Not reported'),
+            ]),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('requestUpdate')->label('Request update')->icon('phosphor-plus')
+                ->extraAttributes(['data-testid' => 'update-create-button'])
+                ->modalDescription('This records the request. An operator reviews and deploys it with Fleet.')
+                ->modalWidth('lg')
+                ->modalSubmitActionLabel('Request update')
+                ->schema([
+                    Select::make('component')->label('Update')->options(UpdateRequest::COMPONENTS)->required()->default('managed_waf')->selectablePlaceholder(false),
+                    TextInput::make('note')->label('Note for the operator')->maxLength(500)->placeholder('Rule update announced upstream'),
+                ])
+                ->action(function (array $data, Action $action): void {
+                    if (UpdateRequest::open($data['component'], $data['note'] ?? null, auth()->user(), request()->ip()) === null) {
+                        Notification::make()->warning()->title('This component already has an unfinished request')->send();
+                        $action->halt();
+                    }
+                    Notification::make()->success()->title('Update requested')->body('Run cdnfoundry-fleet updates to deploy it.')->send();
+                }),
+        ];
+    }
+}

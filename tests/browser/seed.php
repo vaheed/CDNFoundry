@@ -25,6 +25,7 @@ use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
 use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
+use App\Models\UpdateRequest;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use App\Support\OriginHealth;
@@ -133,6 +134,12 @@ foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-ver
 foreach ([0, 1] as $observer) {
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[3][0]->id, 'address' => '192.0.2.44', 'ok' => true, 'checked_at' => now()->addYear()]);
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[2][0]->id, 'address' => '192.0.2.43', 'ok' => false, 'checked_at' => now()->addYear()]);
+}
+
+// A finished, a failed and a waiting request, so every row action and status is on screen.
+foreach ([['managed_waf', 'succeeded', 'v2.4.1', null, 5], ['upload_scanner', 'failed', 'v2.5.0', 'edge-frankfurt-a did not pass its health check; the fleet was returned to the previous release', 2], ['managed_waf', 'requested', null, null, 0]] as [$component, $status, $release, $detail, $days]) {
+    UpdateRequest::query()->create(['component' => $component, 'status' => $status, 'release' => $release, 'detail' => $detail,
+        'note' => $status === 'requested' ? 'New protocol attack rules announced upstream' : null, 'created_at' => now()->subDays($days)]);
 }
 
 $showcase = $domains['alpha-browser.example'];
