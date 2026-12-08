@@ -32,7 +32,7 @@ from adding it to serving traffic.
 
 ### A domain page
 
-<Screenshot name="app-domain-overview" alt="A domain Overview with delegation, DNS, delivery, TLS, cache, and security sections from the seeded test stack." />
+<Screenshot name="app-domain-overview" alt="A domain Overview with the latest change, delegation, DNS, delivery, TLS, cache, and security sections from the seeded test stack." />
 
 Open a domain to see its page. It has an **Overview** and tabs for the work:
 
