@@ -215,6 +215,40 @@ at saturation on Recommended, median of three runs:
 
 Ten log-only rules still cost about a third more than none (runs from 2.7 to 3.2 ms); that remainder is not explained.
 
+## Large request bodies {#large-bodies}
+
+Measured on 8 December 2026 on Recommended with a 1 CPU cell, one request at a time, so latency has no queueing:
+
+| Body | CPU per request | Latency p50 / p99 |
+| ---: | ---: | --- |
+| 64 KiB | 99 ms | 88 / 208 ms |
+| 256 KiB | 319 ms | 290 / 595 ms |
+| 1 MiB | 1,266 ms | 1,249 / 1,758 ms |
+| 1 MiB, WAF Off | 19 ms | 21 / 29 ms |
+
+Cost grows in proportion to the body, about 1.2 to 1.5 µs of CPU per byte, and the cell's memory peaked at 102 MiB. A
+1 MiB body completes nothing in the saturation runs above because of queueing: 32 requests of 1.3 seconds each on one CPU
+wait about 40 seconds, past the load generator's 5-second timeout.
+
+The cell does not repeat the work: once the scoring pass has a result, the inline engine is off for the request, and the
+second scoring pass runs only [when a log-only rule matched](#log-only-single-pass). The rule engine already compiles its
+patterns with PCRE2 JIT. What remains is the rule set reading the body, so lowering it means inspecting less. Individual
+rules were not profiled. For endpoints that receive large bodies, add CPU or an exclusion for those paths.
+
+## Cost with the new features off {#disabled-features}
+
+Measured on 8 December 2026: the v2.4.1 cell against the current one, with the WAF Off and no domain using upload
+scanning, at 100 requests per second. Medians of nine 20-second runs each, alternating between the two images:
+
+| Case | CPU per request, v2.4.1 | CPU per request, current | Difference | Latency p99, v2.4.1 / current |
+| --- | ---: | ---: | ---: | --- |
+| Cached GET | 1,545 µs | 1,568 µs | +1.4% | 5.9 / 6.0 ms |
+| Cache miss | 3,442 µs | 3,330 µs | -3.3% | 10.8 / 10.3 ms |
+| 4 KiB POST | 3,340 µs | 3,335 µs | -0.1% | 10.1 / 10.8 ms |
+
+No request failed. No case costs more than the [threshold](security-acceptance-thresholds.md#cost) of 3% over the release
+before the features.
+
 ## Build and decision audit {#audit}
 
 Read on 8 December 2026.

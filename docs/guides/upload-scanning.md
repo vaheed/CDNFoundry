@@ -69,10 +69,25 @@ down.
 
 ## Measured cost {#cost}
 
-On one 32-CPU development host on 8 December 2026, with a 1 CPU cell and the scanner's production limits, scanning added
-45 ms to the 95th percentile of a 1 MiB upload (73 ms against 28 ms without scanning, 200 requests each, one at a time).
-The scanner peaked at 1.9 GiB while reloading its signatures and refused no upload during the reload. Your hardware and
-traffic will differ; this is not a capacity figure. `tests/e2e/safe_upload_performance.py` repeats the measurement.
+On one 32-CPU development host on 8 December 2026, with a 1 CPU cell, the scanner at its production limits (1 CPU, 3 GiB)
+and 1 MiB multipart uploads:
+
+- **One at a time:** scanning added 45 and 63 ms to the 95th percentile in two runs of 200 uploads each. In the second
+  run it was 96 ms with scanning and 33 ms without.
+- **Many at once,** spread over 20 domains, 200 uploads at each level:
+
+| Uploads in flight | Scanned per second | Latency p50 / p95 / p99 | Cell CPU | Scanner CPU | Refused as busy |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1 | 8.6 | 74 / 88 / 125 ms | 0.34 | 0.37 | 0 |
+| 4 | 21 | 147 / 224 / 274 ms | 0.73 | 0.98 | 0 |
+| 8 | 20 | 356 / 501 / 630 ms | 0.68 | 1.00 | 0 |
+| 16 | 19 | 531 / 716 / 765 ms | 0.90 | 1.00 | 131 |
+
+The scanner's one CPU is the limit: about 20 uploads of 1 MiB per second for each edge host. Beyond 8 scans at once the
+cell refuses the extra upload. Raise `UPLOAD_SCANNER_CPUS` if you need more; the effect of more CPUs was not measured.
+Cell memory peaked at 116 MiB. The scanner peaked at 2.0 GiB while reloading its signatures and refused no upload during
+the reload. Your hardware, file sizes and file types will differ. `tests/e2e/safe_upload_performance.py` repeats the
+measurement.
 
 ## What is not covered {#coverage}
 
