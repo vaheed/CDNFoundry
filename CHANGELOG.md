@@ -18,12 +18,18 @@ single source of truth; `make version-check` enforces it.
   checked on each host before they replace a serving container.
 - A manual workflow builds, tests, scans and signs a managed WAF image of a release with newer rules or engine.
 - The assistant can report platform-wide traffic, error and latency totals.
+- Edge events record the rule set and engine that judged a request and the upload verdict, reason and scanner. Security
+  logs, log push and the WAF dashboard show them.
 
 ### Changed
 
 - A service pool WAF change re-reconciles only that pool's domains, reports success after edges acknowledge it, and is
   refused when a domain would be left without a capable pool.
 - A request is scored a second time only when a log-only rule matched.
+
+### Fixed
+
+- Log push of security events delivered every request, not only blocked or flagged ones.
 
 ## [2.4.1] - 2026-12-08
 
