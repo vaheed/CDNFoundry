@@ -51,6 +51,8 @@ their documented bounds.
 | `bulk_maintenance` | 1 | 192 MiB | 2 | 300 s |
 | `assistant` | 1 | 128 MiB | 1 | 45 s |
 
+Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. A service pool policy change waits up to 30 minutes for edge acknowledgements.
+
 Health marks a queue degraded when its depth is above 1,000 or its oldest job is older than 900 seconds.
 
 ## Security profiles

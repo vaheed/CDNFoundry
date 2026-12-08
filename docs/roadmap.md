@@ -5,8 +5,8 @@ description: Native adaptive application security, independently updateable WAF 
 
 # CDNFoundry roadmap
 
-**Status: proposed, 7 December 2026.** This is the next owner-admitted programme. It replaces the completed platform assistant
-roadmap, whose history stays in git. No stage starts until the contract changes below are made in `AGENTS.md`. Work happens on
+**Status: Stage 1 in progress, 8 December 2026.** This is the current owner-admitted programme. It replaces the completed
+platform assistant roadmap, whose history stays in git. The contract changes below are now in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
 ## Objective
@@ -22,9 +22,9 @@ Before implementation, audit the current dev branch and reconcile overlapping re
 Do not rewrite working features unnecessarily. Every new capability is optional and disabled by default; existing deployments
 and security settings remain functional.
 
-### Contract changes to make first
+### Contract changes
 
-`AGENTS.md` and this programme disagree in these places. Settle each one in writing before the stage that needs it.
+`AGENTS.md` and this programme disagreed in these places. Its "Application security programme" section settles them.
 
 | Contract rule today | What this programme needs | Before |
 | --- | --- | --- |
@@ -71,6 +71,13 @@ and security settings remain functional.
 - [ ] Before any engine work, write down the numeric acceptance thresholds for later stages (detection rate on a fixed attack corpus, false positives on a fixed benign corpus, added P95/P99 latency, CPU and memory per cell). Version both corpora. Changing a threshold later needs owner approval and a stated reason.
 - [ ] Make a service pool WAF change safe on a loaded fleet before adding engines. Today it re-reconciles every proxied domain, not only the pool's, on the same queue as customer changes; the operation reports success once the work is queued; and nothing stops an administrator removing WAF capability that domains depend on. Reconcile only affected domains without delaying customer changes, report success only after edges acknowledge, and refuse a change that would leave a domain with no capable pool.
 - [ ] Establish a versioned security capability and verdict contract for CRS, ML and SafeUpload. Distinguish allowed, detected, blocked, skipped, unsupported, timed out and failed inspection; do not equate unknown with clean.
+
+### Stage 1 checkpoint
+
+- **Safe pool change:** implemented, documented, and covered by Laravel tests. The real-runtime check (a pool change on running
+  edges reaching `succeeded` through their acknowledgements) is not run yet, so the item stays open.
+- **Open:** build audit, inspection coverage, corpora and thresholds, baseline measurements, bottleneck work, and the
+  capability and verdict contract.
 
 ### Completion gate {#stage-1-completion-gate}
 
