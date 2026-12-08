@@ -228,7 +228,13 @@ def qualify(temporary: pathlib.Path) -> None:
         time.sleep(2)
     forwarded(form(("a.txt", b"clean")), "the scanner is used again after a restart")
     logs = run("docker", "logs", CELL, check=False)
-    assert "EICAR-STANDARD" not in logs.stdout + logs.stderr, "uploaded contents reached the log"
+    events = run("docker", "exec", CELL, "wget", "-qO-", "--header", "X-Edge-Status-Token: e2e", "http://127.0.0.1:9080/passive-failures").stdout
+    reported = {event["reason_code"] for event in json.loads(events)["security"]}
+    assert {"upload_blocked", "upload_detected", "upload_unsupported", "upload_scan_unavailable"} <= reported, reported
+    # Neither the logs nor the events the control plane receives carry a file's contents or its name.
+    for text in ("EICAR-STANDARD", "virus.txt", "shell.php", "photo.png", "bundle.zip"):
+        assert text not in logs.stdout + logs.stderr + events, f"{text} from an upload was recorded"
+    print("events carry reason codes only: no file name or content")
     print("safe_upload=passed")
 
 
