@@ -16,7 +16,7 @@ class UpdateRequestTest extends TestCase
     public function test_only_an_administrator_may_read_or_ask_and_each_component_has_one_open_request(): void
     {
         $this->actingAs(User::factory()->create(['type' => 'user']))->getJson('/api/admin/updates')->assertForbidden();
-        $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/admin/updates', ['component' => 'platform'])->assertForbidden();
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson('/api/admin/updates', ['component' => 'managed_waf'])->assertForbidden();
         $this->assertSame(0, UpdateRequest::query()->count());
 
         $admin = User::factory()->create(['type' => 'admin']);

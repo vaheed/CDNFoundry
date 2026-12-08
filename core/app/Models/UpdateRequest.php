@@ -9,7 +9,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * An administrator's request that Fleet deploy a newer release. The control plane only records it: Fleet reads it over its
+ * An administrator's request that Fleet update a security component. The platform itself is upgraded only from Fleet. The
+ * control plane only records the request: Fleet reads it over its
  * own SSH access, verifies, signs and deploys, and reports back what happened.
  */
 class UpdateRequest extends Model
@@ -19,7 +20,6 @@ class UpdateRequest extends Model
     public const COMPONENTS = [
         'managed_waf' => 'Managed WAF rules and engine',
         'upload_scanner' => 'Upload scanner',
-        'platform' => 'Whole platform',
     ];
 
     /** Unfinished requests; there is at most one per component. */

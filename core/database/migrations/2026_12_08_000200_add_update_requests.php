@@ -25,7 +25,7 @@ return new class extends Migration
         // One unfinished request per component, however many administrators press the button.
         DB::statement("CREATE UNIQUE INDEX update_requests_open ON update_requests (component) WHERE status IN ('requested', 'deploying', 'failed')");
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement("ALTER TABLE update_requests ADD CONSTRAINT update_requests_component CHECK (component IN ('managed_waf', 'upload_scanner', 'platform'))");
+            DB::statement("ALTER TABLE update_requests ADD CONSTRAINT update_requests_component CHECK (component IN ('managed_waf', 'upload_scanner'))");
             DB::statement("ALTER TABLE update_requests ADD CONSTRAINT update_requests_status CHECK (status IN ('requested', 'deploying', 'succeeded', 'failed', 'rejected', 'cancelled', 'rolled_back'))");
         }
     }
