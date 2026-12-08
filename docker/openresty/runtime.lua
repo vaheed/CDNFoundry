@@ -3420,18 +3420,22 @@ function M.access()
         profile_name = "standard"
     end
     ngx.var.cdn_cache_zone = "cache_" .. profile_name
-    local admissions = dictionary:incr("security:cache:" .. tostring(config.domain) .. ":" .. second, 1, 0, 2)
-    local cache_dictionary = ngx.shared.cache_limits
-    local admission_hits = cache_dictionary:incr("cache:admit:" .. ngx.md5(cache_key), 1, 0, 60)
-    local admission_allowed = (not admissions or admissions <= (tonumber(profile.admissions_per_second) or tonumber(limits.cache_admissions_per_second) or 50))
-        and (not admission_hits or admission_hits >= (tonumber(cache.admission_requests) or 1))
-    local variant_resource = "cache:variants:" .. ngx.md5(cache_resource)
-    if cache_dictionary:add(variant_resource .. ":" .. ngx.md5(cache_key), true, 60) then
-        cache_dictionary:incr(variant_resource, 1, 0, 60)
+    -- A bypassed request can store nothing, so it counts toward neither the key's admission requests nor the resource's variants.
+    local admission_allowed = false
+    if cacheable then
+        local cache_dictionary = ngx.shared.cache_limits
+        local admission_hits = cache_dictionary:incr("cache:admit:" .. ngx.md5(cache_key), 1, 0, 60)
+        admission_allowed = admission_hits ~= nil and admission_hits >= (tonumber(cache.admission_requests) or 1)
+        local variant_resource = "cache:variants:" .. ngx.md5(cache_resource)
+        if cache_dictionary:add(variant_resource .. ":" .. ngx.md5(cache_key), true, 60) then
+            cache_dictionary:incr(variant_resource, 1, 0, 60)
+        end
+        local variants = tonumber(cache_dictionary:get(variant_resource)) or 0
+        if variants > (tonumber(cache.maximum_variants_per_resource) or 32) then admission_allowed = false end
+        -- The tighter of the pool's cache profile and the domain's security limit; the budget is spent in admit_cache_store.
+        local per_second = math.min(tonumber(profile.admissions_per_second) or math.huge, tonumber(limits.cache_admissions_per_second) or math.huge)
+        ngx.var.cdn_cache_admission_limit = tostring(per_second < math.huge and per_second or 50)
     end
-    local variants = tonumber(cache_dictionary:get(variant_resource)) or 0
-    if not admission_hits then admission_allowed = false end
-    if variants > (tonumber(cache.maximum_variants_per_resource) or 32) then admission_allowed = false end
     if #cache_key > (tonumber(limits.maximum_cache_key_length) or 4096) then ngx.var.cdn_security_reason = "cache_abuse_detected" end
     ngx.var.cdn_cache_key = cache_key
     ngx.var.cdn_cache_bypass = cacheable and "0" or "1"
@@ -3666,7 +3670,20 @@ function M.public_headers()
     if type(pop) == "string" and #pop <= 32 and pop:find("^[%w][%w%._%-]*$") then ngx.header[prefix .. "pop"] = pop end
 end
 
+-- The domain's per-second admission budget is spent here, once the response is known: only a miss that would be stored uses it.
+-- Nginx tests proxy_no_cache after the header filters, so a refusal here still keeps the object out of the cache.
+function M.admit_cache_store()
+    if ngx.var.cdn_cache_no_store ~= "0" or ngx.var.upstream_cache_status ~= "MISS" then return end
+    if ngx.var.upstream_http_x_cdnf_no_store == "1" or ngx.var.upstream_http_set_cookie
+        or (tonumber(ngx.var.upstream_http_x_accel_expires) or 0) <= 0 then return end
+    local config = state.hosts[(ngx.var.host or ""):lower():gsub("%.$", "")]
+    if not config then return end
+    local used = ngx.shared.runtime_limits:incr("security:cache:" .. tostring(config.domain) .. ":" .. ngx.time(), 1, 0, 2)
+    if used and used > (tonumber(ngx.var.cdn_cache_admission_limit) or 50) then ngx.var.cdn_cache_no_store = "1" end
+end
+
 function M.cache_status()
+    M.admit_cache_store()
     ngx.header["X-CDNF-Cache"] = M.cache_decision()
     if not diagnostic_headers_enabled() then
         -- The access log reads the upstream copies of these headers, so telemetry is unchanged.
