@@ -126,8 +126,8 @@ and security settings remain functional.
 
 ## Stage 3: Administrator-requested security updates
 
-The platform administrator must be able to check, download, validate, schedule, deploy and roll back security updates
-from the Admin Panel without manually rebuilding or reinstalling the entire platform. Updates remain optional; no external
+The platform administrator must be able to see and request security updates in the Admin Panel, and the operator to
+check, validate, deploy and roll them back with Fleet, without manually rebuilding or reinstalling the entire platform. Updates remain optional; no external
 vendor account or proprietary update service is required. Fleet retains ownership of infrastructure and signed release deployment.
 
 **Scope (owner, 8 December 2026):** the panel is for security components (ModSecurity, the CRS rules and ClamAV). The platform as a whole is upgraded only with Compose and Fleet.
@@ -143,9 +143,9 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 
 ### Update management and supply-chain controls
 
-- [ ] Expose installed, available, staged and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
-- [ ] Provide check for updates, download/stage, preview, approval, schedule, pause/cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
-- [ ] Support optional scheduled checks and explicit opt-in automated updates through administrator policy, approved channels, maintenance windows and bounded rollout. Never force an unreviewed upgrade or silently change protection.
+- [ ] Expose installed, available and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
+- [ ] Provide check for updates, approval, cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
+- [x] Never force an unreviewed upgrade or silently change protection. Every deployment is started and confirmed by an operator.
 - [x] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
 - [x] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
 - [ ] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
@@ -165,7 +165,7 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 - **One component at a time:** `upgrade --request ... --image ...` changes only the managed WAF or upload scanner image of
   the running release, touches only edge hosts, and rolls back the same way. Covered by Fleet tests, not run on real hosts.
   No job publishes rebuilt WAF images yet, and other third-party components cannot be updated on their own.
-- **Not built:** checking upstream for new versions, staging and previewing in the panel, scheduling or automatic updates,
+- **Not built:** checking upstream for new versions,
   a canary choice in the request, manual import of update bundles, rule-only updates, SBOMs, and linking a request in Fleet web.
 - **Failure cases covered by Fleet tests:** unsigned or altered manifests, a pulled digest that differs, a dropped
   connection, a canary that does not start, a rejected config, rollback, and a failed or rolled back component update.
@@ -234,6 +234,9 @@ live staging domains or run disruptive failure/load scenarios without a safe iso
 - [ ] Record implementation, documentation, automated and real-runtime tests, browser suite status, failed/skipped checks and release readiness independently. No stage is complete with a failed mandatory gate. Keep unqualified blocking features disabled; do not tag or publish a release without owner authorization.
 
 ## Deferred scope
+
+Scheduled or automatic updates, and staging or previewing an update in the panel (owner, 8 December 2026: the panel only
+records a request and Fleet deploys it, so these would add a second control path for little gain).
 
 Machine learning detection in any form, until a candidate passes the
 [thresholds](operations/security-acceptance-thresholds.md) in a new owner-admitted proposal. No new WAF engine, standalone
