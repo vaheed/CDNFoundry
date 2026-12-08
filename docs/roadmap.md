@@ -9,8 +9,9 @@ description: A measured managed WAF, safe file uploads and administrator-request
 platform assistant roadmap, whose history stays in git. The contract changes below are in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
-The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. Response
-time is done; the other items have not started.
+The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. As of
+9 December 2026, response time and origin and cache diagnosis are done, the Logs page and domain delivery status are being
+built, and click to filter, comparison and alerts, cache decision explanation and the analytics gate have not started.
 
 Machine learning detection, adaptive learning and distributed learning were part of this programme. The owner removed them on
 8 December 2026 after testing found no engine that passes the thresholds; see
@@ -318,9 +319,13 @@ Playwright specs passed before the merge; the Laravel tests and static analysis 
 
 Administrators already have these views on Telemetry.
 
-- [ ] Give domain users origin failures by hostname, origin error reasons, slowest origins and failed paths.
-- [ ] Give them cache outcomes, and the hostnames and paths that most often miss or bypass the cache.
-- [ ] Reuse the existing administrator queries with the user's domain scope, and test that no other domain's rows appear.
+- [x] Give domain users origin failures by hostname, origin error reasons, slowest origins and failed paths.
+- [x] Give them cache outcomes, and the hostnames and paths that most often miss or bypass the cache.
+- [x] Reuse the existing administrator queries with the user's domain scope, and test that no other domain's rows appear.
+
+Done on 9 December 2026 as the **Cache and origin** card on the domain Analytics page, using the administrator focus queries.
+The same tables moved the cache breakdown there, so cache outcomes appear once. `tests/e2e/analytics_diagnosis.py` checks
+the numbers on a real ClickHouse. Its browser snapshots and accessibility check have not been recorded yet.
 
 ### Click to filter
 

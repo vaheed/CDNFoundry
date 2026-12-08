@@ -35,6 +35,7 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/domains/{domain}/analytics/cache` | Required | No | `get.domains.domain.analytics.cache` |
 | `GET` | `/domains/{domain}/analytics/compression` | Required | No | `get.domains.domain.analytics.compression` |
 | `GET` | `/domains/{domain}/analytics/countries` | Required | No | `get.domains.domain.analytics.countries` |
+| `GET` | `/domains/{domain}/analytics/diagnosis` | Required | No | `get.domains.domain.analytics.diagnosis` |
 | `GET` | `/domains/{domain}/analytics/dns` | Required | No | `get.domains.domain.analytics.dns` |
 | `GET` | `/domains/{domain}/analytics/edges` | Required | No | `get.domains.domain.analytics.edges` |
 | `GET` | `/domains/{domain}/analytics/hostnames` | Required | No | `get.domains.domain.analytics.hostnames` |

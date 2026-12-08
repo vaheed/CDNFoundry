@@ -45,6 +45,13 @@ Vector sends events straight to ClickHouse. The control plane only queries
 bounded results. It does not receive raw traffic and does not store it in
 PostgreSQL.
 
+## When analytics are unavailable
+
+Both panels keep working without ClickHouse. Every page still opens, and each
+card or table that needs ClickHouse says its data is unavailable. Analytics and
+log API calls answer `503` with the code `analytics_unavailable`; try again
+later. DNS and HTTP serving, and the settings you manage, do not depend on it.
+
 ## Domain analytics
 
 Open **Analytics and logs** in the domain panel, or call the endpoints under `/api/domains/{domain}/analytics/`. They return:
@@ -52,6 +59,7 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - summary and time series;
 - status codes and cache outcomes;
 - [response time](#response-time) percentiles;
+- [cache and origin diagnosis](#cache-and-origin);
 - countries, hostnames, and top URL paths;
 - origin health and edge distribution;
 - compression: encoding, delivered and identity bytes, savings ratio, profile, and fallback;
@@ -97,6 +105,36 @@ and leaves out those without that timing). Without `by`, `data` holds one row fo
 the whole range. Each row has `total_requests`, `total_p50_ms`, `total_p95_ms`,
 `total_p99_ms` and the matching `origin_` fields; a percentile is `null` when
 nothing was measured. With `by=path` the range is at most 24 hours.
+
+### Cache and origin
+
+The **Cache and origin** card answers why requests reach your origin and why
+they fail there. It follows the page's range and domain filters.
+
+| Tab | Table | Covers |
+| --- | --- | --- |
+| Cache | Cache outcomes, with each result's share and bandwidth. **Not looked up** means the request was answered without consulting the cache. | Whole range |
+| Cache | Hostnames with the most misses, bypasses, and expirations | Whole range |
+| Cache | Paths that miss or bypass the cache | Last 24 hours of the range |
+| Origin | Failures by hostname, with the most common recorded error | Last 24 hours of the range |
+| Origin | Error reasons. `502 Bad gateway, then 200` means the first attempt failed and the next one answered. | Last 24 hours of the range |
+| Origin | Slowest origins by average response time, with the requests measured | Last 24 hours of the range |
+| Origin | Paths with the most 5xx responses | Last 24 hours of the range |
+
+A failure here is a 5xx response or a recorded origin error, so a 5xx the edge
+produced itself is counted too and shows no error. Request details are kept for
+7 days; for an older range only the whole-range tables have rows. Each table
+shows its first 10 rows. Path tables first pick the busiest paths with a bounded
+estimate, then count those exactly.
+
+Administrators read the same tables on **Traffic and telemetry** by choosing
+**Cache** or **Origin health** under **Analytics focus**.
+
+The API serves them as
+`GET /api/domains/{domain}/analytics/diagnosis?focus=cache` or `focus=origin`,
+with optional `from` and `to`. `data` lists the tables, each with `key`, `title`,
+and at most 15 `rows`; `meta.events_from` is where the request-detail window
+starts.
 
 ### Security analytics
 
