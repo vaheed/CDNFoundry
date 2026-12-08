@@ -49,7 +49,8 @@ answering. See the [sizing guide](sizing.md).
 
 | Option | What it does | Where |
 | --- | --- | --- |
-| **Embedded or external PostgreSQL** | Keep the control database on the control node, or point to a replicated database you run | [Fleet operator guide](production-fleet-operator-guide.md#embedded-or-remote-control-postgresql) |
+| **Embedded or external PostgreSQL** | Keep the control database on the control node, or point to a PostgreSQL server you run. Chosen with the Fleet CLI, not Fleet web | [Remote PostgreSQL](../operations/remote-databases.md) |
+| **Dedicated usage database** | Keep usage history on its own host or server, apart from desired state. A `usage` node can be added in the CLI or Fleet web | [Usage database](../operations/usage-database.md) |
 | **Dedicated monitoring node** | Move Prometheus, Grafana, Loki, and ClickHouse to their own host | [Topology](topology.md) |
 | **Encrypted backups** | Back up the control plane to an S3-compatible store | [Backup and recovery](../operations/backup-and-recovery.md) |
 | **IPv6** | Publish DNS, control, and edges on IPv6 beside IPv4 | [Production quick start](production-quick-start.md) |

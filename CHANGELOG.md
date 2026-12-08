@@ -18,6 +18,8 @@ single source of truth; `make version-check` enforces it.
   checked on each host before they replace a serving container.
 - A manual workflow builds, tests, scans and signs a managed WAF image of a release with newer rules or engine.
 - The assistant can report platform-wide traffic, error and latency totals.
+- Response time percentiles (P50, P95, P99) on the Analytics and Telemetry pages and in the analytics APIs.
+- A Cache and origin diagnosis card and API on the domain panel's Analytics page.
 - Edge events record the rule set and engine that judged a request and the upload verdict, reason and scanner. Security
   logs, log push and the WAF dashboard show them.
 - The Security updates page and API list what an update image has to satisfy and the commit or digest of each upstream

@@ -82,12 +82,21 @@ policy stay in the panels and API.
 Read [the four flows](https://vaheed.github.io/CDNFoundry/concepts/the-four-flows)
 for the DNS, HTTP, configuration, and telemetry paths.
 
+## Start here
+
+| I want to | Start here |
+| --- | --- |
+| **Try it locally** on one machine | [Try CDNFoundry locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| **Deploy to production** | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/), then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff) |
+| **Manage my domain** | [Domains](https://vaheed.github.io/CDNFoundry/guides/domains) |
+| **Troubleshoot an incident** | [Troubleshooting](https://vaheed.github.io/CDNFoundry/troubleshooting/) |
+
 ## Pick your setup
 
 | You want | Servers | Start here |
 | --- | --- | --- |
-| To try it | 1 machine with Docker | [Installation](https://vaheed.github.io/CDNFoundry/getting-started/installation) |
-| A first real CDN | 3: one control node and two PoPs | [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) |
+| To try it | 1 machine with Docker | [Try it locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| A first real CDN | 3: one control node and two PoPs | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/) |
 | More regions and traffic | 3 to about 10, added one at a time | [Scaling](https://vaheed.github.io/CDNFoundry/operations/scaling) |
 | A control plane that survives a lost host | Any layout plus a standby | [High availability](https://vaheed.github.io/CDNFoundry/operations/control-plane-high-availability) |
 | A large or multi-region network | 15 or more | [Multi-region quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start-multi-region) |
@@ -104,7 +113,7 @@ as a starting point, then measure your own workload.
 
 Fleet web is a local page that installs and manages your hosts. It runs on your own
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
-(Python 3.12 or higher is recommended).
+(Python 3.10 to 3.13; 3.12 or 3.13 is recommended).
 
 ![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
 
@@ -128,8 +137,10 @@ and run `python3 scripts/cdnfoundry-fleet recover` with your existing vault. See
 Run the script from the repository root, or by its full path. Do not run files inside
 `scripts/cdnfoundry_fleet/` directly: they are a Python package, not scripts.
 
-Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
-and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
+A guided install has already registered the DNS primary, seeded the platform DNS identity, and enrolled the edges. Create
+the first administrator, then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff).
+The [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web) covers the rest. To install from bundles
+you copy and start yourself, use the [production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) instead.
 
 ## Read the docs
 
@@ -138,7 +149,7 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 - **New here?** [What is in CDNFoundry](https://vaheed.github.io/CDNFoundry/getting-started/whats-in-the-box) and [Your path through the docs](https://vaheed.github.io/CDNFoundry/getting-started/journeys).
 - **Installing?** [Production guide](https://vaheed.github.io/CDNFoundry/deployment/production-guide).
 - **Using a domain?** [Domain panel tour](https://vaheed.github.io/CDNFoundry/guides/domain-panel).
-- **Configuring the Assistant?** [Platform settings](https://vaheed.github.io/CDNFoundry/reference/platform-settings).
+- **Configuring the Assistant?** [Assistant guide](https://vaheed.github.io/CDNFoundry/guides/assistant).
 - **Running the platform?** [Admin panel tour](https://vaheed.github.io/CDNFoundry/guides/admin-panel), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web), [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
 - **Something broke?** [Troubleshoot by symptom](https://vaheed.github.io/CDNFoundry/troubleshooting/by-symptom) and the [alert reference](https://vaheed.github.io/CDNFoundry/reference/alerts).
 
@@ -147,7 +158,7 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 
 Version-specific compatibility belongs in the
 [upgrade guide](https://vaheed.github.io/CDNFoundry/deployment/upgrade) and
-[release notes](https://github.com/vaheed/CDNFoundry/releases).
+[release notes](https://vaheed.github.io/CDNFoundry/operations/releases/).
 
 ## Report a bug or contribute
 

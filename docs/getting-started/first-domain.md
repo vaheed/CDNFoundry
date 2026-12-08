@@ -16,7 +16,9 @@ your first customer domain.
 - a domain you control for the platform itself, for example `cdn.example.net`,
   and access to its registrar.
 
-If an administrator has already prepared the platform, start at
+If an administrator has already prepared the platform, or you installed with
+[guided Fleet](../deployment/index.md#choose-a-path) (which registers the primary
+and seeds the identity), check both in the panel and start at
 [Add the customer domain](#add-the-customer-domain). Domain users can instead
 follow [Domains](../guides/domains.md) for the delegated account workflow.
 The DNS primary and platform identity are configured once, not per customer.

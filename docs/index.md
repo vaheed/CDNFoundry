@@ -21,14 +21,16 @@ hero:
 ## Choose where you are
 
 <CardGrid>
-<Card title="See every tool" link="/getting-started/whats-in-the-box">The panels, API, Fleet, Grafana, and alerts, and when to open each.</Card>
-<Card title="Evaluate" link="/getting-started/private-cdn-design">Check whether a private CDN fits your network, and what it needs.</Card>
-<Card title="Install" link="/getting-started/installation">Start a local stack, then add your first domain.</Card>
-<Card title="Operate" link="/deployment/">Deploy a production fleet, upgrade it, back it up, and answer alerts.</Card>
-<Card title="Use as a domain owner" link="/guides/">Add a domain, set DNS records, proxy an origin, and manage TLS and cache.</Card>
-<Card title="Look something up" link="/reference/">API, configuration, limits, ports, DNS records, and the glossary.</Card>
-<Card title="Contribute" link="/contributing/">Set up the development stack, run the tests, and send a change.</Card>
+<Card title="Try it locally" link="/getting-started/try-locally">One machine with Docker: serve a test hostname and check DNS and HTTPS.</Card>
+<Card title="Deploy to production" link="/deployment/">Pick guided Fleet or a manual install, then verify before customer traffic.</Card>
+<Card title="Manage my domain" link="/guides/domains">Add a domain, set records, proxy an origin, and manage TLS and cache.</Card>
+<Card title="Troubleshoot an incident" link="/troubleshooting/">Alerts, symptoms, and the controls that contain a problem.</Card>
 </CardGrid>
+
+Also: [every tool and how to open it](getting-started/whats-in-the-box.md),
+[whether a private CDN fits your network](getting-started/private-cdn-design.md),
+the [reference](reference/index.md), and
+[how to contribute](contributing/index.md).
 
 ## What it does
 

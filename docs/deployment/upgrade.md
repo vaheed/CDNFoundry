@@ -7,6 +7,8 @@ description: Upgrade a running CDNFoundry fleet to a new release with Fleet or b
 
 This page shows how to move a running fleet to a new release, check it, and go back if needed.
 
+**Role:** the operator who holds the Fleet vault, or root on each host.
+
 **You need:** a working fleet, your checkout on the target release tag (`git fetch --tags && git checkout vX.Y.Z`), and a verified off-host backup.
 
 ::: danger Compatibility with installations before 2.x
@@ -37,10 +39,22 @@ their last valid configuration when a replacement fails validation. Host or
 network loss and expired certificates can still interrupt service; keep enough
 healthy targets available while changing one host at a time.
 
-1. **Canary first.** Update one DNS or edge host. Check that DNS answers, the edge heartbeats, and HTTPS works.
-2. **Control plane.** Apply the Laravel migration, then the PowerDNS migration. Then replace `core`, Horizon, and the Scheduler together.
-3. **Remaining hosts**, one at a time. See [fleet rollouts](../operations/fleet-rollouts.md) for edge runtime images.
-4. **Verify** health, readiness, the operations list, and the acceptance checks.
+**Fleet** decides the order:
+
+1. **Images on every host.** Pre-pull runs on all hosts that will change, side by
+   side, and checks each digest. While any one of them still lacks its images, no
+   host is uploaded to or restarted.
+2. **One host at a time:** DNS hosts, combined DNS and edge hosts, edges, the
+   usage database host, control (a standby first, then a planned switchover, then
+   the old active node), then monitoring. The first changed host acts as the
+   canary: if it fails its health gate, the roll stops.
+
+**By hand,** without Fleet, follow the order in
+[manual Compose upgrade](manual-compose.md#upgrade): images on every host first,
+then control migrations, then one DNS host or edge at a time.
+
+Afterwards, verify health, readiness, the operations list, and the acceptance
+checks below.
 
 <DocTabs :labels="['Fleet CLI', 'Fleet web', 'Manual Compose']">
 <template #tab-1>
@@ -57,9 +71,9 @@ The output lists the profile, whether the release holds an irreversible migratio
 ./scripts/cdnfoundry-fleet upgrade
 ```
 
-Fleet builds the release from your checkout and the published images, verifies its signature, then pre-pulls, uploads, validates, activates, and health-checks one node at a time. It upgrades DNS and edge nodes first, then control nodes (a standby first, then a planned switchover, then the old active node), then monitoring. Nodes whose images and configs do not change are not restarted. If the connection drops, run the same command again and it continues after the last finished step. If you sign releases yourself, pass `--manifest FILE` (and `--key-file` for a key other than the trusted one).
+Fleet builds the release from your checkout and the published images, verifies its signature, then pre-pulls, uploads, validates, activates, and health-checks the nodes in the [order above](#order). Nodes whose images and configs do not change are not restarted. If you sign releases yourself, pass `--manifest FILE` (and `--key-file` for a key other than the trusted one).
 
-**Expected result:** every step ends `ok` and Fleet records the new release. If activation or the health gate fails, that node returns to its previous bundle, the roll stops, and the previous release stays on record.
+**Expected result:** every step ends `ok` and Fleet records the new release. If activation or the health gate fails, that node returns to its previous bundle, the roll stops, and the previous release stays on record. Fix the cause and [run it again](#rerun).
 
 </template>
 <template #tab-2>
@@ -75,6 +89,40 @@ Without Fleet, follow the upgrade steps in [manual Docker Compose deployment](ma
 
 </template>
 </DocTabs>
+
+## Run a stopped upgrade again {#rerun}
+
+Run the same command, or apply the same plan in Fleet web. Fleet keeps a journal
+of finished steps.
+
+- A failed image pull changes no host. The rerun pulls what is missing, and the
+  other hosts still wait until every host has its images.
+- A host that passed its health gate and was not rolled back stays finished. It
+  is not upgraded again.
+- The host that failed runs all its steps again. When the release forbids mixed
+  versions, the hosts that were rolled back with it run again too.
+- A dropped SSH connection resumes after the last finished step.
+- Progress is discarded when the plan or any rendered bundle changed since the
+  failed run: another target release, a different set of steps, or changed
+  configuration, for example after you edit a node. Every step then runs again.
+
+This is the behavior from 2.4.1. The details are in
+[parallel preparation](../operations/fleet-engine.md#parallel-preparation).
+
+## Upgrade notes for integrations {#integrations}
+
+Check these if scripts or receivers outside CDNFoundry read its output and you
+are coming from a release older than 2.3.0.
+
+- **Log push:** batches are now plain newline-delimited JSON
+  (`application/x-ndjson`) with no `Content-Encoding`. A receiver that always
+  decompressed the body must stop. The HTTPS signature covers the body as sent.
+  S3 object keys now use the domain's hostname. See
+  [delivery format](../guides/log-push.md).
+- **Usage CSV export:** the columns identify the domain by hostname (`domain`),
+  and the file is named `usage-<hostname>.csv`. The JSON export still returns
+  `domain_id`. Match on the field your script uses. See
+  [usage exports](../guides/analytics.md#usage-rollups).
 
 ## From 2.4 to the next release {#from-2-4}
 

@@ -24,3 +24,4 @@ These guides show how to do each task in the panel and, where it exists, through
 | Logs, analytics, privacy, usage exports | [Analytics and usage](analytics.md) |
 | Delivery and security notifications | [Notifications](notifications.md) |
 | Redacted HTTP and DNS event delivery | [Log push](log-push.md) |
+| The optional panel assistant | [Assistant](assistant.md) |

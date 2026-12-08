@@ -10,8 +10,8 @@ as the Fleet command line: install hosts, check them, upgrade, back up, and roll
 back. It never changes domains, DNS records, or users. Those stay in the
 [admin and domain panels](../guides/admin-panel.md).
 
-**You need:** the Fleet vault you created during [setup](../deployment/production-quick-start.md),
-its passphrase, and a browser on the same workstation.
+**You need:** a browser on the same workstation, and the Fleet vault passphrase.
+With no vault yet, the page creates one.
 
 ## Open it
 
@@ -115,6 +115,17 @@ skips every step that is already done and picks up at the first one that is not.
 
 **Expected result:** every host shows **Installed**, and the roadmap on **Overview**
 moves on to the health check.
+
+Fleet has installed the hosts, registered the DNS primary, seeded the platform DNS
+identity, and enrolled the edges. Do not repeat those steps by hand. It has not
+created an administrator, published your management DNS or registrar records, or
+proved that traffic works. Create the first administrator on the control host
+(`docker compose --env-file .env.prod exec core php artisan cdnf:admin:create` in
+`/opt/cdnfoundry`), then follow
+[Verify and hand over](../deployment/verify-and-handoff.md).
+
+**If it fails:** the action page shows the failed host and step. Fix the cause and
+choose **Continue the installation**.
 
 ## Watch an action
 

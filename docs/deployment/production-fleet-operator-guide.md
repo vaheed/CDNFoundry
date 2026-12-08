@@ -288,6 +288,8 @@ Until then the agent cannot send heartbeats or receive configuration. DNS, the g
 
 Embedded PostgreSQL is the default. The control bundle includes `control-db`, and `start.sh` waits for `control-db` and Valkey before it runs the migration.
 
+For a server you operate, use `configure-database` as described in [Remote PostgreSQL](../operations/remote-databases.md). It also covers the usage database and a guided move of existing data. The per-node values below still work, and they override what `configure-database` derives.
+
 For an external database, set connection values on the control node and replace the generated password with the real one from a protected file:
 
 ```bash

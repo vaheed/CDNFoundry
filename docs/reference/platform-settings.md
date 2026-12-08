@@ -38,6 +38,10 @@ The platform DNS zone and its nameservers have their own settings endpoint,
 
 ## Assistant provider
 
+The [assistant guide](../guides/assistant.md) covers turning it on, asking
+questions, what leaves the platform, and troubleshooting. This section lists the
+settings, limits, and qualification commands.
+
 Open **Governance → Assistant settings** in the admin panel. The assistant and
 both role switches start disabled. Enter one OpenAI-compatible HTTPS base URL,
 including its API path such as `/v1`, in **Endpoint URL**. Enter the model ID
@@ -73,73 +77,10 @@ and Valkey and reports status and latency. Supply the test key through
 
 ### Conversation qualification
 
-Open **Account → Assistant** after enabling the assistant and your role under
-**Governance → Assistant settings**. To exercise both panel
-roles with synthetic accounts and a disposable SQLite database, run
-`CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
-Use the conversation page for documentation. Choose an assigned domain in the
-assistant, open **Ask assistant** from its domain page, or name the domain when
-asking for live diagnostics. A named domain is checked against your permissions
-before the assistant loads its data. Administrators also have a platform health
-topic. Besides service states it holds totals across every domain for the last 24 complete UTC hours and the 24 before:
-requests, bytes sent, cache hits, 4xx and 5xx responses, origin errors, and the average origin response time. It names no
-domain and holds no percentiles or per-edge figures. Those totals are sent to the configured model with the rest of the
-evidence. The selected topic supplies context for short or
-general questions. If another available topic is a clearer match, the panel
-suggests switching. If the assistant needs more information, it offers an
-example for the selected topic. Use the example to fill the question field,
-or edit and retry a failed question from the transcript. Replies format
-paragraphs, lists, and emphasis after validation. A priority question asks for
-one first check. A question about a specific health category uses that category's
-evidence. Comparisons require observations for both periods. Certificate-expiry
-replies show the remaining full days and the expiry timestamp in UTC.
-For four supported ambiguous phrases
-about upstream availability, upstream response time, request timeouts or service
-responsiveness, the worker sends the configured model only the fixed phrase and
-selected topic. A recognized classification allows a reply for that topic. If the result is
-unclear, the panel asks you to specify the resource or behavior. Classification
-and the reply share the same timeout and budget. Each reply uses fresh evidence. Traffic investigations combine scoped
-traffic totals, observed 502 responses, cache misses and expirations with recent
-origin-health states. When traffic data is unavailable,
-the reply can still report origin health and explain the gap. Aggregates cannot
-identify the cause or status of an individual request.
-
-| Topic | Evidence available | Limits |
-| --- | --- | --- |
-| Documentation | Versioned excerpts from the installed guides and reference | The caller's role controls the page list. |
-| Domain health | Verification, deployment revision, TLS expiry, cache and compression, DNS summaries, origin health, security profiles, rules, log push and notification availability | The worker checks access to the selected domain. Only the first 20 DNS records are summarized. |
-| Domain traffic | Request, DNS, cache, origin error and security aggregates | The 24-hour window uses complete UTC hours. When ClickHouse is unavailable, the panel can report partial traffic totals from hourly accounting. |
-| Platform health | Published health categories, edge and DNS inventory counts, up to 20 edge IDs with pressured cells, drift, failed operations, backup status and the latest operations report period | Administrators only. Stale snapshots are unavailable. |
-
-Questions and prior answers remain in encrypted conversation history. The
-worker sends versioned documentation excerpts or bounded summaries of the
-selected resource to the configured provider. It omits live domain and DNS
-record names, raw logs, DNS values, origin addresses and credential fields.
-The documentation search omits passages containing recognizable credential
-patterns and direct instructions to override scope.
-Each turn is checked against the actor's current access before inference and
-before publication. Each account can keep up to 20 conversations with 12 turns
-each. Users can delete their own conversations. The daily history job deletes
-up to 100 conversations inactive for more than 30 days.
-
-Individual edge, cell, location and pool diagnostics, deployment and backup
-records, customer records and settings are available through the existing
-administrator workflows. The assistant shows advisory conditions reported by
-platform monitoring or the selected domain's origin, certificate and security
-checks. When a healthy proxied origin is reported and caching is disabled, the
-panel suggests reviewing eligible routes. The certificate advisory uses the
-configured expiry alert window. Administrators also see reported capacity
-pressure and the latest available operations report period.
-
-On a verified active domain, the qualification page can preview a full cache
-purge or a firewall rule that logs requests with a specified path prefix.
-Each preview shows the domain and impact. Confirmation expires after five
-minutes or when the domain revision, cache epoch or provider settings change.
-Changes use the platform's existing delivery operations and show their status.
-The panel distinguishes a saved rule with unconfirmed edge delivery from a
-deployed rule. A full purge advances the cache epoch and cannot be undone. To
-roll back a monitoring rule, open the domain's **Firewall** tab and delete the
-rule for the requested path prefix.
+To exercise both panel roles with synthetic accounts and a disposable SQLite
+database, run `CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
+The [assistant guide](../guides/assistant.md#ask) describes how people use the
+page, the evidence for each topic, and the changes it offers.
 
 The administrator settings page shows UTC-day reserved request and token
 budgets, failed or cancelled requests, connection test duration, and the latest
@@ -164,8 +105,8 @@ both panels and the assistant queue.
 
 Connection probes reserve 1,024 tokens against the daily budget. Queued
 conversation replies reserve 12,288 tokens and share the same request and
-per-user limits. Production panel conversations remain gated until release
-qualification.
+per-user limits. Since 2.4.1 the assistant settings alone decide who sees the
+page on a deployed platform. Production fleet qualification is still open.
 
 ## Display
 
@@ -197,7 +138,7 @@ queues no edge operation. It does not change the timezone of an external Grafana
 
 - `audit_retention_days`: a daily job deletes audit events older than this, in small batches.
 - `security_event_retention_days`: a daily job deletes edge-reported security events older than this. The control plane keeps one row per domain, edge, reason, and hour, so a flood of reports cannot grow the table faster than that.
-- `operation_retention_days`: a daily job deletes finished operations older than this. Pending and running operations, and failed operations nobody has acknowledged, are kept.
+- `operation_retention_days`: a daily job deletes finished operations older than this. Failed operations are deleted sooner, 14 days after they finished, and operations still pending or running after 3 days are first closed as failed. See [operation cleanup](../concepts/revisions-and-operations.md#operation-cleanup).
 - `usage_hourly_retention_days`, `usage_daily_retention_days`: a daily job sums hourly usage into days, and days into months, after these periods. Totals are unchanged.
 - `edge_task_retention_days`, `cache_purge_retention_days`: a daily job deletes succeeded and failed edge tasks, and finished cache purges with their URL lists, older than these. Pending and running ones are kept.
 - `tls_order_retention_days`: a daily job deletes finished certificate orders and their challenges older than this. The newest order of every domain is kept, and certificates are never deleted.

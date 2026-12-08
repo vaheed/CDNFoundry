@@ -14,16 +14,17 @@ the [domain panel](domain-panel.md).
 
 <Screenshot name="admin-overview" alt="The admin panel Overview page, with the menu on the left grouped as Observe, Operate, Infrastructure, Customers, and Governance." />
 
-The menu has five groups. Press `Ctrl+K` (or `⌘K`) at any time to search for a
+The menu has six groups. Press `Ctrl+K` (or `⌘K`) at any time to search for a
 domain, user, edge, or page.
 
 | Group | Screens |
 | --- | --- |
 | [Observe](#observe) | Overview, Traffic and telemetry, Live Logs |
-| [Operate](#operate) | Operations, Platform rulesets |
+| [Operate](#operate) | Operations, Platform rulesets, Security updates |
 | [Infrastructure](#infrastructure) | Service pools, Edges, System DNS identity, DNS primary |
 | [Customers](#customers) | Users, Domains |
-| [Governance](#governance) | API tokens, Notifications, Platform settings, Audit logs |
+| [Governance](#governance) | API tokens, Notifications, Platform settings, Assistant settings, Audit logs |
+| [Account](#account) | Assistant, when it is turned on for administrators |
 
 ## Observe
 
@@ -58,8 +59,17 @@ administrator sets the Grafana address in **Platform settings**.
 
 Every background job the platform has run. Each row shows the operation ID, who
 requested it, its state, and any error. When you save a change and the panel says
-it was queued, this is where you watch it finish. See
-[Revisions and operations](../concepts/revisions-and-operations.md).
+it was queued, this is where you watch it finish.
+
+| To | Use |
+| --- | --- |
+| See the failures that count against health | The **Unresolved failures** filter |
+| Run a failed operation again, for supported types | **Retry** on the row |
+| Stop a failure counting without fixing it | **Acknowledge** on the row, **Acknowledge failures** for selected rows, or **Acknowledge all failures** |
+
+Fix the cause before you retry or acknowledge. See
+[what each state means](../concepts/revisions-and-operations.md#failed-operations)
+and [when old rows are deleted](../concepts/revisions-and-operations.md#operation-cleanup).
 
 ### Platform rulesets
 
@@ -68,6 +78,13 @@ domains or a selected list. These rules run before domain firewall rules.
 Domain owners see the applied ruleset names and descriptions, not their rules.
 See [Platform rulesets](security.md#platform-rulesets) for configuration,
 permissions, limits, and rollout verification.
+
+### Security updates
+
+Ask for a newer managed WAF or upload scanner image and watch its state. The
+panel only records the request; an operator deploys it with Fleet. This screen
+is not in a published release yet. See
+[Security updates](../operations/security-updates.md).
 
 ## Infrastructure
 
@@ -142,6 +159,12 @@ telemetry, observability, DNS lifecycle, revision history, rate limits, edge
 runtime, origin safety, and proxy defaults. Each group saves with
 its own button and is audited. See [Platform settings](../reference/platform-settings.md).
 
+### Assistant settings
+
+The endpoint, model, role switches, and limits of the optional assistant. Test
+the saved connection here before you enable it. See
+[Turn on the assistant](assistant.md#turn-it-on).
+
 ### Audit logs
 
 A record of who did what and when: the actor, the subject, the time, and the IP
@@ -152,6 +175,14 @@ address. Use it to answer "who changed this?".
 A short wizard that appears only on a fresh install that has one administrator.
 It walks through the platform settings and shows every default. After you finish
 or skip it, it disappears.
+
+## Account
+
+### Assistant
+
+Ask about the documentation, a domain, or platform health. It appears only when
+**Enable assistant** and **Allow administrators** are both on. See
+[Assistant](assistant.md#ask).
 
 ## Where to go next
 

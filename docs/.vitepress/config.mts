@@ -1,9 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { defineConfig, type HeadConfig } from 'vitepress'
 
 const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://vaheed.github.io/CDNFoundry').replace(/\/$/, '')
 const siteBase = process.env.DOCS_BASE ?? '/CDNFoundry/'
+
+// The release these pages describe, from the root VERSION file, and every release note, newest first.
+const releaseVersion = readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
+const releaseNotes = readdirSync(new URL('../operations/releases/', import.meta.url))
+  .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name))
+  .map((name) => name.slice(0, -3))
+  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
 
 function pageUrl(relativePath: string): string {
   const cleanPath = relativePath
@@ -81,7 +88,8 @@ const getStarted = [
       { text: 'What is in CDNFoundry', link: '/getting-started/whats-in-the-box' },
       { text: 'Private CDN design guide', link: '/getting-started/private-cdn-design' },
       { text: 'Using CDNFoundry', link: '/getting-started/using-cdnfoundry' },
-      { text: 'Installation', link: '/getting-started/installation' },
+      { text: 'Try it locally', link: '/getting-started/try-locally' },
+      { text: 'Development installation', link: '/getting-started/installation' },
       { text: 'First domain', link: '/getting-started/first-domain' },
       { text: 'FAQ', link: '/getting-started/faq' }
     ]
@@ -124,7 +132,8 @@ const guides = [
       { text: 'Upload scanning', link: '/guides/upload-scanning' },
       { text: 'Analytics and usage', link: '/guides/analytics' },
       { text: 'Notifications', link: '/guides/notifications' },
-      { text: 'Log push', link: '/guides/log-push' }
+      { text: 'Log push', link: '/guides/log-push' },
+      { text: 'Assistant', link: '/guides/assistant' }
     ]
   }
 ]
@@ -144,6 +153,7 @@ const operate = [
       { text: 'Fleet configuration', link: '/deployment/production-fleet-config-reference' },
       { text: 'Fleet architecture', link: '/deployment/production-fleet' },
       { text: 'Manual Docker Compose deployment', link: '/deployment/manual-compose' },
+      { text: 'Verify and hand over', link: '/deployment/verify-and-handoff' },
       { text: 'Topology', link: '/deployment/topology' },
       { text: 'Certificates', link: '/deployment/certificates' },
       { text: 'Upgrade', link: '/deployment/upgrade' }
@@ -179,38 +189,45 @@ const operate = [
       { text: 'Multi-cell pools', link: '/operations/multi-cell-pools' },
       { text: 'Pool service endpoints', link: '/operations/pool-service-endpoints' },
       { text: 'Simple Anycast', link: '/operations/simple-anycast' },
-      { text: 'Anycast qualification', link: '/operations/simple-anycast-qualification' },
       { text: 'Runtime generations', link: '/operations/runtime-generations' },
       { text: 'Signing-key rotation', link: '/operations/signing-key-rotation' },
       { text: 'Software supply chain', link: '/operations/software-supply-chain' },
       { text: 'Production qualification', link: '/operations/production-qualification' },
-      { text: 'Staging qualification 2026-11-15', link: '/operations/staging-qualification-2026-11-15' },
-      { text: 'Performance audit 2026-11-21', link: '/operations/performance-audit-2026-11-21' },
-      { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
       { text: 'Security acceptance thresholds', link: '/operations/security-acceptance-thresholds' },
       { text: 'Security limitations', link: '/operations/security-limitations' },
-      { text: 'Security qualification, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
-      { text: 'Machine learning WAF feasibility', link: '/operations/ml-waf-feasibility' },
-      { text: 'Request-rule qualification', link: '/operations/request-rules-qualification-2026-11-21' },
+      { text: 'Hardware requirements', link: '/operations/hardware-requirements' }
+    ]
+  },
+  {
+    text: 'Releases',
+    collapsed: true,
+    items: [
+      { text: 'All release notes', link: '/operations/releases/' },
+      ...releaseNotes.map((name) => ({ text: `Release notes ${name}`, link: `/operations/releases/${name}` }))
+    ]
+  },
+  {
+    // Evidence from a given day. Current instructions are in the groups above.
+    text: 'Dated records and evidence',
+    collapsed: true,
+    items: [
+      { text: 'Assistant, 7 December 2026', link: '/operations/assistant-development-qualification' },
+      { text: 'Security, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
+      { text: 'Staging observation, 5 December 2026', link: '/operations/staging-observation-2026-12-05b' },
+      { text: 'Staging, 5 December 2026', link: '/operations/staging-qualification-2026-12-05' },
+      { text: 'Staging, 4 December 2026', link: '/operations/staging-qualification-2026-12-04' },
+      { text: 'Session, 30 November 2026', link: '/operations/qualification-session-2026-11-30' },
+      { text: 'Closeout, 29 November 2026', link: '/operations/implementation-closeout-2026-11-29' },
+      { text: 'Panels, 28 November 2026', link: '/operations/panel-qualification-2026-11-28' },
+      { text: 'Request rules, 21 November 2026', link: '/operations/request-rules-qualification-2026-11-21' },
+      { text: 'Performance audit, 21 November 2026', link: '/operations/performance-audit-2026-11-21' },
+      { text: 'Staging, 15 November 2026', link: '/operations/staging-qualification-2026-11-15' },
       { text: 'Fleet host and backup qualification', link: '/operations/fleet-bootstrap-qualification' },
-      { text: 'Hardware requirements', link: '/operations/hardware-requirements' },
-      { text: 'Release notes v2.2.0', link: '/operations/releases/v2.2.0' },
-      { text: 'Release notes v2.1.5', link: '/operations/releases/v2.1.5' },
-      { text: 'Release notes v2.1.4', link: '/operations/releases/v2.1.4' },
-      { text: 'Release notes v2.1.3', link: '/operations/releases/v2.1.3' },
-      { text: 'Release notes v2.1.2', link: '/operations/releases/v2.1.2' },
-      { text: 'Release notes v2.1.1', link: '/operations/releases/v2.1.1' },
-      { text: 'Release notes v2.1.0', link: '/operations/releases/v2.1.0' },
-      { text: 'Release notes v2.0.8', link: '/operations/releases/v2.0.8' },
-      { text: 'Release notes v2.0.7', link: '/operations/releases/v2.0.7' },
-      { text: 'Release notes v2.0.6', link: '/operations/releases/v2.0.6' },
-      { text: 'Release notes v2.0.5', link: '/operations/releases/v2.0.5' },
-      { text: 'Release notes v2.0.4', link: '/operations/releases/v2.0.4' },
-      { text: 'Release notes v2.0.3', link: '/operations/releases/v2.0.3' },
-      { text: 'Release notes v2.0.2', link: '/operations/releases/v2.0.2' },
-      { text: 'Release notes v2.0.1', link: '/operations/releases/v2.0.1' },
-      { text: 'Release notes v2.0.0', link: '/operations/releases/v2.0.0' },
-      { text: 'Release notes v1.2.1', link: '/operations/releases/v1.2.1' }
+      { text: 'Anycast qualification', link: '/operations/simple-anycast-qualification' },
+      { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
+      { text: 'Machine learning WAF feasibility', link: '/operations/ml-waf-feasibility' },
+      { text: 'Validation findings', link: '/operations/validation/findings' },
+      { text: 'Feature matrix', link: '/operations/validation/feature-matrix' }
     ]
   },
   {
@@ -252,6 +269,7 @@ const reference = [
     text: 'API reference',
     items: [
       { text: 'API conventions', link: '/reference/api/' },
+      { text: 'Walkthrough', link: '/reference/api/walkthrough' },
       { text: 'Endpoint catalog', link: '/reference/api/endpoints' },
       { text: 'Edge-agent API', link: '/reference/api/edge-agent' },
       { text: 'Errors', link: '/reference/api/errors' }
@@ -301,12 +319,17 @@ const community = [
   }
 ]
 
-// docs/versions.json lists the released documentation sets. The latest release is served at the site root.
+// docs/versions.json lists older released documentation sets, if any are published beside the site root.
 const versionFile = new URL('../versions.json', import.meta.url)
 const versions: Array<{ text: string; link: string }> = existsSync(versionFile)
   ? JSON.parse(readFileSync(versionFile, 'utf8'))
   : []
-const versionLinks = [{ text: 'Latest', link: '/' }, ...versions]
+const versionLinks = [
+  { text: `Release notes ${releaseVersion}`, link: `/operations/releases/v${releaseVersion}` },
+  { text: 'All releases', link: '/operations/releases/' },
+  { text: 'Upgrade guide', link: '/deployment/upgrade' },
+  ...versions
+]
 
 export default defineConfig({
   lang: 'en-US',
@@ -476,7 +499,7 @@ export default defineConfig({
       { text: 'Reference', link: '/reference/', activeMatch: '^/reference/' },
       { text: 'Architecture', link: '/architecture/', activeMatch: '^/(architecture|security)/' },
       { text: 'Community', link: '/contributing/', activeMatch: '^/(contributing|development)' },
-      { text: 'Versions', items: versionLinks }
+      { text: `v${releaseVersion}`, items: versionLinks }
     ],
     sidebar: {
       '/getting-started/': getStarted,

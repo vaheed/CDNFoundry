@@ -10,14 +10,23 @@ Do not retry a mutation without the same UUID `Idempotency-Key` and identical
 input. A timeout can occur after the server commits desired state.
 :::
 
+## OpenAPI contract for your release {#openapi}
+
+Use the contract that matches the release you run. The panel menu shows the
+installed version at the bottom.
+
+| You want | Contract |
+| --- | --- |
+| The latest release | [OpenAPI 3.1 for v2.4.1](https://raw.githubusercontent.com/vaheed/CDNFoundry/v2.4.1/docs/public/openapi.json) |
+| An older release | The same address with your tag in place of `v2.4.1` |
+| Unreleased work | [The `dev` branch contract](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/openapi.json), which can differ from any release |
+
 The control API is rooted at `/api`. The admin and domain panels use the same
 access rules, so a user can do through the API only what the panels allow.
-The [endpoint catalog](endpoints.md) is generated from the Laravel route list.
-The [development OpenAPI 3.1 contract](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/openapi.json)
-tracks `dev`. For a deployed release, use `docs/public/openapi.json` from its
-exact source checkout instead. The development branch and a deployed release
-can differ.
-Errors are described in [API errors](errors.md).
+The [endpoint catalog](endpoints.md) is generated from the Laravel route list of
+the checkout these pages were built from. Errors are described in
+[API errors](errors.md). To follow one change from a limited token to the edge,
+do the [API walkthrough](walkthrough.md).
 
 The generated contract covers routes, access requirements, common parameters,
 and response envelopes. It does not define every endpoint's full input schema.

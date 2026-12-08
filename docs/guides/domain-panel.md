@@ -14,7 +14,7 @@ instead. See the [admin panel tour](admin-panel.md).
 
 <Screenshot name="app-domains" alt="The Domains list in the domain panel." />
 
-The menu has three screens, and a fourth when an administrator turns on notification channels.
+The menu has three screens. Two more appear when an administrator turns on notification channels or the assistant.
 
 | Screen | Use it to |
 | --- | --- |
@@ -23,6 +23,7 @@ The menu has three screens, and a fourth when an administrator turns on notifica
 | [API tokens](#api-tokens) | Create tokens to use the API from scripts |
 | [Log push](log-push.md) | On a domain page: send that domain's logs to your own endpoint |
 | [Notifications](notifications.md) | Send events for your domains to Telegram, Discord, or Slack |
+| [Assistant](assistant.md#ask) | Ask about documentation, a domain's health, or its traffic; also opened with **Ask assistant** on a domain page |
 
 ## Domains
 

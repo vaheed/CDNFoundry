@@ -8,6 +8,12 @@ description: Follow an ordered reading path for your role, from first look to da
 Pick the role that fits you and follow the pages in order. Each path starts with
 what you need to know first and ends with the pages you will return to every day.
 
+If you have one task in mind, go straight to it:
+[try it locally](try-locally.md),
+[deploy to production](../deployment/index.md#choose-a-path),
+[manage a domain](../guides/domains.md), or
+[troubleshoot an incident](../troubleshooting/index.md#incident).
+
 ## I am evaluating CDNFoundry
 
 You want to decide whether it fits, before you install anything.
@@ -16,14 +22,14 @@ You want to decide whether it fits, before you install anything.
 2. [What is in CDNFoundry](whats-in-the-box.md): every tool and who uses it.
 3. [How it works in four diagrams](../concepts/the-four-flows.md): DNS, HTTP, change, and telemetry.
 4. [Choose your installation](../deployment/choose-installation.md) and the [sizing guide](../deployment/sizing.md): what it would take to run.
-5. [Install the lab on one machine](installation.md) to see it working.
+5. [Try it locally](try-locally.md) to see it working.
 6. [FAQ](faq.md) for the questions people ask next.
 
 ## I am the platform administrator
 
 You install the platform, keep it healthy, and give customers access.
 
-1. [Choose your installation](../deployment/choose-installation.md), then follow the [production guide](../deployment/production-guide.md).
+1. [Choose your installation](../deployment/choose-installation.md), then follow the [production guide](../deployment/production-guide.md) and finish with [verify and hand over](../deployment/verify-and-handoff.md).
 2. [Admin panel tour](../guides/admin-panel.md): every screen you will use.
 3. [First domain](first-domain.md): serve a test domain end to end.
 4. [Users and access](../guides/users-and-access.md): add your first customer.
@@ -45,6 +51,8 @@ You use the CDN for your own sites. An administrator has created your account.
 7. [Request rules](../guides/request-rules.md): redirect visitors, rewrite origin URLs, and adjust headers or caching.
 8. [Security](../guides/security.md) and [Managed WAF](../guides/managed-waf.md): protect it.
 9. [Analytics](../guides/analytics.md): see what happens.
+
+   The optional [assistant](../guides/assistant.md) can answer questions about your domain, if your administrator turned it on.
 10. Stuck? [Troubleshoot by symptom](../troubleshooting/by-symptom.md).
 
 ## I am on call

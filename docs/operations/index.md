@@ -18,18 +18,21 @@ prove that customer traffic reaches both failure domains.
 - [Production best practices](production-best-practices.md): network, secret, DNS, edge, origin, cache, TLS,
   observability, backup, capacity, and change-control checklists. Read it before the first release or any topology change.
 - [Production qualification](production-qualification.md): the two-POP acceptance gate and its evidence.
+- [Hardware requirements](hardware-requirements.md): sizing guidance and capacity planning.
+
+## Releases and dated records
+
+- [Release notes](releases/index.md): every release, newest first, and the version these pages describe.
+
+The records below show what was tested on a given day and source. They are evidence, not current instructions, and not a
+guarantee for your release. The sidebar group **Dated records and evidence** holds the full list.
+
 - [Assistant development qualification](assistant-development-qualification.md): the tested model, queue, browser and edge canary.
 - [Staging qualification, 2026-11-15](staging-qualification-2026-11-15.md): partial results from the staging fleet.
-- [Hardware requirements](hardware-requirements.md): sizing guidance and capacity planning.
-- [v2.1.3 release notes](releases/v2.1.3.md): WAF body scoring, per-domain budgets, IPv6 client counting, security reporting, and challenge binding.
 - [Performance audit](performance-audit-2026-11-21.md): measured workloads and component costs, with their limits.
 - [WAF verification baseline](waf-verification-baseline.md): corpora, harness, recorded detection, false positive and latency baseline, and how later changes compare.
 - [Request-rule qualification](request-rules-qualification-2026-11-21.md): runtime and browser evidence for redirects, rewrites, headers, and cache rules.
 - [Fleet host and backup qualification](fleet-bootstrap-qualification.md): verified receipts, host preparation, and the untested host matrix.
-
-Earlier release records remain available in the sidebar and through search.
-Qualification records describe their tested source and environment, not a
-blanket production guarantee for the current branch.
 
 ## See what is happening
 

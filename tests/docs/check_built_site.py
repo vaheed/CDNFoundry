@@ -150,6 +150,14 @@ def main() -> int:
         if marker not in home_markup:
             failures.append(f"index.html: missing {feature}")
 
+    release = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    current_release = f'href="{SITE_BASE}operations/releases/v{release}"'
+    if current_release not in home_markup:
+        failures.append(f"index.html: navigation does not link the v{release} release notes")
+    index_page = DIST / "operations" / "releases" / "index.html"
+    if not index_page.is_file() or current_release not in index_page.read_text(encoding="utf-8"):
+        failures.append(f"operations/releases/: index or sidebar does not link v{release}")
+
     llms = DIST / "llms.txt"
     if not llms.is_file() or "/getting-started/" not in llms.read_text(encoding="utf-8"):
         failures.append("llms.txt: missing or does not index the pages")
