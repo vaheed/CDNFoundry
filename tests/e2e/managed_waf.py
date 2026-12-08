@@ -4,6 +4,7 @@
 import json
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 import time
@@ -107,6 +108,20 @@ def main() -> None:
                       "test -s /etc/cdnfoundry/crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf && "
                       "grep -q 'id:941100' /etc/cdnfoundry/crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf")
             assert crs.returncode == 0
+            # The rule catalog the panel tunes, and the ids a score carries back, must cover exactly the rules that add points.
+            rules = run("docker", "exec", CELL, "sh", "-c", "cat /etc/cdnfoundry/crs/rules/REQUEST-9*.conf").stdout.replace("\\\n", " ")
+            blocks: list[str] = []
+            for line in (line.strip() for line in rules.splitlines()):
+                if line.startswith(("SecRule ", "SecAction ")):
+                    if re.search(r"\bid:\d+", line) or not blocks:
+                        blocks.append(line)
+                    else:  # a link of the chain above
+                        blocks[-1] += " " + line
+            adding = {int(re.search(r"\bid:(\d+)", block).group(1)): block for block in blocks if re.search(r"setvar:'?tx\.inbound_anomaly_score_pl\d=\+", block)}
+            unnamed = [rule for rule, block in adding.items() if "tx.cdnf_matched=" not in block]
+            assert not unnamed, f"rules add points without naming themselves: {unnamed}"
+            catalog = {rule["id"] for rule in json.loads((ROOT / "core/resources/contracts/crs-rules.json").read_text())["rules"]}
+            assert catalog == set(adding), f"catalog differs from the image: missing {sorted(set(adding) - catalog)}, unknown {sorted(catalog - set(adding))}"
             attack = "/?q=%3Cscript%3Ealert(1)%3C/script%3E"
             # The container was just started: wait for the cell to listen instead of racing its startup.
             deadline = time.monotonic() + 60
