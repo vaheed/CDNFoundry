@@ -8,10 +8,17 @@
         @elseif ($state === 'no_data')
             <x-ui.widget-state state="no_data" description="No request with a recorded timing is in this range." />
         @else
-            <x-ui.data-table caption="Response time percentiles" auto class="[&_.cdn-data-table]:min-w-[26rem]" role="region" tabindex="0" aria-label="Response time percentiles, scrolls sideways on a narrow screen" data-testid="response-time-overall">
-                <x-slot:header><tr><th class="text-left">Measure</th><th class="text-right">P50 (ms)</th><th class="text-right">P95 (ms)</th><th class="text-right">P99 (ms)</th><th class="text-right">Requests measured</th></tr></x-slot:header>
-                @foreach ($overall as $row)
-                    <tr><td class="px-3 py-2 font-medium">{{ $row['label'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['p50'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['p95'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['p99'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['requests'] }}</td></tr>
+            {{-- One column per timing, so every value fits a phone without cutting a label or scrolling. --}}
+            <x-ui.data-table caption="Response time percentiles" data-testid="response-time-overall">
+                <x-slot:header><tr>
+                    <th class="text-left">Percentile</th>
+                    @foreach ($overall as $row)<th class="text-right">{{ $row['label'] }}</th>@endforeach
+                </tr></x-slot:header>
+                @foreach (['p50' => 'P50 (ms)', 'p95' => 'P95 (ms)', 'p99' => 'P99 (ms)', 'requests' => 'Requests measured'] as $key => $label)
+                    <tr>
+                        <td class="px-3 py-2 font-medium">{{ $label }}</td>
+                        @foreach ($overall as $row)<td class="px-3 py-2 text-right tabular-nums">{{ $row[$key] }}</td>@endforeach
+                    </tr>
                 @endforeach
             </x-ui.data-table>
 
@@ -39,7 +46,7 @@
                 @elseif ($breakdownState === 'no_data')
                     <x-ui.widget-state state="no_data" :description="'No ' . strtolower($measures[$shown]) . ' was recorded for this breakdown.'" />
                 @else
-                    <x-ui.data-table :caption="$measures[$shown] . ' by ' . strtolower($tabs[$active])" auto class="[&_.cdn-data-table]:min-w-[30rem]" role="region" tabindex="0" :aria-label="$measures[$shown] . ' by ' . strtolower($tabs[$active]) . ', scrolls sideways on a narrow screen'" data-testid="response-time-breakdown">
+                    <x-ui.data-table :caption="$measures[$shown] . ' by ' . strtolower($tabs[$active])" auto class="[&_.cdn-data-table]:min-w-[36rem]" role="region" tabindex="0" :aria-label="$measures[$shown] . ' by ' . strtolower($tabs[$active]) . ', scrolls sideways on a narrow screen'" data-testid="response-time-breakdown">
                         <x-slot:header><tr>
                             <th class="text-left">{{ str($tabs[$active])->singular() }}</th>
                             @if ($active === 'path')<th class="hidden text-left md:table-cell">Hostname</th>@endif
@@ -47,7 +54,7 @@
                         </tr></x-slot:header>
                         @foreach ($rows as $row)
                             <tr>
-                                <td class="px-3 py-2 font-medium" style="max-width: 18rem; overflow: hidden; text-overflow: ellipsis" @if (mb_strlen($row['label']) > 32) title="{{ $row['label'] }}" @endif><span @class(['cdn-code' => $active === 'path'])>{{ $row['label'] }}</span></td>
+                                <td class="px-3 py-2 font-medium" @if (mb_strlen($row['label']) > 32) title="{{ $row['label'] }}" @endif><span @class(['cdn-code' => $active === 'path'])>{{ $row['label'] }}</span></td>
                                 @if ($active === 'path')<td class="hidden px-3 py-2 md:table-cell">{{ $row['hostname'] }}</td>@endif
                                 <td class="px-3 py-2 text-right tabular-nums">{{ $row['p50'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['p95'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['p99'] }}</td><td class="px-3 py-2 text-right tabular-nums">{{ $row['requests'] }}</td>
                             </tr>

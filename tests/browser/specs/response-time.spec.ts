@@ -3,6 +3,8 @@ import { adminPassword, expectAccessible, settle, signIn, userPassword } from '.
 
 // The response time card on the Analytics and Telemetry pages: total and origin percentiles, and one breakdown at a time.
 
+// The card is taller than a phone screen, where the sticky top bar would otherwise be drawn over its heading.
+const noStickyBar = '.fi-topbar-ctn, .fi-topbar { visibility: hidden !important; }';
 const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test('a domain user reads response times without edge names', async ({ page }) => {
@@ -11,12 +13,11 @@ test('a domain user reads response times without edge names', async ({ page }) =
     await settle(page);
     const card = page.getByTestId('response-time');
     await expect(card.getByText('Total time includes sending the response to the client.')).toBeVisible();
-    const overall = card.getByTestId('response-time-overall').locator('tbody tr');
-    await expect(overall).toHaveCount(2);
-    await expect(overall.nth(0)).toContainText('Total time');
-    await expect(overall.nth(0)).toContainText('1,284,903');
-    await expect(overall.nth(1)).toContainText('Origin time');
-    await expect(overall.nth(1)).toContainText('98,211');
+    const overall = card.getByTestId('response-time-overall');
+    await expect(overall.locator('thead th')).toHaveText(['Percentile', 'Total time', 'Origin time']);
+    const measured = overall.locator('tbody tr').filter({ hasText: 'Requests measured' });
+    await expect(measured).toContainText('1,284,903');
+    await expect(measured).toContainText('98,211');
     await expect(card.getByTestId('response-time-tab-edge')).toHaveCount(0);
 
     const rows = card.getByTestId('response-time-breakdown').locator('tbody tr');
@@ -32,6 +33,7 @@ test('a domain user reads response times without edge names', async ({ page }) =
 
     expect(await noPageScroll(page)).toBe(true);
     await expectAccessible(page);
+    await page.addStyleTag({ content: noStickyBar });
     await expect(card).toHaveScreenshot('response-time-domain.png');
 });
 
@@ -41,9 +43,10 @@ test('an administrator also breaks response time down by edge', async ({ page })
     await settle(page);
     const card = page.getByTestId('response-time');
     await card.getByTestId('response-time-tab-edge').click();
-    await expect(card.getByTestId('response-time-breakdown').locator('tbody tr')).toContainText('edge-without-a-registration');
+    await expect(card.getByTestId('response-time-breakdown').locator('tbody tr').filter({ hasText: 'edge-without-a-registration' })).toBeVisible();
 
     expect(await noPageScroll(page)).toBe(true);
     await expectAccessible(page);
+    await page.addStyleTag({ content: noStickyBar });
     await expect(card).toHaveScreenshot('response-time-admin.png');
 });
