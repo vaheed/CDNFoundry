@@ -168,7 +168,7 @@ def expect_forwarded(cell: str, marker: str, result: Result, body: bytes, teleme
     return row
 
 
-def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config: pathlib.Path | None = None, volumes: tuple[str, ...] = ()) -> str:
+def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config: pathlib.Path | None = None, volumes: tuple[str, ...] = (), options: tuple[str, ...] = ()) -> str:
     command = ["docker", "run", "-d", "--name", name, "--network", NETWORK,
                "-e", "EDGE_RUNTIME_FILE=/var/lib/cdnfoundry/runtime/active.json", "-e", "EDGE_STATUS_TOKEN=e2e",
                # The assertions read access-log rows from the container log.
@@ -179,7 +179,7 @@ def start_cell(name: str, runtime: pathlib.Path, temporary: pathlib.Path, config
         command += ["-v", f"{config}:/etc/nginx/conf.d/default.conf:ro"]
     for volume in volumes:
         command += ["-v", volume]
-    command += ["--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", IMAGE]
+    command += ["--tmpfs", "/var/cache/nginx:rw,noexec,nosuid,size=64m,mode=0777", *options, IMAGE]
     run(*command)
     ip = address(name)
     deadline = time.monotonic() + 60

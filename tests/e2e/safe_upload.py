@@ -5,9 +5,11 @@ A stub origin records every request, so each case asserts what the origin did or
 The only malicious fixture is the harmless EICAR test file. Everything runs in throwaway containers on a test network.
 """
 
+import concurrent.futures
 import io
 import json
 import pathlib
+import socket
 import sys
 import tempfile
 import time
@@ -20,6 +22,9 @@ import waf_body_inspection as body  # noqa: E402
 
 SCANNER = "cdnf-e2e-upload-scanner"
 CELL = "cdnf-e2e-upload-cell"
+FULL_CELL = "cdnf-e2e-upload-cell-full"
+# The temporary storage a production cell has for request bodies, and one too small to hold an upload.
+TEMPORARY = "/var/lib/nginx/tmp:rw,noexec,nosuid,size={},mode=0777"
 SOCKETS = "cdnf-e2e-upload-socket"
 SCANNER_IMAGE = "clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83"
 # Split so that this source file is not itself a detection.
@@ -45,6 +50,20 @@ def upload(ip: str, hostname: str, data: bytes, *, protocol: str = "http1", cont
     return marker, result
 
 
+def temporary_files(cell: str) -> str:
+    # The top level holds the configuration the entrypoint writes; request bodies are spooled below it.
+    return run("docker", "exec", cell, "find", "/var/lib/nginx/tmp", "-mindepth", "2", "-type", "f").stdout.strip()
+
+
+def abandon(ip: str, hostname: str, data: bytes, marker: str) -> None:
+    """Sends part of an upload and disconnects."""
+    head = (f"POST /upload/{marker} HTTP/1.1\r\nHost: {hostname}\r\nUser-Agent: CDNFoundry-WAF-Test/1.0\r\n"
+            f"Content-Type: {BOUNDARY}\r\nContent-Length: {len(data)}\r\n\r\n").encode()
+    with socket.create_connection((ip, 8080), timeout=10) as connection:
+        connection.sendall(head + data[: len(data) // 2])
+        time.sleep(1)
+
+
 def start_scanner() -> None:
     run("docker", "run", "-d", "--name", SCANNER, "--network", "none", "--memory", "3g",
         "-v", f"{SOCKETS}:/run/clamav", "-v", f"{ROOT / 'docker/clamav/clamd.conf'}:/etc/clamav/clamd.conf:ro",
@@ -58,7 +77,7 @@ def start_scanner() -> None:
 
 
 def main() -> None:
-    names = [CELL, SCANNER, body.ORIGIN]
+    names = [CELL, FULL_CELL, SCANNER, body.ORIGIN]
     run("docker", "rm", "-f", *names, check=False)
     run("docker", "volume", "rm", SOCKETS, check=False)
     try:
@@ -94,7 +113,7 @@ def qualify(temporary: pathlib.Path) -> None:
     for file in temporary.iterdir():
         file.chmod(0o644)
     start_scanner()
-    ip = body.start_cell(CELL, runtime, temporary, volumes=(f"{SOCKETS}:/run/clamav",))
+    ip = body.start_cell(CELL, runtime, temporary, volumes=(f"{SOCKETS}:/run/clamav",), options=("--tmpfs", TEMPORARY.format("64m")))
 
     def refused(data: bytes, status: int, reason: str, label: str, **options) -> None:
         marker, result = upload(ip, "block.waf.test", data, **options)
@@ -136,6 +155,45 @@ def qualify(temporary: pathlib.Path) -> None:
     assert row["security_action"] != "block", row
     forwarded(infected, "Off does not inspect", hostname="off.waf.test")
     forwarded(infected, "an unprotected path is not inspected", path="/other")
+
+    large = b"\x89PNG\r\n\x1a\n" + b"x" * (4194304 - 8)
+    forwarded(form(("large.png", large)), "a file at the 4 MiB limit")
+
+    abandoned = uuid.uuid4().hex[:10]
+    abandon(ip, "block.waf.test", form(("big.txt", b"x" * 2000000)), abandoned)
+    time.sleep(2)
+    assert not body.origin_rows(abandoned), "an abandoned upload reached the origin"
+    assert not temporary_files(CELL), f"temporary files were left behind: {temporary_files(CELL)}"
+    print("no temporary file is left after forwarded, refused and abandoned uploads")
+
+    # A paused scanner accepts connections and never answers, so scans hold their slots until they time out.
+    run("docker", "pause", SCANNER)
+
+    def timed(_: int) -> tuple[float, int, str]:
+        started = time.monotonic()
+        marker, result = upload(ip, "block.waf.test", form(("a.txt", b"clean")))
+        return time.monotonic() - started, result.status, marker
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+        results = list(pool.map(timed, range(7)))
+    run("docker", "unpause", SCANNER)
+    assert all(status == 503 for _, status, _ in results), results
+    assert not [marker for _, _, marker in results if body.origin_rows(marker)], "a saturated or timed out upload reached the origin"
+    refused_at_once = sum(1 for seconds, _, _ in results if seconds < 2)
+    assert refused_at_once == 3, f"4 scans per domain: expected 3 of 7 refused at once, got {refused_at_once}: {results}"
+    assert max(seconds for seconds, _, _ in results) < 18, results
+    print("saturated: 4 scans wait and time out, 3 are refused at once, none reaches the origin")
+    time.sleep(2)
+    forwarded(form(("a.txt", b"clean")), "the slots are free again")
+
+    full = body.start_cell(FULL_CELL, runtime, temporary, volumes=(f"{SOCKETS}:/run/clamav",), options=("--tmpfs", TEMPORARY.format("1m")))
+    marker, result = upload(full, "block.waf.test", form(("big.txt", b"x" * 3000000)))
+    assert result.status == 500, result.status
+    assert not body.origin_rows(marker), "an upload that did not fit in temporary storage reached the origin"
+    assert not temporary_files(FULL_CELL), temporary_files(FULL_CELL)
+    marker, result = upload(full, "block.waf.test", form(("virus.txt", EICAR)))
+    assert result.status == 403, result.status
+    print("full temporary storage: 500, nothing forwarded, the cell keeps scanning small uploads")
 
     run("docker", "stop", SCANNER)
     refused(form(("a.txt", b"clean")), 503, "upload_scan_unavailable", "scanner stopped")

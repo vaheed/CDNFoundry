@@ -2997,7 +2997,6 @@ function M.upload_endpoint(settings, method, uri)
 end
 
 function M.upload_body()
-    ngx.req.read_body()
     local data = ngx.req.get_body_data()
     if data then return data end
     local path = ngx.req.get_body_file()
@@ -3021,6 +3020,9 @@ end
 function M.upload_verdict(settings, endpoint, domain_id)
     local encoding = (ngx.var.http_content_encoding or ""):lower():gsub("%s+", "")
     if encoding ~= "" and encoding ~= "identity" then return "unsupported", "content_encoding" end
+    -- Read before a slot is taken: when the client disconnects here Nginx ends the request without running anything after
+    -- this line, and a slot taken earlier would never be given back.
+    ngx.req.read_body()
     local scans = ngx.shared.runtime_limits
     local cell_key, domain_key = "upload:scans", "upload:scans:" .. tostring(domain_id)
     -- The counters expire, so a worker that dies mid-scan cannot hold a slot for good.
@@ -3038,8 +3040,9 @@ function M.upload_verdict(settings, endpoint, domain_id)
             verdict, detail = "failed", "body_unreadable"
         end
     end
-    if cell then scans:incr(cell_key, -1, 0) end
-    if domain then scans:incr(domain_key, -1, 0) end
+    -- Without an initial value, so a counter that has expired is not recreated below zero.
+    if cell then scans:incr(cell_key, -1) end
+    if domain then scans:incr(domain_key, -1) end
     return verdict, detail
 end
 
