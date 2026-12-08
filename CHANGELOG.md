@@ -7,6 +7,24 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Added
+
+- Upload scanning (optional, off by default): ClamAV and native file checks per domain with Off, Observe and Block modes,
+  scanner health on the edge page, and alerts for an unhealthy scanner or old signatures.
+- Security updates: administrators request an update of the managed WAF or the upload scanner, and the operator deploys
+  it with Fleet, which reports the image, the signed manifest and how each host ended up.
+- `cdnfoundry-fleet updates check` records the newest OWASP CRS, ModSecurity and ClamAV releases for the Admin panel.
+- Component updates can stop after one canary host, can load an image archive on hosts without registry access, and are
+  checked on each host before they replace a serving container.
+- A manual workflow builds, tests, scans and signs a managed WAF image of a release with newer rules or engine.
+- The assistant can report platform-wide traffic, error and latency totals.
+
+### Changed
+
+- A service pool WAF change re-reconciles only that pool's domains, reports success after edges acknowledge it, and is
+  refused when a domain would be left without a capable pool.
+- A request is scored a second time only when a log-only rule matched.
+
 ## [2.4.1] - 2026-12-08
 
 ### Fixed

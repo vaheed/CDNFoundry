@@ -232,7 +232,7 @@ Every alert links here. To find a runbook from an alert's name, look it up in th
 
 **Likely causes:** A host failed its health check during the upgrade, Fleet was interrupted, or Fleet could not reach the control node to report the result.
 
-**First action:** Check the running release with `cdnfoundry-fleet status`. After fixing the cause, run `cdnfoundry-fleet upgrade --request REQUEST_ID` again for a failed request. A request stuck in **Deploying** after a finished upgrade can be closed on the control node with `php artisan cdnf:updates report REQUEST_ID --status=succeeded`. An administrator can dismiss a failed request.
+**First action:** Check the running release with `cdnfoundry-fleet status`. After fixing the cause, run `cdnfoundry-fleet upgrade --request REQUEST_ID --image REPOSITORY@sha256:DIGEST` again for a failed request. A request that shows **Canary on** a host is waiting for you to [promote or abandon it](security-updates.md#canary). A request stuck in **Deploying** after a finished upgrade can be closed on the control node with `php artisan cdnf:updates report REQUEST_ID --status=succeeded`. An administrator can dismiss a failed request.
 
 ## Cell rule set differs {#cell-ruleset-differs}
 
