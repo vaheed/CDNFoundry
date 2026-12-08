@@ -77,7 +77,7 @@ class DomainResource extends Resource
                 })
                 ->tooltip(fn (Domain $record): ?string => $record->registration_expires_at === null ? null : app(PlatformSettings::class)->formatTimestamp($record->registration_expires_at, 'Y-m-d')),
             TextColumn::make('dns_records_count')->label('Records')->counts('dnsRecords')->alignEnd()->fontFamily(FontFamily::Mono),
-            TextColumn::make('revision')->sortable()->alignEnd()->fontFamily(FontFamily::Mono)->prefix('#'),
+            TextColumn::make('revision')->sortable()->alignEnd()->fontFamily(FontFamily::Mono)->prefix('#')->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('updated_at')->label('Last change')->since()->sortable()->fontFamily(FontFamily::Mono)
                 ->tooltip(fn (Domain $record): string => $record->updated_at->toDateTimeString()),
         ])->filters([
