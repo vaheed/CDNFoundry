@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cdnfoundry_fleet import actions, manifest as mf, release as rel  # noqa: E402
 from cdnfoundry_fleet.common import ValidationError  # noqa: E402
 from cdnfoundry_fleet.engine import ControlActions  # noqa: E402
-from cdnfoundry_fleet.ssh import SshError  # noqa: E402
+from cdnfoundry_fleet.ssh import SshError, Target, save_target  # noqa: E402
 from test_control_actions import R, T, engine  # noqa: E402
 
 REQUEST = "0b9f1c1e-7c1a-4f0e-9a55-3c4d2b1a0f11"
@@ -160,3 +160,83 @@ def test_a_successful_waf_update_reports_the_rule_commits_of_the_new_image(tmp_p
     control._ruleset_of = lambda image: '{"crs": "abc"}'  # type: ignore[method-assign]
     control.upgrade_for_request(REQUEST, {})
     assert "--ruleset='{\"crs\": \"abc\"}'" in reports(transport)[-1]
+
+
+class Applier:
+    """Stands in for the rolling engine: records the plan and returns the given outcome."""
+
+    def __init__(self, outcome: actions.Outcome) -> None:
+        self.outcome, self.plans, self.rolled_back = outcome, [], []
+
+    def apply(self, plan, manifest, log=None):
+        self.plans.append(plan)
+        return self.outcome
+
+    def _rollback(self, names, done, say):
+        self.rolled_back.extend(names)
+        return list(names)
+
+
+def with_edge(tmp_path: Path, outcome: actions.Outcome):
+    root = Path(__file__).resolve().parents[2]
+    fleet, current = running(tmp_path, Panel(), root)
+    state = fleet.store.add_node(fleet.state(), {"name": "edge-1", "role": "edge", "public_ipv4": "203.0.113.20"})
+    state["global"]["release"] = current["release"]
+    for node in state["nodes"].values():
+        node["release"] = current["release"]
+        node["extra_env"] = dict(current["env_images"])
+    state["features"]["upload_scanner"] = {"mode": "enabled"}
+    fleet.store._write(state)
+    save_target(fleet.work, Target("edge-1", "203.0.113.20"))
+    applier = Applier(outcome)
+    fleet.trusted_key = lambda: public_pem(fleet)  # type: ignore[method-assign]
+    fleet._missing_access = lambda state, names: None  # type: ignore[method-assign]
+    fleet._origin_probe_allowed = lambda state: None  # type: ignore[method-assign]
+    fleet._render = lambda state, **kw: None  # type: ignore[method-assign]
+    fleet._engine = lambda state, **kw: applier  # type: ignore[method-assign]
+    recorded = lambda which="current": mf_load(fleet, which) or (current if which == "current" else None)
+    fleet.release_manifest = recorded  # type: ignore[method-assign]
+    return fleet, current, applier
+
+
+def public_pem(fleet) -> str:
+    from cryptography.hazmat.primitives import serialization
+
+    private = serialization.load_pem_private_key(fleet._release_file("signing.key").read_bytes(), password=None)
+    return private.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def mf_load(fleet, which: str):
+    path = fleet._release_file(f"{which}.json")
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+SCANNER = f"clamav/clamav@sha256:{'3' * 64}"
+
+
+def test_a_component_release_that_was_altered_after_signing_changes_nothing(tmp_path: Path) -> None:
+    fleet, _current, applier = with_edge(tmp_path, actions.Outcome(True, []))
+    document = fleet.component_release("upload_scanner", SCANNER)
+    document["manifest"]["env_images"]["CDNF_UPLOAD_SCANNER_IMAGE"] = f"clamav/clamav@sha256:{'4' * 64}"
+    before = fleet.state()
+    with pytest.raises(mf.ManifestError, match="signature does not verify"):
+        fleet.upgrade(document)
+    assert not applier.plans and fleet.state() == before
+
+
+def test_a_failed_component_update_keeps_the_recorded_images(tmp_path: Path) -> None:
+    fleet, current, applier = with_edge(tmp_path, actions.Outcome(False, [], "edge-1:activate", "did not start"))
+    before = fleet.state()
+    assert not fleet.upgrade(fleet.component_release("upload_scanner", SCANNER)).ok
+    assert applier.plans
+    assert fleet.state()["nodes"] == before["nodes"]
+    assert fleet.release_manifest() == current and fleet.release_manifest("previous") is None
+
+
+def test_a_component_rollback_returns_only_the_hosts_the_update_changed(tmp_path: Path) -> None:
+    fleet, current, applier = with_edge(tmp_path, actions.Outcome(True, []))
+    assert fleet.upgrade(fleet.component_release("upload_scanner", SCANNER)).ok
+    assert fleet.state()["nodes"]["edge-1"]["extra_env"]["CDNF_UPLOAD_SCANNER_IMAGE"] == SCANNER
+    assert fleet.rollback() == ["edge-1"] and applier.rolled_back == ["edge-1"]
+    assert fleet.release_manifest() == current
+    assert fleet.state()["nodes"]["edge-1"]["extra_env"] == current["env_images"]
