@@ -317,9 +317,12 @@ endpoints return rows of any granularity, so read the `granularity` field.
 
 Use `GET /api/domains/{domain}/usage` for a cursor-paginated list and
 `GET /api/domains/{domain}/usage/export` for an export. Administrators have the same
-endpoints under `/api/admin/usage`. Exports hold at most 10,000 rows and
-include the contract version and range in their metadata. This is data for an external billing system.
-CDNFoundry does not do billing.
+endpoints under `/api/admin/usage`. Add `format=csv` for CSV; JSON is the
+default. A range is at most 400 days. A JSON export holds at most 10,000 rows,
+identifies the domain by `domain_id`, and puts the contract version and range in
+`meta`. A CSV export is streamed with no row limit, names the domain by hostname
+in the `domain` column, and carries the contract version in each row. This is
+data for an external billing system. CDNFoundry does not do billing.
 
 ## Find an attack: the reusable filters
 

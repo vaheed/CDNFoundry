@@ -107,6 +107,21 @@ of finished steps.
 This is the behavior from 2.4.1. The details are in
 [parallel preparation](../operations/fleet-engine.md#parallel-preparation).
 
+## Upgrade notes for integrations {#integrations}
+
+Check these if scripts or receivers outside CDNFoundry read its output and you
+are coming from a release older than 2.3.0.
+
+- **Log push:** batches are now plain newline-delimited JSON
+  (`application/x-ndjson`) with no `Content-Encoding`. A receiver that always
+  decompressed the body must stop. The HTTPS signature covers the body as sent.
+  S3 object keys now use the domain's hostname. See
+  [delivery format](../guides/log-push.md).
+- **Usage CSV export:** the columns identify the domain by hostname (`domain`),
+  and the file is named `usage-<hostname>.csv`. The JSON export still returns
+  `domain_id`. Match on the field your script uses. See
+  [usage exports](../guides/analytics.md#usage-rollups).
+
 ## From 2.4 to the next release {#from-2-4}
 
 - **Database:** Laravel migrations add upload scanning settings, update requests and upstream release records. One
