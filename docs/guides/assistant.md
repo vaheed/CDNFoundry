@@ -131,7 +131,9 @@ job removes conversations with no activity for 30 days, up to 100 a day.
 | **Connection test failed** | Wrong URL, key, or model, a certificate that does not match the host name, a redirect, or a private address that does not match | Fix the setting, save, test again |
 | **Connection test queued** that never finishes | The `assistant` queue is not being worked | Check Horizon and the control logs |
 | **The assistant is at capacity** | A daily request or token budget is used up, or 10 replies are already waiting | Wait, or raise the limit |
-| **Wait for your current reply or delete a conversation** | You already have a reply pending, or 20 conversations | Cancel the reply or delete a conversation |
+| **Wait for your current reply or delete a conversation** | You already have a reply pending, or reached 20 conversations or 12 turns in this one | Cancel the reply, delete a conversation, or start a new one |
+| **Ask a CDNFoundry question for the selected topic** | The question does not fit the topic | Change the topic, or use the example |
+| **Select the domain named in your question** | The question names a domain other than the selected one | Choose that domain first |
 | **The configured model did not respond** | The endpoint failed or took longer than the timeout | Choose **Edit and retry**, then test the connection |
 | **Current data for this topic is unavailable** | The figures are missing or out of date | Check [monitoring](../operations/monitoring.md), then try later |
 | **Name the CDNFoundry resource or behavior** | The question did not match the topic | Use the suggested example as a pattern |
