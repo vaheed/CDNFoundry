@@ -79,8 +79,8 @@ and Valkey and reports status and latency. Supply the test key through
 
 To exercise both panel roles with synthetic accounts and a disposable SQLite
 database, run `CDNF_BROWSER_ASSISTANT=true tests/browser/run.sh assistant.spec.ts`.
-How people use the page, the evidence for each topic, and the changes it can
-make are in the [assistant guide](../guides/assistant.md#ask).
+The [assistant guide](../guides/assistant.md#ask) describes how people use the
+page, the evidence for each topic, and the changes it offers.
 
 The administrator settings page shows UTC-day reserved request and token
 budgets, failed or cancelled requests, connection test duration, and the latest
