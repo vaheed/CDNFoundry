@@ -33,6 +33,22 @@ groups:
           summary: An upload scanner has used the same virus signatures for over three days, so its updates are failing
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
           dashboard_url: /d/cdnf-security-overview
+      - alert: UpdateDeploymentFailed
+        expr: cdnfoundry_update_requests_failed > 0
+        for: 5m
+        labels: { team: platform, severity: warning, dashboard: cdnf-security-overview }
+        annotations:
+          summary: Fleet reported that a requested update failed to deploy
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+          dashboard_url: /d/cdnf-security-overview
+      - alert: UpdateDeploymentStalled
+        expr: cdnfoundry_update_requests_stalled > 0
+        for: 5m
+        labels: { team: platform, severity: warning, dashboard: cdnf-security-overview }
+        annotations:
+          summary: A requested update has been deploying for over four hours without a result
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+          dashboard_url: /d/cdnf-security-overview
       - alert: RequestFloodOnEdge
         expr: sum by (pop) (rate(cdnf_edge_requests_total[2m])) > 4 * sum by (pop) (rate(cdnf_edge_requests_total[1h] offset 10m)) and sum by (pop) (rate(cdnf_edge_requests_total[2m])) > 500
         for: 3m

@@ -61,6 +61,8 @@ Some errors have a more specific code:
 | 409 | `waf_capable_pool_unavailable` | No enabled WAF-capable pool can host the domain |
 | 409 | `waf_capability_in_use` | Domains use the WAF and no other pool can host them; `details.domains` counts them |
 | 409 | `upload_scan_pool_unavailable` | No enabled pool with upload scanning can host the domain |
+| 409 | `update_already_open` | The component already has an unfinished update request |
+| 409 | `update_not_cancellable` | Only a waiting or failed update request can be cancelled |
 | 409 | `upload_scan_capability_in_use` | Domains use upload scanning and no other pool can host them; `details.domains` counts them |
 | 409 | `waf_exclusions_unavailable` | Creating a WAF exclusion is not available yet |
 | 422 | `invalid_idempotency_key` | The `Idempotency-Key` is not a UUID |

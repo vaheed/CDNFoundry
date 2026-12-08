@@ -18,6 +18,7 @@ use App\Models\SecurityEvent;
 use App\Models\TlsCertificate;
 use App\Models\TlsOrder;
 use App\Models\UsageCounterProducer;
+use App\Models\UpdateRequest;
 use App\Models\UsageRollup;
 use App\Support\ClientNetwork;
 use App\Support\ControlPlane;
@@ -217,6 +218,12 @@ class MetricsController extends Controller
         $lines[] = '# HELP cdnfoundry_waf_scoring_failures_recent Requests the managed WAF could not score in the last 15 minutes, so inline inspection with unadjusted rules decided them.';
         $lines[] = '# TYPE cdnfoundry_waf_scoring_failures_recent gauge';
         $lines[] = 'cdnfoundry_waf_scoring_failures_recent '.$this->recentScoringFailures();
+        $lines[] = '# HELP cdnfoundry_update_requests_failed Update requests whose deployment Fleet reported as failed.';
+        $lines[] = '# TYPE cdnfoundry_update_requests_failed gauge';
+        $lines[] = 'cdnfoundry_update_requests_failed '.UpdateRequest::query()->where('status', 'failed')->count();
+        $lines[] = '# HELP cdnfoundry_update_requests_stalled Update requests that have been deploying for more than four hours without a result.';
+        $lines[] = '# TYPE cdnfoundry_update_requests_stalled gauge';
+        $lines[] = 'cdnfoundry_update_requests_stalled '.UpdateRequest::query()->where('status', 'deploying')->where('updated_at', '<', now()->subHours(4))->count();
         $lines[] = 'cdnfoundry_fleet_rollouts_paused '.FleetRollout::query()->where('status', 'paused')->count();
         $lines[] = 'cdnfoundry_tls_certificates_expiring '.TlsCertificate::query()->where('status', 'active')->where('expires_at', '<=', now()->addDays((int) config('services.acme.expiry_alert_days')))->count();
 

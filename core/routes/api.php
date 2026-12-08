@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\SecurityOperationsController;
 use App\Http\Controllers\Admin\SystemOperationsController;
 use App\Http\Controllers\Admin\SystemSettingsController;
 use App\Http\Controllers\Admin\TopologyController;
+use App\Http\Controllers\Admin\UpdateRequestController;
 use App\Http\Controllers\Admin\UsageController as AdminUsageController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AiProtectionController;
@@ -323,6 +324,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::post('/edges/{edge}/disable', [EdgeController::class, 'disable'])->middleware('idempotent');
         Route::post('/edges/{edge}/drain', [EdgeController::class, 'drain'])->middleware('idempotent');
         Route::post('/edges/{edge}/undrain', [EdgeController::class, 'undrain'])->middleware('idempotent');
+        Route::get('/updates', [UpdateRequestController::class, 'index']);
+        Route::post('/updates', [UpdateRequestController::class, 'store'])->middleware('idempotent');
+        Route::post('/updates/{update}/cancel', [UpdateRequestController::class, 'cancel'])->middleware('idempotent');
         Route::get('/fleet/releases', [FleetRolloutController::class, 'releases']);
         Route::post('/fleet/releases', [FleetRolloutController::class, 'storeRelease'])->middleware('idempotent');
         Route::get('/fleet/rollouts', [FleetRolloutController::class, 'index']);
