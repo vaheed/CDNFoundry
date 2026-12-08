@@ -87,6 +87,7 @@ dev-waf-baseline: dev-waf-image
 	mkdir -p storage/qualification
 	python3 tests/e2e/waf_baseline.py run --output storage/qualification/waf-baseline.json
 	python3 tests/e2e/waf_latency_matrix.py --image cdnfoundry/edge-runtime:waf-qualification --output storage/qualification/waf-latency.json
+	CDNF_WAF_IMAGE=cdnfoundry/edge-runtime:waf-qualification python3 tests/e2e/safe_upload_performance.py --output storage/qualification/upload-performance.json
 
 dev-waf-e2e: dev-waf-image
 	python3 tests/e2e/managed_waf.py
