@@ -51,7 +51,7 @@ only once, when you issue it, so store it right away.
    and from each PoP. The answers from a recursive resolver, or the NS records
    inside your own zone, do not prove the delegation. If the parent still returns
    the old nameservers, wait for them to change, then ask for verification again.
-   When verification passes, choose **Activate**.
+   Verification activates the domain by itself.
 3. Add DNS records with the TTLs you want. Wait until both PoPs acknowledge the
    change. Then query both authoritative servers over UDP and TCP.
 4. For each proxied hostname, set one origin. Check its Host header, scheme, port,

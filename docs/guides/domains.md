@@ -19,8 +19,7 @@ a subdomain) where its nameservers are set.
 ```mermaid
 flowchart LR
     A["Create"] --> B["Pending verification"]
-    B -->|"Set the two nameservers at your registrar"| C["Verified"]
-    C -->|"Activate"| D["Active"]
+    B -->|"Set the two nameservers at your registrar"| D["Verified and Active"]
     D -->|"Disable"| E["Disabled"]
     E -->|"Delete"| F["Retiring, then free to reclaim"]
 ```
@@ -71,6 +70,10 @@ appear as **Assigned nameservers** on the domain page, and as
 `assigned_nameservers` in the API. At the registrar, or in the parent zone for a
 subdomain, set exactly those two names and no others.
 
+Getting a pair is not verification. A name gets a pair even when it has no
+delegation yet, and the domain stays pending until the parent zone publishes
+exactly that pair.
+
 <DocTabs :labels="['Panel', 'API']">
 <template #tab-1>
 
@@ -89,8 +92,9 @@ curl -X POST "$CDNF_URL/api/domains/$DOMAIN_ID/verify-nameservers" \
 </template>
 </DocTabs>
 
-**Expected result:** the claim status becomes `owner` and the domain is
-*Verified*. The status can be:
+**Expected result:** the claim status becomes `owner` and the domain becomes
+*Active* by itself. Verification needs at least one enabled, healthy DNS
+cluster. The status can be:
 
 | `claim_status` | Meaning |
 | --- | --- |
@@ -129,7 +133,7 @@ CDNFoundry already hosts is not published, so it cannot hide the parent's record
 
 ### Automatic checks
 
-You do not have to keep clicking **Verify nameservers**. Fleet checks a pending domain
+You do not have to keep clicking **Verify nameservers**. The scheduler checks a pending domain
 by itself, at 1, 2, 5, 10, 15, and 30 minutes after the last attempt, then hourly for the
 first day, then every six hours until the claim expires. When the nameservers match,
 the domain verifies and activates, and you get a notification.
@@ -145,10 +149,13 @@ nameservers that were seen.
 
 ## 3. Activate
 
+Verification activates the domain, so a new domain needs no second step. Use
+**Activate** to turn a verified domain back on after you disabled it.
+
 <DocTabs :labels="['Panel', 'API']">
 <template #tab-1>
 
-Open the verified domain and choose **Activate**.
+Open the domain, choose **More actions**, then **Activate**.
 
 </template>
 <template #tab-2>
