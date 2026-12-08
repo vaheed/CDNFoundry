@@ -9,8 +9,8 @@ description: A measured managed WAF, safe file uploads and administrator-request
 platform assistant roadmap, whose history stays in git. The contract changes below are in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
-The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. It has not
-started.
+The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. Response
+time is done; the other items have not started.
 
 Machine learning detection, adaptive learning and distributed learning were part of this programme. The owner removed them on
 8 December 2026 after testing found no engine that passes the thresholds; see
@@ -318,17 +318,18 @@ The first three items come first, in this order.
 
 ### Response time
 
-Total and origin response time are recorded on every request, and Grafana shows them to operators, but neither panel
-does. The `edge_traffic_1m`, `edge_traffic_hourly` and `edge_traffic_daily` rollups already keep percentile states.
-
-- [ ] Show P50, P95 and P99 of total response time and origin response time, with the number of requests measured, from
+- [x] Show P50, P95 and P99 of total response time and origin response time, with the number of requests measured, from
   the existing rollups over the selected range. Paths are not in the rollups, so the path breakdown reads at most 24 hours
   of raw events.
-- [ ] Break them down by hostname, path and country, and for administrators by edge.
-- [ ] Say in the panel that total time includes sending the response to the client. Leave out rows with no recorded timing
+- [x] Break them down by hostname, path and country, and for administrators by edge.
+- [x] Say in the panel that total time includes sending the response to the client. Leave out rows with no recorded timing
   instead of counting them as zero.
-- [ ] Offer the same numbers from the domain and administrator analytics APIs.
-- [ ] Measure the queries on a seeded high-volume dataset and keep them inside the component deadline.
+- [x] Offer the same numbers from the domain and administrator analytics APIs.
+- [x] Measure the queries on a seeded high-volume dataset and keep them inside the component deadline.
+
+Done on 8 December 2026 and merged into `dev` on 9 December 2026. The query timing run on a seeded ClickHouse and the
+Playwright specs passed before the merge; the Laravel tests and static analysis passed again after it. See
+[Analytics](guides/analytics.md).
 
 ### Origin and cache diagnosis for domain users
 
