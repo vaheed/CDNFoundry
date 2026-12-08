@@ -118,6 +118,17 @@ class VectorMetricNamesContractTest(unittest.TestCase):
         sink = self.VECTOR["sinks"]["prometheus"]
         self.assertNotIn("default_namespace", sink)
 
+    def test_exporters_leave_the_sample_time_to_prometheus(self) -> None:
+        # Vector stamps a sample with the time of the last event, so Prometheus drops a quiet series after five minutes.
+        # tests/e2e/vector_idle_metrics.py proves the behaviour against the real images.
+        checked = 0
+        for path in sorted((ROOT / "docker" / "vector").glob("*.yaml")):
+            for name, sink in yaml.safe_load(path.read_text()).get("sinks", {}).items():
+                if sink.get("type") == "prometheus_exporter":
+                    checked += 1
+                    self.assertIs(True, sink.get("suppress_timestamp"), f"{path.name}: sink {name}")
+        self.assertGreaterEqual(checked, 2)
+
     def test_every_cdnf_series_the_recording_rules_read_is_exported_by_vector(self) -> None:
         exported = {
             metric["name"]

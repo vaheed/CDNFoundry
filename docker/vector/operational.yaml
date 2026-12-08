@@ -171,6 +171,7 @@ sinks:
     type: prometheus_exporter
     inputs: [internal_metrics, operational_log_metrics]
     address: "${LOG_METRICS_ADDRESS}"
+    suppress_timestamp: true
 
 tests:
   - name: redact_representative_secrets_before_loki
