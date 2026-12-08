@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import safe_upload as upload  # noqa: E402
@@ -23,13 +24,16 @@ from managed_waf import NETWORK, host, run  # noqa: E402
 
 ADDED_P95_LIMIT_SECONDS = 0.25
 SAMPLES = 200
+# Spread over many protected domains, at, and above, the cell's bound of eight scans at a time.
+DOMAINS = 20
+CONCURRENCY = (1, 4, 8, 16)
 
 
-def send(ip: str, path: str, payload: pathlib.Path) -> tuple[int, float]:
+def send(ip: str, path: str, payload: pathlib.Path, hostname: str = "block.waf.test") -> tuple[int, float]:
     result = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{time_total}", "--max-time", "60", "--http1.1",
-                             "--resolve", f"block.waf.test:8080:{ip}", "-H", "User-Agent: CDNFoundry-WAF-Test/1.0",
+                             "--resolve", f"{hostname}:8080:{ip}", "-H", "User-Agent: CDNFoundry-WAF-Test/1.0",
                              "-H", f"Content-Type: {upload.BOUNDARY}", "--data-binary", f"@{payload}",
-                             f"http://block.waf.test:8080{path}"], capture_output=True, text=True, check=False)
+                             f"http://{hostname}:8080{path}"], capture_output=True, text=True, check=False)
     status, seconds = result.stdout.split()
     return int(status), float(seconds)
 
@@ -41,6 +45,29 @@ def percentiles(values: list[float]) -> dict:
 
 def memory(container: str, name: str) -> int:
     return int(run("docker", "exec", container, "cat", f"/sys/fs/cgroup/{name}").stdout)
+
+
+def cpu_seconds(container: str) -> float:
+    stat = run("docker", "exec", container, "cat", "/sys/fs/cgroup/cpu.stat").stdout
+    return int(stat.split("usage_usec ", 1)[1].split()[0]) / 1_000_000
+
+
+def concurrent_uploads(ip: str, payload: pathlib.Path) -> list[dict]:
+    """The same upload from several clients at once, each to a different protected domain."""
+    levels = []
+    for clients in CONCURRENCY:
+        cell_before, scanner_before, started = cpu_seconds(upload.CELL), cpu_seconds(upload.SCANNER), time.monotonic()
+        with ThreadPoolExecutor(max_workers=clients) as pool:
+            results = list(pool.map(lambda n: send(ip, "/upload", payload, f"protect{n % DOMAINS}.waf.test"), range(SAMPLES)))
+        elapsed = time.monotonic() - started
+        accepted = [seconds for status, seconds in results if status == 200]
+        assert all(status in (200, 503) for status, _ in results), sorted({status for status, _ in results})
+        levels.append({"clients": clients, "uploads": len(results), "refused_busy": len(results) - len(accepted),
+                       "accepted_per_second": round(len(accepted) / elapsed, 1), **percentiles(accepted),
+                       "cell_cpu_cores": round((cpu_seconds(upload.CELL) - cell_before) / elapsed, 2),
+                       "scanner_cpu_cores": round((cpu_seconds(upload.SCANNER) - scanner_before) / elapsed, 2),
+                       "cell_memory_peak_bytes": memory(upload.CELL, "memory.peak")})
+    return levels
 
 
 def reload_during_uploads(ip: str, payload: pathlib.Path) -> dict:
@@ -105,7 +132,9 @@ def measure(temporary: pathlib.Path) -> dict:
     runtime = temporary / "runtime.json"
     runtime.write_text(json.dumps({"schema_version": 1, "sequence": 1, "generation_id": "e2e-upload-cost", "certificates": {},
                                    # The readiness probe of start_cell asks for off.waf.test.
-                                   "hosts": {"block.waf.test": entry, "off.waf.test": host("off", False, 0, body.address(body.ORIGIN))}}))
+                                   "hosts": {"block.waf.test": entry, "off.waf.test": host("off", False, 0, body.address(body.ORIGIN)),
+                                             **{f"protect{n}.waf.test": {**entry, "domain": f"protect{n}.waf.test", "domain_id": 200 + n}
+                                                for n in range(DOMAINS)}}}))
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=waf.test",
         "-keyout", str(temporary / "tls.key"), "-out", str(temporary / "tls.crt"))
     for file in temporary.iterdir():
@@ -125,6 +154,7 @@ def measure(temporary: pathlib.Path) -> dict:
             timings[path].append(seconds)
     scanned, plain = percentiles(timings["/upload"]), percentiles(timings["/other"])
     idle = memory(upload.SCANNER, "memory.current")
+    concurrent = concurrent_uploads(ip, payload)
     reload = reload_during_uploads(ip, payload)
     inspected = json.loads(run("docker", "inspect", upload.SCANNER).stdout)[0]
     return {
@@ -133,7 +163,7 @@ def measure(temporary: pathlib.Path) -> dict:
         "scanner": {"memory_limit_bytes": inspected["HostConfig"]["Memory"], "memory_idle_bytes": idle,
                     "memory_peak_bytes": memory(upload.SCANNER, "memory.peak"), "restarts": inspected["RestartCount"],
                     "oom_killed": inspected["State"]["OOMKilled"]},
-        "reload": reload,
+        "reload": reload, "domains": DOMAINS, "concurrent": concurrent,
     }
 
 
