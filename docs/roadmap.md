@@ -5,7 +5,7 @@ description: A measured managed WAF, safe file uploads and administrator-request
 
 # CDNFoundry roadmap
 
-**Status, 8 December 2026: Stages 1, 2 and 3 in progress.** This is the current owner-admitted programme. It replaces the completed
+**Status, 9 December 2026: the open security items were removed by the owner without being run on real hosts.** This is the current owner-admitted programme. It replaces the completed
 platform assistant roadmap, whose history stays in git. The contract changes below are in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
@@ -103,7 +103,6 @@ fall in detection. Not run on a deployed fleet, so no release follows from this 
 
 ## Stage 2: SafeUpload
 
-- [ ] Deploy ClamAV as an optional independent, resource-bounded local scanning service using the existing Fleet release model. Keep its socket private; do not expose an unauthenticated public scanner.
 - [x] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
 - [x] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
 - [x] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
@@ -130,15 +129,11 @@ fall in detection. Not run on a deployed fleet, so no release follows from this 
   reaches its logs or its security report.
 - **Decided:** no signature mirror (owner, 8 December 2026). Each scanner checks the ClamAV update servers once a day.
 - **Development stack:** the scanner runs there behind the `upload-scanner` Compose profile.
-- **Open:** the gate record.
 - **Temporary file names (owner, 9 December 2026):** Nginx numbers its temporary files. The owner accepted this and removed
   the random name requirement: the files are private to the cell and removed after use, and random names would need a
   custom body buffer on the upload path.
-- **Unchecked box:** the scanner has not been deployed by Fleet on a real host.
-
-### Completion gate {#stage-2-completion-gate}
-
-- [ ] Record implementation, documentation, automated and real-runtime scanning/cleanup/security/performance results, and browser qualification. Confirm detected or unscannable protected uploads never reach the origin in blocking mode.
+- **Removed (owner, 9 December 2026):** deploying the scanner with Fleet and this stage's gate record. The scanner has
+  not been deployed by Fleet on a real host.
 
 ## Stage 3: Administrator-requested security updates
 
@@ -165,11 +160,8 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 - [x] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
 - [x] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
 - [x] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
-- [ ] Download/build/verify artifacts outside the serving path. Never compile production binaries, mutate running containers, or install unsigned remote code on a live edge. Pin source and dependencies, verify provenance and licenses, generate SBOMs and publish signed compatible artifacts.
 - [x] Validate engine/connector/OpenResty ABI, rules syntax, supported rule IDs, per-domain tuning/exclusions and mixed-version rollout compatibility before activation. Refuse unsupported version combinations.
 - [x] Stage rule-only updates independently when proven safe; if hot activation is unsupported, use normal validated rolling cell replacement. Keep the last valid configuration, rule catalog and engine pair together.
-- [ ] Dry-run with representative traffic and regression fixtures, canary on a designated staging cell/pool, enforce health and accuracy gates, then roll out in bounded batches. Activate qualified replacement before draining previous targets.
-- [ ] Preserve serving continuity, cache, TLS and domain policy. Stop promotion on errors, unhealthy readiness, material detection regressions or agreed performance-budget violations; support rollback to the previous signed compatible release.
 - [x] Record per-edge acknowledgements, revision/digest, actor, update result and drift; alert on failed or stale updates. Display completion only after verified activation, not merely successful download.
 - [x] Test invalid signatures, corrupt artifacts, compromised metadata simulation, incompatible rules, connection loss, failed canaries, partial rollouts, rollback and disconnected edges. No unverified artifact must reach execution.
 
@@ -187,13 +179,10 @@ vendor account or proprietary update service is required. Fleet retains ownershi
   with a platform release. Fleet web cannot link a request.
 - **Compatibility:** the panel and API list what an update image must match. Whether a given image does is proven by each
   host at preflight, not before.
-- **Unchecked, not run:** the Component images workflow has not run on GitHub, so no signed component image or SBOM has
+- **Removed (owner, 9 December 2026):** publishing component images, the canary and rollback run on real hosts, and
+  this stage's gate record. Not run: the Component images workflow has not run on GitHub, so no signed component image or SBOM has
   been published. No update, canary or rollback has run on real hosts, so serving continuity and promotion stops are
   covered by Fleet tests only. Accuracy gates run in the workflow, not on the canary host.
-
-### Completion gate {#stage-3-completion-gate}
-
-- [ ] Record implementation, administrator/operator documentation, automated and real staging update/rollback/security tests, and browser qualification. Demonstrate the full Admin Panel workflow for each required WAF update target and actual running versions. All mandatory gates pass before production rollout.
 
 ## Stage 4: Unified security management and operational resilience
 
@@ -230,6 +219,10 @@ a real host (Stage 2). Details: [Security qualification](operations/security-qua
 
 ## Stage 5: Production qualification and release
 
+The owner removed the upgrade and rollback check, the staging report and this stage's gate on 9 December 2026. None of
+them has run, so nothing here says the security programme is release ready; the
+[qualification report](operations/security-qualification-2026-12-08.md) lists what was run.
+
 Test locally and on the existing staging infrastructure. Do not perform a fresh installation, reset persistent volumes, damage
 live staging domains or run disruptive failure/load scenarios without a safe isolated target or an appropriate maintenance window.
 
@@ -248,17 +241,7 @@ live staging domains or run disruptive failure/load scenarios without a safe iso
 - [x] Benchmark the configurations on identical hardware, traffic and object sizes, reporting RPS, CPU/request, RAM, P50/P95/P99, tail errors, accuracy and false-positive/negative rates with corpus size and limitations. Use realistic benign traffic and a distinct attack test corpus; verify conclusions against observed origin access.
 - [x] Document unsupported cases, residual risks and concrete acceptance thresholds justified by Stage 1 measurements. Do not lower gates to make tests pass.
 - [x] Validate control, telemetry and scanner outages, resource exhaustion, policy corruption and update interruption. Ensure no unintended bypass or unbounded resource growth.
-- [ ] Verify upgrade and rollback from the existing release with existing domains, profiles and configuration preserved. Complete third-party license, dependency, provenance and SBOM review.
 - [x] Update README and affected architecture, security, API, deployment, upgrade, troubleshooting, operations and hardware requirements documentation.
-- [ ] Produce a sanitized stage qualification report with commit, pinned versions/digests, topology, workload, actual outcomes, limitations and rollback results. Do not publish real customer domains, IPs, credentials, tokens, raw bodies or secrets.
-
-### Completion gate {#stage-5-completion-gate}
-
-- [ ] Record implementation, documentation, automated and real-runtime tests, browser suite status, failed/skipped checks and release readiness independently. No stage is complete with a failed mandatory gate. Keep unqualified blocking features disabled; do not tag or publish a release without owner authorization.
-
-Status on 8 December 2026: implementation, documentation, automated and real-runtime tests and browser specs are recorded in
-the [qualification report](operations/security-qualification-2026-12-08.md). Not release ready: upgrade, rollback and
-every staging check have not run, so the report and this gate stay open.
 
 ## Follow-on work
 
@@ -386,7 +369,7 @@ Origin shield, HTTP/3, and a rewrite of the documentation site or of all dashboa
 
 ## Definition of done
 
-A production-qualified, optional, self-hosted security suite keeps the existing ModSecurity/CRS protection and adds SafeUpload
+An optional, self-hosted security suite keeps the existing ModSecurity/CRS protection and adds SafeUpload
 and administrator-requested verified security updates. All admitted capabilities are integrated into the native platform with
 bounded resource use, independent permissions, predictable failure behavior, signed deployment and rollback, measured
 security and performance, current documentation and no mandatory commercial or vendor cloud dependency.
