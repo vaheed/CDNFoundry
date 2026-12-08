@@ -19,6 +19,7 @@ class UpdateRequestController extends Controller
             'data' => UpdateRequest::query()->orderByDesc('created_at')->orderByDesc('id')->cursorPaginate(100),
             'installed' => $installed,
             'upstream' => InstalledSecurityVersions::upstream($installed),
+            'compatibility' => InstalledSecurityVersions::compatibility($installed),
         ]);
     }
 

@@ -17,6 +17,7 @@ use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconPosition;
+use Illuminate\Support\HtmlString;
 
 class ListUpdateRequests extends ListRecords
 {
@@ -34,6 +35,8 @@ class ListUpdateRequests extends ListRecords
         $scanner = $installed['upload_scanner'];
         $signatures = $scanner['oldest_signatures_at'] === null ? null : CarbonImmutable::parse($scanner['oldest_signatures_at']);
         $upstream = InstalledSecurityVersions::upstream($installed);
+        $compatibility = InstalledSecurityVersions::compatibility($installed);
+        $engine = $compatibility['upload_scanner']['minimum_engine'];
 
         return $schema->components([
             Section::make('Running now')->columns(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
@@ -54,13 +57,35 @@ class ListUpdateRequests extends ListRecords
                 ->description($upstream === [] ? 'Not checked yet. An operator runs cdnfoundry-fleet updates check.' : 'Checked by Fleet '.CarbonImmutable::parse(max(array_column($upstream, 'checked_at')))->diffForHumans().'.')
                 ->columns(['default' => 1, 'md' => 3])->schema(array_map(fn (array $release): TextEntry => TextEntry::make($release['name'])->label($release['label'])
                 ->state($release['version'])->url($release['source_url'], shouldOpenInNewTab: true)->icon('phosphor-arrow-square-out')->iconPosition(IconPosition::After)
-                ->helperText(match ($release['current']) {
+                ->helperText(new HtmlString(e(match ($release['current']) {
                     true => 'The fleet runs this release',
                     false => 'Not what the fleet runs',
                     null => 'Cannot compare with the fleet',
-                }.', published '.CarbonImmutable::parse($release['released_at'])->isoFormat('D MMM YYYY')), $upstream)),
+                }.', published '.CarbonImmutable::parse($release['released_at'])->isoFormat('D MMM YYYY')).self::reference($release['reference']))), $upstream)),
+            Section::make('What an update must match')->description('Each host checks this before it replaces a container, and stops the update otherwise.')
+                ->columns(['default' => 1, 'md' => 2])->schema([
+                    TextEntry::make('waf_compatibility')->label('Managed WAF')->listWithLineBreaks()->state([
+                        'Built for platform v'.$compatibility['managed_waf']['platform'],
+                        'Rules and engine no older than the ones running',
+                        'Keeps all '.$compatibility['managed_waf']['tunable_rules'].' tunable rules and loads the cell configuration',
+                    ]),
+                    TextEntry::make('scanner_compatibility')->label('Upload scanner')->listWithLineBreaks()->state([
+                        $engine === null ? 'An engine no older than the one running' : 'ClamAV '.$engine.' or newer',
+                    ]),
+                ]),
             EmbeddedTable::make(),
         ]);
+    }
+
+    /** The start of the upstream commit or image digest, in code type; the API gives it whole. */
+    private static function reference(?string $reference): string
+    {
+        if ($reference === null) {
+            return '';
+        }
+        [$label, $short] = str_starts_with($reference, 'sha256:') ? ['image', substr($reference, 0, 19)] : ['commit', substr($reference, 0, 12)];
+
+        return ', '.$label.' <span class="cdn-code">'.e($short).'</span>';
     }
 
     protected function getHeaderActions(): array

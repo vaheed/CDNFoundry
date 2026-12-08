@@ -26,9 +26,31 @@ final class InstalledSecurityVersions
             'current' => match (true) {
                 $release->name !== 'clamav' => $release->reference === null ? null : hash_equals($expected[$release->name], $release->reference),
                 $scanners === [] => null,
-                default => collect($scanners)->every(fn (mixed $engine): bool => version_compare((string) preg_replace('/^[^0-9]*([0-9.]+).*$/s', '$1', (string) $engine), $release->version, '>=')),
+                default => collect($scanners)->every(fn (mixed $engine): bool => version_compare(self::engineNumber($engine), $release->version, '>=')),
             },
         ])->all();
+    }
+
+    /**
+     * What an update image has to satisfy. The panel cannot prove it: Fleet tries the image on each host before replacing a container.
+     *
+     * @param  array<string, mixed>  $installed  the summary()
+     * @return array{managed_waf: array{platform: string, tunable_rules: int}, upload_scanner: array{minimum_engine: ?string}}
+     */
+    public static function compatibility(array $installed): array
+    {
+        $engines = collect($installed['upload_scanner']['versions'])->map(fn (mixed $engine): string => self::engineNumber($engine))
+            ->sort(fn (string $a, string $b): int => version_compare($a, $b));
+
+        return [
+            'managed_waf' => ['platform' => (string) $installed['platform'], 'tunable_rules' => count(ManagedWafTuning::catalog()['rules'])],
+            'upload_scanner' => ['minimum_engine' => $engines->last()],
+        ];
+    }
+
+    private static function engineNumber(mixed $engine): string
+    {
+        return (string) preg_replace('/^[^0-9]*([0-9.]+).*$/s', '$1', (string) $engine);
     }
 
     /** @return array<string, mixed> */

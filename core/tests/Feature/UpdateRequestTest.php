@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\UpdateRequest;
 use App\Models\User;
+use App\Support\InstalledSecurityVersions;
+use App\Support\ManagedWafTuning;
 use App\Support\RulesetPins;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -85,7 +87,10 @@ class UpdateRequestTest extends TestCase
             ->assertJsonPath('upstream.0.version', '4.32.0')->assertJsonPath('upstream.0.current', false);
 
         $this->assertSame(0, $available([$release(['reference' => RulesetPins::pinned()['crs']])]));
-        $this->getJson('/api/admin/updates')->assertJsonPath('upstream.0.current', true);
+        $this->getJson('/api/admin/updates')->assertJsonPath('upstream.0.current', true)
+            ->assertJsonPath('compatibility.managed_waf.tunable_rules', count(ManagedWafTuning::catalog()['rules']))
+            ->assertJsonPath('compatibility.upload_scanner.minimum_engine', null);
+        $this->assertSame('1.10.0', InstalledSecurityVersions::compatibility(['platform' => '2.5.0', 'upload_scanner' => ['versions' => ['ClamAV 1.10.0', 'ClamAV 1.4.7']]])['upload_scanner']['minimum_engine']);
     }
 
     public function test_fleet_reports_move_the_request_and_cannot_skip_or_cancel(): void
