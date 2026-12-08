@@ -7,7 +7,9 @@ description: Start the CDNFoundry development stack with Docker Compose, create 
 
 This page starts a local development stack. You will build and run it with Docker
 Compose, create the first administrator, and check that it works. It is for
-trying and developing CDNFoundry. It is not a production install.
+developing CDNFoundry. It is not a production install. To see a hostname served
+end to end, follow [Try CDNFoundry locally](try-locally.md), which uses the same
+stack.
 
 ::: danger Keep development data
 Named PostgreSQL and Compose volumes keep your data. Never run

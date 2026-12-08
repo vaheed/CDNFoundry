@@ -81,7 +81,8 @@ const getStarted = [
       { text: 'What is in CDNFoundry', link: '/getting-started/whats-in-the-box' },
       { text: 'Private CDN design guide', link: '/getting-started/private-cdn-design' },
       { text: 'Using CDNFoundry', link: '/getting-started/using-cdnfoundry' },
-      { text: 'Installation', link: '/getting-started/installation' },
+      { text: 'Try it locally', link: '/getting-started/try-locally' },
+      { text: 'Development installation', link: '/getting-started/installation' },
       { text: 'First domain', link: '/getting-started/first-domain' },
       { text: 'FAQ', link: '/getting-started/faq' }
     ]
