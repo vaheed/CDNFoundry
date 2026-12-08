@@ -78,7 +78,9 @@ Below the two timings, choose a breakdown by hostname, path, or country, and
 whether it shows total or origin time. Groups with the most measured requests
 come first, at most 100. Paths are not in the rollups, so that breakdown reads
 the request events of at most the last 24 hours of the range, which are kept for
-7 days. The other numbers come from the traffic rollups over the whole range.
+7 days. It first picks the busiest paths with a bounded estimate, then measures
+those exactly, so paths with very few requests can differ between two readings.
+The other numbers come from the traffic rollups over the whole range.
 Percentiles are estimates, and rollup numbers start at a whole hour.
 
 Administrators have the same card on **Traffic and telemetry**, with a breakdown
