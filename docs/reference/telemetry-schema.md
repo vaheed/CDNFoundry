@@ -169,6 +169,12 @@ Edge counters include requests, bytes, latency sum and sample count, origin
 errors, TLS failures, and security blocks. The traffic rollups also keep p50,
 p95, and p99 latency estimates.
 
+The [response time](../guides/analytics.md#response-time) views count a total time
+only for rows with a `server_protocol`. A cell sends the protocol with every
+timing it records, while `request_time_ms` alone cannot tell a missing timing
+from a response under a millisecond. Grafana reads the same states without this
+filter.
+
 ### Assistant usage
 
 The scheduler publishes platform-wide daily counts from PostgreSQL operation

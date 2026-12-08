@@ -51,6 +51,7 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 
 - summary and time series;
 - status codes and cache outcomes;
+- [response time](#response-time) percentiles;
 - countries, hostnames, and top URL paths;
 - origin health and edge distribution;
 - compression: encoding, delivered and identity bytes, savings ratio, profile, and fallback;
@@ -58,6 +59,42 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
 **Expected result:** the page starts empty. Choose **Select domain** (it reads **Switch domain** afterwards), search, and pick a domain. Queries start only after you pick one, and the search lists only domains you may see.
+
+### Response time
+
+The **Response time** card shows the P50, P95, and P99 of two timings, each with
+the number of requests it was measured on. P95 is the time that 95 of every 100
+measured requests stayed within.
+
+| Timing | What it covers |
+| --- | --- |
+| Total time | From the first byte of the request to the last byte of the response at the cell. It includes sending the response to the client, so a large download or a slow client network raises it. |
+| Origin time | The origin's response time on the last attempt. Requests answered from cache or refused by the edge have none. |
+
+Requests with no recorded timing are left out, not counted as zero. A response
+served in under a millisecond is recorded and counts as 0 ms.
+
+Below the two timings, choose a breakdown by hostname, path, or country, and
+whether it shows total or origin time. Groups with the most measured requests
+come first, at most 100. Paths are not in the rollups, so that breakdown reads
+the request events of at most the last 24 hours of the range, which are kept for
+7 days. The other numbers come from the traffic rollups over the whole range.
+Percentiles are estimates, and rollup numbers start at a whole hour.
+
+Administrators have the same card on **Traffic and telemetry**, with a breakdown
+by edge and the page's domain and edge filters.
+
+The API serves the same numbers:
+
+- `GET /api/domains/{domain}/analytics/response-time`
+- `GET /api/admin/analytics/response-time`, across all domains
+
+Both take `from` and `to`, `by` (`hostname`, `path`, `country`, and for
+administrators `edge`), and `order` (`total` or `origin`, which ranks the groups
+and leaves out those without that timing). Without `by`, `data` holds one row for
+the whole range. Each row has `total_requests`, `total_p50_ms`, `total_p95_ms`,
+`total_p99_ms` and the matching `origin_` fields; a percentile is `null` when
+nothing was measured. With `by=path` the range is at most 24 hours.
 
 ### Security analytics
 
@@ -90,9 +127,10 @@ latency, and DNS responses. The URL keeps the quick range, the comparison with
 the previous period, and the domain and edge filters. Each KPI opens
 **Traffic and telemetry** with the same range and identifiers.
 
-The aggregate schema has no edge latency percentile, origin latency percentile,
-or DNS latency field, so the overview does not show those metrics, and it shows
-no estimated savings. It never calculates overview figures from raw event logs.
+The overview shows no latency percentiles; read them under
+[Response time](#response-time). The aggregate schema has no DNS latency field,
+and the overview shows no estimated savings. It never calculates overview figures
+from raw event logs.
 
 Aggregate queries accept at most 90 days. Raw request, DNS, error, and security
 logs and the unsampled compression view accept at most 24 hours. Logs use
