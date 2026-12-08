@@ -167,7 +167,7 @@ admitted, and the platform ships no partial ML mode.
 - [ ] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
 - [x] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
 - [x] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
-- [ ] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
+- [x] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
 - [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [ ] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
 - [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
@@ -182,7 +182,7 @@ admitted, and the platform ships no partial ML mode.
   rule, Off, Observe and Block, EICAR over HTTP/1.1, chunked and HTTP/2, archives, malformed and resumable uploads, a stopped
   and restarted scanner, and no file content in logs. Fleet can run one scanner per edge host. See
   [Upload scanning](guides/upload-scanning.md).
-- **Open:** detected MIME type against the extension; stale-signature and disk-exhaustion behavior; one signature mirror for the
+- **Open:** stale-signature and disk-exhaustion behavior; one signature mirror for the
   fleet (each scanner updates from upstream once a day); signature age, version and health in the panel, with alerts;
   saturation and large-upload tests; latency and memory against the thresholds; a scanner in the development Compose stack;
   and a pool that runs the scanner on every edge being checked rather than trusted.

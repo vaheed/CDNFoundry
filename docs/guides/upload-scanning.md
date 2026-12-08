@@ -49,6 +49,10 @@ The same settings are available at [`/api/domains/{domain}/safe-upload`](../refe
 | Only these extensions | up to 100 | empty: any extension not refused |
 | Refuse programs | on or off | on |
 
+Two checks need no setting. Every extension of a name is compared with the refused list, so `shell.php.jpg` is refused
+for `php`. A file named `png`, `jpg`, `jpeg`, `gif`, `pdf`, `zip`, `docx`, `xlsx`, `pptx`, or `gz` must begin as that format
+does; other extensions are not checked against their content.
+
 An edge cell does not buffer more than 8 MiB of a request body, so larger uploads cannot be scanned.
 
 ## What gets refused in Block mode {#refusals}
