@@ -6,6 +6,7 @@ use App\Filament\Domain\Widgets\AnalyticsBreakdowns;
 use App\Filament\Domain\Widgets\AnalyticsDomainTable;
 use App\Filament\Domain\Widgets\AnalyticsRecentLogs;
 use App\Filament\Domain\Widgets\AnalyticsResponsesChart;
+use App\Filament\Domain\Widgets\AnalyticsResponseTime;
 use App\Filament\Domain\Widgets\AnalyticsSecurityBreakdowns;
 use App\Filament\Domain\Widgets\AnalyticsSummary;
 use App\Filament\Domain\Widgets\AnalyticsTrafficChart;
@@ -88,6 +89,7 @@ class Analytics extends Dashboard
             AnalyticsSummary::class,
             AnalyticsTrafficChart::class,
             AnalyticsResponsesChart::class,
+            AnalyticsResponseTime::class,
             AnalyticsDomainTable::class,
             AnalyticsBreakdowns::class,
             AnalyticsSecurityBreakdowns::class,

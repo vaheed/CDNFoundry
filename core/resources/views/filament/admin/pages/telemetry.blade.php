@@ -26,7 +26,7 @@
             </form>
             <div class="mt-3 flex flex-wrap gap-2">
                 <x-ui.status-pill tone="info">{{ $state['filters']['domain']?->name ?? 'All domains' }}</x-ui.status-pill>
-                @if ($state['filters']['edge'])<x-ui.status-pill tone="warning" title="Detailed tables are not edge-scoped">Edge {{ $state['filters']['edge'] }}</x-ui.status-pill>@endif
+                @if ($state['filters']['edge'])<x-ui.status-pill tone="warning" title="The charts and response time follow this edge; detail tables do not">Edge {{ $state['filters']['edge'] }}</x-ui.status-pill>@endif
                 @if ($state['filters']['view'])<x-ui.status-pill tone="info">{{ str($state['filters']['view'])->headline() }} focus</x-ui.status-pill>@endif
                 @if ($state['filters']['status_family'])<x-ui.status-pill tone="warning">HTTP {{ $state['filters']['status_family'] }} log focus</x-ui.status-pill>@endif
                 @foreach ($state['filters']['errors'] as $error)<x-ui.status-pill tone="danger">{{ $error }}</x-ui.status-pill>@endforeach
@@ -107,6 +107,8 @@
                 @livewire(\App\Filament\Admin\Widgets\TrafficOverviewChart::class, ['pageFilters' => ['range' => $state['filters']['range'], 'compare' => true, 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-traffic-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
                 @livewire(\App\Filament\Admin\Widgets\ErrorLatencyChart::class, ['pageFilters' => ['range' => $state['filters']['range'], 'compare' => true, 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-errors-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
             </div>
+
+            @livewire(\App\Filament\Admin\Widgets\ResponseTime::class, ['pageFilters' => ['range' => $state['filters']['range'], 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-response-time-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
 
             <div class="cdn-dashboard-columns">
                 <x-filament::section heading="Global traffic" icon="phosphor-chart-bar">

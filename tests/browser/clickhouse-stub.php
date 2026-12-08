@@ -18,6 +18,29 @@ if (getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' && isset($_GET['param_domai
     }
 }
 
+// Response time: one overall row, or a few awkward groups (a very long hostname and path, punycode, a group with no origin time).
+if (str_contains($sql, 'AS total_quantiles')) {
+    $timing = fn (int $total, array $totalQuantiles, int $origin, array $originQuantiles): array => ['total_requests' => (string) $total, 'total_quantiles' => $totalQuantiles, 'origin_requests' => (string) $origin, 'origin_quantiles' => $originQuantiles];
+    $groups = match (true) {
+        str_contains($sql, 'GROUP BY hostname, path') => [['hostname' => 'alpha-browser.example', 'path' => '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst']],
+        str_contains($sql, 'GROUP BY hostname') => [['hostname' => 'alpha-browser.example'], ['hostname' => 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example']],
+        str_contains($sql, 'GROUP BY country') => [['country' => 'DE'], ['country' => 'ZZ']],
+        str_contains($sql, 'GROUP BY edge_id') => [['edge_id' => 'edge-without-a-registration']],
+        default => [[]],
+    };
+    // Like the real query, a breakdown ranked by origin time lists no group without one.
+    if (str_contains($sql, 'HAVING origin_requests > 0')) {
+        $groups = array_slice($groups, 0, 1);
+    }
+    foreach ($groups as $index => $group) {
+        echo json_encode($group + ($index === 0
+            ? $timing(1284903, [38, 412, 2210], 98211, [91, 640, 3105])
+            : $timing(312, [4, 9, 31], 0, [null, null, null])), JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
 if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
     echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
 

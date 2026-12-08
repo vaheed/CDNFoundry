@@ -7,6 +7,7 @@ use App\Support\AnalyticsStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class AnalyticsController extends Controller
 {
@@ -34,5 +35,16 @@ class AnalyticsController extends Controller
         $range = $store->range($request, true);
 
         return response()->json(['data' => $store->aggregate($domain, $range, 'compression'), 'meta' => $store->metadata($range)]);
+    }
+
+    public function responseTime(Request $request, Domain $domain, AnalyticsStore $store): JsonResponse
+    {
+        Gate::authorize('view', $domain);
+        // Edges are internal names, so only the administrator API breaks down by edge.
+        $input = $request->validate(['by' => ['nullable', 'string', Rule::in(['hostname', 'path', 'country'])], 'order' => ['nullable', 'string', Rule::in(['total', 'origin'])]]);
+        $by = $input['by'] ?? null;
+        $range = $store->range($request, $by === 'path');
+
+        return response()->json(['data' => $store->responseTimes($domain, $range, $by, $input['order'] ?? 'total'), 'meta' => $store->metadata($range)]);
     }
 }

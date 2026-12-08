@@ -219,6 +219,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     }
     Route::get('/domains/{domain}/analytics/top-urls', [AnalyticsController::class, 'view'])->defaults('view', 'top-urls');
     Route::get('/domains/{domain}/analytics/origin', [AnalyticsController::class, 'view'])->defaults('view', 'origin');
+    Route::get('/domains/{domain}/analytics/response-time', [AnalyticsController::class, 'responseTime']);
     Route::get('/domains/{domain}/analytics/edges', [AnalyticsController::class, 'view'])->defaults('view', 'edges');
     Route::get('/domains/{domain}/analytics/volume/edges', [AnalyticsController::class, 'view'])->defaults('view', 'volume-edges');
     Route::get('/domains/{domain}/analytics/volume/cells', [AnalyticsController::class, 'view'])->defaults('view', 'volume-cells');
@@ -259,6 +260,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::get('/analytics/volume/countries', [AdminAnalyticsController::class, 'view'])->defaults('view', 'volume-countries');
         Route::get('/analytics/compression', [AdminAnalyticsController::class, 'compression']);
         Route::get('/analytics/dns', [AdminAnalyticsController::class, 'view'])->defaults('view', 'dns');
+        Route::get('/analytics/response-time', [AdminAnalyticsController::class, 'responseTime']);
         Route::get('/logs/errors', [AdminLogController::class, 'index'])->defaults('stream', 'errors');
         Route::get('/logs/security', [AdminLogController::class, 'index'])->defaults('stream', 'security');
         Route::get('/logs/edges', [AdminLogController::class, 'index'])->defaults('stream', 'edges');
