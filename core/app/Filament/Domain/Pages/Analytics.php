@@ -3,6 +3,7 @@
 namespace App\Filament\Domain\Pages;
 
 use App\Filament\Domain\Widgets\AnalyticsBreakdowns;
+use App\Filament\Domain\Widgets\AnalyticsDiagnosis;
 use App\Filament\Domain\Widgets\AnalyticsDomainTable;
 use App\Filament\Domain\Widgets\AnalyticsRecentLogs;
 use App\Filament\Domain\Widgets\AnalyticsResponsesChart;
@@ -92,6 +93,7 @@ class Analytics extends Dashboard
             AnalyticsResponseTime::class,
             AnalyticsDomainTable::class,
             AnalyticsBreakdowns::class,
+            AnalyticsDiagnosis::class,
             AnalyticsSecurityBreakdowns::class,
             AnalyticsRecentLogs::class,
             AnalyticsUsage::class,

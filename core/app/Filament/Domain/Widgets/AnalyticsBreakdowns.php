@@ -13,7 +13,7 @@ class AnalyticsBreakdowns extends Widget
 {
     use UsesAnalyticsFilters;
 
-    public const TABS = ['status' => 'Status codes', 'countries' => 'Countries', 'hostnames' => 'Hostnames', 'paths' => 'Paths', 'cache' => 'Cache', 'dns' => 'DNS'];
+    public const TABS = ['status' => 'Status codes', 'countries' => 'Countries', 'hostnames' => 'Hostnames', 'paths' => 'Paths', 'dns' => 'DNS'];
 
     private const RCODES = ['NOERROR' => 'No error', 'NXDOMAIN' => 'Name does not exist', 'SERVFAIL' => 'Server failure', 'REFUSED' => 'Refused', 'FORMERR' => 'Format error', 'NOTIMP' => 'Not implemented'];
 
@@ -56,7 +56,6 @@ class AnalyticsBreakdowns extends Widget
         try {
             [$columns, $rows, $note] = match ($tab) {
                 'status' => $this->shares(['label' => 'Status', 'requests' => 'Requests', 'share' => 'Share'], $store->aggregate($scope['domains'], $range, 'status-codes'), fn (array $row): string => (string) $row['status']),
-                'cache' => $this->shares(['label' => 'Cache result', 'requests' => 'Requests', 'share' => 'Share'], $store->aggregate($scope['domains'], $range, 'cache'), fn (array $row): string => ucfirst(strtolower((string) ($row['cache_status'] ?: 'none')))),
                 'countries' => [['label' => 'Country', 'secondary' => 'Continent', 'requests' => 'Requests', 'bandwidth' => 'Bandwidth'], array_map(fn (array $row): array => [
                     'label' => GeoVocabulary::countryName($row['country'] ?? null), 'secondary' => GeoVocabulary::continentName($row['continent'] ?? null),
                     'requests' => number_format((int) $row['requests']), 'bandwidth' => $this->formatBytes($row['bytes_out'] ?? 0),

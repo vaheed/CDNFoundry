@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::get('/domains/{domain}/analytics/top-urls', [AnalyticsController::class, 'view'])->defaults('view', 'top-urls');
     Route::get('/domains/{domain}/analytics/origin', [AnalyticsController::class, 'view'])->defaults('view', 'origin');
     Route::get('/domains/{domain}/analytics/response-time', [AnalyticsController::class, 'responseTime']);
+    Route::get('/domains/{domain}/analytics/diagnosis', [AnalyticsController::class, 'diagnosis']);
     Route::get('/domains/{domain}/analytics/edges', [AnalyticsController::class, 'view'])->defaults('view', 'edges');
     Route::get('/domains/{domain}/analytics/volume/edges', [AnalyticsController::class, 'view'])->defaults('view', 'volume-edges');
     Route::get('/domains/{domain}/analytics/volume/cells', [AnalyticsController::class, 'view'])->defaults('view', 'volume-cells');
