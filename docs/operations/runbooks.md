@@ -226,6 +226,14 @@ Every alert links here. To find a runbook from an alert's name, look it up in th
 
 **First action:** Read the scanner log for `freshclam` messages. Scanning continues with the old signatures, so recently published threats pass. Restore outbound HTTPS from the host, then restart the scanner to check at once.
 
+## Update failed or stalled {#update-failed}
+
+**Open:** Admin → Security updates, then the Fleet log on the operator's machine.
+
+**Likely causes:** A host failed its health check during the upgrade, Fleet was interrupted, or Fleet could not reach the control node to report the result.
+
+**First action:** Check the running release with `cdnfoundry-fleet status`. After fixing the cause, run `cdnfoundry-fleet upgrade --request REQUEST_ID` again for a failed request. A request stuck in **Deploying** after a finished upgrade can be closed on the control node with `php artisan cdnf:updates report REQUEST_ID --status=succeeded`. An administrator can dismiss a failed request.
+
 ## Cell rule set differs {#cell-ruleset-differs}
 
 **Open:** Fleet → Service pools, column **Rule set**, then Fleet → Edges → the edge → Cells, column **Rule set**.

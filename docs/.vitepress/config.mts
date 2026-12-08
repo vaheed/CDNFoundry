@@ -172,6 +172,7 @@ const operate = [
       { text: 'Fleet engine and web', link: '/operations/fleet-engine' },
       { text: 'Fleet web guide', link: '/operations/fleet-web' },
       { text: 'Fleet rollouts', link: '/operations/fleet-rollouts' },
+      { text: 'Security updates', link: '/operations/security-updates' },
       { text: 'DNS nodes and the hidden primary', link: '/operations/dns-nodes' },
       { text: 'Edge gateway ingress', link: '/operations/gateway-ingress' },
       { text: 'Bounded cell inventory', link: '/operations/cell-inventory' },

@@ -48,6 +48,7 @@ metrics.
 
 - [Fleet engine, vault, and local web](fleet-engine.md): how Fleet stores state, reaches nodes, and upgrades from
   signed release manifests.
+- [Security updates](security-updates.md): ask for an update in the Admin panel and deploy it with Fleet.
 - [Bounded fleet rollouts](fleet-rollouts.md): upgrade the edge runtime image set in canary waves through the API, with pause, resume, and rollback.
 - [Atomic edge runtime generations](runtime-generations.md): how an edge publishes, validates, recovers, and rolls back its runtime configuration.
 - [Software supply-chain verification](software-supply-chain.md): verify image digests, signatures, SBOMs, provenance, and scans.

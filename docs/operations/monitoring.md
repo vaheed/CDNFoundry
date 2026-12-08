@@ -190,6 +190,8 @@ Prometheus also fires an always-on `Watchdog` alert. Alertmanager repeats it eve
 | `WafScoringFailing` | cells reported requests the managed WAF could not score for 5 minutes. They were inspected inline with unadjusted rules instead. See [the runbook](runbooks.md#waf-scoring-failing). |
 | `UploadScannerUnavailable` | an edge that offers upload scanning has had no working scanner for 5 minutes. See [the runbook](runbooks.md#upload-scanner-unavailable). |
 | `UploadScannerSignaturesStale` | an upload scanner's signatures are more than three days old. See [the runbook](runbooks.md#upload-signatures-stale). |
+| `UpdateDeploymentFailed` | Fleet reported a failed update for 5 minutes. See [the runbook](runbooks.md#update-failed). |
+| `UpdateDeploymentStalled` | an update has been deploying for over four hours. See [the runbook](runbooks.md#update-failed). |
 | `EdgeHeartbeatStale` | a registered edge sent no heartbeat for 3 minutes. DNS still publishes it. |
 | `PoolServingLastPublishedSet` | every endpoint of a pool looks unhealthy, so DNS keeps the last published set |
 | `EdgeIdentityCertificateExpiring` | an edge identity certificate expires within 30 days, which means renewal is failing |

@@ -449,6 +449,7 @@ Return nodes to the previous release and config.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | repeatable; default is the whole fleet |
+| `--request` `REQUEST` | Update request to mark as rolled back; only with a whole-fleet rollback |
 
 ## rotate-secret
 
@@ -570,6 +571,14 @@ Change a host in the plan.
 | `--disabled` | Keep the node in the plan but deploy nothing to it |
 | `--draining` | Mark the node as draining so it receives no new traffic |
 
+## updates
+
+Update requests recorded in the Admin panel.
+
+| Option | Meaning |
+| --- | --- |
+| `--reason` `REASON` | why it is rejected; shown to administrators |
+
 ## upgrade
 
 Show, then apply, a rolling upgrade to a signed release manifest.
@@ -579,6 +588,7 @@ Show, then apply, a rolling upgrade to a signed release manifest.
 | `--manifest` `MANIFEST` | Signed release manifest file (default: Fleet builds it for the release your checkout is on) |
 | `--key-file` `KEY_FILE` | verify with this key instead of the trusted one |
 | `--plan-only` | Show the plan and change nothing |
+| `--request` `REQUEST` | Update request from the Admin panel that this upgrade answers; its outcome is reported back |
 
 ## validate
 
