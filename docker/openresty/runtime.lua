@@ -1389,6 +1389,18 @@ local function score_request(body_limit, off_list)
     }
 end
 
+-- Whether a pass shows that none of these rules added points, so leaving them out cannot change its score. Every rule that
+-- adds points names itself; a full list may have been cut short, so it never counts.
+function M.none_matched(matched, rules)
+    if #matched >= MAX_MATCHED_RULES then return false end
+    local named = {}
+    for _, id in ipairs(matched) do named[id] = true end
+    for _, id in ipairs(rules) do
+        if named[tonumber(id)] then return false end
+    end
+    return true
+end
+
 -- Whether a field of the rules uses the leaked-password flag, so a request is only read when a rule can use the result.
 local function has_field_rule(rules, fields)
     for index, rule in ipairs(rules) do
@@ -3191,16 +3203,21 @@ function M.access()
         if not scoring then ngx.req.set_header("X-CDNF-Internal-WAF-Paranoia", "1") end
         local limit = waf_body_limit(waf_settings)
         -- Categories and rules the domain switched off are removed from the scoring pass. Log-only rules are removed from the
-        -- score that decides, and a second pass without that removal shows whether one of them matched.
+        -- score that decides. A pass with them shows whether one matched; only then is a second pass needed to decide.
         local off = {}
         for _, prefix in ipairs(waf_settings.off_categories or {}) do off[#off + 1] = tostring(prefix) end
         for _, id in ipairs(waf_settings.off_rules or {}) do off[#off + 1] = tostring(id) end
         add_scoped_exclusions(off, waf_settings, method, ngx.var.uri or "/")
-        local detected
+        local detected, scores, failure_outcome
         local log_only = waf_settings.log_only_rules or {}
-        if #log_only > 0 and scoring then detected = score_request(limit, off) end
-        for _, id in ipairs(log_only) do off[#off + 1] = tostring(id) end
-        local scores, failure_outcome = score_request(limit, off)
+        if #log_only > 0 and scoring then
+            detected = score_request(limit, off)
+            if detected and M.none_matched(detected.rule_ids, log_only) then scores = detected end
+        end
+        if not scores then
+            for _, id in ipairs(log_only) do off[#off + 1] = tostring(id) end
+            scores, failure_outcome = score_request(limit, off)
+        end
         if scores and detected and detected.total > scores.total then record_security_event("waf_rule_logged") end
         if scores then
             request.scores = scores

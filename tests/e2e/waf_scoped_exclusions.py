@@ -51,9 +51,14 @@ def main() -> None:
         ]})
         plain = base.host("balanced", True, 1048576, origin_ip)
         plain["domain"], plain["domain_id"] = "plain.waf.test", 96
+        watched = base.host("balanced", True, 1048576, origin_ip)
+        watched["domain"], watched["domain_id"] = "watched.waf.test", 97
+        catalog = json.loads((base.ROOT / "core/resources/contracts/crs-rules.json").read_text())["rules"]
+        watched["waf"].update({"off_categories": [], "off_rules": [], "scoped_exclusions": [],
+                               "log_only_rules": [rule["id"] for rule in catalog if rule["id"] // 1000 == 941]})
         runtime = temporary / "runtime.json"
         runtime.write_text(json.dumps({"schema_version": 1, "sequence": 1, "generation_id": "e2e-scoped-1", "certificates": {},
-                                       "hosts": {"scoped.waf.test": scoped, "plain.waf.test": plain}}))
+                                       "hosts": {"scoped.waf.test": scoped, "plain.waf.test": plain, "watched.waf.test": watched}}))
         runtime.chmod(0o644)
         run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=waf.test",
             "-keyout", str(temporary / "tls.key"), "-out", str(temporary / "tls.crt"))
@@ -98,6 +103,15 @@ def main() -> None:
             expect(403, "/import", "a prefix that ends in a slash needs the slash", method="POST", data=f"id={SQLI}")
             expect(403, f"/import/data", "XSS is not in the excluded category", method="POST", data=f"q={XSS}")
 
+            # Log-only rules are recorded and never decide. A request they did not match is decided by the one pass.
+            for status, target, label in ((ALLOWED, "/clean?q=hello", "clean"), (403, f"/sqli?id={SQLI}", "a blocking rule alone"),
+                                          (ALLOWED, f"/xss?q={XSS}", "a log-only rule alone"), (403, f"/both?q={XSS}&id={SQLI}", "both")):
+                got = curl(ip, "watched.waf.test", target)
+                assert got == status, ("log only: " + label, got)
+            report = run("docker", "exec", CELL, "wget", "-qO-", "--header", "X-Edge-Status-Token: e2e", "http://127.0.0.1:9080/passive-failures").stdout
+            logged = sum(event["count"] for event in json.loads(report)["security"] if event["domain_id"] == 97 and event["reason_code"] == "waf_rule_logged")
+            assert logged == 2, f"expected the two requests that matched a log-only rule, got {logged}"
+
             # What was decided is in the cell's own log: the excluded request was inspected and passed, the others were blocked.
             time.sleep(3)
             logs = run("docker", "logs", CELL).stdout + run("docker", "logs", CELL).stderr
@@ -108,7 +122,7 @@ def main() -> None:
             assert blocked and all(row["waf_action"] == "block" and row["waf_rule_id"] != 949110 for row in blocked), blocked[:2]
         finally:
             run("docker", "rm", "-f", CELL, ORIGIN, check=False)
-    print("e2e managed WAF scoped exclusion qualification passed")
+    print("e2e managed WAF scoped exclusion and log-only qualification passed")
 
 
 if __name__ == "__main__":
