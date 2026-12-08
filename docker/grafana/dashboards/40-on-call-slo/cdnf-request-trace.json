@@ -248,13 +248,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No request selected"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No request selected",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -330,13 +330,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No request selected"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No request selected",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -412,13 +412,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No request selected"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No request selected",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -486,13 +486,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No request selected"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No request selected",
           "thresholds": {
             "mode": "absolute",
             "steps": [

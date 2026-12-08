@@ -316,13 +316,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No standby"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No standby",
           "thresholds": {
             "mode": "absolute",
             "steps": [

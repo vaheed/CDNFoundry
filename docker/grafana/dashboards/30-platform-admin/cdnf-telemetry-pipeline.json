@@ -667,13 +667,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No drops"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No drops",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -757,13 +757,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No errors"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No errors",
           "thresholds": {
             "mode": "absolute",
             "steps": [
