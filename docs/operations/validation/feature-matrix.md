@@ -17,7 +17,6 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `cdnf:reports:build` | `BuildReport.php` | `ReportsTest.php` |
 | `cdnf:scheduler:check` | `CheckSchedulerLiveness.php` | **none** |
 | `cdnf:usage:compact` | `CompactUsageRollups.php` | `DataRetentionTest.php`, `UsageAccountingTest.php` |
-| `cache_admission.py` | Real-cell qualification of the cache admission limits: what spends the budget, which limit applies and what bypasses count toward. |
 | `cdnf:edge:complete-placement-drains` | `CompleteEdgePlacementDrains.php` | `EdgeProxyTest.php`, `MultiCellPlacementTest.php`, `edge_distribution.py` |
 | `cdnf:control:fingerprints` | `ControlFingerprints.php` | `ControlPlaneHighAvailabilityTest.php` |
 | `cdnf:control:guard` | `ControlGuard.php` | `ControlPlaneHighAvailabilityTest.php`, `control_ha.py` |
@@ -125,6 +124,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `backup_repository_init.py` | The control backup must create its restic repository on first use and must never touch an existing one it cannot open. |
 | `backup_restore.py` | Real operations, encrypted backup, and isolated restore qualification. |
 | `backup_retention.py` | Qualify Restic retention and integrity checks on a disposable S3-compatible store. |
+| `cache_admission.py` | Real-cell qualification of the cache admission limits: what spends the budget, which limit applies and what bypasses count toward. |
 | `caddy_ingress.py` | Qualify the released Caddy binary with production configs and real TLS/proxy I/O. |
 | `cell_generation_reload.py` | A cell decodes its runtime state only when the agent's stamp changes, and its workers follow the CPU limit. |
 | `cell_inventory.py` | Real-runtime qualification for the bounded eight-slot edge inventory. |
