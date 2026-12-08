@@ -54,6 +54,7 @@ CDNFoundry treats any edit made there as drift.
 | `cell-01` through `cell-08` | Fixed-name, resource-limited OpenResty slots. The control plane assigns each slot to a pool |
 | `edge-gateway` | Listens on the service addresses on the host network. Routes by destination, Host, and SNI to the assigned cells |
 | `mmdb-updater` | Downloads, validates, and activates the GeoIP database in one step |
+| `upload-scanner` | Optional ClamAV daemon, one per edge host, reached by cells through a Unix socket and never published. While it is down, Block mode refuses uploads and Observe forwards them; other traffic is not affected |
 | `edge-gateway-state-init` | One-shot job that prepares the gateway's state volume before `edge-gateway` starts |
 | `origin-probe` | Optional worker (the edge-agent image with `--origin-probe-worker`) that runs the platform's active origin checks. It shares a Unix socket with `edge-agent`, joins only `egress`, and never uses serving cells or their headroom |
 

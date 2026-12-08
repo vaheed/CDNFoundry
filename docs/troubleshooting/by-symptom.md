@@ -88,6 +88,18 @@ Details: [TLS and cache](tls-and-cache.md#https-serves-the-bootstrap-certificate
 **Fix:** correct the origin address or its TLS settings, then test again.
 Details: [Edge and origin](edge-and-origin.md#origin-test-fails).
 
+## An upload is refused
+
+The site answers `403`, `415` or `503` to a file upload on a domain that uses upload scanning.
+
+1. Open the domain's security logs and read the reason: `upload_blocked`, `upload_unsupported` or
+   `upload_scan_unavailable`.
+2. For `503`, check **Upload scanner** on the edge in the Admin panel.
+3. For `415`, check whether the client compresses the request or sends one file in several parts.
+
+**Fix:** switch the domain to Observe while you find out why, or change the path's settings.
+Details: [Upload scanning](../guides/upload-scanning.md#refusals).
+
 ## A change does not show up
 
 For a redirect, rewrite, header, or cache-rule change, also check the domain's

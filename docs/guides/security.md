@@ -37,6 +37,9 @@ flowchart TD
 | Incident controls | Explicit actions for a domain, pool, cell, or edge |
 
 For application attack detection, see [Managed WAF](managed-waf.md).
+To check uploaded files before they reach your server, see [Upload scanning](upload-scanning.md). Newer rules and scanner
+versions arrive through [Security updates](../operations/security-updates.md). What these features do not cover is listed in
+[Security limitations](../operations/security-limitations.md).
 For redirects, origin URL rewrites, header changes, and cache overrides, use
 [Request rules](request-rules.md). Those run after security and cannot bypass
 a block or challenge. The diagram shows the normal path; any earlier rejection

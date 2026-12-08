@@ -20,6 +20,9 @@ single source of truth; `make version-check` enforces it.
 - The assistant can report platform-wide traffic, error and latency totals.
 - Edge events record the rule set and engine that judged a request and the upload verdict, reason and scanner. Security
   logs, log push and the WAF dashboard show them.
+- The Security updates page and API list what an update image has to satisfy and the commit or digest of each upstream
+  release.
+- Images that compile third-party code carry its license texts, and `NOTICE` lists the components.
 
 ### Changed
 

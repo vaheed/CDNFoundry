@@ -76,6 +76,15 @@ Without Fleet, follow the upgrade steps in [manual Docker Compose deployment](ma
 </template>
 </DocTabs>
 
+## From 2.4 to the next release {#from-2-4}
+
+- **Database:** Laravel migrations add upload scanning settings, update requests and upstream release records. One
+  ClickHouse migration adds inspection fields to edge events; run it with telemetry, as in [Order](#order). All only add.
+- **Nothing turns on by itself.** The upload scanner starts only after you enable it, and no domain scans uploads until
+  someone chooses a mode. See [Upload scanning](../guides/upload-scanning.md#prepare).
+- **Component updates do not carry over:** a platform upgrade runs the images that release ships, even if a newer WAF or
+  scanner image was deployed before it. See [Security updates](../operations/security-updates.md).
+
 ## Check it worked
 
 - `/api/health` and `/api/ready` on the control host answer.
