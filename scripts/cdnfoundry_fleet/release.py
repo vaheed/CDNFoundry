@@ -122,6 +122,9 @@ def component_manifest(root: Path, current: dict[str, Any], component: str, imag
             manifest["roles"][role]["images"] = sorted([*manifest["roles"][role]["images"], repository])
     if all(current.get("images", {}).get(name) == digest for name, digest in manifest["images"].items()):
         raise ValidationError(f"The fleet already runs this {component} image")
+    # Signed with the rest: which part this is, and what it replaces, so each host can check the new image before using it.
+    manifest["component"] = component
+    manifest["replaces"] = running
     mf.check_shape(manifest)
     return manifest
 

@@ -321,7 +321,14 @@ class FleetEngine:
         Renderer(self.repo_root, self.store, self.output_dir, origin_probe_allowed=origin_probe_allowed).render(state)
         return {n: (before[n], bundle_digest(self.output_dir / n)) for n in state["nodes"] if state["nodes"][n].get("enabled", True)}
 
-    def _engine(self, state: dict[str, Any], plan_nodes: dict[str, dict[str, Any]] | None = None, *, mixed_versions_ok: bool = True) -> actions.Engine:
+    def _preflight(self, state: dict[str, Any], node: str, manifest: dict[str, Any]) -> tuple[bool, str]:
+        from . import components
+
+        target = self.targets(state)[node]
+        return components.preflight(lambda command: self.transport.run(target, command, timeout=actions.LONG_STEP_SECONDS), manifest, components.catalogue_rules(self.repo_root))
+
+    def _engine(self, state: dict[str, Any], plan_nodes: dict[str, dict[str, Any]] | None = None, *, mixed_versions_ok: bool = True,
+                archives: list[Path] | None = None) -> actions.Engine:
         targets = self.targets(state)
         journal = actions.Journal(self.work / "journal" / "current.json")
         services = {}
@@ -336,6 +343,7 @@ class FleetEngine:
             gate=lambda n: self._gate_and_record(n, lambda: gate_with_retry(lambda: node_gate(self.transport, targets[n], state["nodes"][n], state), report=self._report_gate)),
             switchover=self._switchover,
             mixed_versions_ok=mixed_versions_ok, services=services, provision=self._provision, progress=self.progress,
+            preflight=lambda n, m: self._preflight(state, n, m), archives=archives,
             verify=lambda n: gate_with_retry(lambda: node_gate(self.transport, targets[n], state["nodes"][n], state), report=self._report_gate),
         )
         built.prepared = self._prepared
@@ -680,16 +688,33 @@ class FleetEngine:
         self.events.append({"kind": "set-release", "release": manifest["release"]})
         return manifest
 
-    def upgrade_plan(self, document: dict[str, Any] | None = None, *, key_pem: str | None = None) -> tuple[actions.Plan, dict[str, Any], mf.Diff]:
+    def held_canary(self) -> dict[str, str] | None:
+        """The host that alone runs an unfinished component update, and the digest of that update's manifest."""
+        path = self._release_file("canary.json")
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def upgrade_plan(self, document: dict[str, Any] | None = None, *, key_pem: str | None = None, canary: str | None = None,
+                     archives: list[Path] | None = None) -> tuple[actions.Plan, dict[str, Any], mf.Diff]:
         manifest = self.verify_release(document or self.automatic_release(), key_pem=key_pem)
         state = self.state()
         current = self.release_manifest()
         ha_standby = (state.get("ha") or {}).get("standby")
-        return actions.plan_upgrade(state["nodes"], current, manifest, ha_standby=ha_standby), manifest, mf.diff(current, manifest)
+        held = self.held_canary()
+        if held and held["manifest"] != hashlib.sha256(mf.canonical(manifest)).hexdigest():
+            raise ValidationError(f"{held['node']} runs a canary that is not finished. Run that update again to promote it, or abandon it with rollback --canary")
+        if canary and not manifest.get("component"):
+            raise ValidationError("--canary applies to a component update; a platform upgrade already goes one host at a time")
+        for archive in archives or []:
+            if not archive.is_file():
+                raise ValidationError(f"{archive} is not a file")
+        # A promotion keeps the canary's place in the order, so the finished steps are recognised.
+        plan = actions.plan_upgrade(state["nodes"], current, manifest, ha_standby=ha_standby, canary=canary or (held or {}).get("node"), imports=bool(archives))
+        return plan, manifest, mf.diff(current, manifest)
 
-    def upgrade(self, document: dict[str, Any] | None = None, *, key_pem: str | None = None, log: Callable[[str], None] | None = None) -> actions.Outcome:
+    def upgrade(self, document: dict[str, Any] | None = None, *, key_pem: str | None = None, log: Callable[[str], None] | None = None,
+                canary: str | None = None, archives: list[Path] | None = None) -> actions.Outcome:
         document = document or self.automatic_release()
-        plan, manifest, _diff = self.upgrade_plan(document, key_pem=key_pem)
+        plan, manifest, _diff = self.upgrade_plan(document, key_pem=key_pem, canary=canary, archives=archives)
         state = self.state()
         self._missing_access(state, [s.node for s in plan.steps])
         candidate = copy.deepcopy(state)
@@ -707,8 +732,14 @@ class FleetEngine:
         self.store.validate(candidate, require_secrets=False)
         self.store._write(candidate)
         self._render(candidate, origin_probe_allowed=origin_probe_allowed)
-        outcome = self._engine(candidate, mixed_versions_ok=bool(manifest.get("mixed_versions_ok", True))).apply(plan, manifest, log=log or self.say)
-        if outcome.ok:
+        built = self._engine(candidate, mixed_versions_ok=bool(manifest.get("mixed_versions_ok", True)), archives=archives)
+        outcome = built.apply(plan, manifest, log=log or self.say, hold_after=canary)
+        if outcome.held:
+            # Only the canary changed. The recorded release stays as it was until the update is promoted.
+            self.store._write(state)
+            self._release_file("canary.json").parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            atomic_json(self._release_file("canary.json"), {"node": canary, "manifest": hashlib.sha256(mf.canonical(manifest)).hexdigest()}, 0o600)
+        elif outcome.ok:
             current = self.release_manifest()
             releases = self.work / RELEASES
             releases.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -716,6 +747,7 @@ class FleetEngine:
                 atomic_json(releases / "previous.json", current, 0o600)
             atomic_json(releases / "current.json", manifest, 0o600)
             (self.work / "journal" / "current.json").unlink(missing_ok=True)
+            self._release_file("canary.json").unlink(missing_ok=True)
         elif manifest["release"] == old_release:
             # A failed component update leaves the recorded images as they were.
             self.store._write(state)
@@ -729,7 +761,22 @@ class FleetEngine:
             self.store._write(reverted)
         return outcome
 
+    def abandon_canary(self, *, log: Callable[[str], None] | None = None) -> list[str]:
+        """Return the one host a held update changed to what the rest of the fleet runs."""
+        held = self.held_canary()
+        if not held:
+            raise ValidationError("No canary is held")
+        state = self.state()
+        self._missing_access(state, [held["node"]])
+        rolled = self._engine(state)._rollback([held["node"]], [], log or self.say)
+        if rolled == [held["node"]]:
+            self._release_file("canary.json").unlink(missing_ok=True)
+            (self.work / "journal" / "current.json").unlink(missing_ok=True)
+        return rolled
+
     def rollback(self, scope: list[str] | None = None, *, log: Callable[[str], None] | None = None) -> list[str]:
+        if self.held_canary():
+            raise ValidationError("A canary is held; promote it, or abandon it with rollback --canary")
         current, previous = self.release_manifest(), self.release_manifest("previous")
         if not current or not previous:
             raise ValidationError("There is no previous release to return to")
@@ -930,15 +977,15 @@ class ControlActions:
         return rows
 
     def report_update(self, request: str, status: str, *, release: str | None = None, manifest: str | None = None, detail: str | None = None,
-                      ruleset: str | None = None) -> None:
-        options = {"status": status, "release": release, "manifest": manifest, "detail": detail, "ruleset": ruleset}
+                      ruleset: str | None = None, image: str | None = None, hosts: str | None = None) -> None:
+        options = {"status": status, "release": release, "manifest": manifest, "detail": detail, "ruleset": ruleset, "image": image, "hosts": hosts}
         given = " ".join(f"--{name}={shlex.quote(value)}" for name, value in options.items() if value)
         self._updates(f"report {shlex.quote(request)} {given}")
 
-    def _report_outcome(self, request: str, status: str, detail: str | None = None, *, ruleset: str | None = None) -> None:
+    def _report_outcome(self, request: str, status: str, detail: str | None = None, *, ruleset: str | None = None, hosts: str | None = None) -> None:
         """A report that cannot be delivered never changes what happened to the fleet; the operator is told instead."""
         try:
-            self.report_update(request, status, detail=detail, ruleset=ruleset)
+            self.report_update(request, status, detail=detail, ruleset=ruleset, hosts=hosts)
         except FleetError as exc:
             self.e.say(f"The panel was not told that request {request} is {status}: {exc}")
 
@@ -961,27 +1008,54 @@ class ControlActions:
             return None
         return json.dumps({key: versions[key] for key in ("crs", "modsecurity")}) if result.ok and {"crs", "modsecurity"} <= set(versions) else None
 
-    def upgrade_for_request(self, request: str, document: dict[str, Any], *, key_pem: str | None = None) -> actions.Outcome:
-        plan, manifest, _diff = self.e.upgrade_plan(document, key_pem=key_pem)
-        # Reported before anything changes, so an unknown or already finished request stops the upgrade here.
-        self.report_update(request, "deploying", release=manifest["release"], manifest=hashlib.sha256(mf.canonical(manifest)).hexdigest())
+    @staticmethod
+    def host_results(plan: actions.Plan, outcome: actions.Outcome) -> str:
+        """What each host the update touches ended on, as reported by its own health gate."""
+        hosts = {}
+        for node in dict.fromkeys(step.node for step in plan.steps):
+            if node in outcome.rolled_back:
+                hosts[node] = "rolled_back"
+            elif (outcome.failed or "").split(":", 1)[0] == node:
+                hosts[node] = "failed"
+            else:
+                hosts[node] = "updated" if f"{node}:gate" in outcome.done else "unchanged"
+        return json.dumps(hosts)
+
+    def upgrade_for_request(self, request: str, document: dict[str, Any], *, key_pem: str | None = None, canary: str | None = None,
+                            archives: list[Path] | None = None) -> actions.Outcome:
+        from . import release as rel
+
+        held = self.e.held_canary()
+        plan, manifest, _diff = self.e.upgrade_plan(document, key_pem=key_pem, canary=canary, archives=archives)
+        # Reported before anything changes, so an unknown or already finished request stops the upgrade here. A promoted canary is already deploying.
+        if not held:
+            image = manifest.get("env_images", {}).get(rel.COMPONENT_IMAGES.get(manifest.get("component", ""), ""))
+            self.report_update(request, "deploying", release=manifest["release"], manifest=hashlib.sha256(mf.canonical(manifest)).hexdigest(), image=image)
         if not plan.steps:
             self._report_outcome(request, "succeeded", "Every host already runs this release")
             return actions.Outcome(True, [])
         try:
-            outcome = self.e.upgrade(document, key_pem=key_pem)
+            outcome = self.e.upgrade(document, key_pem=key_pem, canary=canary, archives=archives)
         except BaseException:
             self._report_outcome(request, "failed", "Fleet stopped before the upgrade finished; see its log")
             raise
+        hosts = self.host_results(plan, outcome)
+        if outcome.held:
+            self._report_outcome(request, "deploying", f"Canary on {canary}; waiting for the operator to promote it", hosts=hosts)
+            return outcome
         image = manifest.get("env_images", {}).get("CDNF_EDGE_RUNTIME_IMAGE")
         ruleset = self._ruleset_of(image) if outcome.ok and image else None
-        self._report_outcome(request, "succeeded" if outcome.ok else "failed", None if outcome.ok else f"{outcome.failed or 'The upgrade'} failed; see the Fleet log", ruleset=ruleset)
+        self._report_outcome(request, "succeeded" if outcome.ok else "failed", None if outcome.ok else f"{outcome.failed or 'The upgrade'} failed; see the Fleet log",
+                             ruleset=ruleset, hosts=hosts)
         return outcome
 
-    def rollback_for_request(self, request: str) -> list[str]:
-        rolled = self.e.rollback(None)
-        self._report_outcome(request, "rolled_back")
+    def rollback_for_request(self, request: str, *, canary: bool = False) -> list[str]:
+        rolled = self.e.abandon_canary() if canary else self.e.rollback(None)
+        self._report_outcome(request, "rolled_back", hosts=json.dumps({node: "rolled_back" for node in rolled}))
         return rolled
+
+    def report_upstream(self, releases: list[dict[str, Any]]) -> None:
+        self._updates(f"available --data={shlex.quote(json.dumps(releases))}")
 
     def backup_now(self) -> str:
         state = self.e.state()

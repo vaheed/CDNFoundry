@@ -43,13 +43,13 @@ def prepared(tmp_path: Path, transport: Panel, outcome: actions.Outcome | BaseEx
         plan.steps.append(actions.Step("control-1:prepull", "control-1", "prepull"))
     upgraded = []
 
-    def upgrade(document, key_pem=None, log=None):
+    def upgrade(document, key_pem=None, log=None, canary=None, archives=None):
         upgraded.append(document)
         if isinstance(outcome, BaseException):
             raise outcome
         return outcome
 
-    fleet.upgrade_plan = lambda document, key_pem=None: (plan, MANIFEST, None)  # type: ignore[method-assign]
+    fleet.upgrade_plan = lambda document, key_pem=None, canary=None, archives=None: (plan, MANIFEST, None)  # type: ignore[method-assign]
     fleet.upgrade = upgrade  # type: ignore[method-assign]
     return ControlActions(fleet), upgraded
 
@@ -154,7 +154,7 @@ def test_a_successful_waf_update_reports_the_rule_commits_of_the_new_image(tmp_p
 
     transport = Edge()
     control, _upgraded = prepared(tmp_path, transport, actions.Outcome(True, []))
-    control.e.upgrade_plan = lambda document, key_pem=None: (  # type: ignore[method-assign]
+    control.e.upgrade_plan = lambda document, key_pem=None, canary=None, archives=None: (  # type: ignore[method-assign]
         actions.Plan("upgrade", "v2.5.0", steps=[actions.Step("edge-1:prepull", "edge-1", "prepull")]),
         {"release": "v2.5.0", "images": {}, "env_images": {"CDNF_EDGE_RUNTIME_IMAGE": "ghcr.io/vaheed/cdnfoundry-edge-runtime@sha256:" + "2" * 64}}, None)
     control._ruleset_of = lambda image: '{"crs": "abc"}'  # type: ignore[method-assign]
@@ -168,7 +168,7 @@ class Applier:
     def __init__(self, outcome: actions.Outcome) -> None:
         self.outcome, self.plans, self.rolled_back = outcome, [], []
 
-    def apply(self, plan, manifest, log=None):
+    def apply(self, plan, manifest, log=None, hold_after=None):
         self.plans.append(plan)
         return self.outcome
 
@@ -240,3 +240,37 @@ def test_a_component_rollback_returns_only_the_hosts_the_update_changed(tmp_path
     assert fleet.rollback() == ["edge-1"] and applier.rolled_back == ["edge-1"]
     assert fleet.release_manifest() == current
     assert fleet.state()["nodes"]["edge-1"]["extra_env"] == current["env_images"]
+
+
+def test_a_held_canary_changes_one_host_then_is_promoted(tmp_path: Path) -> None:
+    fleet, current, applier = with_edge(tmp_path, actions.Outcome(False, ["edge-1:gate"], held=True))
+    document = fleet.component_release("upload_scanner", SCANNER)
+    before = fleet.state()
+    assert fleet.upgrade(document, canary="edge-1").held
+    assert fleet.state()["nodes"] == before["nodes"] and fleet.release_manifest() == current
+    assert fleet.held_canary()["node"] == "edge-1"
+    # Nothing else may replace or roll back the fleet while one host differs from the rest.
+    with pytest.raises(ValidationError, match="canary that is not finished"):
+        fleet.upgrade(fleet.component_release("upload_scanner", f"clamav/clamav@sha256:{'5' * 64}"))
+    with pytest.raises(ValidationError, match="rollback --canary"):
+        fleet.rollback()
+
+    applier.outcome = actions.Outcome(True, [])
+    assert fleet.upgrade(document).ok
+    assert fleet.held_canary() is None
+    assert fleet.state()["nodes"]["edge-1"]["extra_env"]["CDNF_UPLOAD_SCANNER_IMAGE"] == SCANNER
+
+
+def test_an_abandoned_canary_returns_only_that_host(tmp_path: Path) -> None:
+    fleet, current, applier = with_edge(tmp_path, actions.Outcome(False, ["edge-1:gate"], held=True))
+    fleet.upgrade(fleet.component_release("upload_scanner", SCANNER), canary="edge-1")
+    assert fleet.abandon_canary() == ["edge-1"] and applier.rolled_back == ["edge-1"]
+    assert fleet.held_canary() is None and fleet.release_manifest() == current
+    with pytest.raises(ValidationError, match="No canary"):
+        fleet.abandon_canary()
+
+
+def test_each_host_of_a_partial_rollout_is_reported_as_it_ended() -> None:
+    plan = actions.Plan("upgrade", "v2.5.0", steps=[actions.Step(f"{n}:gate", n, "gate") for n in ("a", "b", "c", "d")])
+    outcome = actions.Outcome(False, ["a:gate"], "b:gate", "unhealthy", ["b"])
+    assert json.loads(ControlActions.host_results(plan, outcome)) == {"a": "updated", "b": "rolled_back", "c": "unchanged", "d": "unchanged"}

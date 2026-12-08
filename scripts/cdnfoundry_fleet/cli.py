@@ -298,8 +298,10 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--request", help="Update request from the Admin panel that this upgrade answers; its outcome is reported back. Needs --image")
     up.add_argument("--component", choices=["managed_waf", "upload_scanner"], help="Update only this component of the running release. Needs --image")
     up.add_argument("--image", help="Digest-pinned image of the component to update (repository@sha256:...)")
+    up.add_argument("--canary", help="Update only this edge host and stop; run the same command without --canary to promote the update")
+    up.add_argument("--image-archive", action="append", help="`docker save` archive to load on hosts that cannot reach a registry; repeatable")
     updates = sub.add_parser("updates", parents=[command_common], help="update requests recorded in the Admin panel")
-    updates.add_argument("action", nargs="?", choices=["list", "reject"], default="list")
+    updates.add_argument("action", nargs="?", choices=["list", "reject", "check"], default="list")
     updates.add_argument("request", nargs="?", help="request to reject")
     updates.add_argument("--reason", help="why it is rejected; shown to administrators")
     cfg = sub.add_parser("apply-config", parents=[command_common], help="deploy re-rendered configs to the nodes whose bundle changed")
@@ -308,6 +310,7 @@ def parser() -> argparse.ArgumentParser:
     rb = sub.add_parser("rollback", parents=[command_common], help="return nodes to the previous release and config")
     rb.add_argument("--node", action="append", help="repeatable; default is the whole fleet")
     rb.add_argument("--request", help="Update request to mark as rolled back; only with a whole-fleet rollback")
+    rb.add_argument("--canary", action="store_true", help="Abandon a held canary update: return only that host")
     recovery = sub.add_parser("recover", parents=[command_common], help="restore boot material and start existing release containers; deploys no images or configs")
     recovery.add_argument("--node", action="append", help="repeatable; default is every enabled node")
     sec = sub.add_parser("security", parents=[command_common], help="known vulnerabilities in the running release")
@@ -1348,7 +1351,9 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         else:
             document = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if args.manifest else engine.automatic_release()
         key = Path(args.key_file).read_text(encoding="utf-8") if args.key_file else None
-        plan, manifest, diff = engine.upgrade_plan(document, key_pem=key)
+        archives = [Path(name) for name in args.image_archive or []]
+        plan, manifest, diff = engine.upgrade_plan(document, key_pem=key, canary=args.canary, archives=archives)
+        held = engine.held_canary()
         print(f"Profile: {manifest['profile']}; irreversible migration: {'yes' if diff.migrations else 'no'}")
         for name, (old, new) in diff.images.items():
             print(f"  image {name}: {old or 'new'} -> {new or 'removed'}")
@@ -1360,11 +1365,29 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         if args.plan_only or not (plan.steps or args.request):
             return EXIT_OK
         action = f"Update only {component} on release {manifest['release']}" if component else f"Upgrade the fleet to {manifest['release']}"
+        if args.canary:
+            action += f", on {args.canary} only"
+        elif held:
+            action += f", promoting the canary on {held['node']}"
         _confirm(args, action + (f" for update request {args.request}" if args.request else ""))
         if args.request:
-            return outcome(ControlActions(engine).upgrade_for_request(args.request, document, key_pem=key))
-        return outcome(engine.upgrade(document, key_pem=key))
+            result = ControlActions(engine).upgrade_for_request(args.request, document, key_pem=key, canary=args.canary, archives=archives)
+        else:
+            result = engine.upgrade(document, key_pem=key, canary=args.canary, archives=archives)
+        # Stopping after the canary is what was asked for, not a failure.
+        if result.held:
+            print(json.dumps({"ok": True, "held": True, "detail": result.detail}))
+            return EXIT_OK
+        return outcome(result)
     elif args.command == "updates":
+        if args.action == "check":
+            from . import components
+
+            releases = components.upstream_releases()
+            print(json.dumps(releases, indent=2))
+            ControlActions(engine).report_upstream(releases)
+            print("The Admin panel now shows these releases.")
+            return EXIT_OK
         if args.action == "reject":
             if not args.request or not args.reason:
                 raise ValidationError("updates reject needs the request and --reason")
@@ -1388,10 +1411,15 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         _confirm(args, "Restore boot prerequisites and start existing containers on " + (", ".join(args.node) if args.node else "every enabled node"))
         return outcome(engine.recover(args.node))
     elif args.command == "rollback":
-        _confirm(args, "Return " + (", ".join(args.node) if args.node else "the whole fleet") + " to the previous release")
+        if args.canary and args.node:
+            raise ValidationError("--canary returns the held host; leave out --node")
+        _confirm(args, "Abandon the held canary" if args.canary else "Return " + (", ".join(args.node) if args.node else "the whole fleet") + " to the previous release")
         if args.request and args.node:
             raise ValidationError("--request needs a whole-fleet rollback; leave out --node")
-        rolled = ControlActions(engine).rollback_for_request(args.request) if args.request else engine.rollback(args.node)
+        if args.request:
+            rolled = ControlActions(engine).rollback_for_request(args.request, canary=args.canary)
+        else:
+            rolled = engine.abandon_canary() if args.canary else engine.rollback(args.node)
         print(json.dumps({"status": "rolled-back", "nodes": rolled}))
     elif args.command == "security":
         available = json.loads(Path(args.available_manifest).read_text(encoding="utf-8"))["manifest"] if args.available_manifest else None
