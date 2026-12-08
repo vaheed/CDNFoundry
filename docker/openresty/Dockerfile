@@ -38,6 +38,15 @@ RUN git clone https://github.com/owasp-modsecurity/ModSecurity-nginx.git /tmp/Mo
     && make modules
 # The commits the runtime was built from, read from the checkouts themselves, so a cell can report exactly what it runs.
 RUN printf '{"crs":"%s","modsecurity":"%s"}\n' "$(git -C /tmp/coreruleset rev-parse HEAD)" "$(git -C /tmp/ModSecurity rev-parse HEAD)" > /tmp/ruleset-versions.json
+# The license texts of everything compiled or copied from source above must ship with the binaries.
+RUN mkdir /tmp/licenses && cd /tmp \
+    && cp ngx_brotli/LICENSE licenses/ngx_brotli.LICENSE \
+    && cp ngx_brotli/deps/brotli/LICENSE licenses/brotli.LICENSE \
+    && cp ModSecurity/LICENSE licenses/ModSecurity.LICENSE \
+    && cp ModSecurity/others/libinjection/COPYING licenses/libinjection.COPYING \
+    && cp ModSecurity/others/mbedtls/LICENSE licenses/mbedtls.LICENSE \
+    && cp ModSecurity-nginx/LICENSE licenses/ModSecurity-nginx.LICENSE \
+    && cp coreruleset/LICENSE licenses/coreruleset.LICENSE
 
 FROM openresty/openresty:1.31.1.1-2-alpine@sha256:5f621903212ed7194a6bd31de7a76c1cfbe92e7b7a6fdb0f2b38626e97bd38c4
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
@@ -62,6 +71,8 @@ COPY --from=module-builder /tmp/ModSecurity/unicode.mapping /etc/cdnfoundry/unic
 COPY --from=module-builder /tmp/coreruleset/crs-setup.conf.example /etc/cdnfoundry/crs-setup.conf
 COPY --from=module-builder /tmp/coreruleset/rules /etc/cdnfoundry/crs/rules
 COPY --from=module-builder /tmp/ruleset-versions.json /etc/cdnfoundry/ruleset-versions.json
+COPY --from=module-builder /tmp/licenses /usr/share/licenses/cdnfoundry
+COPY LICENSE NOTICE /usr/share/licenses/cdnfoundry/
 COPY docker/openresty/datasets/common-passwords.txt /tmp/common-passwords.txt
 COPY scripts/ci/build_leaked_passwords.py /tmp/build_leaked_passwords.py
 RUN apk add --no-cache --virtual .dataset-build python3 && python3 /tmp/build_leaked_passwords.py /tmp/common-passwords.txt /etc/cdnfoundry/leaked-passwords.sha256 \
