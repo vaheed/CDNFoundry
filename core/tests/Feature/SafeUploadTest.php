@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\EdgeAgentController;
 use App\Jobs\ReconcileEdgeDomain;
 use App\Models\Domain;
+use App\Models\Edge;
 use App\Models\EdgePool;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -65,6 +68,53 @@ class SafeUploadTest extends TestCase
             ->patchJson("/api/admin/edge-pools/{$pool->id}", ['upload_scan_capable' => false])
             ->assertConflict()->assertJsonPath('code', 'upload_scan_capability_in_use')->assertJsonPath('details.domains', 1);
         $this->assertTrue($pool->refresh()->upload_scan_capable);
+    }
+
+    public function test_the_scanner_report_is_stored_shown_in_metrics_and_malformed_ones_are_dropped(): void
+    {
+        $pool = $this->capableSharedPool();
+        $edge = Edge::query()->create([
+            'name' => 'scan-edge', 'country_code' => 'DE', 'continent_code' => 'EU', 'enabled' => true,
+            'identity_hash' => hash('sha256', 'scanner-identity'), 'active_sequence' => 0,
+        ]);
+        $edge->cells()->create([
+            'slot' => 1, 'edge_pool_id' => $pool->id, 'name' => 'cell-01', 'http_port' => 18081, 'https_port' => 18444, 'status_port' => 19081,
+            'runtime_path' => '/runtime/cell-01.json', 'cache_path' => '/cache/cell-01', 'temporary_path' => '/tmp/cell-01',
+            'resource_limits' => ['memory_bytes' => 536870912], 'status' => 'ready',
+        ]);
+        $this->assertTrue($edge->expectsUploadScanner());
+
+        $report = fn (mixed $scanner) => $this->heartbeat($edge, $scanner);
+        $report(['ready' => true, 'engine' => '1.4.7', 'signatures' => 28203, 'signatures_at' => now()->subDays(2)->timestamp]);
+        $this->assertSame('Ready', $edge->refresh()->uploadScannerLabel());
+        $metrics = $this->metrics();
+        $this->assertStringContainsString('cdnfoundry_upload_scanner_ready{edge="'.$edge->id.'",pop="scan-edge"} 1', $metrics);
+        $this->assertMatchesRegularExpression('/cdnfoundry_upload_scanner_signature_age_seconds\{[^}]+\} 1728\d\d/', $metrics);
+
+        $report(['ready' => 'sometimes']);
+        $this->assertSame('Not reported', $edge->refresh()->uploadScannerLabel());
+        $this->assertStringContainsString('cdnfoundry_upload_scanner_ready{edge="'.$edge->id.'",pop="scan-edge"} 0', $this->metrics());
+
+        $pool->update(['upload_scan_capable' => false]);
+        $this->assertStringNotContainsString('cdnfoundry_upload_scanner_ready{', $this->metrics());
+    }
+
+    private function heartbeat(Edge $edge, mixed $scanner): void
+    {
+        $request = Request::create('/edge/v1/heartbeat', 'POST', [
+            'agent_version' => 'test', 'listener_ready' => true, 'active_sequence' => 0,
+            'cells' => [['name' => 'cell-01', 'status' => 'ready', 'capacity' => ['assigned_domain_count' => 0]]],
+            'upload_scanner' => $scanner,
+        ]);
+        $request->attributes->set('edge', $edge->refresh());
+        app(EdgeAgentController::class)->heartbeat($request);
+    }
+
+    private function metrics(): string
+    {
+        config()->set('services.metrics.token', 'scanner-metrics');
+
+        return (string) $this->withToken('scanner-metrics')->get('/metrics')->assertOk()->getContent();
     }
 
     private function capableSharedPool(): EdgePool

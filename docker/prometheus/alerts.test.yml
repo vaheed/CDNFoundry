@@ -461,3 +461,41 @@ tests:
         summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
         runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
         dashboard_url: /d/cdnf-telemetry-pipeline
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_upload_scanner_ready{edge="e1",pop="fra"}
+    values: 0+0x40
+  - series: cdnfoundry_upload_scanner_signature_age_seconds{edge="e2",pop="ams"}
+    values: 345600+0x40
+  - series: cdnfoundry_upload_scanner_signature_age_seconds{edge="e3",pop="sin"}
+    values: 86400+0x40
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: UploadScannerUnavailable
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: UploadScannerUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        edge: e1
+        pop: fra
+        team: noc
+        dashboard: cdnf-security-overview
+      exp_annotations:
+        summary: An edge that offers upload scanning has no working scanner, so protected uploads are refused
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-scanner-unavailable
+        dashboard_url: /d/cdnf-security-overview
+  - eval_time: 35m
+    alertname: UploadScannerSignaturesStale
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        edge: e2
+        pop: ams
+        team: noc
+        dashboard: cdnf-security-overview
+      exp_annotations:
+        summary: An upload scanner has used the same virus signatures for over three days, so its updates are failing
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
+        dashboard_url: /d/cdnf-security-overview
