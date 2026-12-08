@@ -49,9 +49,9 @@ and security settings remain functional.
 
 - [ ] Preserve the Apache 2.0 license of CDNFoundry and applicable third-party copyright, license, notice and source-distribution obligations.
 - [ ] Audit actual pinned dependencies, signatures, images and their redistribution rights. Do not assume a repository license covers every downloadable component.
-- [ ] Require no paid subscription, external account, SaaS management service, vendor API key or mandatory runtime cloud connection.
-- [ ] Keep all serving and file scanning self-hosted and CPU-only. Optional public update downloads must never be a serving dependency.
-- [ ] Keep Coraza out of scope. Do not introduce a second panel, backend, general plugin runtime or new infrastructure stack unrelated to this programme.
+- [x] Require no paid subscription, external account, SaaS management service, vendor API key or mandatory runtime cloud connection.
+- [x] Keep all serving and file scanning self-hosted and CPU-only. Optional public update downloads must never be a serving dependency.
+- [x] Keep Coraza out of scope. Do not introduce a second panel, backend, general plugin runtime or new infrastructure stack unrelated to this programme.
 
 ## Stage 1: Managed WAF baseline and security contract
 
@@ -177,13 +177,23 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 
 - [ ] Extend the existing Filament admin and domain panels, API, authorization policies and service-pool capabilities. Read the required UI skills before frontend work; use the existing design system, translations and accessibility requirements.
 - [ ] Expose protection, SafeUpload and update settings with consistent validation, previews, stable error codes, idempotency, signed revisions and audited operations. Only administrators can approve platform updates or change engine availability; domain users manage only authorized domains and offered capabilities.
-- [ ] Reuse existing native firewall, rate limiting, browser challenges, reputation, incident actions and platform rulesets. Do not duplicate them.
+- [x] Reuse existing native firewall, rate limiting, browser challenges, reputation, incident actions and platform rulesets. Do not duplicate them.
 - [ ] Integrate bounded, redacted security events into Vector, ClickHouse, Grafana, alerts, notifications and log push using existing schemas or additive migrations. Distinguish engine, version, verdict, failure reason and coverage without leaking sensitive request content.
 - [ ] Keep PostgreSQL for minimal desired state, operational summaries and bounded accounting only; ClickHouse remains the source of truth for detailed telemetry. Serving must not depend on analytics availability.
-- [ ] Keep all added services private with least privilege, resource limits, health checks, restart policy, mandatory dependencies only when enabled, and tested last-known-good behavior.
+- [x] Keep all added services private with least privilege, resource limits, health checks, restart policy, mandatory dependencies only when enabled, and tested last-known-good behavior.
 - [ ] Maintain capability-aware placement and readiness so domains requiring an engine cannot land on unqualified cells. A disabled optional feature must not increase ordinary request cost materially.
 - [ ] Update hardware sizing from measured memory/CPU overhead including multi-domain workloads, per-cell concurrency and upload scans. Do not claim unmeasured capacity.
-- [ ] Keep public security responses branded generically; no internal engine names, CDNF diagnostics, rule details or sensitive data.
+- [x] Keep public security responses branded generically; no internal engine names, CDNF diagnostics, rule details or sensitive data.
+
+### Stage 4 checkpoint
+
+- **Checked on 8 December 2026:** a managed WAF refusal returns the neutral page or short JSON with a reference and names no
+  engine or rule. The upload scanner is private, hardened, limited, health-checked and starts only when enabled. Upload
+  scanning and security updates reuse the existing firewall, placement, alerts and panels.
+- **Sizing:** the scanner's measured memory and latency are in
+  [Hardware requirements](operations/hardware-requirements.md). Multi-domain and concurrent-upload cost is not measured.
+- **Open:** the settings review across API and panel, a review of security events from cell to dashboards, the cost of the
+  disabled features per request, and the gate record.
 
 ### Completion gate {#stage-4-completion-gate}
 

@@ -68,6 +68,7 @@ A cache MISS to a local origin is about 780 per CPU, and a 4 KB POST with the ba
 - **Idle cell memory:** about 92 MiB with no domains, and a cell is ready about 2.3 seconds after it starts (measured 2026-11-21; it was 211 MiB and 7 seconds before).
 - **Domains:** 601 domains deployed at about 1.5 per second. The edge agent needs about 19 KB of memory per domain and a cell about 35 KB per domain per worker. Raise the agent's 256 MiB limit above about 10,000 domains per host, and give cells 2 GB with 4 workers at that scale (estimate).
 - **Swap:** none on edge hosts.
+- **Upload scanner (optional):** one per edge host. Add about 2 GiB of memory (1.9 GiB at its peak, while signatures reload) and its 1 CPU limit to the host. Scanning added 45 ms to the 95th percentile of a 1 MiB upload, one at a time, on a development host; see [measured cost](../guides/upload-scanning.md#cost). The calculator does not include it.
 
 ## DNS host
 
