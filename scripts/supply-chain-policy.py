@@ -132,6 +132,10 @@ def validate_compose_images(document: dict) -> None:
         if variable and variable[1] in components:
             # Supplied deployment references are checked by generated validate.sh.
             continue
+        # A component Fleet updates on its own names its pinned upstream image as the default.
+        component = re.fullmatch(r'\$\{CDNF_UPLOAD_SCANNER_IMAGE:-([^}]+)\}', str(reference))
+        if component:
+            reference = component[1]
         if not re.fullmatch(r'[^\s$@]+@sha256:[0-9a-f]{64}', str(reference)):
             raise ValueError(f'Production Compose service {name} has a mutable image')
 
