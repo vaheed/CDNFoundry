@@ -113,7 +113,7 @@ as a starting point, then measure your own workload.
 
 Fleet web is a local page that installs and manages your hosts. It runs on your own
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
-(Python 3.12 or higher is recommended).
+(Python 3.10 to 3.13; 3.12 or 3.13 is recommended).
 
 ![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
 
