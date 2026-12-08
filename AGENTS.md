@@ -35,10 +35,10 @@ Use descriptive production names. Never put roadmap phase numbers, `V2`, `New`, 
 
 The owner admitted the [roadmap](docs/roadmap.md) security programme. These rules extend or narrow the rest of this file only for that programme; each capability is optional, disabled by default, and ships disabled until its roadmap gate passes.
 
-- Learned security state is the one runtime state that PostgreSQL cannot rebuild. Before any is stored, document its size bounds, backup, retention, restore, and deletion, and delete it with its domain.
-- Two private services are admitted by name: a learning synchronization service and a local ClamAV scanner. Neither is a second backend or panel, neither is public, and neither adds a default per-domain process.
-- Per-domain learning and security policy stay data-driven. Reloads are coalesced; one domain change never causes its own reload or server block.
-- Bounded, CPU-only inference on edge cells is allowed. Security decisions still never pass through Laravel, and the platform assistant stays outside the serving plane.
+- One private service is admitted by name: a local ClamAV scanner. It is not a second backend or panel, it is not public, and it adds no default per-domain process.
+- Security policy stays data-driven. Reloads are coalesced; one domain change never causes its own reload or server block.
+- Machine learning detection is not admitted. It needs a new owner decision and must pass the [security acceptance thresholds](docs/operations/security-acceptance-thresholds.md).
+- Security decisions never pass through Laravel, and the platform assistant stays outside the serving plane.
 - Panels may record security update intent. Fleet alone verifies, signs, and deploys; panels never get SSH, the Docker socket, command execution, or signing keys.
 
 ## API and authorization
