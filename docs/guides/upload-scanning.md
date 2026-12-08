@@ -73,13 +73,27 @@ down.
 - A file inside a JSON or XML body, for example base64 text, is not extracted.
 - A clean verdict means no known signature matched. It does not prove a file is harmless.
 
-## Signature updates {#signatures}
+## Health and signature updates {#signatures}
 
 Each scanner checks the ClamAV update servers once a day and keeps its database in the `upload-scanner-signatures`
-volume. There is no shared mirror for the fleet yet, and the panels do not show the signature age or scanner health. Check
-a host with:
+volume. There is no shared mirror for the fleet yet.
 
-```bash
-docker compose --env-file .env.prod --profile upload-scanner exec upload-scanner clamdscan --version
-docker compose --env-file .env.prod --profile upload-scanner ps upload-scanner
-```
+For an edge whose pool offers upload scanning, **Admin → Edges → the edge** shows **Upload scanner** (Ready, Unavailable,
+or Not reported), when the **Virus signatures** in use were published, and the **Scanner version**. The edge reports this
+with its heartbeat, up to a minute after a change. Two alerts follow it:
+
+| Alert | Raised when | Effect on uploads meanwhile |
+| --- | --- | --- |
+| [`UploadScannerUnavailable`](../operations/runbooks.md#upload-scanner-unavailable) | the scanner has not answered for 5 minutes | Block mode refuses them with `503`; Observe forwards them |
+| [`UploadScannerSignaturesStale`](../operations/runbooks.md#upload-signatures-stale) | the signatures are more than three days old | Scanning continues with the old signatures |
+
+## When something runs out {#exhaustion}
+
+| Limit | What happens |
+| --- | --- |
+| Scan slots (8 per cell, 4 per domain) | The extra upload is refused at once with `503` in Block mode |
+| The scanner does not answer in time | `503` after at most 15 seconds for each file |
+| The cell's temporary storage for request bodies (64 MiB) | `500`; nothing reaches the origin, in any mode |
+
+A cell removes the temporary copy of a request body when the request ends, including when the client disconnects. The
+storage is held in memory, so a restart empties it.

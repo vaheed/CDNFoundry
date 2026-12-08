@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 86 alerts.
+There are 88 alerts.
 
 ## Team: noc
 
@@ -37,6 +37,7 @@ There are 86 alerts.
 | `SLOBurnEdge5xxFast` | critical | 2m | Edge 5xx ratio is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-5xx-burn) | SLOs |
 | `SLOBurnEdgeAvailabilityFast` | critical | 2m | Edge availability is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencyFast` | critical | 2m | Edge latency (95 percent under 500 ms) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
+| `UploadScannerUnavailable` | critical | 5m | An edge that offers upload scanning has no working scanner, so protected uploads are refused | [Runbook](../operations/runbooks.md#upload-scanner-unavailable) | Security overview |
 | `AcmeIssuanceFailing` | warning | 15m | Managed certificate orders are failing as often as they succeed | [Runbook](../operations/runbooks.md#acme-failure) | TLS posture |
 | `CellRulesetDiffers` | warning | 2m | A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it | [Runbook](../operations/runbooks.md#cell-ruleset-differs) | Config & purge propagation |
 | `DnsSerialPropagationSlow` | warning | 2m | A DNS deployment has waited over five minutes to reach its desired serial | [Runbook](../operations/runbooks.md#dns-cluster-failure) | DNS authoritative |
@@ -52,6 +53,7 @@ There are 86 alerts.
 | `SLOBurnEdge5xxSlow` | warning | 15m | Edge 5xx ratio is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-5xx-burn) | SLOs |
 | `SLOBurnEdgeAvailabilitySlow` | warning | 15m | Edge availability is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencySlow` | warning | 15m | Edge latency (95 percent under 500 ms) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
+| `UploadScannerSignaturesStale` | warning | 30m | An upload scanner has used the same virus signatures for over three days, so its updates are failing | [Runbook](../operations/runbooks.md#upload-signatures-stale) | Security overview |
 | `WafScoringFailing` | warning | 5m | The managed WAF could not score requests, so inline inspection with unadjusted rules decided them | [Runbook](../operations/runbooks.md#waf-scoring-failing) | WAF |
 
 ## Team: platform
