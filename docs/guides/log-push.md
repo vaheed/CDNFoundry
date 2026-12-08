@@ -26,7 +26,7 @@ and stops deliveries within a minute.
    | Log | Contains |
    | --- | --- |
    | HTTP requests | Each request served for the domain: time, request ID, host, method, path, query hash, status, bytes, cache status, timing, client address, country, ASN, user agent, referrer, protocol |
-   | Security events | The requests the platform blocked or flagged, with the action, reason, and rule |
+   | Security events | The requests the platform blocked or flagged, with the action, reason, rule, rule set, and upload verdict |
    | DNS queries | Questions answered for your zone: name, type, response code, client address, country, ASN |
 
 4. For HTTPS, give an `https://` URL and choose how the platform authenticates. **Bearer token** sends your token in the

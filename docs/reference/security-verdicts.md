@@ -26,7 +26,8 @@ When several apply, the first in this order wins: `blocked`, `failed`, `timed_ou
 
 The scanner reports `allowed`, `blocked`, `unsupported`, `timed_out`, or `failed` for each inspected request. In Block mode
 only `allowed` is forwarded. In Observe mode every upload is forwarded and the other verdicts are recorded as
-`upload_detected`, `upload_unsupported`, or `upload_scan_unavailable` security events.
+`upload_detected`, `upload_unsupported`, or `upload_scan_unavailable` security events. Every inspected request also logs
+`upload_verdict`, `upload_reason`, and `upload_engine` (see [Telemetry schema](telemetry-schema.md)).
 
 ## Managed WAF
 

@@ -21,7 +21,8 @@ final class LogDatasets
         'client_ip', 'country', 'continent', 'asn', 'user_agent', 'referrer', 'scheme', 'server_protocol', 'ssl_protocol', 'ip_version', 'compression_encoding'];
 
     private const SECURITY_FIELDS = ['request_id', 'hostname', 'method', 'path', 'status', 'client_ip', 'country', 'continent', 'asn', 'user_agent',
-        'security_action', 'security_reason', 'waf_profile', 'waf_action', 'waf_rule_id', 'waf_score'];
+        'security_action', 'security_reason', 'waf_profile', 'waf_action', 'waf_rule_id', 'waf_score', 'waf_body_limit', 'waf_engine',
+        'upload_verdict', 'upload_reason', 'upload_engine'];
 
     private const DNS_FIELDS = ['zone', 'qname', 'qtype', 'rcode', 'client_ip', 'country', 'continent', 'outcome', 'asn'];
 
@@ -47,7 +48,7 @@ final class LogDatasets
             self::HTTP_REQUESTS => "event_type != 'tls'",
             // Blocked, challenged or flagged requests only: every row carries an action, and an ordinary one is "allow".
             self::SECURITY_EVENTS => "event_type != 'tls' AND (security_action NOT IN ('', 'allow') OR security_reason != '' OR security_rule != '' OR shadow_rule != ''"
-                ." OR waf_rule_ids != '')",
+                ." OR waf_rule_ids != '' OR upload_verdict IN ('detected', 'blocked', 'unsupported', 'timed_out', 'failed'))",
             self::DNS_QUERIES => '1',
         };
     }

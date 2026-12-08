@@ -36,6 +36,10 @@ class EdgeLogRow
     /** One short reason in words, or null. @param  array<string, mixed>  $row */
     public static function reason(array $row): ?string
     {
+        // An upload finding names itself better than the response code it led to, and Observe has no other trace.
+        if (in_array($row['upload_verdict'] ?? '', ['detected', 'blocked', 'unsupported', 'timed_out', 'failed'], true)) {
+            return 'Upload '.str((string) (($row['upload_reason'] ?? '') ?: $row['upload_verdict']))->replace('_', ' ')->toString();
+        }
         foreach (['origin_error', 'tls_error', 'security_reason'] as $key) {
             if (filled($row[$key] ?? null)) {
                 return str((string) $row[$key])->replace('_', ' ')->ucfirst()->toString();
