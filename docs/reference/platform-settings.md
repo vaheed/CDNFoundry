@@ -81,7 +81,10 @@ Use the conversation page for documentation. Choose an assigned domain in the
 assistant, open **Ask assistant** from its domain page, or name the domain when
 asking for live diagnostics. A named domain is checked against your permissions
 before the assistant loads its data. Administrators also have a platform health
-topic. The selected topic supplies context for short or
+topic. Besides service states it holds totals across every domain for the last 24 complete UTC hours and the 24 before:
+requests, bytes sent, cache hits, 4xx and 5xx responses, origin errors, and the average origin response time. It names no
+domain and holds no percentiles or per-edge figures. Those totals are sent to the configured model with the rest of the
+evidence. The selected topic supplies context for short or
 general questions. If another available topic is a clearer match, the panel
 suggests switching. If the assistant needs more information, it offers an
 example for the selected topic. Use the example to fill the question field,

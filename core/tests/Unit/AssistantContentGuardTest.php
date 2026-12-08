@@ -63,6 +63,7 @@ class AssistantContentGuardTest extends TestCase
         $this->assertTrue(AssistantContentGuard::allowsQuestion(AssistantTopic::Platform, 'Where should I look for TLS issues?'));
         $this->assertTrue(AssistantContentGuard::allowsQuestion(AssistantTopic::Domain, 'What should I check first?'));
         $this->assertTrue(AssistantContentGuard::allowsQuestion(AssistantTopic::Documentation, 'How did this happen?'));
+        $this->assertTrue(AssistantContentGuard::allowsQuestion(AssistantTopic::Platform, 'How many 5xx errors and what latency today?'));
         $this->assertFalse(AssistantContentGuard::allowsQuestion(AssistantTopic::Domain, 'Why are we seeing 502 errors?'));
         $this->assertFalse(AssistantContentGuard::allowsQuestion(AssistantTopic::Platform, 'Write a Python calculator.'));
         $this->assertNull(AssistantContentGuard::classificationSignal(AssistantTopic::Platform, 'What looks unhealthy right now?'));

@@ -4,7 +4,7 @@ namespace App\Ai;
 
 final class AssistantQuestionIntent
 {
-    /** @return array{goal: 'first_check'|'diagnose'|'compare'|'status', focus: list<string>, domain_traffic: bool, domain_diagnostic: bool, certificate_expiry: bool} */
+    /** @return array{goal: 'first_check'|'diagnose'|'compare'|'status', focus: list<string>, domain_traffic: bool, domain_diagnostic: bool, certificate_expiry: bool, platform_traffic: bool} */
     public static function from(string $question): array
     {
         $text = mb_strtolower(AssistantContentGuard::lookupQuery($question));
@@ -33,8 +33,9 @@ final class AssistantQuestionIntent
             'remain', 'remaining', 'reamin', 'remian', 'left', 'expire', 'expires', 'expired', 'expiry', 'expiration',
             'مانده', 'باقی', 'انقضا', 'اعتبار',
         ]) !== [];
+        $platformTraffic = $traffic || array_intersect($words, ['error', 'errors', '4xx', 'latency', 'slow', 'telemetry', 'cache', 'ترافیک']) !== [];
         $diagnostic = $traffic || $expiry || array_intersect($words, ['problem', 'problems', 'issue', 'issues', 'status', 'health', 'outage', 'degraded', 'failing']) !== [];
 
-        return ['goal' => $goal, 'focus' => $focus, 'domain_traffic' => $traffic, 'domain_diagnostic' => $diagnostic, 'certificate_expiry' => $expiry];
+        return ['goal' => $goal, 'focus' => $focus, 'domain_traffic' => $traffic, 'domain_diagnostic' => $diagnostic, 'certificate_expiry' => $expiry, 'platform_traffic' => $platformTraffic];
     }
 }
