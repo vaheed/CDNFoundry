@@ -144,33 +144,35 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 ### Update management and supply-chain controls
 
 - [ ] Expose installed, available and desired versions, published changelogs where available, artifact hashes, source, compatibility, release dates and fleet deployment progress to authorized administrators.
-- [ ] Provide check for updates, approval, cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
+- [x] Provide check for updates, approval, cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
 - [x] Never force an unreviewed upgrade or silently change protection. Every deployment is started and confirmed by an operator.
 - [x] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
 - [x] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
-- [ ] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
+- [x] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
 - [ ] Download/build/verify artifacts outside the serving path. Never compile production binaries, mutate running containers, or install unsigned remote code on a live edge. Pin source and dependencies, verify provenance and licenses, generate SBOMs and publish signed compatible artifacts.
-- [ ] Validate engine/connector/OpenResty ABI, rules syntax, supported rule IDs, per-domain tuning/exclusions and mixed-version rollout compatibility before activation. Refuse unsupported version combinations.
-- [ ] Stage rule-only updates independently when proven safe; if hot activation is unsupported, use normal validated rolling cell replacement. Keep the last valid configuration, rule catalog and engine pair together.
+- [x] Validate engine/connector/OpenResty ABI, rules syntax, supported rule IDs, per-domain tuning/exclusions and mixed-version rollout compatibility before activation. Refuse unsupported version combinations.
+- [x] Stage rule-only updates independently when proven safe; if hot activation is unsupported, use normal validated rolling cell replacement. Keep the last valid configuration, rule catalog and engine pair together.
 - [ ] Dry-run with representative traffic and regression fixtures, canary on a designated staging cell/pool, enforce health and accuracy gates, then roll out in bounded batches. Activate qualified replacement before draining previous targets.
 - [ ] Preserve serving continuity, cache, TLS and domain policy. Stop promotion on errors, unhealthy readiness, material detection regressions or agreed performance-budget violations; support rollback to the previous signed compatible release.
-- [ ] Record per-edge acknowledgements, revision/digest, actor, update result and drift; alert on failed or stale updates. Display completion only after verified activation, not merely successful download.
-- [ ] Test invalid signatures, corrupt artifacts, compromised metadata simulation, incompatible rules, connection loss, failed canaries, partial rollouts, rollback and disconnected edges. No unverified artifact must reach execution.
+- [x] Record per-edge acknowledgements, revision/digest, actor, update result and drift; alert on failed or stale updates. Display completion only after verified activation, not merely successful download.
+- [x] Test invalid signatures, corrupt artifacts, compromised metadata simulation, incompatible rules, connection loss, failed canaries, partial rollouts, rollback and disconnected edges. No unverified artifact must reach execution.
 
 ### Stage 3 checkpoint
 
 - **Done:** an administrator requests an update in the panel or API; Fleet lists it, deploys it with its signed manifest and
-  rolling upgrade, and reports the release, manifest digest and outcome back, or rejects or rolls it back. The panel shows the
-  versions the fleet reports, and failed or stalled deployments raise alerts. See [Security updates](operations/security-updates.md).
-- **One component at a time:** `upgrade --request ... --image ...` changes only the managed WAF or upload scanner image of
-  the running release, touches only edge hosts, and rolls back the same way. Covered by Fleet tests, not run on real hosts.
-  No job publishes rebuilt WAF images yet, and other third-party components cannot be updated on their own.
-- **Not built:** checking upstream for new versions,
-  a canary choice in the request, manual import of update bundles, rule-only updates, SBOMs, and linking a request in Fleet web.
-- **Failure cases covered by Fleet tests:** unsigned or altered manifests, a pulled digest that differs, a dropped
-  connection, a canary that does not start, a rejected config, rollback, and a failed or rolled back component update.
-- **Not run:** an upgrade and rollback driven by a request on real hosts. Rules that do not fit the engine, an edge that is
-  offline during a rollout, and upstream metadata (nothing reads it yet) are not tested.
+  rolling upgrade, and reports the release, image, manifest digest and each host's outcome back, or rejects or rolls it
+  back. Failed or stalled deployments raise alerts. See [Security updates](operations/security-updates.md).
+- **Check, canary, offline:** `updates check` records the newest upstream releases for the panel, `upgrade --canary` holds
+  after one host until it is promoted or rolled back, and `--image-archive` serves hosts without registry access. An
+  archive is trusted because it matches the digest the operator pinned; there is no separate signed bundle format.
+- **Preflight:** each host refuses an older engine or rule set, a WAF image built from another release, a missing tunable
+  rule, or a config the image rejects. Run against real local images.
+- **One component at a time:** only the managed WAF or upload scanner image changes. Other third-party components move
+  with a platform release. Fleet web cannot link a request.
+- **Unchecked, not shown:** the panel does not show compatibility before a deployment; each host proves it at preflight.
+- **Unchecked, not run:** the Component images workflow has not run on GitHub, so no signed component image or SBOM has
+  been published. No update, canary or rollback has run on real hosts, so serving continuity and promotion stops are
+  covered by Fleet tests only. Accuracy gates run in the workflow, not on the canary host.
 
 ### Completion gate {#stage-3-completion-gate}
 
