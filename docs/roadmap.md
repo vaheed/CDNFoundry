@@ -110,7 +110,7 @@ fall in detection. Not run on a deployed fleet, so no release follows from this 
 - [x] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
 - [x] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [x] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
-- [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
+- [x] Keep temporary files private, with guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
 - [x] Size scanner memory for the signature database, including the extra copy held during a reload. Each edge downloads signatures from the ClamAV update servers; there is no fleet mirror (owner decision, 8 December 2026: a mirror would add a service to run, and every download is already signature-verified).
 - [x] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
 - [x] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
@@ -131,8 +131,10 @@ fall in detection. Not run on a deployed fleet, so no release follows from this 
 - **Decided:** no signature mirror (owner, 8 December 2026). Each scanner checks the ClamAV update servers once a day.
 - **Development stack:** the scanner runs there behind the `upload-scanner` Compose profile.
 - **Open:** the gate record.
-- **Unchecked boxes:** the scanner has not been deployed by Fleet on a real host, and temporary files are private and
-  removed, but Nginx numbers them instead of naming them randomly.
+- **Temporary file names (owner, 9 December 2026):** Nginx numbers its temporary files. The owner accepted this and removed
+  the random name requirement: the files are private to the cell and removed after use, and random names would need a
+  custom body buffer on the upload path.
+- **Unchecked box:** the scanner has not been deployed by Fleet on a real host.
 
 ### Completion gate {#stage-2-completion-gate}
 
