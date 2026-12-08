@@ -325,7 +325,8 @@ Administrators already have these views on Telemetry.
 
 Done on 9 December 2026 as the **Cache and origin** card on the domain Analytics page, using the administrator focus queries.
 The same tables moved the cache breakdown there, so cache outcomes appear once. `tests/e2e/analytics_diagnosis.py` checks
-the numbers on a real ClickHouse. Its browser snapshots and accessibility check have not been recorded yet.
+the numbers on a real ClickHouse, and `tests/browser/specs/analytics-diagnosis.spec.ts` passes its visual and
+accessibility checks.
 
 ### Click to filter
 
