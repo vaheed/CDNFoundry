@@ -159,6 +159,31 @@ What the matrix shows:
 - **Custom firewall rules are cheap**: 100 never-matching rules cost nothing measurable (3,061 µs, inside the noise of the control), and 1,000 cost about 200 µs. Twenty rate-limit rules that count every request cost about 110 µs with the WAF Off. The leaked-password check and the AI prompt signals cost under 100 µs over a plain POST. The sensitive-data scan of an uncached 10 KB page has no uncached control in this matrix, so its cost is not isolated.
 - Peak memory stayed under 105 MiB except while a 1 MiB body was being inspected.
 
+## Rerun on 8 December 2026 {#rerun-2026-12-08}
+
+Both harnesses ran again on the same development host after upload scanning was added to the runtime (no domain in the
+test has it on). The record is in [`evidence/waf-baseline-2026-12-08`](https://github.com/vaheed/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-12-08).
+
+**Detection and false positives:** `compare` against the 26 November record reports no regression.
+
+**Cost,** same method as [Latency and CPU](#latency-and-cpu):
+
+| Case | Requests per second | Latency p50 / p95 / p99 | CPU per request | CPU on 26 November | Peak memory | Errors |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Off, cached GET | 2,812 | 11 / 15 / 25 ms | 355 µs | 436 µs | 77 MiB | 0 |
+| Off, 4 KiB POST | 968 | 32 / 42 / 64 ms | 1,033 µs | 1,277 µs | 82 MiB | 0 |
+| Off, 64 KiB POST | 625 | 49 / 62 / 93 ms | 1,599 µs | 2,071 µs | 85 MiB | 0 |
+| Recommended, cached GET | 450 | 68 / 84 / 134 ms | 2,225 µs | 3,361 µs | 80 MiB | 0 |
+| Recommended, 4 KiB POST | 155 | 197 / 252 / 351 ms | 6,461 µs | 10,440 µs | 81 MiB | 0 |
+| Recommended, 64 KiB POST | 20 | 1,551 / 1,824 / 2,327 ms | 51,389 µs | 81,019 µs | 89 MiB | 0 |
+| Recommended, 10 log-only rules | 214 | 140 / 212 / 272 ms | 4,664 µs | 6,400 µs | 80 MiB | 0 |
+| High, cached GET | 325 | 89 / 138 / 212 ms | 3,073 µs | 4,006 µs | 79 MiB | 0 |
+
+CPU per request is lower than in November in every row, including with the WAF Off, so the difference comes from host
+conditions or the build and is not an improvement to claim. The host also ran the development stack, and a documentation
+build and a few test requests overlapped the latency runs. A 1 MiB body still completes no request on Observe or
+Recommended, and log-only rules still double the cost.
+
 ## Limits of this baseline
 
 - A development host and a generated clean corpus. Neither is a statement about production traffic, and none of the rates above is an SLO.
