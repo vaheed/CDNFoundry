@@ -1600,6 +1600,8 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
     # Only these optional settings may fall back to a documented default; everything else must come from the env file.
     optional_defaults = ("${CORS_ALLOWED_ORIGINS:-}", "${CONTENT_SECURITY_POLICY:-enforce}",
                          "${EDGE_CELL_CPUS:-0.5}", "${EDGE_CELL_MEMORY:-512m}", "${UPLOAD_SCANNER_CPUS:-1}", "${UPLOAD_SCANNER_MEMORY:-3g}",
+                         # The pinned scanner, which a component update replaces on its own.
+                         "${CDNF_UPLOAD_SCANNER_IMAGE:-clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83}",
                          # The dedicated usage database is optional: unset, usage stays on the control database.
                          "${USAGE_DB_HOST:-}", "${USAGE_DB_PORT:-5432}", "${USAGE_DB_DATABASE:-cdnfoundry_usage}", "${USAGE_DB_USERNAME:-cdnfoundry_usage}",
                          "${USAGE_DB_PASSWORD:-}", "${USAGE_DB_SSLMODE:-verify-full}", "${USAGE_DB_SSLROOTCERT:-/run/secrets/usage-db-ca.crt}",

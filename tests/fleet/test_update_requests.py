@@ -12,7 +12,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cdnfoundry_fleet import actions, manifest as mf  # noqa: E402
+from cdnfoundry_fleet import actions, manifest as mf, release as rel  # noqa: E402
+from cdnfoundry_fleet.common import ValidationError  # noqa: E402
 from cdnfoundry_fleet.engine import ControlActions  # noqa: E402
 from cdnfoundry_fleet.ssh import SshError  # noqa: E402
 from test_control_actions import R, T, engine  # noqa: E402
@@ -98,3 +99,64 @@ def test_an_undeliverable_result_does_not_hide_what_happened(tmp_path: Path) -> 
     control.e.say = said.append
     assert control.upgrade_for_request(REQUEST, {}).ok and upgraded
     assert REQUEST in said[-1] and "succeeded" in said[-1]
+
+
+def running(tmp_path: Path, transport: Panel, root: Path):
+    """A fleet that runs one release, signed with Fleet's own key, rendered from this checkout."""
+    fleet = engine(tmp_path, transport)
+    fleet.repo_root = root
+    env = {var: f"ghcr.io/vaheed/cdnfoundry-{name}@sha256:{'1' * 64}" for var, name in rel.IMAGE_NAMES.items()}
+    current = rel.build(root, release="v2.5.0", env_images=env)
+    fleet.release_manifest = lambda which="current": current if which == "current" else None  # type: ignore[method-assign]
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    private = fleet._release_file("signing.key")
+    private.parent.mkdir(parents=True, exist_ok=True)
+    private.write_bytes(Ed25519PrivateKey.generate().private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return fleet, current
+
+
+def test_a_component_update_changes_one_image_and_keeps_the_platform_release(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    fleet, current = running(tmp_path, Panel(), root)
+    image = f"ghcr.io/vaheed/cdnfoundry-edge-runtime@sha256:{'2' * 64}"
+    manifest = fleet.component_release("managed_waf", image)["manifest"]
+    assert manifest["release"] == "v2.5.0" and manifest["configs"] == current["configs"]
+    difference = mf.diff(current, manifest)
+    assert list(difference.images) == ["ghcr.io/vaheed/cdnfoundry-edge-runtime"] and not difference.configs
+    assert difference.roles == ["dns-edge", "edge"], "control and DNS hosts are not touched"
+
+
+def test_the_scanner_is_updated_on_its_own_and_only_from_its_own_repository(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    _fleet, current = running(tmp_path, Panel(), root)
+    manifest = rel.component_manifest(root, current, "upload_scanner", f"clamav/clamav@sha256:{'3' * 64}")
+    assert mf.diff(current, manifest).roles == ["dns-edge", "edge"]
+    assert manifest["env_images"]["CDNF_UPLOAD_SCANNER_IMAGE"].endswith("3" * 64)
+    for component, image, message in [
+        ("upload_scanner", f"registry.example.test/clamav@sha256:{'3' * 64}", "different repository"),
+        ("managed_waf", "ghcr.io/vaheed/cdnfoundry-edge-runtime:latest", "not pinned"),
+        ("platform", f"clamav/clamav@sha256:{'3' * 64}", "Unknown component"),
+        ("managed_waf", current["env_images"]["CDNF_EDGE_RUNTIME_IMAGE"], "already runs"),
+    ]:
+        with pytest.raises(ValidationError, match=message):
+            rel.component_manifest(root, current, component, image)
+
+
+def test_a_successful_waf_update_reports_the_rule_commits_of_the_new_image(tmp_path: Path) -> None:
+    class Edge(Panel):
+        def run(self, target, command, **kw):
+            if "ruleset-versions.json" in command:
+                self.ran.append(command)
+                return R(0, '{"crs":"' + "c" * 40 + '","modsecurity":"' + "d" * 40 + '"}\n')
+            return super().run(target, command, **kw)
+
+    transport = Edge()
+    control, _upgraded = prepared(tmp_path, transport, actions.Outcome(True, []))
+    control.e.upgrade_plan = lambda document, key_pem=None: (  # type: ignore[method-assign]
+        actions.Plan("upgrade", "v2.5.0", steps=[actions.Step("edge-1:prepull", "edge-1", "prepull")]),
+        {"release": "v2.5.0", "images": {}, "env_images": {"CDNF_EDGE_RUNTIME_IMAGE": "ghcr.io/vaheed/cdnfoundry-edge-runtime@sha256:" + "2" * 64}}, None)
+    control._ruleset_of = lambda image: '{"crs": "abc"}'  # type: ignore[method-assign]
+    control.upgrade_for_request(REQUEST, {})
+    assert "--ruleset='{\"crs\": \"abc\"}'" in reports(transport)[-1]

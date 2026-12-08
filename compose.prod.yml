@@ -1158,7 +1158,7 @@ services:
   upload-scanner:
     logging: *bounded-logging
     <<: *hardened
-    image: clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+    image: ${CDNF_UPLOAD_SCANNER_IMAGE:-clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83}
     profiles: [upload-scanner]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     # Not the image's start script: it keeps running after clamd dies, so the restart policy would never act.

@@ -126,6 +126,15 @@ def pull_ref(name: str, digest: str) -> str:
     return f"{repo}@{digest}"
 
 
+def resolve_image(service: dict[str, Any], env_images: dict[str, str]) -> str:
+    """The image a Compose service runs: `${CDNF_X:-default}` is the default unless the release sets X."""
+    image = str(service.get("image", ""))
+    if image.startswith("${CDNF_") and ":-" in image and image.endswith("}"):
+        variable, default = image[2:-1].split(":-", 1)
+        return env_images.get(variable, default)
+    return image
+
+
 def verify_checkout(manifest: dict[str, Any], repo_root: Any) -> None:
     """The checkout Fleet renders from must be the release the manifest describes."""
     import hashlib
@@ -143,7 +152,7 @@ def verify_checkout(manifest: dict[str, Any], repo_root: Any) -> None:
     compose = yaml.safe_load((root / "compose.prod.yml").read_text(encoding="utf-8"))
     pinned: dict[str, str] = {}
     for service in compose.get("services", {}).values():
-        image = str(service.get("image", ""))
+        image = resolve_image(service, manifest.get("env_images", {}))
         if "@sha256:" in image:
             repo, digest = image.split("@", 1)
             pinned[repo] = digest

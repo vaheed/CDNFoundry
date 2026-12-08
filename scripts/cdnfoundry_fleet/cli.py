@@ -295,7 +295,9 @@ def parser() -> argparse.ArgumentParser:
     up.add_argument("--manifest", help="Signed release manifest file (default: Fleet builds it for the release your checkout is on)")
     up.add_argument("--key-file", help="verify with this key instead of the trusted one")
     up.add_argument("--plan-only", action="store_true", help="Show the plan and change nothing")
-    up.add_argument("--request", help="Update request from the Admin panel that this upgrade answers; its outcome is reported back")
+    up.add_argument("--request", help="Update request from the Admin panel that this upgrade answers; its outcome is reported back. Needs --image")
+    up.add_argument("--component", choices=["managed_waf", "upload_scanner"], help="Update only this component of the running release. Needs --image")
+    up.add_argument("--image", help="Digest-pinned image of the component to update (repository@sha256:...)")
     updates = sub.add_parser("updates", parents=[command_common], help="update requests recorded in the Admin panel")
     updates.add_argument("action", nargs="?", choices=["list", "reject"], default="list")
     updates.add_argument("request", nargs="?", help="request to reject")
@@ -1331,7 +1333,20 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
         _confirm(args, f"Install and start {args.node}")
         return outcome(engine.bootstrap(args.node, country=args.country, continent=args.continent))
     elif args.command == "upgrade":
-        document = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if args.manifest else engine.automatic_release()
+        component = args.component
+        if args.request:
+            wanted = ControlActions(engine).request_component(args.request)
+            if component and component != wanted:
+                raise ValidationError(f"Request {args.request} asks for {wanted}, not {component}")
+            component = wanted
+        if bool(component) != bool(args.image):
+            raise ValidationError("A component update needs both the component (or its request) and --image")
+        if component:
+            if args.manifest:
+                raise ValidationError("--manifest upgrades the whole platform; leave it out for a component update")
+            document = engine.component_release(component, args.image)
+        else:
+            document = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if args.manifest else engine.automatic_release()
         key = Path(args.key_file).read_text(encoding="utf-8") if args.key_file else None
         plan, manifest, diff = engine.upgrade_plan(document, key_pem=key)
         print(f"Profile: {manifest['profile']}; irreversible migration: {'yes' if diff.migrations else 'no'}")
@@ -1344,7 +1359,8 @@ def _engine_command_body(args: argparse.Namespace, store: FleetState, output_dir
             print("Nothing changes between the running release and the target.")
         if args.plan_only or not (plan.steps or args.request):
             return EXIT_OK
-        _confirm(args, f"Upgrade the fleet to {manifest['release']}" + (f" for update request {args.request}" if args.request else ""))
+        action = f"Update only {component} on release {manifest['release']}" if component else f"Upgrade the fleet to {manifest['release']}"
+        _confirm(args, action + (f" for update request {args.request}" if args.request else ""))
         if args.request:
             return outcome(ControlActions(engine).upgrade_for_request(args.request, document, key_pem=key))
         return outcome(engine.upgrade(document, key_pem=key))

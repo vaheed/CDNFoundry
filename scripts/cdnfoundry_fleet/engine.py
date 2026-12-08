@@ -640,6 +640,20 @@ class FleetEngine:
         manifest = rel.automatic_manifest(self.repo_root, release or self.target_release(), **({"digest": digest} if digest else {}))
         return rel.sign_file(manifest, private_file.read_bytes())
 
+    def component_release(self, component: str, image: str) -> dict[str, Any]:
+        """Sign a release that changes only one component of the running one."""
+        from . import release as rel
+
+        current = self.release_manifest()
+        if current is None:
+            raise ValidationError("No release is running yet; install the platform first")
+        if component == "upload_scanner" and self.state()["features"].get("upload_scanner", {}).get("mode") != "enabled":
+            raise ValidationError("The upload scanner is not enabled on this fleet")
+        private_file = self._release_file("signing.key")
+        if not private_file.exists():
+            raise ValidationError("Fleet has no signing key of its own, so it cannot sign a component update")
+        return rel.sign_file(rel.component_manifest(self.repo_root, current, component, image), private_file.read_bytes())
+
     def verify_release(self, document: dict[str, Any], *, key_pem: str | None = None) -> dict[str, Any]:
         manifest = mf.verify(document, mf.public_key_from_pem(key_pem or self.trusted_key()))
         mf.verify_checkout(manifest, self.repo_root)
@@ -681,10 +695,14 @@ class FleetEngine:
         candidate = copy.deepcopy(state)
         old_release = candidate["global"]["release"]
         candidate["global"]["release"] = manifest["release"]
+        # An image only the running release set (a component update) goes back to the new release's own choice.
+        running = self.release_manifest() or {}
+        dropped = set(running.get("env_images", {})) - set(manifest["env_images"])
         for node in candidate["nodes"].values():
             if node.get("release") == old_release:
                 node["release"] = manifest["release"]
-            node["extra_env"] = {**node.get("extra_env", {}), **manifest["env_images"]}
+            kept = {key: value for key, value in node.get("extra_env", {}).items() if key not in dropped}
+            node["extra_env"] = {**kept, **manifest["env_images"]}
         origin_probe_allowed = self._origin_probe_allowed(candidate)
         self.store.validate(candidate, require_secrets=False)
         self.store._write(candidate)
@@ -698,6 +716,9 @@ class FleetEngine:
                 atomic_json(releases / "previous.json", current, 0o600)
             atomic_json(releases / "current.json", manifest, 0o600)
             (self.work / "journal" / "current.json").unlink(missing_ok=True)
+        elif manifest["release"] == old_release:
+            # A failed component update leaves the recorded images as they were.
+            self.store._write(state)
         else:
             # The fleet stays on the previous release: restore the recorded release in state.
             reverted = copy.deepcopy(candidate)
@@ -714,7 +735,12 @@ class FleetEngine:
             raise ValidationError("There is no previous release to return to")
         mf.rollback_allowed(current, previous)
         state = self.state()
+        component_only = current["release"] == previous["release"]
         names = scope or actions.order_nodes(state["nodes"])
+        if component_only and not scope:
+            # Only these hosts changed; the others hold an older previous bundle that must not be restored.
+            changed = mf.diff(previous, current)
+            names = [n for n in names if mf.node_needs_restart(state["nodes"][n]["role"], changed, current)]
         self._missing_access(state, names)
         engine = self._engine(state)
         say = log or self.say
@@ -722,7 +748,7 @@ class FleetEngine:
         already = []
         for n in names:
             running = self.transport.run(targets[n], f"cat {actions.REMOTE_ROOT}/RELEASE 2>/dev/null").stdout.strip()
-            if running == previous["release"]:
+            if running == previous["release"] and not component_only:
                 say(f"{n}: already runs {running}")
                 already.append(n)
         rolled = already + engine._rollback([n for n in names if n not in already], [], say)
@@ -733,7 +759,9 @@ class FleetEngine:
             for node in candidate["nodes"].values():
                 if node.get("release") == was:
                     node["release"] = previous["release"]
-                node["extra_env"] = {**node.get("extra_env", {}), **previous.get("env_images", {})}
+                added = set(current.get("env_images", {})) - set(previous.get("env_images", {}))
+                kept = {key: value for key, value in node.get("extra_env", {}).items() if key not in added}
+                node["extra_env"] = {**kept, **previous.get("env_images", {})}
             self.store.validate(candidate, require_secrets=False)
             self.store._write(candidate)
             releases = self.work / RELEASES
@@ -901,17 +929,37 @@ class ControlActions:
             raise ValidationError("Cannot read the update requests from the control node.")
         return rows
 
-    def report_update(self, request: str, status: str, *, release: str | None = None, manifest: str | None = None, detail: str | None = None) -> None:
-        options = {"status": status, "release": release, "manifest": manifest, "detail": detail}
+    def report_update(self, request: str, status: str, *, release: str | None = None, manifest: str | None = None, detail: str | None = None,
+                      ruleset: str | None = None) -> None:
+        options = {"status": status, "release": release, "manifest": manifest, "detail": detail, "ruleset": ruleset}
         given = " ".join(f"--{name}={shlex.quote(value)}" for name, value in options.items() if value)
         self._updates(f"report {shlex.quote(request)} {given}")
 
-    def _report_outcome(self, request: str, status: str, detail: str | None = None) -> None:
+    def _report_outcome(self, request: str, status: str, detail: str | None = None, *, ruleset: str | None = None) -> None:
         """A report that cannot be delivered never changes what happened to the fleet; the operator is told instead."""
         try:
-            self.report_update(request, status, detail=detail)
+            self.report_update(request, status, detail=detail, ruleset=ruleset)
         except FleetError as exc:
             self.e.say(f"The panel was not told that request {request} is {status}: {exc}")
+
+    def request_component(self, request: str) -> str:
+        row = next((row for row in self.update_requests() if row.get("id") == request), None)
+        if row is None:
+            raise ValidationError(f"There is no unfinished update request {request}")
+        return str(row.get("component"))
+
+    def _ruleset_of(self, image: str) -> str | None:
+        """The rule engine and rule set commits an edge image was built from, read on a host that has pulled it."""
+        state = self.e.state()
+        name = next((n for n, node in state["nodes"].items() if node["role"] in {"edge", "dns-edge"}), None)
+        if name is None:
+            return None
+        try:
+            result = self.e.transport.run(self.e.targets(state)[name], f"docker run --rm --network none --entrypoint cat {shlex.quote(image)} /etc/cdnfoundry/ruleset-versions.json")
+            versions = json.loads(result.stdout)
+        except (SshError, ValueError, KeyError):
+            return None
+        return json.dumps({key: versions[key] for key in ("crs", "modsecurity")}) if result.ok and {"crs", "modsecurity"} <= set(versions) else None
 
     def upgrade_for_request(self, request: str, document: dict[str, Any], *, key_pem: str | None = None) -> actions.Outcome:
         plan, manifest, _diff = self.e.upgrade_plan(document, key_pem=key_pem)
@@ -925,7 +973,9 @@ class ControlActions:
         except BaseException:
             self._report_outcome(request, "failed", "Fleet stopped before the upgrade finished; see its log")
             raise
-        self._report_outcome(request, "succeeded" if outcome.ok else "failed", None if outcome.ok else f"{outcome.failed or 'The upgrade'} failed; see the Fleet log")
+        image = manifest.get("env_images", {}).get("CDNF_EDGE_RUNTIME_IMAGE")
+        ruleset = self._ruleset_of(image) if outcome.ok and image else None
+        self._report_outcome(request, "succeeded" if outcome.ok else "failed", None if outcome.ok else f"{outcome.failed or 'The upgrade'} failed; see the Fleet log", ruleset=ruleset)
         return outcome
 
     def rollback_for_request(self, request: str) -> list[str]:
