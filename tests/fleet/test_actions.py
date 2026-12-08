@@ -538,3 +538,16 @@ def test_apply_holds_after_the_canary_and_continues_from_there(tmp_path: Path) -
     t.calls.clear()
     assert engine(tmp_path, t).apply(plan, new).ok
     assert [n for n, c in t.calls if c.startswith("upload")] == ["pop-1"]
+
+
+def test_an_edge_that_is_offline_before_the_rollout_stops_it_before_any_restart(tmp_path: Path) -> None:
+    class Offline(FakeTransport):
+        def run(self, target: Target, command: str, **kw) -> R:
+            if target.name == "pop-2":
+                raise SshError("no route to host")
+            return super().run(target, command, **kw)
+
+    new = manifest("2.0.1", D2)
+    out = engine(tmp_path, Offline()).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert not out.ok and out.failed is not None and out.failed.startswith("pop-2:")
+    assert out.rolled_back == []
