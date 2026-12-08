@@ -189,6 +189,7 @@ const operate = [
       { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
       { text: 'Security acceptance thresholds', link: '/operations/security-acceptance-thresholds' },
       { text: 'Security limitations', link: '/operations/security-limitations' },
+      { text: 'Security qualification, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
       { text: 'Machine learning WAF feasibility', link: '/operations/ml-waf-feasibility' },
       { text: 'Request-rule qualification', link: '/operations/request-rules-qualification-2026-11-21' },
       { text: 'Fleet host and backup qualification', link: '/operations/fleet-bootstrap-qualification' },
