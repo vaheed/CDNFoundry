@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\LogFilters;
 use Illuminate\Console\Command;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -39,6 +40,9 @@ class GenerateOpenApi extends Command
                     }
                     if ($method === 'get' && $this->usesCursorPagination($path, $action)) {
                         $parameters[] = ['$ref' => '#/components/parameters/Cursor'];
+                    }
+                    if ($method === 'get' && preg_match('#^(/admin|/domains/\{domain\})/logs/#', $path) === 1) {
+                        $parameters[] = ['$ref' => '#/components/parameters/LogFilters'];
                     }
                     $responses = ['200' => ['$ref' => '#/components/responses/Success']];
                     if ($mutation) {
@@ -95,6 +99,21 @@ class GenerateOpenApi extends Command
                         'name' => 'Idempotency-Key', 'in' => 'header', 'required' => false,
                         'description' => 'UUID used to safely replay a mutation with the same method, path, and body.',
                         'schema' => ['type' => 'string', 'format' => 'uuid'],
+                    ],
+                    'LogFilters' => [
+                        'name' => 'filters', 'in' => 'query', 'required' => false, 'style' => 'deepObject', 'explode' => true,
+                        'description' => 'Typed log filters, all of which must match, as filters[0][field], filters[0][operator] and filters[0][value]. Fields depend on the log stream and the account type.',
+                        'schema' => [
+                            'type' => 'array', 'maxItems' => LogFilters::MAX_FILTERS,
+                            'items' => [
+                                'type' => 'object', 'required' => ['field', 'operator', 'value'], 'additionalProperties' => false,
+                                'properties' => [
+                                    'field' => ['type' => 'string', 'enum' => array_values(array_unique([...array_keys(LogFilters::fields('requests', true)), ...array_keys(LogFilters::fields('dns', true))]))],
+                                    'operator' => ['type' => 'string', 'enum' => array_keys(LogFilters::OPERATORS)],
+                                    'value' => ['type' => 'string', 'maxLength' => LogFilters::MAX_VALUE],
+                                ],
+                            ],
+                        ],
                     ],
                     'Cursor' => [
                         'name' => 'cursor', 'in' => 'query', 'required' => false,

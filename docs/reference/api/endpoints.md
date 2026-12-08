@@ -284,6 +284,7 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/admin/jobs/failed` | Required | No | `get.admin.jobs.failed` |
 | `GET` | `/admin/logs/edges` | Required | No | `get.admin.logs.edges` |
 | `GET` | `/admin/logs/errors` | Required | No | `get.admin.logs.errors` |
+| `GET` | `/admin/logs/requests` | Required | No | `get.admin.logs.requests` |
 | `GET` | `/admin/logs/security` | Required | No | `get.admin.logs.security` |
 | `POST` | `/admin/notification-channels/{channel}/resume` | Required | Supported | `post.admin.notification-channels.channel.resume` |
 | `POST` | `/admin/notification-channels/{channel}/test` | Required | Supported | `post.admin.notification-channels.channel.test` |
