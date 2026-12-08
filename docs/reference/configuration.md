@@ -264,6 +264,7 @@ the supported host collector.
 | `CDNF_WEB_IMAGE` | production control | Immutable web image reference from the release manifest |
 | `CDNF_EDGE_CONTROL_IMAGE` | production control | Immutable edge-control ingress image reference from the release manifest |
 | `CDNF_EDGE_RUNTIME_IMAGE` | production edge | Immutable OpenResty runtime image reference from the release manifest |
+| `CDNF_UPLOAD_SCANNER_IMAGE` | production edge | Upload scanner image set by a component update. Default: the ClamAV image pinned in `compose.prod.yml` |
 | `CDNF_EDGE_AGENT_IMAGE` | production edge | Immutable edge-agent image reference from the release manifest |
 | `CDNF_EDGE_GATEWAY_IMAGE` | production edge | Immutable edge-gateway image reference from the release manifest |
 | `CDNF_MMDB_UPDATER_IMAGE` | production hosts using GeoIP | Immutable MMDB updater image reference from the release manifest |
