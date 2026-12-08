@@ -28,6 +28,10 @@ if (str_contains($sql, 'AS total_quantiles')) {
         str_contains($sql, 'GROUP BY edge_id') => [['edge_id' => 'edge-without-a-registration']],
         default => [[]],
     };
+    // Like the real query, a breakdown ranked by origin time lists no group without one.
+    if (str_contains($sql, 'HAVING origin_requests > 0')) {
+        $groups = array_slice($groups, 0, 1);
+    }
     foreach ($groups as $index => $group) {
         echo json_encode($group + ($index === 0
             ? $timing(1284903, [38, 412, 2210], 98211, [91, 640, 3105])

@@ -21,9 +21,11 @@ test('a domain user reads response times without edge names', async ({ page }) =
 
     const rows = card.getByTestId('response-time-breakdown').locator('tbody tr');
     await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('2,210');
     await card.getByTestId('response-time-measure').selectOption('origin');
-    // The second hostname never reached the origin, which is said rather than shown as zero.
-    await expect(rows.nth(1)).toContainText('No data');
+    await expect(rows.nth(0)).toContainText('3,105');
+    // A group without an origin time is ranked out by the real query, so only the measured one is listed.
+    await expect(rows).toHaveCount(1);
     await card.getByTestId('response-time-tab-path').click();
     await expect(card.getByText('Paths cover the last 24 hours of the range.')).toBeVisible();
     await expect(rows).toHaveCount(1);
