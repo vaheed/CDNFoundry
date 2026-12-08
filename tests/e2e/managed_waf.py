@@ -121,7 +121,11 @@ def main() -> None:
             unnamed = [rule for rule, block in adding.items() if "tx.cdnf_matched=" not in block]
             assert not unnamed, f"rules add points without naming themselves: {unnamed}"
             catalog = {rule["id"] for rule in json.loads((ROOT / "core/resources/contracts/crs-rules.json").read_text())["rules"]}
-            assert catalog == set(adding), f"catalog differs from the image: missing {sorted(set(adding) - catalog)}, unknown {sorted(catalog - set(adding))}"
+            # An update candidate may add rules (they are enforced, and listed for tuning from the next platform release) but never drop one.
+            if os.environ.get("CDNF_WAF_CANDIDATE") == "true":
+                assert catalog <= set(adding), f"the candidate drops rules a domain can tune: {sorted(catalog - set(adding))}"
+            else:
+                assert catalog == set(adding), f"catalog differs from the image: missing {sorted(set(adding) - catalog)}, unknown {sorted(catalog - set(adding))}"
             attack = "/?q=%3Cscript%3Ealert(1)%3C/script%3E"
             # The container was just started: wait for the cell to listen instead of racing its startup.
             deadline = time.monotonic() + 60
