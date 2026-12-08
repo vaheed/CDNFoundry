@@ -281,11 +281,14 @@ resolved: six alternating rounds of bypassed POSTs on a one-CPU cell gave median
 
 ### Dashboard correctness
 
-- [ ] Check the main number of each cache, origin, traffic, security and usage dashboard against a value computed from the
-  seed data. Today one panel has such a check and the others check row counts only.
-- [ ] Add the four panels that have no fixture entry: three on Usage and billing and the upload scanning panel on WAF.
-- [ ] Define the origin failure ratio. Its denominator counts every request that was not a cache hit, which is not the
-  number of origin attempts.
+- [x] Check the main number of each cache, origin, traffic, security and usage dashboard against a value computed from the
+  seed data.
+- [x] Add the four panels that have no fixture entry: three on Usage and billing and the upload scanning panel on WAF.
+- [x] Define the origin failure ratio: failed origin requests divided by the requests the edge sent to an origin and timed.
+
+Done on 9 December 2026 on the development stack: the headline checks and row bands of the six dashboards pass
+(`tests/browser/grafana/panel-values.spec.ts`), and the alert rule has a unit test. Usage month to date is compared with
+the hourly rollup because raw events are kept for seven days.
 
 ### Domain delivery status
 
