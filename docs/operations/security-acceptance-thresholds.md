@@ -16,10 +16,13 @@ a test pass.
 | Attacks | OWASP CRS regression stages at commit `e03a4f6dabc7`, digest `980a5cca4272` |
 | Evasions | `evasions-1`, `tests/e2e/fixtures/waf-evasion-corpus.json` |
 | Benign | `clean-1`, seed `20261125`, digest `22518b0e1794` |
-| Held out for ML | A second benign and attack set, generated with a different seed, never used while learning or tuning |
+| Held out for a learned model | A second benign and attack set, generated with a different seed, never used while learning or tuning |
 
 All are synthetic. They show coverage, not the accuracy a real site will see. The reference values are the
 [WAF verification baseline](waf-verification-baseline.md).
+
+No learned model is admitted today. Its rows are the bar a new proposal has to meet; see the
+[machine learning record](ml-waf-feasibility.md).
 
 **Injection categories** are CRS 930 to 934 and 941 to 944. Protocol, method, scanner and multipart rules (911 to 922) are
 checks a learned model is not expected to replace; the native safeguards and the managed WAF keep them.
@@ -29,7 +32,7 @@ checks a learned model is not expected to replace; the native safeguards and the
 | Mode | Must meet |
 | --- | --- |
 | Managed WAF | `waf_baseline.py compare` passes: no fall in detection or rise in clean blocks beyond 0.5 points |
-| ML may block | At least 90% of in-scope injection stages blocked; at most 0.5% of ordinary benign requests blocked; at most 5% of hard negatives blocked; the attack in every framing evasion case (query, form, JSON, multipart, chunked, HTTP/2) blocked |
+| A learned model may block | At least 90% of in-scope injection stages blocked; at most 0.5% of ordinary benign requests blocked; at most 5% of hard negatives blocked; the attack in every framing evasion case (query, form, JSON, multipart, chunked, HTTP/2) blocked |
 | Hybrid may enforce both | Detection at least that of the managed WAF alone; clean blocks at most 0.5 points above it |
 
 ## Cost
