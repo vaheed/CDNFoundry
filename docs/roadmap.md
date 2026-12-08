@@ -195,8 +195,11 @@ vendor account or proprietary update service is required. Fleet retains ownershi
   scanning and security updates reuse the existing firewall, placement, alerts and panels.
 - **Sizing:** the scanner's measured memory and latency are in
   [Hardware requirements](operations/hardware-requirements.md). Multi-domain and concurrent-upload cost is not measured.
-- **Open:** the settings review across API and panel, a review of security events from cell to dashboards, the cost of the
-  disabled features per request, and the gate record.
+- **Security events, read from the code and not run:** a Block mode upload refusal carries its reason code into the request
+  log fields that reach ClickHouse. An Observe finding is only counted in the security report. Neither carries an engine
+  version or says what was not inspected, so the event box stays unchecked.
+- **Open:** the settings review across API and panel (one error shape was corrected), a runtime check of security events up
+  to the dashboards, the cost of the disabled features per request, and the gate record.
 
 ### Completion gate {#stage-4-completion-gate}
 
