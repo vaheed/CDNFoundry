@@ -5,7 +5,7 @@ description: Native adaptive application security, independently updateable WAF 
 
 # CDNFoundry roadmap
 
-**Status, 8 December 2026: Stages 1 and 5 in progress, Stage 2 waiting on its feasibility decision.** This is the current owner-admitted programme. It replaces the completed
+**Status, 8 December 2026: Stages 1 and 5 in progress; Stages 2 to 4 closed after a no-go for machine learning.** This is the current owner-admitted programme. It replaces the completed
 platform assistant roadmap, whose history stays in git. The contract changes below are now in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
@@ -93,9 +93,8 @@ and security settings remain functional.
 
 ## Stage 2: Machine Learning WAF
 
-**Status, 8 December 2026:** no go or no-go yet. The [source review](operations/ml-waf-feasibility.md) is recorded; building
-the Attachment against the pinned runtime and running the agent in isolation are still to do. The owner allowed both on an
-isolated development network. Stages 3 and 4 wait for this decision.
+**Closed, 8 December 2026: no-go.** The agent needs the vendor's cloud to start inspecting. See the
+[feasibility record](operations/ml-waf-feasibility.md). The items below are not admitted and stay unchecked.
 
 Start with a time-boxed feasibility check and record a go or no-go decision before further integration. It is a no-go if the
 Attachment cannot be built against the pinned runtime, the agent needs a cloud connection or unrestricted host IPC, the model
@@ -132,6 +131,8 @@ admitted, and the platform ships no partial ML mode.
 
 ## Stage 3: Adaptive learning
 
+**Closed, 8 December 2026: not admitted**, following the Stage 2 no-go.
+
 - [ ] Configure per-domain learning through the open-appsec engine, using stable identities that include tenant and immutable domain identity rather than only hostnames.
 - [ ] Learn endpoint, parameter and behavioral characteristics only within the authorized domain. Prevent shared models or state from leaking information between unrelated domains.
 - [ ] Preserve bounded learning state across restarts, rollbacks, cell movement and normal upgrades; verify format compatibility and migration.
@@ -148,6 +149,8 @@ admitted, and the platform ships no partial ML mode.
 - [ ] Record implementation, documentation, automated and real-runtime learning/poisoning/privacy results, and browser qualification. Any unverified protection or isolation remains disabled.
 
 ## Stage 4: Distributed learning
+
+**Closed, 8 December 2026: not admitted**, following the Stage 2 no-go.
 
 - [ ] Audit SmartSync, SmartSync Shared Files and any required tuning/storage components. Reuse their supported protocols and data formats when feasible; avoid a custom model-merging implementation unless a genuine need is demonstrated.
 - [ ] Integrate a minimal private synchronization service with existing Fleet, Edge Agent and control-plane authorization. Keep Laravel and synchronization entirely outside the synchronous request path.
