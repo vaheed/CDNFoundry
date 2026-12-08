@@ -242,6 +242,9 @@ final class AnalyticsStore
      * answer is one row for the whole scope. Paths are read from raw events, so that range is at most 24 hours; everything
      * else comes from the rollup percentile states.
      *
+     * Grouping every distinct path exceeds the query memory limit, so a bounded sketch picks the busiest paths first and only
+     * those are measured, exactly. That reads the window twice, hence the doubled row limit for that one query.
+     *
      * A total time is recorded only where the event also carries the protocol: the collector stores 0 for a missing timing,
      * which a sub-millisecond response also has. A missing origin time is null and never enters the origin states.
      *
@@ -260,13 +263,17 @@ final class AnalyticsStore
             $parameters['edge_id'] = $edgeId;
         }
         $levels = '(0.5, 0.95, 0.99)';
+        $settings = [];
         if ($by === 'path') {
             if ($range['from']->diffInSeconds($range['to']) > self::RAW_MAX_HOURS * 3600) {
                 throw ValidationException::withMessages(['from' => 'Path ranges must be no longer than 24 hours.']);
             }
             $measures = "countIf(server_protocol != '') AS total_requests, quantilesTDigestIf{$levels}(request_time_ms, server_protocol != '') AS total_quantiles, "
                 ."countIf(origin_latency_ms IS NOT NULL) AS origin_requests, quantilesTDigestIf{$levels}(ifNull(origin_latency_ms, 0), origin_latency_ms IS NOT NULL) AS origin_quantiles";
-            $source = "cdnf.edge_events WHERE {$scope} AND event_type != 'tls' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+            $events = "cdnf.edge_events WHERE {$scope} AND event_type != 'tls' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+            $sampled = $order === 'origin' ? 'origin_latency_ms IS NOT NULL' : "server_protocol != ''";
+            $source = "{$events} AND (hostname, path) IN (SELECT arrayJoin(topKIf(".self::RESPONSE_TIME_ROWS.", 10)((hostname, path), {$sampled})) FROM {$events})";
+            $settings = ['max_rows_to_read' => 2 * (int) config('services.clickhouse.max_rows_to_read')];
         } else {
             $measures = "sumIf(requests, protocol != '') AS total_requests, quantilesTDigestMergeIf{$levels}(edge_latency_q, protocol != '') AS total_quantiles, "
                 ."sum(origin_latency_samples) AS origin_requests, quantilesTDigestMerge{$levels}(origin_latency_q) AS origin_quantiles";
@@ -275,7 +282,7 @@ final class AnalyticsStore
         }
         $columns = implode(', ', $keys);
         $grouping = $by === null ? '' : " GROUP BY {$columns} HAVING {$order}_requests > 0 ORDER BY {$order}_requests DESC, {$columns} LIMIT ".self::RESPONSE_TIME_ROWS;
-        $rows = $this->query('SELECT '.($by === null ? '' : "{$columns}, ")."{$measures} FROM {$source}{$grouping}", $parameters);
+        $rows = $this->query('SELECT '.($by === null ? '' : "{$columns}, ")."{$measures} FROM {$source}{$grouping}", $parameters, $settings);
 
         return array_map(function (array $row) use ($keys): array {
             $result = array_intersect_key($row, array_flip($keys));
@@ -636,7 +643,7 @@ final class AnalyticsStore
         ];
     }
 
-    private function query(string $sql, array $parameters): array
+    private function query(string $sql, array $parameters, array $settings = []): array
     {
         $configuration = config('services.clickhouse');
         $failureKey = 'analytics:unavailable:'.hash('sha256', json_encode([$configuration['url'], $configuration['database'], $configuration['username']], JSON_THROW_ON_ERROR));
@@ -656,7 +663,7 @@ final class AnalyticsStore
             throw new AnalyticsUnavailableException;
         }
         $executionLimit = min($configuration['max_execution_time'], (int) ceil($timeout));
-        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
+        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1, ...$settings];
         foreach ($parameters as $key => $value) {
             $query["param_{$key}"] = $value;
         }

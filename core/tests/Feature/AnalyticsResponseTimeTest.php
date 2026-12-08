@@ -93,6 +93,8 @@ class AnalyticsResponseTimeTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'FROM cdnf.edge_events WHERE domain_id = {domain_id:UInt64}')
+            && str_contains($request->body(), '(hostname, path) IN (SELECT arrayJoin(topKIf(100, 10)((hostname, path), origin_latency_ms IS NOT NULL)) FROM cdnf.edge_events WHERE domain_id = {domain_id:UInt64}')
+            && str_contains($request->url(), 'max_rows_to_read=20000000')
             && str_contains($request->body(), "event_type != 'tls'")
             && str_contains($request->body(), "countIf(server_protocol != '') AS total_requests")
             && str_contains($request->body(), '(ifNull(origin_latency_ms, 0), origin_latency_ms IS NOT NULL)')
