@@ -31,6 +31,16 @@ Synchronous external effects and synchronous deployment work are forbidden.
 
 Use descriptive production names. Never put roadmap phase numbers, `V2`, `New`, `Final`, or similar lifecycle labels in production code or filenames.
 
+## Application security programme
+
+The owner admitted the [roadmap](docs/roadmap.md) security programme. These rules extend or narrow the rest of this file only for that programme; each capability is optional, disabled by default, and ships disabled until its roadmap gate passes.
+
+- Learned security state is the one runtime state that PostgreSQL cannot rebuild. Before any is stored, document its size bounds, backup, retention, restore, and deletion, and delete it with its domain.
+- Two private services are admitted by name: a learning synchronization service and a local ClamAV scanner. Neither is a second backend or panel, neither is public, and neither adds a default per-domain process.
+- Per-domain learning and security policy stay data-driven. Reloads are coalesced; one domain change never causes its own reload or server block.
+- Bounded, CPU-only inference on edge cells is allowed. Security decisions still never pass through Laravel, and the platform assistant stays outside the serving plane.
+- Panels may record security update intent. Fleet alone verifies, signs, and deploys; panels never get SSH, the Docker socket, command execution, or signing keys.
+
 ## API and authorization
 
 - Administrator access is `users.type = admin`; domain users see only assigned domains.
