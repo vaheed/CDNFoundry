@@ -22,6 +22,12 @@ second meaning to a verdict.
 When several apply, the first in this order wins: `blocked`, `failed`, `timed_out`, `unsupported`, `detected`, `allowed`,
 `skipped`.
 
+## Upload scanning {#upload-scanning}
+
+The scanner reports `allowed`, `blocked`, `unsupported`, `timed_out`, or `failed` for each inspected request. In Block mode
+only `allowed` is forwarded. In Observe mode every upload is forwarded and the other verdicts are recorded as
+`upload_detected`, `upload_unsupported`, or `upload_scan_unavailable` security events.
+
 ## Managed WAF
 
 The cell logs `waf_action` and `waf_body_limit` (see [Telemetry schema](telemetry-schema.md)).

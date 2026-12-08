@@ -5,7 +5,7 @@ description: Native adaptive application security, independently updateable WAF 
 
 # CDNFoundry roadmap
 
-**Status: Stage 1 in progress, 8 December 2026.** This is the current owner-admitted programme. It replaces the completed
+**Status, 8 December 2026: Stages 1 and 5 in progress, Stage 2 waiting on its feasibility decision.** This is the current owner-admitted programme. It replaces the completed
 platform assistant roadmap, whose history stays in git. The contract changes below are now in `AGENTS.md`. Work happens on
 `dev`, in bounded increments. Commit and push only on owner request.
 
@@ -76,14 +76,22 @@ and security settings remain functional.
 
 - **Safe pool change:** implemented, documented, and covered by Laravel tests. The real-runtime check (a pool change on running
   edges reaching `succeeded` through their acknowledgements) is not run yet, so the item stays open.
-- **Open:** build audit, inspection coverage, corpora and thresholds, baseline measurements, bottleneck work, and the
-  capability and verdict contract.
+- **Verdict contract:** [Security verdicts](reference/security-verdicts.md), with a contract test.
+- **Thresholds:** [version 1](operations/security-acceptance-thresholds.md) is written. The numbers are proposals that await the
+  owner's confirmation, so the item stays open.
+- **Inspection coverage:** XML and malformed XML and JSON bodies are now in the real-runtime body qualification.
+- **Open:** build audit write-up, a fresh baseline measurement and any bottleneck work. The
+  [26 November 2026 baseline](operations/waf-verification-baseline.md) predates these thresholds.
 
 ### Completion gate {#stage-1-completion-gate}
 
 - [ ] Record implementation and documentation status, automated and real-runtime regression results, browser status (or justified not applicable), and baseline measurements. All mandatory gates pass before Stage 2.
 
 ## Stage 2: Machine Learning WAF
+
+**Status, 8 December 2026:** no go or no-go yet. The [source review](operations/ml-waf-feasibility.md) is recorded; building
+the Attachment against the pinned runtime and running the agent in isolation are still to do, and the build needs the owner's
+permission in the development session. Stages 3 and 4 wait for this decision.
 
 Start with a time-boxed feasibility check and record a go or no-go decision before further integration. It is a no-go if the
 Attachment cannot be built against the pinned runtime, the agent needs a cloud connection or unrestricted host IPC, the model
@@ -155,8 +163,8 @@ admitted, and the platform ships no partial ML mode.
 
 - [ ] Deploy ClamAV as an optional independent, resource-bounded local scanning service using the existing Fleet release model. Keep its socket private; do not expose an unauthenticated public scanner.
 - [ ] Integrate native streaming-safe/bounded file validation and `clamd` scanning without adding a default per-domain service.
-- [ ] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
-- [ ] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
+- [x] Support multipart uploads and explicitly configured raw binary upload endpoints; identify unsupported upload formats rather than claiming coverage. Files split across several requests (resumable and chunked-upload protocols, object-storage multipart) cannot be judged per request: reject them on protected endpoints in Block mode and report them as unsupported.
+- [x] Inspect complete files before transmitting any protected upload body to the origin in blocking mode. Ensure multipart requests are not partially forwarded before all required file verdicts are available.
 - [ ] Check file signatures, detected MIME type, extensions, prohibited executable formats, configured allow/deny lists, individual and aggregate size limits and maximum file count.
 - [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [ ] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
@@ -165,6 +173,17 @@ admitted, and the platform ships no partial ML mode.
 - [ ] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
 - [ ] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
 - [ ] Test benign files, EICAR, multiple files, format mismatches, archive limits, malformed multipart, chunked and HTTP/2 bodies, large uploads, scanner failure and saturation. Use harmless fixtures, not uncontrolled real malware.
+
+### Stage 5 checkpoint
+
+- **Done and run on a real cell and ClamAV 1.4.7:** typed per-domain settings (API and panel), the pool capability and placement
+  rule, Off, Observe and Block, EICAR over HTTP/1.1, chunked and HTTP/2, archives, malformed and resumable uploads, a stopped
+  and restarted scanner, and no file content in logs. Fleet can run one scanner per edge host. See
+  [Upload scanning](guides/upload-scanning.md).
+- **Open:** detected MIME type against the extension; stale-signature and disk-exhaustion behavior; one signature mirror for the
+  fleet (each scanner updates from upstream once a day); signature age, version and health in the panel, with alerts;
+  saturation and large-upload tests; latency and memory against the thresholds; a scanner in the development Compose stack;
+  and a pool that runs the scanner on every edge being checked rather than trusted.
 
 ### Completion gate {#stage-5-completion-gate}
 

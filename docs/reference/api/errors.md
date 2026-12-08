@@ -60,6 +60,8 @@ Some errors have a more specific code:
 | 409 | `idempotency_busy` | A request with the same key is still running |
 | 409 | `waf_capable_pool_unavailable` | No enabled WAF-capable pool can host the domain |
 | 409 | `waf_capability_in_use` | Domains use the WAF and no other pool can host them; `details.domains` counts them |
+| 409 | `upload_scan_pool_unavailable` | No enabled pool with upload scanning can host the domain |
+| 409 | `upload_scan_capability_in_use` | Domains use upload scanning and no other pool can host them; `details.domains` counts them |
 | 409 | `waf_exclusions_unavailable` | Creating a WAF exclusion is not available yet |
 | 422 | `invalid_idempotency_key` | The `Idempotency-Key` is not a UUID |
 | 503 | `analytics_unavailable` | ClickHouse is not reachable for an analytics or log query |

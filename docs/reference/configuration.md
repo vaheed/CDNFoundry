@@ -154,6 +154,7 @@ object storage; other Restic backends need their own credential/mount wiring.
 | `EDGE_GATEWAY_HALF_CLOSE_TIMEOUT_SECONDS` | edge gateway | After one side half-closes, the other direction is closed when it is idle this long, `1`–`600` (default `30`) |
 | `EDGE_DNS_API_URL` | edge agent | Local PowerDNS API of a DNS node on this host, such as `http://pdns-auth:8081`; empty on a PoP with no DNS node |
 | `EDGE_PROBE_SOCKET` | edge agent | Unix socket of the origin health-check worker, `/run/probe/probe.sock`. An empty value makes the worker unavailable. Fleet sets it when worker deployment is enabled and platform policy allows scheduled or manual checks |
+| `EDGE_SCANNER_SOCKET` | cells | Unix socket of the upload scanner. Default `/run/clamav/clamd.sock` |
 | `EDGE_DNS_API_KEY` | edge agent | The local node's `PDNS_API_KEY`; empty with no DNS node |
 
 ## Telemetry and GeoIP
@@ -416,6 +417,8 @@ this fixture at a staging or production cell. These are not deployment settings.
 | `EDGE_PROXY_PROTOCOL_TRUSTED_CIDRS` | cells | Networks whose PROXY protocol headers a cell honors. Production Compose sets it from `EDGE_NETWORK_SUBNET` |
 | `EDGE_CELL_CPUS` | cells | CPU limit of each cell in production Compose. Default `0.5`. Each started CPU adds one nginx worker, up to eight. See [Hardware requirements](../operations/hardware-requirements.md) |
 | `EDGE_CELL_MEMORY` | cells | Memory limit of each cell in production Compose. Default `512m` |
+| `UPLOAD_SCANNER_MEMORY` | `upload-scanner` | Memory limit of the upload scanner. Default `3g`; the signature database alone needs about 1 GiB |
+| `UPLOAD_SCANNER_CPUS` | `upload-scanner` | CPU limit of the upload scanner. Default `1` |
 | `EDGE_IPV6_RATE_PREFIX` | cells | How many leading bits of an IPv6 client address a cell counts a client under, from 32 to 128. Default `64`, the same grouping the gateway uses for connection slots. A value outside the range is logged and the default applies |
 | `EDGE_IPV6_EXACT_CIDRS` | cells | Comma-separated IPv6 networks (at most 64) whose clients are counted per full address, for networks that put many unrelated users behind one prefix. Default empty |
 | `EDGE_CHALLENGE_BITS` | cells | Difficulty of the browser challenge's proof of work in leading zero bits, from 12 (a few thousand hashes) to 24 (millions, noticeable on a phone). Default `16`. A value outside the range is logged and the default applies. See `EDGE_CHALLENGE_MAX_BITS` for what is asked of a client that shows signs of abuse |

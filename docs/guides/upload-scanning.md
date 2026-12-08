@@ -1,0 +1,81 @@
+---
+title: Upload scanning
+description: Scan files uploaded to chosen paths with a local ClamAV scanner before they reach the origin, in Observe or Block mode.
+---
+
+# Upload scanning
+
+The edge can scan files sent to paths you name, with a ClamAV scanner on the same host, before the request reaches your
+server. It is off for every domain until someone turns it on. Files are not stored or logged.
+
+## Prepare the platform {#prepare}
+
+1. In Fleet, turn the scanner on and deploy:
+
+   ```bash
+   cdnfoundry-fleet configure-upload-scanner --mode enabled
+   ```
+
+   Or choose **Upload scanner** in the Fleet web settings. Each edge host then runs one scanner, which needs about 1 GiB of
+   memory for its signatures; its limit is 3 GiB (`UPLOAD_SCANNER_MEMORY`).
+2. In the Admin panel, edit a shared service pool and turn on **Offer upload scanning**. Do this only when every edge of
+   the pool runs the scanner. A pool that domains depend on cannot stop offering it.
+
+The scanner publishes no port. Cells reach it through a Unix socket that only the containers of that host share.
+
+## Turn it on for a domain {#domain}
+
+On the domain's overview, open **Upload scanning** and choose a mode:
+
+| Mode | What happens |
+| --- | --- |
+| Off | Nothing is inspected |
+| Observe | Every upload is forwarded. What would be refused is recorded as a security event |
+| Block | Infected files, files your policy denies, and uploads that cannot be scanned are refused |
+
+Name between one and ten paths. Each applies to that path and everything below it, for the methods you choose (`POST`,
+`PUT`, `PATCH`). Ordinary form uploads (`multipart/form-data`) need nothing more. Turn on **Body is the file** for an
+endpoint that receives one file as the whole request body.
+
+The same settings are available at [`/api/domains/{domain}/safe-upload`](../reference/api/endpoints.md).
+
+## Limits and file types {#limits}
+
+| Setting | Range | Default |
+| --- | --- | --- |
+| Files in one request | 1 to 50 | 10 |
+| Largest file and largest upload | up to 8 MiB | 8 MiB |
+| Refused extensions | up to 100 | common program and server-script extensions |
+| Only these extensions | up to 100 | empty: any extension not refused |
+| Refuse programs | on or off | on |
+
+An edge cell does not buffer more than 8 MiB of a request body, so larger uploads cannot be scanned.
+
+## What gets refused in Block mode {#refusals}
+
+| Status | Reason | Cause |
+| --- | --- | --- |
+| 403 | `upload_blocked` | The scanner found a threat, or the file breaks your policy |
+| 415 | `upload_unsupported` | The upload cannot be judged: a compressed request body, a malformed multipart body, a part of a resumable or chunked upload, or an archive that is encrypted or past the scanner's limits |
+| 503 | `upload_scan_unavailable` | The scanner is stopped, busy, or too slow |
+
+A cell runs at most 8 scans at once, and 4 for one domain. A request without a file is forwarded even when the scanner is
+down.
+
+## What is not covered {#coverage}
+
+- Files split across several requests, such as resumable protocols and object-storage multipart uploads, cannot be judged
+  one request at a time. Block mode refuses them on protected paths.
+- A file inside a JSON or XML body, for example base64 text, is not extracted.
+- A clean verdict means no known signature matched. It does not prove a file is harmless.
+
+## Signature updates {#signatures}
+
+Each scanner checks the ClamAV update servers once a day and keeps its database in the `upload-scanner-signatures`
+volume. There is no shared mirror for the fleet yet, and the panels do not show the signature age or scanner health. Check
+a host with:
+
+```bash
+docker compose --env-file .env.prod --profile upload-scanner exec upload-scanner clamdscan --version
+docker compose --env-file .env.prod --profile upload-scanner ps upload-scanner
+```

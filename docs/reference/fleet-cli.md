@@ -169,6 +169,14 @@ Run the origin health-check worker on every edge host.
 | --- | --- |
 | `--mode` `MODE` | enabled starts one worker container beside each edge agent; disabled removes it (one of `disabled`, `enabled`; required) |
 
+## configure-upload-scanner
+
+Run the upload scanner on every edge host.
+
+| Option | Meaning |
+| --- | --- |
+| `--mode` `MODE` | enabled starts one ClamAV container on each edge host (about 1 GiB of memory); disabled leaves it out of the next deploy (one of `disabled`, `enabled`; required) |
+
 ## control
 
 Optional two-node control plane: standby, promotion, rejoin.
