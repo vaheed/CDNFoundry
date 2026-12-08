@@ -38,7 +38,10 @@ class SafeUploadTest extends TestCase
         $this->capableSharedPool();
         [$owner, $domain] = $this->ownedDomain();
         $url = "/api/domains/{$domain->id}/safe-upload";
+        $this->getJson($url)->assertUnauthorized();
         $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+        $this->actingAs(User::factory()->create())->patchJson($url, self::SETTINGS)->assertNotFound();
+        $this->assertNull($domain->refresh()->safe_upload);
         $this->actingAs($owner)->patchJson($url, ['mode' => 'block'])->assertUnprocessable()->assertJsonValidationErrors('endpoints');
         foreach (['/a/../b', 'upload', '/%2e'] as $path) {
             $this->actingAs($owner)->patchJson($url, ['mode' => 'block', 'endpoints' => [['path_prefix' => $path, 'methods' => ['POST']]]])

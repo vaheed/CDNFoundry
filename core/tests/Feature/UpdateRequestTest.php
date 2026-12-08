@@ -34,6 +34,10 @@ class UpdateRequestTest extends TestCase
         $this->getJson('/api/admin/updates')->assertOk()->assertJsonPath('installed.platform', config('release.version'))
             ->assertJsonPath('installed.managed_waf.ruleset', 'owasp-crs/4.30.0')->assertJsonCount(1, 'data.data');
         $this->assertDatabaseHas('audit_logs', ['action' => 'update.requested']);
+
+        $this->actingAs(User::factory()->create(['type' => 'user']))->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson("/api/admin/updates/{$first}/cancel")->assertForbidden();
+        $this->assertSame('requested', UpdateRequest::query()->findOrFail($first)->status);
     }
 
     public function test_a_waf_update_of_this_release_changes_what_cells_are_expected_to_run(): void
