@@ -103,7 +103,15 @@ final class AnalyticsStore
             $scope .= " AND event_type = 'request'";
         }
 
-        return $this->query("SELECT {$select} FROM cdnf.{$table} WHERE {$scope} AND {$timeColumn} >= {from:DateTime64} AND {$timeColumn} < {to:DateTime64}{$groupSql} ORDER BY {$order} LIMIT 1000", $parameters);
+        $source = "cdnf.{$table} WHERE {$scope} AND {$timeColumn} >= {from:DateTime64} AND {$timeColumn} < {to:DateTime64}";
+        $settings = [];
+        if ($view === 'security-paths') {
+            // Ranked by mitigated requests first, so the candidates are the most mitigated paths and the busiest ones.
+            $source = $this->amongBusiest($source, 'path', ["topKIf(1000, 3)(path, security_action = 'block' OR security_rule != '')", 'topK(1000, 3)(path)']);
+            $settings = $this->twoReads();
+        }
+
+        return $this->query("SELECT {$select} FROM {$source}{$groupSql} ORDER BY {$order} LIMIT 1000", $parameters, $settings);
     }
 
     /**
@@ -174,10 +182,16 @@ final class AnalyticsStore
             "SELECT {$select} FROM cdnf.edge_hourly WHERE {$scope} AND ({$extra}) AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY {$group} ORDER BY {$order} LIMIT 15",
             $this->parameters($range, $domain),
         );
-        $raw = fn (string $select, string $group, string $order, string $extra = '1', string $source = 'edge_events', ?string $sourceScope = null): array => $this->query(
-            "SELECT {$select} FROM cdnf.{$source} WHERE ".($sourceScope ?? $scope)." AND ({$extra}) AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} GROUP BY {$group} ORDER BY {$order} LIMIT 15",
-            $this->parameters($rawRange, $domain),
-        );
+        $raw = function (string $select, string $group, string $order, string $extra = '1', string $source = 'edge_events', ?string $sourceScope = null) use ($domain, $rawRange, $scope): array {
+            $events = "cdnf.{$source} WHERE ".($sourceScope ?? $scope)." AND ({$extra}) AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+            $paths = str_contains($group, 'path');
+
+            return $this->query(
+                "SELECT {$select} FROM ".($paths ? $this->amongBusiest($events, "({$group})", ["topK(100, 10)(({$group}))"]) : $events)." GROUP BY {$group} ORDER BY {$order} LIMIT 15",
+                $this->parameters($rawRange, $domain),
+                $paths ? $this->twoReads() : [],
+            );
+        };
         $status = match ($statusFamily) {
             '4xx' => 'status >= 400 AND status < 500',
             '5xx' => 'status >= 500 AND status < 600',
@@ -242,8 +256,7 @@ final class AnalyticsStore
      * answer is one row for the whole scope. Paths are read from raw events, so that range is at most 24 hours; everything
      * else comes from the rollup percentile states.
      *
-     * Grouping every distinct path exceeds the query memory limit, so a bounded sketch picks the busiest paths first and only
-     * those are measured, exactly. That reads the window twice, hence the doubled row limit for that one query.
+     * The path breakdown measures only the busiest paths, picked as amongBusiest() describes.
      *
      * A total time is recorded only where the event also carries the protocol: the collector stores 0 for a missing timing,
      * which a sub-millisecond response also has. A missing origin time is null and never enters the origin states.
@@ -272,8 +285,8 @@ final class AnalyticsStore
                 ."countIf(origin_latency_ms IS NOT NULL) AS origin_requests, quantilesTDigestIf{$levels}(ifNull(origin_latency_ms, 0), origin_latency_ms IS NOT NULL) AS origin_quantiles";
             $events = "cdnf.edge_events WHERE {$scope} AND event_type != 'tls' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
             $sampled = $order === 'origin' ? 'origin_latency_ms IS NOT NULL' : "server_protocol != ''";
-            $source = "{$events} AND (hostname, path) IN (SELECT arrayJoin(topKIf(".self::RESPONSE_TIME_ROWS.", 10)((hostname, path), {$sampled})) FROM {$events})";
-            $settings = ['max_rows_to_read' => 2 * (int) config('services.clickhouse.max_rows_to_read')];
+            $source = $this->amongBusiest($events, '(hostname, path)', ['topKIf('.self::RESPONSE_TIME_ROWS.", 10)((hostname, path), {$sampled})"]);
+            $settings = $this->twoReads();
         } else {
             $measures = "sumIf(requests, protocol != '') AS total_requests, quantilesTDigestMergeIf{$levels}(edge_latency_q, protocol != '') AS total_quantiles, "
                 ."sum(origin_latency_samples) AS origin_requests, quantilesTDigestMerge{$levels}(origin_latency_q) AS origin_quantiles";
@@ -326,7 +339,28 @@ final class AnalyticsStore
 
     public function topUrls(Domain|array $domain, array $range): array
     {
-        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} GROUP BY path ORDER BY requests DESC, path LIMIT 100', $this->parameters($range, $domain));
+        $events = 'cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}';
+
+        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM '.$this->amongBusiest($events, 'path', ['topK(100, 10)(path)']).' GROUP BY path ORDER BY requests DESC, path LIMIT 100', $this->parameters($range, $domain), $this->twoReads());
+    }
+
+    /**
+     * Grouping every distinct path of a busy day exceeds the query memory limit. Bounded sketches pick the busiest values
+     * first and only their rows are grouped, so the counts of what is listed stay exact.
+     *
+     * @param  list<string>  $sketches
+     */
+    private function amongBusiest(string $events, string $key, array $sketches): string
+    {
+        $busiest = count($sketches) === 1 ? $sketches[0] : 'arrayConcat('.implode(', ', $sketches).')';
+
+        return "{$events} AND {$key} IN (SELECT arrayJoin({$busiest}) FROM {$events})";
+    }
+
+    /** The sketch pass reads the window a second time, which must not halve the events a window may hold. */
+    private function twoReads(): array
+    {
+        return ['max_rows_to_read' => 2 * (int) config('services.clickhouse.max_rows_to_read')];
     }
 
     public function logs(Domain|array|null $domain, array $range, string $stream, ?string $cursor, ?string $statusFamily = null): array
@@ -466,7 +500,12 @@ final class AnalyticsStore
     {
         abort_unless(in_array($dimension, ['client_key', 'path', 'security_rule'], true), 422);
         $limit = max(1, min(20, $limit));
-        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1]);
+        $source = "cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block'";
+        $paths = $dimension === 'path';
+        if ($paths) {
+            $source = $this->amongBusiest($source, 'path', ['topK(100, 10)(path)']);
+        }
+        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM {$source} GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1], $paths ? $this->twoReads() : []);
         $unattributed = 0;
         $named = [];
         foreach ($rows as $row) {
