@@ -52,6 +52,42 @@ class UpdateRequestTest extends TestCase
         $this->assertSame(RulesetPins::DIFFERENT, RulesetPins::state($newer), 'a later platform release is judged by its own pins');
     }
 
+    public function test_fleet_reports_the_image_and_how_each_host_ended_up(): void
+    {
+        $admin = User::factory()->create(['type' => 'admin']);
+        $update = UpdateRequest::open('upload_scanner', null, $admin, null);
+        $report = fn (array $options): int => Artisan::call('cdnf:updates', ['action' => 'report', 'id' => $update->id, ...$options]);
+        $image = 'clamav/clamav@sha256:'.str_repeat('a', 64);
+        $this->assertSame(1, $report(['--status' => 'deploying', '--image' => 'clamav/clamav:latest']));
+        $this->assertSame(0, $report(['--status' => 'deploying', '--image' => $image]));
+        $this->assertSame(1, $report(['--status' => 'deploying', '--hosts' => '{"<b>":"updated"}']));
+        $this->assertSame(1, $report(['--status' => 'deploying', '--hosts' => '{"pop-1":"exploded"}']));
+        $this->assertSame(0, $report(['--status' => 'deploying', '--hosts' => '{"pop-1":"updated","pop-2":"unchanged"}', '--detail' => 'Canary on pop-1']));
+        $this->assertSame($image, $update->refresh()->image);
+        $this->assertSame(['pop-1' => 'updated', 'pop-2' => 'unchanged'], $update->hosts);
+    }
+
+    public function test_upstream_releases_are_stored_only_in_their_strict_shape_and_compared_with_the_fleet(): void
+    {
+        $release = fn (array $changes = []): array => [...['name' => 'crs', 'version' => '4.31.0', 'reference' => str_repeat('c', 40),
+            'released_at' => '2026-12-01T10:00:00Z', 'source_url' => 'https://github.com/coreruleset/coreruleset/releases/tag/v4.31.0'], ...$changes];
+        $available = fn (array $releases): int => Artisan::call('cdnf:updates', ['action' => 'available', '--data' => json_encode($releases)]);
+        foreach ([['source_url' => 'https://evil.example.test/'], ['source_url' => 'https://github.com/coreruleset/coreruleset/releases/tag/<x>'],
+            ['version' => 'latest'], ['reference' => 'main'], ['name' => 'kernel'], ['body' => 'notes']] as $changes) {
+            $this->assertSame(1, $available([$release($changes)]), json_encode($changes));
+        }
+        $this->assertDatabaseCount('upstream_releases', 0);
+
+        $this->assertSame(0, $available([$release()]));
+        $this->assertSame(0, $available([$release(['version' => '4.32.0'])]));
+        $this->assertDatabaseCount('upstream_releases', 1);
+        $this->actingAs(User::factory()->create(['type' => 'admin']))->getJson('/api/admin/updates')->assertOk()
+            ->assertJsonPath('upstream.0.version', '4.32.0')->assertJsonPath('upstream.0.current', false);
+
+        $this->assertSame(0, $available([$release(['reference' => RulesetPins::pinned()['crs']])]));
+        $this->getJson('/api/admin/updates')->assertJsonPath('upstream.0.current', true);
+    }
+
     public function test_fleet_reports_move_the_request_and_cannot_skip_or_cancel(): void
     {
         $admin = User::factory()->create(['type' => 'admin']);

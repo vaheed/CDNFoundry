@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
  * An administrator's request that Fleet update a security component. The platform itself is upgraded only from Fleet. The
  * control plane only records the request: Fleet reads it over its
  * own SSH access, verifies, signs and deploys, and reports back what happened.
+ *
+ * @property array<string, string>|null $hosts
  */
 class UpdateRequest extends Model
 {
@@ -28,7 +30,8 @@ class UpdateRequest extends Model
     /** Which status each one may move to. Only the panel and API cancel; only Fleet reports the rest. */
     private const TRANSITIONS = [
         'requested' => ['deploying', 'rejected', 'cancelled'],
-        'deploying' => ['succeeded', 'failed', 'rolled_back'],
+        // Reported again while a canary waits to be promoted, with how each host stands.
+        'deploying' => ['deploying', 'succeeded', 'failed', 'rolled_back'],
         'failed' => ['deploying', 'rolled_back', 'cancelled'],
         'succeeded' => ['rolled_back'],
     ];
@@ -37,7 +40,7 @@ class UpdateRequest extends Model
 
     protected function casts(): array
     {
-        return ['ruleset' => 'array'];
+        return ['ruleset' => 'array', 'hosts' => 'array'];
     }
 
     /** Returns null when an unfinished request for the component already exists. */
@@ -61,7 +64,7 @@ class UpdateRequest extends Model
     }
 
     /**
-     * @param  array{release?: ?string, manifest_sha256?: ?string, detail?: ?string, ruleset?: ?array<string, string>}  $report
+     * @param  array{release?: ?string, manifest_sha256?: ?string, detail?: ?string, ruleset?: ?array<string, string>, image?: ?string, hosts?: ?array<string, string>}  $report
      */
     public function transition(string $status, array $report, ?User $actor, ?string $ip = null): bool
     {

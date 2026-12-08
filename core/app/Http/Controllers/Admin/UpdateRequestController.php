@@ -13,9 +13,12 @@ class UpdateRequestController extends Controller
 {
     public function index(): JsonResponse
     {
+        $installed = InstalledSecurityVersions::summary();
+
         return response()->json([
             'data' => UpdateRequest::query()->orderByDesc('created_at')->orderByDesc('id')->cursorPaginate(100),
-            'installed' => InstalledSecurityVersions::summary(),
+            'installed' => $installed,
+            'upstream' => InstalledSecurityVersions::upstream($installed),
         ]);
     }
 
