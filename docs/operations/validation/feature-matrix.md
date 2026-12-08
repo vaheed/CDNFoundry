@@ -117,6 +117,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | --- | --- |
 | `accounting_counter_cost.py` | Measure accounting counter candidates before enabling a durable serving path. |
 | `analytics_availability.py` | Measure the real Laravel HTTP deadline, shared failure memory and recovery on an isolated network. |
+| `analytics_diagnosis.py` | The cache and origin diagnosis tables match seeded events on a disposable ClickHouse and never include a domain outside the scope. |
 | `analytics_investigation_views.py` | Every analytics focus view of the admin Telemetry page must answer on a real ClickHouse, with and without a status family. |
 | `anonymous_edge_pages.py` | Real-cell audit of the responses the edge writes itself: they are anonymous, correct and never cached. |
 | `application_protection.py` | Real OpenResty qualification of the API profile and client-side reporting. |

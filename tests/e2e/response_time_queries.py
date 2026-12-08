@@ -15,6 +15,7 @@ hours and hourly rollup history, then times each component (overall plus one bre
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 from pathlib import Path
 import subprocess
@@ -114,13 +115,12 @@ def run(*args: str, check: bool = True, timeout: int = 900) -> subprocess.Comple
     return subprocess.run(args, check=check, text=True, capture_output=True, timeout=timeout, cwd=ROOT)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--events', type=int, default=5_000_000, help='raw events in the last 24 hours')
-    parser.add_argument('--combinations', type=int, default=2000, help='rollup rows per hour of history')
-    parser.add_argument('--days', type=int, default=90, help='days of hourly rollup history')
-    options = parser.parse_args()
+@contextlib.contextmanager
+def isolated_store():
+    """A disposable ClickHouse with the product schema, and a core container that reads it through in-memory SQLite.
 
+    Yields (query, tinker): SQL run on that ClickHouse, and PHP run after PRELUDE in the application.
+    """
     image = yaml.safe_load((ROOT / 'compose.prod.yml').read_text())['services']['clickhouse']['image']
     ensure_image(image)
     name = 'cdnf-timing-' + uuid.uuid4().hex[:10]
@@ -155,6 +155,21 @@ def main() -> None:
         run(*COMPOSE, 'run', '-d', '--no-deps', '--name', app, '--entrypoint', 'sleep', 'core', '1800')
         run('docker', 'network', 'connect', name, app)
 
+        yield query, tinker
+    finally:
+        run('docker', 'rm', '-f', app, check=False)
+        run('docker', 'rm', '-f', name, check=False)
+        run('docker', 'network', 'rm', name, check=False)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--events', type=int, default=5_000_000, help='raw events in the last 24 hours')
+    parser.add_argument('--combinations', type=int, default=2000, help='rollup rows per hour of history')
+    parser.add_argument('--days', type=int, default=90, help='days of hourly rollup history')
+    options = parser.parse_args()
+
+    with isolated_store() as (query, tinker):
         # Known timings 1..100 ms, origin 1000..1039 ms on the first 40, and 50 rows with no recorded timing.
         for age in ('1 HOUR', '3 DAY'):
             query('INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, event_type, server_protocol, request_time_ms, origin_latency_ms) '
@@ -208,10 +223,6 @@ def main() -> None:
         assert not failed, f'components over their deadline or refused by a query limit: {failed}'
         assert [(row['path'], int(row['requests'])) for row in hot] == [('/hot/first', 3000), ('/hot/second', 2000), ('/hot/third', 1000)], hot
         print('e2e response time and path view queries passed')
-    finally:
-        run('docker', 'rm', '-f', app, check=False)
-        run('docker', 'rm', '-f', name, check=False)
-        run('docker', 'network', 'rm', name, check=False)
 
 
 if __name__ == '__main__':
