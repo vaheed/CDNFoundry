@@ -297,11 +297,6 @@ resolved: six alternating rounds of bypassed POSTs on a one-CPU cell gave median
 - [ ] For a given URL and method, show the matched cache rule, the effective cache key inputs and why the response would
   or would not be stored. Use the same key vectors as the runtime and label the result as a prediction.
 
-### Purge by tag
-
-- [ ] Owner decision needed before design: whether any domain needs to purge a group of objects that exact-URL and full
-  purge cannot serve.
-
 ## Analytics and observability
 
 Admitted by the owner on 8 December 2026. It is separate from the security programme and does not block its release. The
