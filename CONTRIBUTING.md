@@ -17,7 +17,8 @@ make docs-check
 
 Run relevant Python real-runtime tests for DNS, edge, TLS, cache, security,
 telemetry, operations, upgrade, or recovery changes. UI changes also run the
-Playwright browser suite under `tests/browser` and report its results.
+Playwright specs under `tests/browser` that cover the changed screens and report
+their results. Run the whole browser suite only before a pull request into `main`.
 
 Keep changes bounded and production named. Do not add per-domain processes,
 containers, workers, timers, cache directories, or Nginx server blocks. Preserve

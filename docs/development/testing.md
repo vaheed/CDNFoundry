@@ -18,7 +18,7 @@ Laravel tests must run with `APP_ENV=testing`, `DB_CONNECTION=sqlite`, and `DB_D
 | You changed | Run |
 | --- | --- |
 | PHP code, policies, API, models | `make dev-test`, then `make openapi-check` if you touched API routes |
-| A Filament screen or the theme | `tests/browser/run.sh` (see [Browser suite](#browser-suite)) |
+| A Filament screen or the theme | `tests/browser/run.sh specs/NAME.spec.ts` for the changed screens (see [Browser suite](#browser-suite)); the whole suite only before a pull request into `main` |
 | `edge-agent` or `edge-gateway` | The Go commands in [Go modules](#go-modules) |
 | OpenResty, DNS, TLS, or other runtime behavior | `make dev-e2e` and the matching standalone fixture in [Real-runtime tests](#non-browser-real-runtime-tests) |
 | Compose files or configuration | `make config-check` |
@@ -76,7 +76,7 @@ state together; heartbeat authentication/transport is qualified separately.
 
 ## Browser suite
 
-Run `tests/browser/run.sh` for any UI change. It starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL. Dependencies are copied from the built image into private tmpfs before startup, so development dependency refreshes cannot interrupt a browser run. Compose starts one deterministic ClickHouse stand-in on loopback; do not start a second router on the same port. Finish HA, the full Fleet suite (which includes real firewall and activation fixtures), and other Docker network changes before starting Chromium. Host network changes can abort loopback requests with `ERR_NETWORK_CHANGED`; such a run is failed evidence and needs a clean rerun.
+For a UI change, run the specs that cover the changed screens, for example `tests/browser/run.sh specs/security-updates.spec.ts`. Run the whole suite, `tests/browser/run.sh` with no spec, only before a pull request into `main`. The script starts a disposable SQLite stack from `compose.browser.yml` with generated credentials and a deliberately awkward seed. Then it runs Playwright in light and dark mode at desktop and phone width, with visual snapshots and an axe accessibility check on every page. It never uses PostgreSQL, a named volume, or a non-local URL. Dependencies are copied from the built image into private tmpfs before startup, so development dependency refreshes cannot interrupt a browser run. Compose starts one deterministic ClickHouse stand-in on loopback; do not start a second router on the same port. Finish HA, the full Fleet suite (which includes real firewall and activation fixtures), and other Docker network changes before starting Chromium. Host network changes can abort loopback requests with `ERR_NETWORK_CHANGED`; such a run is failed evidence and needs a clean rerun.
 
 See [Frontend development](frontend.md#browser-suite) for the details and for what to do after an intended design change. Rendered UI is tested only here, not in `tests/e2e`.
 
