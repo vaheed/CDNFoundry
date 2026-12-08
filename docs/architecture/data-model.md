@@ -79,7 +79,7 @@ amount of bounded history. Every table that grows with activity has a retention 
 | `assistant_conversations`, `assistant_turns` | assistant questions and replies | 20 conversations per account and 12 turns per conversation. Daily pruning removes up to 100 conversations inactive for 30 days. |
 | `usage_rollups` | one row per domain and hour in which it had traffic | sparse: a domain with no traffic has no row, and `usage_coverage` records each hour as final or incomplete. Hours sum into days after 35 days, days into months after a year; about 12 rows per domain and year afterwards |
 | `security_events` | edge reports | one row per domain, edge, reason, and hour; deleted after 30 days |
-| `audit_logs`, `operations` | actions and jobs | deleted after 365 and 90 days |
+| `audit_logs`, `operations` | actions and jobs | deleted after 365 and 90 days; failed operations 14 days after they finish; operations unfinished after 3 days are closed as failed |
 | `edge_tasks`, `cache_purges` | purges, tests, rollouts | finished rows deleted after 30 and 90 days |
 | `tls_orders`, `acme_challenges` | issuance and renewal | finished orders deleted after 180 days, newest per domain kept |
 | `failed_jobs`, `personal_access_tokens`, `idempotency_keys` | failures, tokens, retries | deleted after 90 days, expiry, and one day |
@@ -103,9 +103,9 @@ amount of bounded history. Every table that grows with activity has a retention 
 | `backups` | one row per scheduled backup attempt | about one row a day (151 rows over 4.5 months on the development stack). No prune: the growth is negligible, and the row history is what the restore screen lists |
 | `job_batches`, `jobs`, `sessions`, `cache`, `cache_locks` | Laravel stores | configured to Valkey; the tables are present for fallback and stay empty in the supported topology |
 
-Two findings from this audit stay open as owner decisions, because the documented behavior keeps pending, running and unacknowledged failed operations without limit:
+The audit recorded two findings. The first has since been fixed; the second stays open.
 
-- **Operations that never finish.** On the development database 3,697 operations had no finish time (3,487 of them `edge.origin_test` rows created between 30 November and 3 December while a migration was pending and the dispatch job failed; the oldest `edge.domain_reconcile` rows date from July). The prune command removes only finished rows, so a job that dies before it records an outcome leaves a row that is never reclaimed. A stale-operation rule (close as failed after a stated age, then prune failed rows) would bound this, and changes the documented retention contract.
+- **Operations that never finish** (fixed). At the audit, the development database held 3,697 operations with no finish time, and the prune command removed only finished rows. It now closes operations still pending or running after 3 days as failed and deletes failed operations 14 days after they finish. See [operation cleanup](../concepts/revisions-and-operations.md#operation-cleanup).
 - **Space is not returned.** After heavy test churn the development `failed_jobs` table held 5,383 rows in 803 MB (221 MB heap, 556 MB TOAST for exceptions averaging 13 KB, at most 35 KB) and `dns_records` held 1,016 rows in 710 MB (230 MB heap, 479 MB indexes), because deleted rows leave dead space until a table is rewritten. A failure loop at 35 KB a row and three attempts can add about 100 KB a minute for each failing job type, so `failed_jobs` is bounded by the 90-day prune and the failure rate, not by a row count. Production sizing should use measured failure rates; a `VACUUM FULL` or `pg_repack` plan belongs to the PostgreSQL operations runbook and was not run here.
 
 Daily WAL for these tables was not measured.

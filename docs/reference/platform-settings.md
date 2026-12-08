@@ -138,7 +138,7 @@ queues no edge operation. It does not change the timezone of an external Grafana
 
 - `audit_retention_days`: a daily job deletes audit events older than this, in small batches.
 - `security_event_retention_days`: a daily job deletes edge-reported security events older than this. The control plane keeps one row per domain, edge, reason, and hour, so a flood of reports cannot grow the table faster than that.
-- `operation_retention_days`: a daily job deletes finished operations older than this. Pending and running operations, and failed operations nobody has acknowledged, are kept.
+- `operation_retention_days`: a daily job deletes finished operations older than this. Failed operations are deleted sooner, 14 days after they finished, and operations still pending or running after 3 days are first closed as failed. See [operation cleanup](../concepts/revisions-and-operations.md#operation-cleanup).
 - `usage_hourly_retention_days`, `usage_daily_retention_days`: a daily job sums hourly usage into days, and days into months, after these periods. Totals are unchanged.
 - `edge_task_retention_days`, `cache_purge_retention_days`: a daily job deletes succeeded and failed edge tasks, and finished cache purges with their URL lists, older than these. Pending and running ones are kept.
 - `tls_order_retention_days`: a daily job deletes finished certificate orders and their challenges older than this. The newest order of every domain is kept, and certificates are never deleted.

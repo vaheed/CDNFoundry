@@ -28,7 +28,9 @@ The server checks it, so a bad value falls back to the default.
 | **Compare previous period** | On by default |
 
 An active condition is read-only and is derived from component health, failed operations, stale heartbeats,
-deployment state, and telemetry freshness. The page does not keep an incident database. The **Telemetry** page
+deployment state, and telemetry freshness. Failed operations here means
+[unresolved failures](../concepts/revisions-and-operations.md#failed-operations):
+acknowledged, resolved, and deleted-domain failures are not counted. The page does not keep an incident database. The **Telemetry** page
 and the domain **Analytics** page stay the detailed drill-down destinations.
 
 ## Data and failure boundaries
@@ -51,7 +53,7 @@ storage, or active connections on any cell of that edge. It is not customer traf
 limiting resource. Its tooltip shows the cell, the used amount, and the configured limit. The badge warns at 80%
 and turns critical at 90%, so an idle edge can still report memory or storage pressure.
 
-Investigation links open the right place. Runtime failures open **Operations** filtered to failed operations.
+Investigation links open the right place. The **Failed operations** tile and runtime failures open **Operations** with the **Unresolved failures** filter on.
 Edge-capacity conditions open **Edges**. Authoritative DNS conditions open **DNS clusters**.
 
 The **Telemetry** page shows the KPI summary for the selected range before its charts. Aggregate tables can
