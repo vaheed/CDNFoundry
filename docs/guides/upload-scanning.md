@@ -16,8 +16,9 @@ server. It is off for every domain until someone turns it on. Files are not stor
    cdnfoundry-fleet configure-upload-scanner --mode enabled
    ```
 
-   Or choose **Upload scanner** in the Fleet web settings. Each edge host then runs one scanner, which needs about 1 GiB of
-   memory for its signatures; its limit is 3 GiB (`UPLOAD_SCANNER_MEMORY`).
+   Or choose **Upload scanner** in the Fleet web settings. Each edge host then runs one scanner. It uses about 1 GiB of
+   memory for its signatures and about 2 GiB while a new database loads, so that scanning does not stop; its limit is
+   3 GiB (`UPLOAD_SCANNER_MEMORY`). Do not set the limit below 2.5 GiB.
 2. In the Admin panel, edit a shared service pool and turn on **Offer upload scanning**. Do this only when every edge of
    the pool runs the scanner. A pool that domains depend on cannot stop offering it.
 
@@ -65,6 +66,13 @@ An edge cell does not buffer more than 8 MiB of a request body, so larger upload
 
 A cell runs at most 8 scans at once, and 4 for one domain. A request without a file is forwarded even when the scanner is
 down.
+
+## Measured cost {#cost}
+
+On one 32-CPU development host on 8 December 2026, with a 1 CPU cell and the scanner's production limits, scanning added
+45 ms to the 95th percentile of a 1 MiB upload (73 ms against 28 ms without scanning, 200 requests each, one at a time).
+The scanner peaked at 1.9 GiB while reloading its signatures and refused no upload during the reload. Your hardware and
+traffic will differ; this is not a capacity figure. `tests/e2e/safe_upload_performance.py` repeats the measurement.
 
 ## What is not covered {#coverage}
 

@@ -184,13 +184,15 @@ admitted, and the platform ships no partial ML mode.
 ### Stage 5 checkpoint
 
 - **Done and run on a real cell and ClamAV 1.4.7:** typed per-domain settings (API and panel), the pool capability and placement
-  rule, Off, Observe and Block, EICAR over HTTP/1.1, chunked and HTTP/2, archives, malformed and resumable uploads, a stopped
-  and restarted scanner, and no file content in logs. Fleet can run one scanner per edge host. See
+  rule, Off, Observe and Block, EICAR over HTTP/1.1, chunked and HTTP/2, archives, malformed and resumable uploads, a file at
+  the size limit, abandoned uploads, saturation, full temporary storage, temporary file cleanup, a stopped and restarted
+  scanner, and no file content in logs. Fleet can run one scanner per edge host. Each edge reports its scanner's health,
+  version and signature age to the edge page, metrics and two alerts. Added P95 latency for a 1 MiB upload (45 ms) and
+  scanner memory across a reload (1.9 GiB of 3 GiB) are within the thresholds on one development host. See
   [Upload scanning](guides/upload-scanning.md).
-- **Open:** stale-signature and disk-exhaustion behavior; one signature mirror for the
-  fleet (each scanner updates from upstream once a day); signature age, version and health in the panel, with alerts;
-  saturation and large-upload tests; latency and memory against the thresholds; a scanner in the development Compose stack;
-  and a pool that runs the scanner on every edge being checked rather than trusted.
+- **Behavior chosen:** stale signatures do not stop scanning; they raise an alert after three days.
+- **Open:** one signature mirror for the fleet (each scanner updates from upstream once a day); a check of the upload event
+  fields in telemetry against the privacy rules; a scanner in the development Compose stack.
 
 ### Completion gate {#stage-5-completion-gate}
 
