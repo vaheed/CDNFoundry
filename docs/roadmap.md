@@ -167,7 +167,10 @@ vendor account or proprietary update service is required. Fleet retains ownershi
   No job publishes rebuilt WAF images yet, and other third-party components cannot be updated on their own.
 - **Not built:** checking upstream for new versions, staging and previewing in the panel, scheduling or automatic updates,
   a canary choice in the request, manual import of update bundles, rule-only updates, SBOMs, and linking a request in Fleet web.
-- **Not run:** an upgrade and rollback driven by a request on real hosts, and the failure cases listed above.
+- **Failure cases covered by Fleet tests:** unsigned or altered manifests, a pulled digest that differs, a dropped
+  connection, a canary that does not start, a rejected config, rollback, and a failed or rolled back component update.
+- **Not run:** an upgrade and rollback driven by a request on real hosts. Rules that do not fit the engine, an edge that is
+  offline during a rollout, and upstream metadata (nothing reads it yet) are not tested.
 
 ### Completion gate {#stage-3-completion-gate}
 
