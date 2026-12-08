@@ -1,0 +1,47 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
+
+// The response time card on the Analytics and Telemetry pages: total and origin percentiles, and one breakdown at a time.
+
+const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+test('a domain user reads response times without edge names', async ({ page }) => {
+    await signIn(page, 'app', 'user@browser.test', userPassword);
+    await page.goto('/app/analytics');
+    await settle(page);
+    const card = page.getByTestId('response-time');
+    await expect(card.getByText('Total time includes sending the response to the client.')).toBeVisible();
+    const overall = card.getByTestId('response-time-overall').locator('tbody tr');
+    await expect(overall).toHaveCount(2);
+    await expect(overall.nth(0)).toContainText('Total time');
+    await expect(overall.nth(0)).toContainText('1,284,903');
+    await expect(overall.nth(1)).toContainText('Origin time');
+    await expect(overall.nth(1)).toContainText('98,211');
+    await expect(card.getByTestId('response-time-tab-edge')).toHaveCount(0);
+
+    const rows = card.getByTestId('response-time-breakdown').locator('tbody tr');
+    await expect(rows).toHaveCount(2);
+    await card.getByTestId('response-time-measure').selectOption('origin');
+    // The second hostname never reached the origin, which is said rather than shown as zero.
+    await expect(rows.nth(1)).toContainText('No data');
+    await card.getByTestId('response-time-tab-path').click();
+    await expect(card.getByText('Paths cover the last 24 hours of the range.')).toBeVisible();
+    await expect(rows).toHaveCount(1);
+
+    expect(await noPageScroll(page)).toBe(true);
+    await expectAccessible(page);
+    await expect(card).toHaveScreenshot('response-time-domain.png');
+});
+
+test('an administrator also breaks response time down by edge', async ({ page }) => {
+    await signIn(page, 'admin', 'admin@browser.test', adminPassword);
+    await page.goto('/admin/telemetry');
+    await settle(page);
+    const card = page.getByTestId('response-time');
+    await card.getByTestId('response-time-tab-edge').click();
+    await expect(card.getByTestId('response-time-breakdown').locator('tbody tr')).toContainText('edge-without-a-registration');
+
+    expect(await noPageScroll(page)).toBe(true);
+    await expectAccessible(page);
+    await expect(card).toHaveScreenshot('response-time-admin.png');
+});
