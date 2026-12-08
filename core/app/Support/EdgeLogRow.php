@@ -33,6 +33,26 @@ class EdgeLogRow
         return str((string) ($row['event_type'] ?? ''))->replace('_', ' ')->ucfirst()->toString() ?: 'Event';
     }
 
+    /** Gateway statuses the edge records when an origin fails. */
+    private const ORIGIN_STATUSES = ['500' => 'Internal server error', '501' => 'Not implemented', '502' => 'Bad gateway', '503' => 'Service unavailable', '504' => 'Gateway timeout'];
+
+    /** The stored origin error is the status of each origin attempt, for example "502, 200"; other text is shown as recorded. */
+    public static function originError(string $error): string
+    {
+        $attempts = preg_split('/\s*[,:]\s*/', trim($error), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($attempts === [] || array_filter($attempts, fn (string $attempt): bool => ! ctype_digit($attempt) && $attempt !== '-') !== []) {
+            return str($error)->replace('_', ' ')->ucfirst()->toString();
+        }
+
+        return implode(', then ', array_map(fn (string $status): string => $status === '-' ? 'no response' : trim($status.' '.(self::ORIGIN_STATUSES[$status] ?? '')), $attempts));
+    }
+
+    /** The cache result of a request; empty means the cache was not consulted. */
+    public static function cacheResult(string $status): string
+    {
+        return $status === '' ? 'Not looked up' : ucfirst(strtolower($status));
+    }
+
     /** One short reason in words, or null. @param  array<string, mixed>  $row */
     public static function reason(array $row): ?string
     {
