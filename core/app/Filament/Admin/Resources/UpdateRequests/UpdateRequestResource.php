@@ -61,11 +61,11 @@ class UpdateRequestResource extends Resource
                 Action::make('deployment')->label('Deployment')->icon('phosphor-list-checks')->color('gray')->iconButton()
                     ->visible(fn (UpdateRequest $record): bool => $record->release !== null)
                     ->extraAttributes(['data-testid' => 'update-row-deployment'])
-                    ->modalWidth('lg')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->slideOver()->modalWidth('2xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                     ->schema(fn (UpdateRequest $record): array => [
                         TextEntry::make('release')->label('Platform release')->state($record->release),
-                        TextEntry::make('image')->state($record->image)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'break-all']),
-                        TextEntry::make('manifest')->label('Signed manifest SHA-256')->state($record->manifest_sha256)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'break-all']),
+                        TextEntry::make('image')->state($record->image)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'cdn-code break-all']),
+                        TextEntry::make('manifest')->label('Signed manifest SHA-256')->state($record->manifest_sha256)->placeholder('Not reported')->copyable()->extraAttributes(['class' => 'cdn-code break-all']),
                         TextEntry::make('hosts')->label('Hosts')->listWithLineBreaks()->placeholder('Not reported yet')
                             ->state(collect($record->hosts ?? [])->map(fn (string $result, string $host): string => $host.': '.str_replace('_', ' ', $result))->values()->all()),
                     ]),
