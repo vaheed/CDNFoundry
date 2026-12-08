@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { dashboards, adminUser, adminPassword, signIn, waitForPanels } from './helpers';
 
 // Each panel's data is checked against a committed expected-value fixture, and each dashboard's queries over its own
-// default range are checked against a cost budget. The seed is a closed-form function of time (scripts/observability/
+// default range are checked against a cost budget. The headline number of the cache, origin, traffic, security, WAF and usage
+// dashboards is also compared with the same figure computed from the seeded events themselves (`computed` below). The seed is a closed-form function of time (scripts/observability/
 // seed_model.py), but its rates follow a daily wave, so a recorded value band was tried and failed on an immediate re-run
 // (15 of 35 dashboards). The fixture therefore holds only what is stable: how many rows each panel returns (`GRAFANA_RECORD=1`
 // widens it from a run; a reviewer reads the diff). Values are checked only where the seed constants fix them, in
@@ -33,6 +34,19 @@ type Summary = { rows: number; frames: number; value: number | null; bytes: numb
 // Values fixed by the seed constants (seed_model.py), independent of time. Percent panels read 0 to 100.
 const closedForm: { uid: string; title: string; expected: number; tolerance: number }[] = [
     { uid: 'cdnf-cache', title: 'Hit ratio (requests)', expected: 72, tolerance: 6 },
+];
+
+// The headline figures, computed again from the seeded events instead of the rollup the panel reads. A window of six whole
+// hours that ends at the last full hour is fixed in the past, so both reads see the same events. `$events` is that window.
+const computed: { uid: string; title: string; sql: string }[] = [
+    { uid: 'cdnf-cache', title: 'Hit ratio (requests)', sql: "SELECT 100 * countIf(cache_status = 'HIT') / count() AS value FROM $events" },
+    { uid: 'cdnf-global-traffic', title: 'Cache hit', sql: "SELECT 100 * countIf(cache_status = 'HIT') / count() AS value FROM $events" },
+    { uid: 'cdnf-global-traffic', title: '5xx ratio', sql: 'SELECT 100 * countIf(status >= 500) / count() AS value FROM $events' },
+    { uid: 'cdnf-origin-health', title: 'Failure ratio', sql: "SELECT 100 * countIf(origin_error != '') / countIf(origin_latency_ms IS NOT NULL) AS value FROM $events" },
+    { uid: 'cdnf-security-overview', title: 'Blocked requests', sql: "SELECT countIf(security_action = 'block') AS value FROM $events" },
+    { uid: 'cdnf-waf', title: 'WAF actions', sql: "SELECT countIf(waf_action != 'off') AS value FROM $events" },
+    // Month to date, so it is read from the hourly rollup: raw events are kept for seven days only.
+    { uid: 'cdnf-usage-billing', title: 'Bandwidth this month', sql: 'SELECT sum(bytes_sent) AS value FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfMonth(now())' },
 ];
 
 const sampleInput: Record<string, string> = { 'cdnf-request-trace': '&var-request_id=cdnf-seed-request-0001', 'cdnf-waf': '&var-rule_id=942100' };
@@ -64,7 +78,7 @@ function summarize(body: string): { rows: number; frames: number; value: number 
     return { rows, frames, value };
 }
 
-async function measure(page: Page, uid: string, from: string): Promise<Record<string, Summary>> {
+async function measure(page: Page, uid: string, from: string, to = 'now'): Promise<Record<string, Summary>> {
     const panels: Record<string, Summary> = {};
     page.on('response', async (response) => {
         if (!response.url().includes('/api/ds/query')) return;
@@ -86,7 +100,7 @@ async function measure(page: Page, uid: string, from: string): Promise<Record<st
         };
     });
     await signIn(page, adminUser, adminPassword);
-    await page.goto(`/d/${uid}?orgId=1&from=${from}&to=now&refresh=${sampleInput[uid] ?? ''}`);
+    await page.goto(`/d/${uid}?orgId=1&from=${from}&to=${to}&refresh=${sampleInput[uid] ?? ''}`);
     await waitForPanels(page);
     return panels;
 }
@@ -97,6 +111,28 @@ test.describe('panel values and query cost', () => {
     });
     const fixture: Fixture = existsSync(fixturePath) ? JSON.parse(readFileSync(fixturePath, 'utf8')) : {};
     // Record mode runs with one worker, so tests read and rewrite the file in turn; reread it so each keeps the earlier ones.
+
+    for (const uid of [...new Set(computed.map((check) => check.uid))]) {
+        test(`${uid} headline figures match the seeded events`, async ({ page }) => {
+            const to = Math.floor(Date.now() / 3_600_000) * 3600 - 1;
+            const from = to + 1 - 6 * 3600;
+            const dashboard = dashboards().find((item) => item.uid === uid)!;
+            const panels = await measure(page, uid, `${from * 1000}`, `${to * 1000}`);
+            const events = `cdnf.edge_events WHERE event_type != 'tls' AND occurred_at >= toDateTime(${from - 60}) AND occurred_at < toDateTime(${to + 1})`;
+            for (const check of computed.filter((item) => item.uid === uid)) {
+                const response = await page.request.post('/api/ds/query', {
+                    data: { from: `${from * 1000}`, to: `${to * 1000}`, queries: [{ refId: 'A', datasource: { uid: 'clickhouse' }, rawSql: check.sql.replace('$events', events), format: 1, queryType: 'table' }] },
+                });
+                expect(response.ok(), `${check.title}: the independent query runs`).toBeTruthy();
+                const expected = summarize(await response.text()).value;
+                expect(expected, `${check.title}: the seed holds data for it (make dev-observability-seed)`).toBeGreaterThan(0);
+                const panel = dashboard.panels.find((item) => item.title === check.title && item.type !== 'timeseries') as { id?: number } | undefined;
+                const got = panels[String(panel?.id)]?.value;
+                expect(got, `${check.title} has a value`).not.toBeUndefined();
+                expect(Math.abs((got as number) - expected!) / expected!, `${check.title}: the panel shows ${got}, the events give ${expected}`).toBeLessThanOrEqual(0.001);
+            }
+        });
+    }
 
     for (const dashboard of dashboards()) {
         test(`${dashboard.uid} matches its expected values within budget`, async ({ page }) => {

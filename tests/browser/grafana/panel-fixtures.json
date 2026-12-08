@@ -639,7 +639,7 @@
    "title": "Failover events",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 64
    }
   }
  },
@@ -1173,14 +1173,14 @@
    "title": "Attack score bands",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 40
    }
   },
   "11": {
    "title": "Blocks and logs by reason",
    "rows": {
     "min": 1,
-    "max": 7
+    "max": 37
    }
   },
   "12": {
@@ -1201,7 +1201,7 @@
    "title": "Challenge outcomes",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 31
    }
   },
   "15": {
@@ -1453,6 +1453,13 @@
    "rows": {
     "min": 50,
     "max": 152
+   }
+  },
+  "10": {
+   "title": "Upload scanning",
+   "rows": {
+    "min": 2,
+    "max": 25
    }
   }
  },
@@ -2563,6 +2570,27 @@
    "rows": {
     "min": 1621,
     "max": 4867
+   }
+  },
+  "4": {
+   "title": "Requests this month",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "5": {
+   "title": "DNS this month",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "10": {
+   "title": "Billing rollups",
+   "rows": {
+    "min": 4,
+    "max": 37
    }
   }
  },

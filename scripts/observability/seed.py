@@ -94,6 +94,12 @@ VALUES (now() - INTERVAL 1 HOUR, 9001, 'site1.seed.test', 'GET', '/assets/trace-
     'h2', 'TLSv1.3', 'https', 'cdnf-seed-request-0001', 'request', 'allow');
 INSERT INTO cdnf.edge_events (occurred_at, event_type, hostname, tls_error, ssl_protocol, edge_id, pop, region, security_action)
 SELECT now() - toIntervalSecond(cityHash64(number) % (86400 * 28)), 'tls', 'unknown.invalid', 'unknown_sni', 'TLSv1.3', 'seed', 'seed-fra', 'eu', 'allow' FROM numbers(4000);
+INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, cache_status, event_type, security_action, waf_action, upload_verdict, upload_reason, upload_engine, edge_id, pop, region)
+SELECT now() - toIntervalSecond(cityHash64(number, 1) % (86400 * 6)), 9001 + cityHash64(number, 2) % 8, concat('site', toString(1 + cityHash64(number, 2) % 8), '.seed.test'),
+       'POST', '/upload', if(verdict.1 = 'blocked', 403, 200), 'BYPASS', 'request', if(verdict.1 = 'blocked', 'block', 'allow'), 'off', verdict.1, verdict.2, 'ClamAV 1.4.7',
+       '00000000-0000-4000-8000-0000000000a1', 'seed-fra', 'eu'
+FROM (SELECT number, arrayElement([('allowed', ''), ('allowed', ''), ('allowed', ''), ('detected', 'upload_detected'), ('blocked', 'upload_blocked'),
+      ('unsupported', 'upload_unsupported'), ('failed', 'upload_scan_unavailable')], 1 + cityHash64(number, 3) % 7) AS verdict FROM numbers(700));
 INSERT INTO cdnf.dns_events (occurred_at, domain_id, zone, qname, qtype, rcode, client_ip, dns_cluster, country, continent, outcome, asn, pop, region)
 SELECT now() - toIntervalSecond(cityHash64(number, 1) % (86400 * 28)), 0, 'seed.test', concat('www.site', toString(1 + cityHash64(number, 2) % 8), '.seed.test'),
        arrayElement(['A','AAAA','TXT','ANY'], 1 + cityHash64(number, 3) % 4), if(cityHash64(number, 4) % 100 < 12, 'NXDOMAIN', 'NOERROR'),
