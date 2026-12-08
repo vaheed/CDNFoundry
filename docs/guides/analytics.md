@@ -134,6 +134,11 @@ The overview shows no latency percentiles; read them under
 and the overview shows no estimated savings. It never calculates overview figures
 from raw event logs.
 
+Lists that rank request paths (top paths, the path tables on **Traffic and
+telemetry**, security paths, and blocked paths) first pick the busiest paths with
+a bounded estimate and then count those exactly. With very many different paths,
+the rarely requested end of a list can differ between two readings.
+
 Aggregate queries accept at most 90 days. Raw request, DNS, error, and security
 logs and the unsampled compression view accept at most 24 hours. Logs use
 opaque cursor pagination.
