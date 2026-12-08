@@ -286,6 +286,10 @@ Found by reading `docker/openresty/runtime.lua`; not yet reproduced on a running
 - [ ] Show on the domain page and API whether the latest change is live: desired and applied revision, edges still
   pending, certificate state, the failing step and the next action. Reuse existing operations and acknowledgements.
 
+Checkpoint: the **Latest change** card and `GET /api/domains/{domain}/delivery-status` are implemented on
+`feat/domain-delivery-status` with feature and browser tests. Qualification against a running DNS and edge stack has not
+been run, so the item stays open.
+
 ### Cache decision explanation
 
 - [ ] For a given URL and method, show the matched cache rule, the effective cache key inputs and why the response would

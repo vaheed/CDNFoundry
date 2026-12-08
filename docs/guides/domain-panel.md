@@ -38,7 +38,7 @@ Open a domain to see its page. It has an **Overview** and tabs for the work:
 
 | Tab | What it holds | Read |
 | --- | --- | --- |
-| **Overview** | Cards for Delegation, DNS, Delivery, TLS, Cache, and Security | This page |
+| **Overview** | Cards for Latest change, Delegation, DNS, Delivery, TLS, Cache, and Security | This page |
 | **DNS records** | Your records, with proxy, origin, health-check, backup-origin, and Geo-DNS settings | [DNS](dns.md), [Proxy and origins](proxy-and-origins.md), [Geo-DNS](geo-dns.md) |
 | **Firewall** | Typed rules and their named IP lists, with rate limits and presets | [Security](security.md#firewall-rules) |
 | **Rules** | Redirects, URL rewrites, header rules, and cache rules decided at the edge, one tab each, with presets such as HTTP to HTTPS, security headers, and longer caching for static files | [Request rules guide](request-rules.md) |
@@ -54,6 +54,7 @@ buttons with an icon.
 
 | Section | Shows | Actions |
 | --- | --- | --- |
+| **Latest change** | Whether the latest change is live ([below](#is-my-change-live)). Shown once the nameservers are verified | None |
 | **Delegation** | The nameservers to set, verification, and registration expiry | **Verify nameservers** (at the top while unverified) |
 | **DNS deployment** | Each DNS cluster's desired and active zone revision | **Reconcile**, **Import zone**, **Export zone** |
 | **Delivery** | Placement, pool, cells, revisions, and proxy settings | **Proxy settings**, **Maintenance**, **Roll back**, **Move service pool** (administrators) |
@@ -68,6 +69,27 @@ those rules first. **Custom** in **TLS mode** can be chosen only once a valid cu
 The page updates itself after every change you make. While a change is still
 deploying, it checks again every 5 seconds until the deployment finishes, so you
 never need to reload it.
+
+### Is my change live?
+
+**Latest change** answers this without opening operations or logs.
+
+| Row | Meaning |
+| --- | --- |
+| **Status** | *Live*, *Pending*, *Failed*, *Waiting for activation*, *Disabled*, or *Deprovisioning* |
+| **Revision** | The revision you asked for and the newest one known to be served |
+| **DNS**, **Edges**, **Certificate** | Each step the change needs. A step the domain does not need is left out |
+| **Failing step** | The first step that failed. The last working version stays in service |
+| **Next step** | What to do. *No action needed* means wait |
+
+Administrators also see which edges have not acknowledged the change. The same
+answer is available from the API as
+[delivery status](../reference/api/index.md#delivery-status).
+
+A change can be pending after its operation succeeded: the platform does not wait
+for a slow edge before serving through the others. The card keeps listing that
+edge as pending until it catches up. Reload the page to see edges that catch up
+after the deployment finished.
 
 ### What you can do from a domain page
 
