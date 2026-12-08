@@ -145,6 +145,7 @@ local ESCALATION_EXEMPT = {
     sensitive_data_private_key = true, sensitive_data_api_key = true, schema_unknown_path = true,
     schema_wrong_method = true, schema_missing_parameter = true, schema_invalid_parameter = true,
     schema_body_too_large = true, schema_invalid_body = true, schema_unknown_field = true, jwt_invalid = true,
+    upload_detected = true, upload_unsupported = true, upload_scan_unavailable = true,
 }
 
 -- One client that causes this many escalating events in a minute is blocked on this cell for CLIENT_BAN_SECONDS, whatever the
@@ -2977,6 +2978,84 @@ function M.receive_body_within_limit(limits)
     return finished == true
 end
 
+-- Concurrent scans are bounded for the cell and for each domain, because every one holds a whole upload in memory. All of this
+-- sits on M: the file is at LuaJIT's limit of local variables.
+M.UPLOAD = {cell_scans = 8, domain_scans = 4, file_bytes = 8388608,
+    outcomes = {blocked = {403, "upload_blocked"}, unsupported = {415, "upload_unsupported"},
+        failed = {503, "upload_scan_unavailable"}, timed_out = {503, "upload_scan_unavailable"}}}
+
+function M.upload_endpoint(settings, method, uri)
+    for _, endpoint in ipairs(settings.endpoints or {}) do
+        local prefix = tostring(endpoint.path_prefix or "")
+        local under = prefix:sub(-1) == "/" and uri:sub(1, #prefix) == prefix or uri == prefix or uri:sub(1, #prefix + 1) == prefix .. "/"
+        if under then
+            for _, allowed in ipairs(endpoint.methods or {}) do
+                if allowed == method then return endpoint end
+            end
+        end
+    end
+end
+
+function M.upload_body()
+    ngx.req.read_body()
+    local data = ngx.req.get_body_data()
+    if data then return data end
+    local path = ngx.req.get_body_file()
+    if not path then return "" end
+    local file = io.open(path, "rb")
+    if not file then return nil end
+    local body = file:read(M.UPLOAD.file_bytes + 1)
+    file:close()
+    if body and #body > M.UPLOAD.file_bytes then return nil end
+    return body or ""
+end
+
+function M.upload_scanner()
+    local socket = ngx.socket.tcp()
+    socket:settimeouts(1000, 5000, 15000)
+    local ok, err = socket:connect("unix:" .. (os.getenv("EDGE_SCANNER_SOCKET") or "/run/clamav/clamd.sock"))
+    if not ok then return nil, err end
+    return socket
+end
+
+function M.upload_verdict(settings, endpoint, domain_id)
+    local encoding = (ngx.var.http_content_encoding or ""):lower():gsub("%s+", "")
+    if encoding ~= "" and encoding ~= "identity" then return "unsupported", "content_encoding" end
+    local scans = ngx.shared.runtime_limits
+    local cell_key, domain_key = "upload:scans", "upload:scans:" .. tostring(domain_id)
+    -- The counters expire, so a worker that dies mid-scan cannot hold a slot for good.
+    local cell = scans:incr(cell_key, 1, 0, 60)
+    local domain = scans:incr(domain_key, 1, 0, 60)
+    local verdict, detail = "failed", "scanner_busy"
+    if cell and domain and cell <= M.UPLOAD.cell_scans and domain <= M.UPLOAD.domain_scans then
+        local body = M.upload_body()
+        if body then
+            local policy = setmetatable({raw = endpoint.raw == true}, {__index = settings})
+            local ok, first, second = pcall(require("safe_upload").inspect,
+                {headers = ngx.req.get_headers(100), args = ngx.req.get_uri_args(100), body = body}, policy, M.upload_scanner)
+            if ok then verdict, detail = first, second else verdict, detail = "failed", "scanner_error" end
+        else
+            verdict, detail = "failed", "body_unreadable"
+        end
+    end
+    if cell then scans:incr(cell_key, -1, 0) end
+    if domain then scans:incr(domain_key, -1, 0) end
+    return verdict, detail
+end
+
+-- Runs before any byte of the request reaches the origin. In Block mode only "allowed" and "skipped" (no file) pass.
+function M.inspect_upload(config, method)
+    local settings = config.safe_upload
+    if type(settings) ~= "table" or (settings.mode ~= "block" and settings.mode ~= "observe") then return end
+    local endpoint = M.upload_endpoint(settings, method, ngx.var.uri or "/")
+    if not endpoint then return end
+    local verdict = M.upload_verdict(settings, endpoint, config.domain_id)
+    local outcome = M.UPLOAD.outcomes[verdict]
+    if not outcome then return end
+    if settings.mode == "block" then return security_reject(outcome[1], outcome[2]) end
+    record_security_event(verdict == "blocked" and "upload_detected" or outcome[2])
+end
+
 function M.access()
     ngx.req.clear_header("X-CDN-Client-Address")
     ngx.req.clear_header("X-CDN-Cache-Bypass")
@@ -3257,6 +3336,8 @@ function M.access()
     if config.settings and type(config.settings.maintenance) == "table" then
         ngx.status = 503; ngx.header["Content-Type"] = "text/plain"; ngx.say(config.settings.maintenance.body or "Service unavailable"); return ngx.exit(503)
     end
+    local upload_result = M.inspect_upload(config, method)
+    if upload_result then return upload_result end
     local request_rules = matched_request_rules(config.rules, request)
     local redirect_rule, location, redirect_status = request_redirect(request_rules, request, host)
     if redirect_rule then
