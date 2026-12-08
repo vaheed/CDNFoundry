@@ -176,7 +176,7 @@ admitted, and the platform ships no partial ML mode.
 - [ ] Bound archive nesting, decompressed size, expansion ratio, temporary storage, concurrent scans, queue lengths, scan duration and per-domain admission. Handle encrypted archives, malformed uploads and unscannable files explicitly.
 - [ ] Provide Off, Observe and Block modes with scoped endpoint/method settings. Define deterministic behavior for unsupported types, oversized files, scanner failures, stale signatures, disk exhaustion and timeouts; protected blocking uploads must fail safely rather than bypass scanning.
 - [ ] Keep temporary files private, with safe random names and guaranteed cleanup on success, failure, disconnect and restart; do not log or permanently retain uploaded contents.
-- [ ] Size scanner memory for the signature database, including the extra copy held during a reload, and keep one signature mirror per fleet instead of every edge downloading from upstream.
+- [x] Size scanner memory for the signature database, including the extra copy held during a reload. Each edge downloads signatures from the ClamAV update servers; there is no fleet mirror (owner decision, 8 December 2026: a mirror would add a service to run, and every download is already signature-verified).
 - [ ] Support authenticated, verified local signature updates and administrator visibility into signature age, scanner version and health. Respect upstream distribution terms and update limits.
 - [ ] Add sanitized malware/file policy events without storing filenames or contents unless specifically justified and privacy-reviewed.
 - [ ] Test benign files, EICAR, multiple files, format mismatches, archive limits, malformed multipart, chunked and HTTP/2 bodies, large uploads, scanner failure and saturation. Use harmless fixtures, not uncontrolled real malware.
@@ -193,9 +193,8 @@ admitted, and the platform ships no partial ML mode.
 - **Behavior chosen:** stale signatures do not stop scanning; they raise an alert after three days.
 - **Events:** the cell records upload decisions as reason codes with counts. A run confirmed that no file name or content
   reaches its logs or its security report.
-- **Open:** one signature mirror for the fleet (each scanner updates from upstream once a day). It needs an owner decision,
-  because serving signatures to edges adds a service or a new route that the contract does not name. A scanner in the
-  development Compose stack is also not done.
+- **Decided:** no signature mirror (owner, 8 December 2026). Each scanner checks the ClamAV update servers once a day.
+- **Open:** a scanner in the development Compose stack, and the gate record.
 
 ### Completion gate {#stage-5-completion-gate}
 
@@ -225,7 +224,7 @@ vendor account or proprietary update service is required. Fleet retains ownershi
 - [ ] Provide check for updates, download/stage, preview, approval, schedule, pause/cancel before activation, deploy to canary, promote, and rollback controls. Support manual import of signed update bundles for air-gapped installations.
 - [ ] Support optional scheduled checks and explicit opt-in automated updates through administrator policy, approved channels, maintenance windows and bounded rollout. Never force an unreviewed upgrade or silently change protection.
 - [ ] Preserve signed, digest-pinned Fleet release manifests. The Admin Panel submits authenticated, audited update intent to a supported, narrowly scoped Fleet/agent execution workflow; it never gains raw SSH, Docker socket, arbitrary command execution or a second infrastructure manager.
-- [ ] Decide and document the supported off-host Fleet approval/execution flow. Preserve release-signing key custody; do not copy Fleet vault or signing keys into Laravel or edge nodes.
+- [ ] Use this approval and execution flow (owner decision, 8 December 2026): the Admin panel only records an update request. The operator reviews it in Fleet, which verifies, signs and deploys as it does today, and Fleet's progress is reported back for the panel to show. Release-signing keys and the Fleet vault are never copied into Laravel or onto edge nodes.
 - [ ] Treat external metadata and release notes as untrusted input. Restrict sources to audited upstream or project-approved mirrors; enforce TLS, artifact verification, trusted signing roots, versioned manifests and protection against arbitrary URL access, replay and unauthorized downgrade.
 - [ ] Download/build/verify artifacts outside the serving path. Never compile production binaries, mutate running containers, or install unsigned remote code on a live edge. Pin source and dependencies, verify provenance and licenses, generate SBOMs and publish signed compatible artifacts.
 - [ ] Validate engine/connector/OpenResty ABI, rules syntax, supported rule IDs, per-domain tuning/exclusions, learning artifact schemas and mixed-version rollout compatibility before activation. Refuse unsupported version combinations.
