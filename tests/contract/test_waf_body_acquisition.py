@@ -156,7 +156,7 @@ class WafAccessHandlerPolicy(unittest.TestCase):
 
     def test_inline_inspection_is_switched_off_only_where_a_score_exists(self):
         scored = self.LUA.index("request.scores = scores")
-        first_off = self.LUA.index('set_waf_mode("off")', self.LUA.index("local scores, failure_outcome"))
+        first_off = self.LUA.index('set_waf_mode("off")', self.LUA.index("local detected, scores, failure_outcome"))
         self.assertLess(scored, first_off)
         self.assertEqual(self.LUA.count('set_waf_mode("off")'), 2, "the score and an explicit skip rule only")
         # The mode is written in one place only, so no other path can switch inline inspection off.
