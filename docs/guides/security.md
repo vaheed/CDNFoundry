@@ -605,7 +605,7 @@ before them.
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-Open **Operate → Platform rulesets**, choose **New ruleset**, and name it. Turn on
+Open **Security and access → Platform rulesets**, choose **New ruleset**, and name it. Turn on
 **Apply to all domains**, or search for the domains to include. Save, then add
 rules on the ruleset page with **Add rule**. The sheet is the same one a domain
 uses, including the rate limit.

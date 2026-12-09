@@ -85,7 +85,7 @@ cannot use them. Nothing on your machine answers at these addresses, and you
 connect to the local gateway instead.
 
 **Expected result:** sign in at `http://localhost:8080/admin`.
-**Operate → Operations** shows the cluster test and the DNS identity update as
+**Operations** shows the cluster test and the DNS identity update as
 succeeded.
 
 ## 3. Enroll the two edges
@@ -204,7 +204,7 @@ done
 | You see | Check |
 | --- | --- |
 | No DNS answer or `REFUSED` | The edge agents are running: they configure the DNS node to pull zones |
-| `421` or a dropped TLS handshake | The edge has not activated the revision yet. Read **Operate → Operations** and the domain page |
+| `421` or a dropped TLS handshake | The edge has not activated the revision yet. Read **Operations** and the domain page |
 | Certificate error | Fetch `lab-ca.pem` again, and check the TLS status above |
 | `502` | `$ORIGIN_IP` is still the address of `origin-http`; it can change when the container is recreated |
 

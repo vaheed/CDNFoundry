@@ -26,7 +26,7 @@ session could run code on every edge. It does not do that.
 
 ## Ask for an update {#request}
 
-Open **Operate → Security updates**. **Running now** shows what the fleet reports: the platform release, the managed WAF
+Open **Security and access → Security updates**. **Running now** shows what the fleet reports: the platform release, the managed WAF
 rules and how many cells match them, the scanner version, and the age of the oldest virus signatures. **Newest upstream
 releases** shows what [Fleet last found](#check). **What an update must match** lists what an image has to satisfy before
 a host takes it. The panel cannot prove that in advance: [each host checks it](#preflight).

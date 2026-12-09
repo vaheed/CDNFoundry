@@ -42,7 +42,7 @@ The [assistant guide](../guides/assistant.md) covers turning it on, asking
 questions, what leaves the platform, and troubleshooting. This section lists the
 settings, limits, and qualification commands.
 
-Open **Governance → Assistant settings** in the admin panel. The assistant and
+Open **Settings → Assistant settings** in the admin panel. The assistant and
 both role switches start disabled. Enter one OpenAI-compatible HTTPS base URL,
 including its API path such as `/v1`, in **Endpoint URL**. Enter the model ID
 and API key, then save. Leave the key blank on later saves to keep the key for

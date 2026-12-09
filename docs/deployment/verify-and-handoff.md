@@ -29,7 +29,7 @@ Then check every host: with Fleet, `./scripts/cdnfoundry-fleet watch --once` or
 
 **Expected result:** both URLs answer, long-running services are healthy, both
 edges show fresh heartbeats under **Infrastructure → Edges**, and
-**Operate → Operations** shows no
+**Operations** shows no
 [unresolved failures](../concepts/revisions-and-operations.md#failed-operations).
 
 **If it fails:** [Troubleshoot by symptom](../troubleshooting/by-symptom.md).

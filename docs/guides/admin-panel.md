@@ -12,21 +12,20 @@ through every screen in the menu, in the order you see it.
 `https://<control host>/admin/login`. Domain users cannot sign in here. They use
 the [domain panel](domain-panel.md).
 
-<Screenshot name="admin-overview" alt="The admin panel Overview page, with the menu on the left grouped as Observe, Operate, Infrastructure, Customers, and Governance." />
+<Screenshot name="admin-overview" alt="The admin panel Overview page, and the menu on the left with four screens at the top and four collapsible groups." />
 
-The menu has six groups. Press `Ctrl+K` (or `⌘K`) at any time to search for a
-domain, user, edge, or page.
+The menu has four screens at the top and four collapsible groups. The group that holds the page you are on
+opens by itself. Press `Ctrl+K` (or `⌘K`) at any time to search for a domain, user, edge, or page.
 
-| Group | Screens |
+| Where | Screens |
 | --- | --- |
-| [Observe](#observe) | Overview, Traffic and telemetry, Live Logs |
-| [Operate](#operate) | Operations, Platform rulesets, Security updates |
-| [Infrastructure](#infrastructure) | Service pools, Edges, System DNS identity, DNS primary |
-| [Customers](#customers) | Users, Domains |
-| [Governance](#governance) | API tokens, Notifications, Platform settings, Assistant settings, Audit logs |
-| [Account](#account) | Assistant, when it is turned on for administrators |
+| Top of the menu | [Overview](#overview), [Domains](#domains), [Operations](#operations), [Assistant](#assistant) |
+| [Monitoring](#monitoring) | Traffic analytics, Request logs, Live operational logs |
+| [Infrastructure](#infrastructure) | Edges, Service pools, DNS primary, System DNS identity |
+| [Security and access](#security-and-access) | Users, Platform rulesets, Security updates, API tokens, Audit logs |
+| [Settings](#settings) | Platform settings, Assistant settings, Notifications, First-run setup |
 
-## Observe
+## Top of the menu
 
 ### Overview
 
@@ -39,19 +38,13 @@ Use it every day to check that nothing needs attention. For a deeper look, open
 [Grafana](../operations/grafana-by-team.md). See also
 [Operations dashboard](../operations/laravel-operations-dashboard.md).
 
-### Traffic and telemetry
+### Domains
 
-Charts and tables built from telemetry: traffic, status codes, cache, and
-errors, for all domains or one (**Domain**, optional). The **Rebuild usage**
-action recalculates usage totals from raw data if they look wrong. See
-[Analytics](analytics.md).
+<Screenshot name="admin-domains" alt="The administrator Domains list across accounts, captured with generated test domains." />
 
-### Live Logs
-
-Opens Grafana's log explorer for live log lines. It appears only after an
-administrator sets the Grafana address in **Platform settings**.
-
-## Operate
+All domains on the platform. Open one to see the same domain page that its owner
+sees, plus the users assigned to it. See [Domains](domains.md) and
+[the domain panel tour](domain-panel.md#a-domain-page).
 
 ### Operations
 
@@ -71,30 +64,34 @@ Fix the cause before you retry or acknowledge. See
 [what each state means](../concepts/revisions-and-operations.md#failed-operations)
 and [when old rows are deleted](../concepts/revisions-and-operations.md#operation-cleanup).
 
-### Platform rulesets
+### Assistant
 
-Create administrator-owned firewall and rate-limit rules that apply to all
-domains or a selected list. These rules run before domain firewall rules.
-Domain owners see the applied ruleset names and descriptions, not their rules.
-See [Platform rulesets](security.md#platform-rulesets) for configuration,
-permissions, limits, and rollout verification.
+Ask about the documentation, a domain, or platform health. It appears only when
+**Enable assistant** and **Allow administrators** are both on. See
+[Assistant](assistant.md#ask).
 
-### Security updates
+## Monitoring
 
-Ask for a newer managed WAF or upload scanner image and watch its state. The
-panel only records the request; an operator deploys it with Fleet. This screen
-is not in a published release yet. See
-[Security updates](../operations/security-updates.md).
+### Traffic analytics
+
+Charts and tables built from telemetry: traffic, response time percentiles,
+status codes, cache, and errors, for all domains or one (**Domain**, optional). The **Rebuild usage**
+action recalculates usage totals from raw data if they look wrong. See
+[Analytics](analytics.md).
+
+### Request logs
+
+Search the individual requests to one domain or all domains, with typed filters and an outcome chart. Open a
+request to see every stored field, including the edge, cell and region names that domain users never see. **Export**
+saves the current window as CSV or NDJSON in a background job. The page can be turned off in **Platform settings**.
+See [Request logs](logs.md).
+
+### Live operational logs
+
+Appears as **Live operational logs**. It opens Grafana's log explorer for live log lines. It appears only after an
+administrator sets the Grafana address in **Platform settings**.
 
 ## Infrastructure
-
-### Service pools
-
-A pool is a group of cells that serve the same kind of traffic. This screen lists
-pools and lets you set, for each: its **Routing**, **Cache** and **Compression**
-profiles, the **Managed WAF** level, the minimum number of ready cells, replicas
-per edge, and maintenance. Open a pool to see its edge cells. See
-[Multi-cell pools](../operations/multi-cell-pools.md).
 
 ### Edges
 
@@ -110,6 +107,20 @@ agent and version, cells, and version drift. Open an edge to:
 **Reconcile all domains** on the list queues a refresh of every domain's edge
 configuration. See [Edges and placement](edges.md).
 
+### Service pools
+
+A pool is a group of cells that serve the same kind of traffic. This screen lists
+pools and lets you set, for each: its **Routing**, **Cache** and **Compression**
+profiles, the **Managed WAF** level, the minimum number of ready cells, replicas
+per edge, and maintenance. Open a pool to see its edge cells. See
+[Multi-cell pools](../operations/multi-cell-pools.md).
+
+### DNS primary
+
+The hidden PowerDNS server that holds every zone. You register it with its API URL
+and key, then use **Test connection**. Enable it only when the test succeeds.
+**Reconcile all zones** re-sends every zone. See [DNS nodes](../operations/dns-nodes.md).
+
 ### System DNS identity
 
 The public face of your DNS: the platform domain, the two or more nameservers
@@ -118,13 +129,7 @@ customer nameserver pairs. A save shows a review window first, and nothing
 changes until you confirm with **Save DNS identity and queue update**. See
 [Domains](domains.md#nameserver-pairs) and [DNS](dns.md).
 
-### DNS primary
-
-The hidden PowerDNS server that holds every zone. You register it with its API URL
-and key, then use **Test connection**. Enable it only when the test succeeds.
-**Reconcile all zones** re-sends every zone. See [DNS nodes](../operations/dns-nodes.md).
-
-## Customers
+## Security and access
 
 ### Users
 
@@ -132,25 +137,32 @@ Create and manage accounts. A user is an administrator or a domain user. Set the
 name, email, and password, and use **Disable access** or **Enable access** on a
 user. A disabled user cannot sign in. See [Users and access](users-and-access.md).
 
-### Domains
+### Platform rulesets
 
-<Screenshot name="admin-domains" alt="The administrator Domains list across accounts, captured with generated test domains." />
+Create administrator-owned firewall and rate-limit rules that apply to all
+domains or a selected list. These rules run before domain firewall rules.
+Domain owners see the applied ruleset names and descriptions, not their rules.
+See [Platform rulesets](security.md#platform-rulesets) for configuration,
+permissions, limits, and rollout verification.
 
-All domains on the platform. Open one to see the same domain page that its owner
-sees, plus the users assigned to it. See [Domains](domains.md) and
-[the domain panel tour](domain-panel.md#a-domain-page).
+### Security updates
 
-## Governance
+Ask for a newer managed WAF or upload scanner image and watch its state. The
+panel only records the request; an operator deploys it with Fleet, which reports the image, the signed manifest and
+how each host ended up. Open a row to see the deployment detail and the newest upstream releases. See
+[Security updates](../operations/security-updates.md).
 
 ### API tokens
 
 Your own tokens for the [API](../reference/api/index.md). A token is shown once,
 when you create it. You can limit a token to some domains and give it an expiry.
 
-### Notifications
+### Audit logs
 
-Platform channels for Telegram, Discord, Slack, and signed webhooks. They receive every
-alert and every domain event. See [Notifications](notifications.md).
+A record of who did what and when: the actor, the subject, the time, and the IP
+address. Use it to answer "who changed this?".
+
+## Settings
 
 ### Platform settings
 
@@ -165,24 +177,16 @@ The endpoint, model, role switches, and limits of the optional assistant. Test
 the saved connection here before you enable it. See
 [Turn on the assistant](assistant.md#turn-it-on).
 
-### Audit logs
+### Notifications
 
-A record of who did what and when: the actor, the subject, the time, and the IP
-address. Use it to answer "who changed this?".
+Platform channels for Telegram, Discord, Slack, and signed webhooks. They receive every
+alert and every domain event. See [Notifications](notifications.md).
 
 ### First-run setup
 
 A short wizard that appears only on a fresh install that has one administrator.
 It walks through the platform settings and shows every default. After you finish
 or skip it, it disappears.
-
-## Account
-
-### Assistant
-
-Ask about the documentation, a domain, or platform health. It appears only when
-**Enable assistant** and **Allow administrators** are both on. See
-[Assistant](assistant.md#ask).
 
 ## Where to go next
 

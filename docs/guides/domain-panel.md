@@ -14,12 +14,13 @@ instead. See the [admin panel tour](admin-panel.md).
 
 <Screenshot name="app-domains" alt="The Domains list in the domain panel." />
 
-The menu has three screens. Two more appear when an administrator turns on notification channels or the assistant.
+The menu has four screens, in three groups: Domains, Observe and Account. Two more appear when an administrator turns on notification channels or the assistant.
 
 | Screen | Use it to |
 | --- | --- |
 | [Domains](#domains) | List your domains and open one to manage it |
-| [Analytics and logs](#analytics-and-logs) | See traffic, cache, and errors for a domain |
+| [Analytics and logs](#analytics-and-logs) | See traffic, response time, cache, and errors for a domain |
+| [Request logs](#request-logs) | Search and export the individual requests to a domain |
 | [API tokens](#api-tokens) | Create tokens to use the API from scripts |
 | [Log push](log-push.md) | On a domain page: send that domain's logs to your own endpoint |
 | [Notifications](notifications.md) | Send events for your domains to Telegram, Discord, or Slack |
@@ -106,7 +107,15 @@ start a background operation you can follow.
 Choose **Select domain** and pick one of your domains. Nothing loads until you do.
 You then see a summary and time series, status codes and cache outcomes,
 countries, hostnames, top URL paths, origin health, compression savings, and DNS
-queries for that domain. See [Analytics](analytics.md).
+queries for that domain. Turn on **Compare previous period** to see the change, and click a row or a chart point
+to narrow the whole page to it. The page also explains the origin and cache outcome for the domain. See
+[Analytics](analytics.md).
+
+## Request logs
+
+Search the individual requests to a domain with typed filters, read the outcome chart, open a request to see
+every field you may see, and export the current window as CSV or NDJSON. An administrator can turn the page off in
+platform settings. See [Request logs](logs.md).
 
 ## API tokens
 

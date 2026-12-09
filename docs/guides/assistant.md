@@ -24,7 +24,7 @@ A public endpoint always needs a key.
 
 <div class="steps">
 
-1. Open **Governance → Assistant settings**.
+1. Open **Settings → Assistant settings**.
 2. Enter **Endpoint URL** with its version path, such as `https://models.example.com/v1`,
    and the **Model**. For a private service, enter its RFC1918 or IPv6
    unique-local address in **Private IP address**. Leave the field blank for a
@@ -38,7 +38,7 @@ A public endpoint always needs a key.
 
 </div>
 
-**Expected result:** accounts with an enabled role see **Account → Assistant**.
+**Expected result:** accounts with an enabled role see **Assistant**.
 
 **If the menu item is missing,** check these in order:
 
@@ -64,7 +64,7 @@ more people use it.
 
 <div class="steps">
 
-1. Open **Account → Assistant**, or choose **Ask assistant** on a domain page to
+1. Open **Assistant**, or choose **Ask assistant** on a domain page to
    start with that domain selected.
 2. Read **Session context** on the right. Before you ask anything it shows the
    current status of the selected domain (status, certificate, origin, cache,

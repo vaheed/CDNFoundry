@@ -625,7 +625,7 @@ Next, continue with [Production setup after quick start](production-setup-after-
 
 ## Set the display timezone
 
-Panels show times in UTC until you choose a timezone. In the admin panel, open **Governance → Platform settings**, find **Display timezone** in the Display section, pick an IANA timezone such as `Asia/Tehran`, and save. The one setting applies to the admin and domain panels: charts, tables, domain details, analytics, tooltips, and date and time inputs. Reload any open page. Domain users cannot change it. Stored events, API values, and hourly query boundaries stay in UTC. External Grafana keeps its own dashboard timezone.
+Panels show times in UTC until you choose a timezone. In the admin panel, open **Settings → Platform settings**, find **Display timezone** in the Display section, pick an IANA timezone such as `Asia/Tehran`, and save. The one setting applies to the admin and domain panels: charts, tables, domain details, analytics, tooltips, and date and time inputs. Reload any open page. Domain users cannot change it. Stored events, API values, and hourly query boundaries stay in UTC. External Grafana keeps its own dashboard timezone.
 
 API alternative: `PATCH /api/admin/system/settings/display` with administrator authentication, a fresh `Idempotency-Key`, and `{"values":{"timezone":"Asia/Tehran"}}`. The reply holds the saved setting and starts no runtime operation. An invalid zone is rejected.
 

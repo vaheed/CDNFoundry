@@ -95,7 +95,7 @@ returns a `confirmation_token` that is valid for 15 minutes. Then
 `PATCH /api/admin/system/settings/dns` applies that exact payload with the token
 and returns `202 Accepted`.
 
-**Expected result:** an operation appears under **Operate → Operations**. Wait
+**Expected result:** an operation appears under **Operations**. Wait
 until it and every platform DNS deployment succeed.
 
 ## Delegate the platform zone
