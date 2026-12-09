@@ -265,8 +265,15 @@ picks an address.
 - The whole lookup, with retries and TCP fallback, has a three-second ceiling. It
   is lowered to the response timeout when that is smaller. Connection and
   response limits apply separately.
-- Every uncached origin attempt resolves again, even when a keepalive connection
-  exists.
+- Each OpenResty worker keeps a resolved answer for the answer's own TTL (the
+  smallest TTL among its A, AAAA and CNAME records), and never longer than 300
+  seconds. An answer with a TTL of 0 is never kept, so every attempt resolves
+  again. A kept answer is checked again on every attempt against that origin's
+  own allowed and blocked addresses, so it never lets through an address the
+  origin would refuse.
+- After an origin hostname moves to a new address, cells can keep using the old
+  address until the old answer's TTL runs out. Lower the TTL before you move an
+  origin.
 
 The origin connection limit counts in-flight attempts for each domain and origin
 role in a cell, including DNS lookup time. When the limit is full, the edge
