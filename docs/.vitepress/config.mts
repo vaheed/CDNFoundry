@@ -227,6 +227,7 @@ const operate = [
       { text: 'Anycast qualification', link: '/operations/simple-anycast-qualification' },
       { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
       { text: 'Machine learning WAF feasibility', link: '/operations/ml-waf-feasibility' },
+      { text: 'Security and analytics programme record', link: '/operations/security-and-analytics-programme-record' },
       { text: 'Validation findings', link: '/operations/validation/findings' },
       { text: 'Feature matrix', link: '/operations/validation/feature-matrix' }
     ]

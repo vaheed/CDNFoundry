@@ -34,7 +34,7 @@ Use descriptive production names. Never put roadmap phase numbers, `V2`, `New`, 
 
 ## Application security programme
 
-The owner admitted the [roadmap](docs/roadmap.md) security programme. These rules extend or narrow the rest of this file only for that programme; each capability is optional, disabled by default, and ships disabled until its roadmap gate passes.
+The owner admitted the [security programme](docs/operations/security-and-analytics-programme-record.md). These rules extend or narrow the rest of this file only for that programme; each capability is optional, disabled by default, and ships disabled until its roadmap gate passes.
 
 - One private service is admitted by name: a local ClamAV scanner. It is not a second backend or panel, it is not public, and it adds no default per-domain process.
 - Security policy stays data-driven. Reloads are coalesced; one domain change never causes its own reload or server block.
