@@ -27,7 +27,7 @@ The API and the admin panel accept only `cell_slot_count: 8` or no value. A diff
 
 All cell ports are published on loopback for diagnostics only. Customer traffic reaches a cell through the gateway, on distinct private addresses mapped from the advertised service addresses.
 
-Each cell container has its own tmpfs cache, request-temporary storage, and logs. It runs read-only with limits of 512 MiB memory, 0.5 CPU, 128 processes, and 32,768 open files. The agent has smaller limits and no Docker socket.
+Each cell container has its own tmpfs cache, request-temporary storage, and logs. It runs read-only with limits of 512 MiB memory, 1 CPU, 128 processes, and 32,768 open files. The agent has smaller limits and no Docker socket.
 
 ## Rule set version
 

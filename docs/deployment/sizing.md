@@ -33,8 +33,9 @@ service. They are safety limits, not performance promises.
 
 | Service | Memory | CPU | Notes |
 | --- | --- | --- | --- |
-| OpenResty cell | 512 MiB | 0.5 | Eight cells per edge host; the count is fixed |
-| Edge agent | 256 MiB | 0.25 | Never carries customer traffic |
+| OpenResty cell | 512 MiB | 1 | Eight cells per edge host; the count is fixed |
+| Edge agent | 1 GiB | 1 | Never carries customer traffic |
+| Edge gateway | 1 GiB | 2 | Relays every client connection to a cell |
 | Upload scanner | 3 GiB | 1 | Optional, one per edge host that offers upload scanning |
 
 These are the shipped per-container ceilings. Consult

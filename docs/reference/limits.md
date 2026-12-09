@@ -106,8 +106,14 @@ same limits.
 
 | Container | Memory | CPU | PID limit |
 | --- | ---: | ---: | ---: |
-| OpenResty cell (each of the eight slots) | 512 MiB | 0.5 | 128 |
-| Edge agent | 256 MiB | 0.25 | 64 |
+| OpenResty cell (each of the eight slots) | 512 MiB (`EDGE_CELL_MEMORY`) | 1 (`EDGE_CELL_CPUS`) | 128 |
+| Edge agent | 1 GiB (`EDGE_AGENT_MEMORY`) | 1 (`EDGE_AGENT_CPUS`) | 64 |
+| Edge gateway | 1 GiB (`EDGE_GATEWAY_MEMORY`) | 2 (`EDGE_GATEWAY_CPUS`) | 128 |
+
+A cell gets whole CPUs because a fractional limit pauses its single worker for the
+rest of each 100 ms scheduling period once it has used its share, which shows up as
+tens of milliseconds of added latency. The gateway's memory covers its default of
+8,192 connections: each relayed connection holds two 32 KiB buffers.
 
 Each cell caches on its own volume. Four cache areas bound the disk use of one
 cell:

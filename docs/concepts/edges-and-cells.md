@@ -62,7 +62,7 @@ and eight. It does not count the host's cores. Cached objects are stored on the
 cell's own named volume.
 
 The edge agent runs as a separate container. It is read-only and non-root, with
-limits of 256 MiB and 0.25 CPU. The agent handles identity, artifact
+limits of 1 GiB and 1 CPU. The agent handles identity, artifact
 validation, atomic runtime files, acknowledgements, and control tasks. It does
 not proxy visitor traffic and has no container-engine socket. Drain, undrain,
 and restart controls use authenticated private endpoints on each cell.
