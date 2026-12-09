@@ -266,6 +266,7 @@ const operate = [
     text: 'Dated records and evidence',
     collapsed: true,
     items: [
+      { text: 'Performance audit, 10 December 2026', link: '/operations/performance-audit-2026-12-10' },
       { text: 'Assistant, 7 December 2026', link: '/operations/assistant-development-qualification' },
       { text: 'Security, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
       { text: 'Staging observation, 5 December 2026', link: '/operations/staging-observation-2026-12-05b' },
