@@ -122,14 +122,14 @@ x-edge-cell: &edge-cell
   stop_signal: SIGQUIT
   stop_grace_period: 30s
   mem_limit: ${EDGE_CELL_MEMORY:-512m}
-  cpus: ${EDGE_CELL_CPUS:-0.5}
+  cpus: ${EDGE_CELL_CPUS:-1}
   pids_limit: 128
   sysctls: { net.ipv4.tcp_syncookies: "1" }
   ulimits:
     nofile: { soft: 32768, hard: 32768 }
   deploy:
     resources:
-      limits: { memory: "${EDGE_CELL_MEMORY:-512m}", cpus: "${EDGE_CELL_CPUS:-0.5}", pids: 128 }
+      limits: { memory: "${EDGE_CELL_MEMORY:-512m}", cpus: "${EDGE_CELL_CPUS:-1}", pids: 128 }
   healthcheck:
     test: [CMD, wget, -qO-, http://127.0.0.1:8080/healthz]
     interval: 10s
@@ -1142,14 +1142,14 @@ services:
     stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 256m
-    cpus: 0.25
+    mem_limit: ${EDGE_AGENT_MEMORY:-1g}
+    cpus: ${EDGE_AGENT_CPUS:-1}
     pids_limit: 64
     deploy:
       resources:
         limits:
-          memory: 256m
-          cpus: "0.25"
+          memory: "${EDGE_AGENT_MEMORY:-1g}"
+          cpus: "${EDGE_AGENT_CPUS:-1}"
           pids: 64
 
   # The optional upload scanner: one per edge host, started only when upload scanning is on (Fleet adds the upload-scanner
@@ -1260,8 +1260,8 @@ services:
     stop_grace_period: 30s
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 256m
-    cpus: 1
+    mem_limit: ${EDGE_GATEWAY_MEMORY:-1g}
+    cpus: ${EDGE_GATEWAY_CPUS:-2}
     pids_limit: 128
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
@@ -1270,8 +1270,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256m
-          cpus: "1"
+          memory: "${EDGE_GATEWAY_MEMORY:-1g}"
+          cpus: "${EDGE_GATEWAY_CPUS:-2}"
           pids: 128
 
   edge-gateway-state-init:

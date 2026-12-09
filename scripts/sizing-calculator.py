@@ -27,7 +27,7 @@ DNS_QPS_PER_VCPU = 3000
 # from tests/e2e/edge_cell_benchmark.py in docs/operations/performance-audit-2026-11-21.md.
 CELL_RPS_PER_CPU_WAF_OFF = 2500
 CELL_RPS_PER_CPU_WAF_ON = 340
-DEFAULT_CELL_CPUS = 0.5
+DEFAULT_CELL_CPUS = 1.0
 # Plan to use at most this share of the measured limit, so a spike does not push the host into queueing.
 DEFAULT_UTILIZATION = 0.6
 DEFAULT_HOST_VCPU = 8
@@ -108,7 +108,7 @@ def main() -> None:
     parser.add_argument("--no-ha", action="store_true", help="do not add a spare host")
     parser.add_argument("--busiest-domain-rps", type=float, default=0, help="peak requests per second of the single busiest domain")
     parser.add_argument("--busiest-domain-waf-off", action="store_true", help="the busiest domain has the WAF off")
-    parser.add_argument("--cell-cpus", type=float, default=DEFAULT_CELL_CPUS, help="EDGE_CELL_CPUS of the cells, default 0.5")
+    parser.add_argument("--cell-cpus", type=float, default=DEFAULT_CELL_CPUS, help="EDGE_CELL_CPUS of the cells, default 1")
     arguments = parser.parse_args()
     result = calculate(arguments.peak_rps, arguments.waf_share, arguments.domains, arguments.average_kb,
                        arguments.dns_qps, arguments.connections, arguments.utilization, not arguments.no_ha,
