@@ -1,6 +1,6 @@
 ---
 title: DNS abuse dashboard
-description: "Grafana dashboard reference: Random-subdomain and NXDOMAIN floods, response-limit hits, top queried zones and client networks, and amplification-prone query types."
+description: "Random-subdomain and NXDOMAIN floods, response-limit hits, top queried zones and client networks, and amplification-prone query types."
 pageClass: cdnf-wide
 ---
 

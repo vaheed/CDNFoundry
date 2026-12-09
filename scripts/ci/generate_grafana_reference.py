@@ -103,6 +103,13 @@ MEASURES = [
 FILTERS = ("region", "pop", "edge", "pool", "domain", "hostname")
 
 
+def meta_description(description: str) -> str:
+    """The page's search description: prefixed when it still fits the 160 characters a result snippet shows."""
+    text = description.replace(chr(34), chr(39))
+    prefixed = f"Grafana dashboard reference: {text}"
+    return prefixed if len(prefixed) <= 160 else text
+
+
 def library_panels() -> dict[str, dict]:
     panels = {}
     for path in (GRAFANA / "library-panels").glob("*.json"):
@@ -439,7 +446,7 @@ def render_page(folder: str, dashboard: dict, library: dict, notes: dict[str, st
     lines = [
         "---",
         f"title: {title} dashboard",
-        f"description: \"Grafana dashboard reference: {description.replace(chr(34), chr(39))}\"",
+        f"description: \"{meta_description(description)}\"",
         "pageClass: cdnf-wide",
         "---",
         "",
