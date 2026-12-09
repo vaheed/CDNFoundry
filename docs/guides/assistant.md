@@ -66,14 +66,24 @@ more people use it.
 
 1. Open **Account → Assistant**, or choose **Ask assistant** on a domain page to
    start with that domain selected.
-2. Choose a **Topic**. Domain topics need a **Domain**.
-3. Type a question of up to 240 characters and choose **Send question**. **Use
-   example** fills in a question that works for the topic.
+2. Read **Session context** on the right. Before you ask anything it shows the
+   current status of the selected domain (status, certificate, origin, cache,
+   security, and DNS record count), or for an administrator the published health
+   of each platform service. A warning list above the conversation names anything
+   that needs attention. This panel reads the same figures the assistant can read
+   and sends nothing to the model provider.
+3. Choose a **Topic**. Domain topics need a **Domain**.
+4. Choose one of the three suggested questions to send it at once, or type a
+   question of up to 240 characters and press Enter or choose **Send question**.
+   Shift+Enter adds a line.
 
 </div>
 
 **Expected result:** the reply shows **Reply queued**, then **Preparing reply**,
-then the answer. You can write in English or Persian.
+then the answer. The answer is checked in full first and then appears a few
+characters at a time. It is not streamed from the model, so nothing unchecked
+is ever shown. Reopening a conversation shows its replies at once, and the
+reveal is skipped when your system asks for reduced motion. You can write in English or Persian.
 
 | Topic | What it can answer from | Who |
 | --- | --- | --- |
@@ -131,7 +141,9 @@ job removes conversations with no activity for 30 days, up to 100 a day.
 | **Connection test failed** | Wrong URL, key, or model, a certificate that does not match the host name, a redirect, or a private address that does not match | Fix the setting, save, test again |
 | **Connection test queued** that never finishes | The `assistant` queue is not being worked | Check Horizon and the control logs |
 | **The assistant is at capacity** | A daily request or token budget is used up, or 10 replies are already waiting | Wait, or raise the limit |
-| **Wait for your current reply or delete a conversation** | You already have a reply pending, or reached 20 conversations or 12 turns in this one | Cancel the reply, delete a conversation, or start a new one |
+| **Wait for your current reply to finish before asking again** | A reply in this conversation is still pending | Wait, or cancel the reply |
+| **You have 20 conversations** | You reached the limit | Open **History**, choose a conversation, and delete it |
+| **This conversation has reached 12 questions** | The conversation is full | Choose **New conversation** |
 | **Ask a CDNFoundry question for the selected topic** | The question does not fit the topic | Change the topic, or use the example |
 | **Select the domain named in your question** | The question names a domain other than the selected one | Choose that domain first |
 | **The configured model did not respond** | The endpoint failed or took longer than the timeout | Choose **Edit and retry**, then test the connection |
