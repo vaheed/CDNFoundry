@@ -21,7 +21,7 @@ manifest, the recovery keys, and the backup location in your secure inventory.
 
 1. Open the administrator panel at `https://control.<operator-domain>/admin`.
 2. Sign in with the administrator you created during the quick start.
-3. Under **Customers → Users**, create one named administrator account for each
+3. Under **Security and access → Users**, create one named administrator account for each
    operator. Choose the administrator type. The API calls this `users.type = admin`.
 4. Sign in as each new account to check that it works.
 5. If several people shared the first account, disable it or give it a new

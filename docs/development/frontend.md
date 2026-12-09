@@ -17,10 +17,10 @@ The frontend is Filament inside the Laravel monolith. It has no second SPA and n
 
 | Path | Audience | Navigation |
 | --- | --- | --- |
-| `/admin` | administrators | Observe, Operate, Infrastructure, Customers, Governance, Account |
+| `/admin` | administrators | Overview, Domains, Operations, and Assistant at the top, then the collapsible groups Monitoring, Infrastructure, Security and access, and Settings (built in `AdminNavigation`) |
 | `/app` | assigned domain users | Domains, Observe, Account |
 
-The administrator panel has these screens: dashboard, system DNS identity, platform settings, users, domains, DNS clusters, edge pools, edges and cells, operations, audit logs, telemetry, request logs, profile, and tokens.
+The administrator panel has these screens: overview, domains, operations, assistant, traffic analytics, request logs, edges and cells, service pools, DNS primary, system DNS identity, users, platform rulesets, security updates, API tokens, audit logs, platform settings, assistant settings, notifications, first-run setup, and profile. The [Admin handbook](../handbook/admin/index.md) describes each one.
 
 The `/admin` landing page is a full-width operations overview built from independent Filament widgets that poll on their own. Its compact investigation section spans the whole dashboard width. Filters persist in the URL, and charts use Filament's bundled Chart.js integration. See [Laravel operations dashboard](../operations/laravel-operations-dashboard.md) for data sources, cache keys, refresh intervals, failure behavior, and the performance budget.
 

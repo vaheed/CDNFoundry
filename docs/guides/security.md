@@ -760,7 +760,7 @@ rule list.
 the event (see [Notifications](notifications.md)).
 
 An alert tells you when your rules and the managed firewall block a lot of
-requests. Open the domain, choose **Security, Security alert**, enter how many
+requests. Open the domain, find **Security alert** in the **Protection** section, choose **Set up** (or **Edit**), enter how many
 blocked requests should trigger it and over 5, 10, or 15 minutes, and save. The API
 is `PUT /api/domains/{domain}/security/alert` with `threshold` (1 to 1,000,000) and
 `period_minutes`; `DELETE` removes it and `GET` reads it.

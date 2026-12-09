@@ -62,7 +62,7 @@ Create later administrators and users as follows.
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-Open **Customers → Users**, choose the create action, fill the name, email,
+Open **Security and access → Users**, choose the create action, fill the name, email,
 password, and type, and save.
 
 </template>
@@ -134,7 +134,7 @@ password get the same answer and take the same time.
 
 ### Two-step sign-in for administrators
 
-An administrator can enrol an authenticator app under **Account → Profile**
+An administrator can enrol an authenticator app under **Profile** (the user menu at the top right, then **Profile**)
 (scan the QR code, confirm a code, and save the recovery codes, which are shown
 once). Once enrolled, the panel asks for a code after the password, and
 `POST /api/auth/login` answers `401 otp_required` until the request carries

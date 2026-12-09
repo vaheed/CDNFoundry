@@ -24,14 +24,14 @@ You can manage them in three ways:
 - The API at `/api/admin/system/settings`. Use `GET` to read and `PATCH` to change.
 - The commands `cdnf:platform:settings:show` and `cdnf:platform:settings:set`.
 
-Updating `edge_runtime`, `origin_safety`, or `proxy_defaults` queues an
+Updating `edge_runtime`, `origin_safety`, `proxy_defaults`, or `public_headers` queues an
 asynchronous global edge reconcile operation. Other groups apply to later
 requests or scheduled work. They do not rewrite every domain.
 
 Each table below lists the field name used in the API and commands, the default,
 and the allowed range. Ranges are inclusive. The API group names are `display`,
 `operations`, `telemetry`, `observability`, `dns_lifecycle`, `domain_monitoring`, `notifications`, `request_logs`, `log_push`, `revision_history`,
-`rate_limits`, `edge_runtime`, `origin_safety`, and `proxy_defaults`.
+`rate_limits`, `edge_runtime`, `origin_safety`, `proxy_defaults`, `origin_monitoring`, and `public_headers`.
 
 The platform DNS zone and its nameservers have their own settings endpoint,
 `/api/admin/system/settings/dns`. This page does not cover it.
@@ -430,7 +430,7 @@ views for the origin role and errors.
 
 ## API examples
 
-A `PATCH` of `edge_runtime`, `origin_safety`, or `proxy_defaults` returns
+A `PATCH` of `edge_runtime`, `origin_safety`, `proxy_defaults`, or `public_headers` returns
 `202 Accepted` with an operation ID you can follow. Send a new `Idempotency-Key` for each change.
 
 Read all groups:

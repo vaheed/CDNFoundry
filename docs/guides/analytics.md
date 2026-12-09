@@ -92,7 +92,7 @@ A component that cannot apply an active filter shows a line naming it, such as *
 
 Notification channels can subscribe to **Server errors jumped** and **Response time jumped**. Every five minutes the platform compares the last five minutes of each domain with the hour before. A server error alert needs the 5xx share to reach the platform threshold (10% by default) and at least double its share in the hour before, over a minimum number of requests. A response time alert needs the P95 to be at least 100% above the hour before and at least 500 ms, with enough timed requests in both periods. Each condition sends one notification and none again while it lasts; it ends after 15 minutes without it. Administrators set the thresholds in [Platform settings](../reference/platform-settings.md#notifications). If ClickHouse is down the check is skipped and serving is unaffected.
 
-**Expected result:** the page starts empty. Choose **Select domain** (it reads **Switch domain** afterwards), search, and pick a domain. Queries start only after you pick one, and the search lists only domains you may see.
+**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 100 domains in **Domains** to narrow it; the search lists only domains you may see.
 
 ### Response time
 
@@ -117,7 +117,7 @@ those exactly, so paths with very few requests can differ between two readings.
 The other numbers come from the traffic rollups over the whole range.
 Percentiles are estimates, and rollup numbers start at a whole hour.
 
-Administrators have the same card on **Traffic and telemetry**, with a breakdown
+Administrators have the same card on **Traffic analytics**, with a breakdown
 by edge and the page's domain and edge filters.
 
 The API serves the same numbers:
@@ -153,7 +153,7 @@ produced itself is counted too and shows no error. Request details are kept for
 shows its first 10 rows. Path tables first pick the busiest paths with a bounded
 estimate, then count those exactly.
 
-Administrators read the same tables on **Traffic and telemetry** by choosing
+Administrators read the same tables on **Traffic analytics** by choosing
 **Cache** or **Origin health** under **Analytics focus**.
 
 The API serves them as
@@ -195,7 +195,7 @@ The `/admin` operations overview uses complete hourly ClickHouse aggregates for
 requests, transfer, status families, cache, origin errors, average origin
 latency, and DNS responses. The URL keeps the quick range, the comparison with
 the previous period, and the domain and edge filters. Each KPI opens
-**Traffic and telemetry** with the same range and identifiers.
+**Traffic analytics** with the same range and identifiers.
 
 The overview shows no latency percentiles; read them under
 [Response time](#response-time). The aggregate schema has no DNS latency field,

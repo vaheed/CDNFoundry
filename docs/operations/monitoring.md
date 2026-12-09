@@ -5,7 +5,7 @@ description: Read CDNFoundry health endpoints, component states, Prometheus metr
 
 # Monitoring and alerts
 
-<Screenshot name="admin-telemetry" alt="The Traffic and telemetry page in the admin panel." />
+<Screenshot name="admin-telemetry" alt="The Traffic analytics page in the admin panel." />
 
 This page explains how to tell whether the platform is healthy. You need administrator access, and for the metrics sections you need access to Prometheus and Alertmanager.
 
@@ -152,7 +152,7 @@ The control endpoint exposes component status, queue depth and age, failed opera
 
 Prometheus also scrapes itself, the traffic Vector, every configured operational-log collector, Loki, node-exporter, DNSdist, Alertmanager, the private ClickHouse Prometheus endpoint, and the edge gateways your deployment configures. PowerDNS stays private. Its backend health comes from the backend status that DNSdist exports, so the PowerDNS API and metrics port are never published.
 
-The two provisioned [Grafana command centers](grafana.md) read these metrics, read-only ClickHouse, and sanitized control-database views.
+The provisioned [Grafana dashboards](grafana.md) read these metrics, read-only ClickHouse, and sanitized control-database views.
 
 ### Core alert rules
 
@@ -178,7 +178,7 @@ The rule files in `docker/prometheus/` define more alerts for edge gateways, tra
 
 ### Alert delivery
 
-Alertmanager groups alerts and posts each group to a private receiver in the control plane (`/internal/alertmanager`), authenticated with the monitoring token. The receiver queues one message for the administrator channels, and the `notifier` container delivers it to Telegram, Discord, Slack, or a webhook. Add the channels in **Governance, Notifications**; see [Notifications](../guides/notifications.md). With no channel, alerts still fire and show in Prometheus and Alertmanager, but nobody is notified. Alertmanager reaches the receiver on the control network at `http://web:8080/internal/alertmanager`; a dedicated monitoring host sets `ALERT_RECEIVER_URL` in a Compose override.
+Alertmanager groups alerts and posts each group to a private receiver in the control plane (`/internal/alertmanager`), authenticated with the monitoring token. The receiver queues one message for the administrator channels, and the `notifier` container delivers it to Telegram, Discord, Slack, or a webhook. Add the channels in **Settings → Notifications**; see [Notifications](../guides/notifications.md). With no channel, alerts still fire and show in Prometheus and Alertmanager, but nobody is notified. Alertmanager reaches the receiver on the control network at `http://web:8080/internal/alertmanager`; a dedicated monitoring host sets `ALERT_RECEIVER_URL` in a Compose override.
 
 The receiver is bounded. It stores nothing, reads no database rows, ignores an identical payload for a minute, and is rate limited at the web container. A group of thousands of alerts is one message with a count and the first ten summaries.
 

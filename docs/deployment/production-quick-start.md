@@ -271,7 +271,7 @@ Use a unique, monitored email and a password of at least 12 characters.
 
 **Check:** the command prints `Administrator admin@example.com created.` A duplicate or invalid email, a short password, or a confirmation mismatch creates no user. Do not use Tinker or insert the user into PostgreSQL. The command applies validation, password hashing, and audit logging.
 
-Create the bootstrap administrator only once. Add other administrators and domain users in **Customers → Users**, so normal authorization and auditing apply.
+Create the bootstrap administrator only once. Add other administrators and domain users in **Security and access → Users**, so normal authorization and auditing apply.
 
 ### Sign in at the right URL
 
@@ -364,7 +364,7 @@ Send the payload shown below to `POST /api/admin/system/settings/dns/validate`. 
 
 ### 7.3 Add a test customer zone and delegate it
 
-1. Open **Customers → Domains**, choose **Add domain**, and enter the test zone. Creating it queues the initial SOA and NS deployment, then nameserver verification (the automatic check that the registrar points at your nameservers). The API call is `POST /api/domains`.
+1. Open **Domains**, choose **Add domain**, and enter the test zone. Creating it queues the initial SOA and NS deployment, then nameserver verification (the automatic check that the registrar points at your nameservers). The API call is `POST /api/domains`.
 2. Wait for both cluster acknowledgements. Then query the SOA and NS answers over UDP and TCP directly at both PoPs.
 3. Only after those answers are correct, set the registrar delegation to the **exact assigned nameservers shown on that customer domain**, including their claim prefix. Create glue at the registrar if required. The base `ns1.example.net` and `ns2.example.net` alone do not prove the customer claim. Keep the platform glue pointing at the PoPs.
 4. Run **Verify nameservers** on the domain (`POST /api/domains/{id}/verify-nameservers`). The first automatic verification may show a failure, because you had not changed delegation yet. Wait for the new run to succeed.
@@ -438,8 +438,8 @@ Work in this order, in **Infrastructure → Service pools** or through the API:
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-1. Open **Customers → Users**, choose **Create**, and enter **Name**, **Email**, a unique **Password**, and **Type = Domain user**. Save.
-2. Open **Customers → Domains** and select the test domain.
+1. Open **Security and access → Users**, choose **Create**, and enter **Name**, **Email**, a unique **Password**, and **Type = Domain user**. Save.
+2. Open **Domains** and select the test domain.
 3. Open its **Users** relation, choose **Attach**, pick the new account, and confirm **Attach**.
 
 </template>

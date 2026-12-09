@@ -43,7 +43,7 @@ alerts such as a stale edge heartbeat never reach a domain user.
 
 ## Add a channel as an administrator
 
-1. Open **Governance, Notifications**.
+1. Open **Settings → Notifications**.
 2. Choose a type, name the channel, and fill its fields. Tokens and webhook URLs are
    stored encrypted and are never shown again.
 3. Keep every event, or narrow the list.
@@ -58,8 +58,8 @@ The same actions are in the API under `/api/admin/notification-channels`.
 
 ## Add a channel as a domain user
 
-An administrator turns this on in **Platform settings, Notifications** ("Domain users can
-add notification channels"). It is off by default. When it is on, **Account, Notifications**
+An administrator turns this on in **Settings → Platform settings**, group **Notifications** ("Domain users can
+add notification channels"). It is off by default. When it is on, **Account → Notifications**
 appears in your menu. Pick at least one event. When the switch is turned off, your channels
 stop sending within one minute and are kept.
 
