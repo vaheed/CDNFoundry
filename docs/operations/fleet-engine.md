@@ -92,7 +92,15 @@ cdnfoundry-fleet bootstrap --node pop-1 --country DE --continent EU
 Bootstrap shows a plan and asks for confirmation. Then it does these steps in order:
 
 1. Pins the host key.
-2. Detects the host distribution from `/etc/os-release` and installs Docker Engine, the Compose plugin,
+2. Raises the host's network settings where they are lower than CDNFoundry needs, and writes them to
+   `/etc/sysctl.d/90-cdnfoundry-network.conf` so they survive a reboot: accept queues
+   (`net.core.somaxconn`, `net.ipv4.tcp_max_syn_backlog` 65535), `net.core.netdev_max_backlog` 16384,
+   socket buffers (`net.core.rmem_max` and `wmem_max` 16 MiB, `net.core.rmem_default` 1 MiB, which
+   DNS uses), SYN cookies, `net.netfilter.nf_conntrack_max` 524288, and the `fq` queue with BBR
+   congestion control when the kernel offers BBR. A value you set higher stays as it is. Settings the
+   kernel does not offer are listed and skipped. Check them with `sysctl net.core.somaxconn` and
+   `cat /etc/sysctl.d/90-cdnfoundry-network.conf`.
+3. Detects the host distribution from `/etc/os-release` and installs Docker Engine, the Compose plugin,
    Python 3, OpenSSL, CA certificates, tar, curl, bash, socket inspection, locking, and firewall commands.
    Recipes cover Debian/Ubuntu, Fedora/RHEL-family hosts, Alpine, Arch, and openSUSE/SLES, using apt,
    dnf/yum, apk, pacman, or zypper. The host must use systemd or OpenRC. Unknown distributions or service
@@ -106,11 +114,11 @@ Bootstrap shows a plan and asks for confirmation. Then it does these steps in or
    upstream resolver through `/run/systemd/resolve/resolv.conf`. It checks name resolution and restores
    the old settings on failure. It does not stop an unrelated DNS server or overwrite a resolver managed
    by another tool: those conflicts stop bootstrap with the occupied addresses.
-3. Pre-pulls the release images and checks their digests.
-4. Enrolls a PoP (a point of presence, one edge site) and issues its in-memory key material.
-5. Uploads the bundle and validates it on the node.
-6. Starts the bundle with its own `start.sh`.
-7. Runs the health gate.
+4. Pre-pulls the release images and checks their digests.
+5. Enrolls a PoP (a point of presence, one edge site) and issues its in-memory key material.
+6. Uploads the bundle and validates it on the node.
+7. Starts the bundle with its own `start.sh`.
+8. Runs the health gate.
 
 See [host preparation qualification](fleet-bootstrap-qualification.md) for executed package checks and
 the distribution and service-activation coverage that remains unqualified.
