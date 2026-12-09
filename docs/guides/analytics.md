@@ -121,6 +121,10 @@ The API serves the same numbers at
 `GET /api/domains/{domain}/analytics/security/{bands|actions|countries|asns|paths|agents}`.
 It takes the usual `from` and `to`; paths and agents accept at most 24 hours.
 
+## Request logs
+
+To find single requests, use the [Request logs](./logs.md) page in either panel or the log APIs with typed filters.
+
 ## Administrator operations overview
 
 The `/admin` operations overview uses complete hourly ClickHouse aggregates for
