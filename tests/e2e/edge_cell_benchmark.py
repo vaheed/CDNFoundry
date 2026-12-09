@@ -45,6 +45,8 @@ LOADGEN_DOCKERFILE = "FROM alpine:3.22\nRUN apk add --no-cache wrk curl python3\
 ORIGIN_IMAGE = "nginx:1.31.9-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7"
 ORIGIN_CONF = """server {
     listen 80;
+    # The origin's own access log would go to Docker's log driver and be counted as dockerd CPU.
+    access_log off;
     location = /f10k.bin  { root /srv; }
     location = /f1m.bin   { root /srv; }
     location = /page.html { root /srv; default_type text/html; }
