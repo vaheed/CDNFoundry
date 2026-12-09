@@ -23,7 +23,9 @@ hero:
 <CardGrid>
 <Card title="Try it locally" link="/getting-started/try-locally">One machine with Docker: serve a test hostname and check DNS and HTTPS.</Card>
 <Card title="Deploy to production" link="/deployment/">Pick guided Fleet or a manual install, then verify before customer traffic.</Card>
-<Card title="Manage my domain" link="/guides/domains">Add a domain, set records, proxy an origin, and manage TLS and cache.</Card>
+<Card title="Manage my domain" link="/handbook/domain-user/">The Domain User handbook: every screen of the domain panel, and your first domain start to finish.</Card>
+<Card title="Administer the platform" link="/handbook/admin/">The Admin handbook: every admin screen, what it changes, and how to tell it worked.</Card>
+<Card title="Read Grafana" link="/handbook/grafana">Using Grafana, then a page for each of the 35 dashboards and every panel on it.</Card>
 <Card title="Troubleshoot an incident" link="/troubleshooting/">Alerts, symptoms, and the controls that contain a problem.</Card>
 </CardGrid>
 

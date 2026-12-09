@@ -30,11 +30,11 @@ You want to decide whether it fits, before you install anything.
 You install the platform, keep it healthy, and give customers access.
 
 1. [Choose your installation](../deployment/choose-installation.md), then follow the [production guide](../deployment/production-guide.md) and finish with [verify and hand over](../deployment/verify-and-handoff.md).
-2. [Admin panel tour](../guides/admin-panel.md): every screen you will use.
+2. [Admin handbook](../handbook/admin/index.md): every screen you will use, with screenshots.
 3. [First domain](first-domain.md): serve a test domain end to end.
 4. [Users and access](../guides/users-and-access.md): add your first customer.
 5. [Fleet web guide](../operations/fleet-web.md): install, upgrade, and back up hosts.
-6. [Grafana by team](../operations/grafana-by-team.md) and the [alert reference](../reference/alerts.md): watch the platform.
+6. [Using Grafana](../handbook/grafana.md), [Grafana by team](../operations/grafana-by-team.md), and the [alert reference](../reference/alerts.md): watch the platform.
 7. [Backup and recovery](../operations/backup-and-recovery.md): and practice a restore.
 8. [Upgrade](../deployment/upgrade.md) when a new release arrives.
 
@@ -42,7 +42,7 @@ You install the platform, keep it healthy, and give customers access.
 
 You use the CDN for your own sites. An administrator has created your account.
 
-1. [Domain panel tour](../guides/domain-panel.md): where things are.
+1. [Domain User handbook](../handbook/domain-user/index.md): where things are, and your first domain start to finish.
 2. [Domains](../guides/domains.md): add a domain and set its nameservers.
 3. [Authoritative DNS](../guides/dns.md): add your records.
 4. [Proxy and origins](../guides/proxy-and-origins.md): point the CDN at your server.

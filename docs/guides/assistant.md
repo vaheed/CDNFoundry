@@ -142,4 +142,4 @@ job removes conversations with no activity for 30 days, up to 100 a day.
 ## Related
 
 - [Platform settings](../reference/platform-settings.md#assistant-provider): fields, limits, and qualification commands.
-- [Admin panel tour](admin-panel.md) and [Domain panel tour](domain-panel.md).
+- [Admin handbook](../handbook/admin/overview-and-operations.md#assistant) and [Domain User handbook](../handbook/domain-user/account.md#assistant).

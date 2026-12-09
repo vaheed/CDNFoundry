@@ -45,7 +45,9 @@ If you are reading for a role rather than a task:
 | New to CDNs | [CDN fundamentals](../concepts/cdn-fundamentals.md) | [How CDNFoundry works](../concepts/how-cdnfoundry-works.md), then [Desired state](../concepts/desired-state.md) |
 | A developer or contributor | [Development installation](installation.md) | [Developer setup](../development/index.md) and [Testing](../development/testing.md) |
 | A hosting provider or ISP architect | [Private CDN design](private-cdn-design.md) | [Production reference architectures](../architecture/production-reference-architectures.md) |
-| An administrator | [Using CDNFoundry](using-cdnfoundry.md) | [Admin panel tour](../guides/admin-panel.md), then [Operations](../operations/index.md) |
+| An administrator | [Admin handbook](../handbook/admin/index.md) | [Using CDNFoundry](using-cdnfoundry.md), then [Operations](../operations/index.md) |
+| A domain owner | [Domain User handbook](../handbook/domain-user/index.md) | [Domains](../guides/domains.md), then [DNS](../guides/dns.md) |
+| An operator reading dashboards | [Using Grafana](../handbook/grafana.md) | [Grafana dashboards reference](../reference/grafana-dashboards.md) |
 | An API integrator | [API conventions](../reference/api/index.md) | [Endpoint catalog](../reference/api/endpoints.md) and [Errors](../reference/api/errors.md) |
 
 ## What is not included

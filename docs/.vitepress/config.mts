@@ -29,6 +29,7 @@ const llmsSections: Array<[string, string]> = [
   ['', 'Start here'],
   ['getting-started', 'Get started'],
   ['concepts', 'Concepts'],
+  ['handbook', 'Handbooks'],
   ['guides', 'Guides'],
   ['deployment', 'Deploy'],
   ['operations', 'Operate'],
@@ -110,13 +111,65 @@ const getStarted = [
   }
 ]
 
+// Every generated dashboard page, by title, for the Grafana group of the handbook sidebar.
+const grafanaDashboards = readdirSync(new URL('../reference/grafana/', import.meta.url))
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => {
+    const title = /^title: (.+?) dashboard$/m.exec(readFileSync(new URL(`../reference/grafana/${name}`, import.meta.url), 'utf8'))?.[1] ?? name
+    return { text: title, link: `/reference/grafana/${name.replace(/\.md$/, '')}` }
+  })
+  .sort((left, right) => left.text.localeCompare(right.text))
+
+const handbook = [
+  {
+    text: 'Handbooks',
+    items: [
+      { text: 'Choose your handbook', link: '/handbook/' }
+    ]
+  },
+  {
+    text: 'Domain User handbook',
+    items: [
+      { text: 'Start here', link: '/handbook/domain-user/' },
+      { text: 'Domains list and onboarding', link: '/handbook/domain-user/domains' },
+      { text: 'A domain page', link: '/handbook/domain-user/domain-page' },
+      { text: 'Domain tabs', link: '/handbook/domain-user/domain-tabs' },
+      { text: 'Analytics and request logs', link: '/handbook/domain-user/analytics-and-logs' },
+      { text: 'Your account', link: '/handbook/domain-user/account' }
+    ]
+  },
+  {
+    text: 'Admin handbook',
+    items: [
+      { text: 'Start here', link: '/handbook/admin/' },
+      { text: 'Overview, operations, assistant', link: '/handbook/admin/overview-and-operations' },
+      { text: 'Domains', link: '/handbook/admin/domains' },
+      { text: 'Monitoring', link: '/handbook/admin/monitoring' },
+      { text: 'Infrastructure', link: '/handbook/admin/infrastructure' },
+      { text: 'Security and access', link: '/handbook/admin/security-and-access' },
+      { text: 'Settings', link: '/handbook/admin/settings' }
+    ]
+  },
+  {
+    text: 'Grafana guide',
+    items: [
+      { text: 'Using Grafana', link: '/handbook/grafana' },
+      { text: 'Dashboards reference', link: '/reference/grafana-dashboards' },
+      { text: 'Grafana by team', link: '/operations/grafana-by-team' }
+    ]
+  },
+  {
+    text: 'Grafana dashboards',
+    collapsed: true,
+    items: grafanaDashboards
+  }
+]
+
 const guides = [
   {
     text: 'Guides',
     items: [
       { text: 'All guides', link: '/guides/' },
-      { text: 'Admin panel tour', link: '/guides/admin-panel' },
-      { text: 'Domain panel tour', link: '/guides/domain-panel' },
       { text: 'Users and access', link: '/guides/users-and-access' },
       { text: 'Domains', link: '/guides/domains' },
       { text: 'Authoritative DNS', link: '/guides/dns' },
@@ -497,6 +550,7 @@ export default defineConfig({
     },
     nav: [
       { text: 'Get started', link: '/getting-started/', activeMatch: '^/(getting-started|concepts)/' },
+      { text: 'Handbooks', link: '/handbook/', activeMatch: '^/(handbook|reference/grafana)/' },
       { text: 'Guides', link: '/guides/', activeMatch: '^/guides/' },
       { text: 'Deploy and operate', link: '/deployment/', activeMatch: '^/(deployment|operations|troubleshooting)/' },
       { text: 'Reference', link: '/reference/', activeMatch: '^/reference/' },
@@ -507,6 +561,8 @@ export default defineConfig({
     sidebar: {
       '/getting-started/': getStarted,
       '/concepts/': getStarted,
+      '/handbook/': handbook,
+      '/reference/grafana/': handbook,
       '/guides/': guides,
       '/deployment/': operate,
       '/operations/': operate,

@@ -18,7 +18,7 @@ panels, data sources, alert rules, folders, teams, and permissions. Edit the
 files, not the screens. A dashboard changed in the browser is replaced at the
 next provisioning pass.
 
-New to Grafana here? Read [Grafana by team](grafana-by-team.md) for where each team starts, and the [dashboards reference](../reference/grafana-dashboards.md) for every panel.
+New to Grafana here? Read [Using Grafana](../handbook/grafana.md) for the controls every dashboard shares, [Grafana by team](grafana-by-team.md) for where each team starts, and the [dashboards reference](../reference/grafana-dashboards.md) for every panel.
 
 ## Audiences
 
@@ -52,7 +52,9 @@ teams or permissions from files, which is why a job does it through the API.
 - **Seven variables, in one order:** `environment`, `region`, `pop`, `edge`,
   `pool`, `domain`, `hostname`. Each defaults to **All**, and All means summed
   across every PoP. One Grafana serves one environment, so `environment` does
-  not filter a query today.
+  not filter a query today. Five dashboards add their own after these: WAF
+  (`rule_id`), Incident view (`alertname`), SLOs (`slo`), Request trace
+  (`request_id`), and Logs explorer (twelve log filters).
 - **A readable layout.** Every panel has a title that fits its width, a
   description, and a unit. A stat panel is at least four columns wide and a row
   holds at most six. A counter is always shown as a rate or an increase. No
