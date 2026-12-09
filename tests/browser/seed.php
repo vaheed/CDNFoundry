@@ -140,7 +140,8 @@ foreach ([0, 1] as $observer) {
 }
 
 // A finished, a failed and a waiting request, so every row action and status is on screen.
-foreach ([['managed_waf', 'succeeded', 'v2.4.1', null, 5], ['upload_scanner', 'failed', 'v2.5.0', 'edge-frankfurt-a did not pass its health check; the fleet was returned to the previous release', 2], ['managed_waf', 'requested', null, null, 0]] as [$component, $status, $release, $detail, $days]) {
+// All are dated in whole days: a "12 seconds ago" cell changes the column widths with the run time.
+foreach ([['managed_waf', 'succeeded', 'v2.4.1', null, 5], ['upload_scanner', 'failed', 'v2.5.0', 'edge-frankfurt-a did not pass its health check; the fleet was returned to the previous release', 2], ['managed_waf', 'requested', null, null, 1]] as [$component, $status, $release, $detail, $days]) {
     UpdateRequest::query()->create(['component' => $component, 'status' => $status, 'release' => $release, 'detail' => $detail,
         'note' => $status === 'requested' ? 'New protocol attack rules announced upstream' : null, 'created_at' => now()->subDays($days),
         'image' => $status === 'failed' ? 'clamav/clamav@sha256:'.str_repeat('a1b2', 16) : null, 'manifest_sha256' => $status === 'failed' ? str_repeat('c3d4', 16) : null,
