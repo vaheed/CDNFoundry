@@ -12,6 +12,9 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+    # Only runs of a Dependabot branch. Without this filter every CI run on dev, main and any other branch started
+    # this workflow just to skip it, and filled the Actions list with empty runs.
+    branches: ['dependabot/**']
 
 permissions:
   contents: write
