@@ -1,0 +1,1417 @@
+[
+  {
+    "uid": "cdnf-now",
+    "overview": "grafana-now",
+    "bands": [
+      {
+        "name": "grafana-now-1",
+        "top": 0,
+        "height": 612,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "name": "grafana-now-2",
+        "top": 16,
+        "height": 346,
+        "anchor": {
+          "id": 4,
+          "y": 16
+        },
+        "panels": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ]
+      },
+      {
+        "name": "grafana-now-3",
+        "top": 25,
+        "height": 346,
+        "anchor": {
+          "id": 17,
+          "y": 25
+        },
+        "panels": [
+          17,
+          18,
+          19
+        ]
+      },
+      {
+        "name": "grafana-now-4",
+        "top": 34,
+        "height": 346,
+        "anchor": {
+          "id": 20,
+          "y": 34
+        },
+        "panels": [
+          20,
+          21,
+          22
+        ]
+      },
+      {
+        "name": "grafana-now-5",
+        "top": 43,
+        "height": 650,
+        "anchor": {
+          "id": 23,
+          "y": 43
+        },
+        "panels": [
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-cache",
+    "overview": "grafana-cache",
+    "bands": [
+      {
+        "name": "grafana-cache-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-cache-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-dns-authoritative",
+    "overview": "grafana-dns-authoritative",
+    "bands": [
+      {
+        "name": "grafana-dns-authoritative-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-dns-authoritative-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-edge-latency",
+    "overview": "grafana-edge-latency",
+    "bands": [
+      {
+        "name": "grafana-edge-latency-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-global-traffic",
+    "overview": "grafana-global-traffic",
+    "bands": [
+      {
+        "name": "grafana-global-traffic-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "name": "grafana-global-traffic-2",
+        "top": 20,
+        "height": 612,
+        "anchor": {
+          "id": 11,
+          "y": 20
+        },
+        "panels": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-noc-wall",
+    "overview": "grafana-noc-wall",
+    "bands": [
+      {
+        "name": "grafana-noc-wall-1",
+        "top": 0,
+        "height": 574,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-noc-wall-2",
+        "top": 15,
+        "height": 308,
+        "anchor": {
+          "id": 10,
+          "y": 15
+        },
+        "panels": [
+          10,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-origin-health",
+    "overview": "grafana-origin-health",
+    "bands": [
+      {
+        "name": "grafana-origin-health-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-origin-health-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 10,
+          "y": 20
+        },
+        "panels": [
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-pop-detail",
+    "overview": "grafana-pop-detail",
+    "bands": [
+      {
+        "name": "grafana-pop-detail-1",
+        "top": 0,
+        "height": 346,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ]
+      },
+      {
+        "name": "grafana-pop-detail-2",
+        "top": 9,
+        "height": 346,
+        "anchor": {
+          "id": 12,
+          "y": 9
+        },
+        "panels": [
+          12,
+          13,
+          14
+        ]
+      },
+      {
+        "name": "grafana-pop-detail-3",
+        "top": 18,
+        "height": 726,
+        "anchor": {
+          "id": 15,
+          "y": 18
+        },
+        "panels": [
+          15,
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-pop-fleet",
+    "overview": "grafana-pop-fleet",
+    "bands": [
+      {
+        "name": "grafana-pop-fleet-1",
+        "top": 0,
+        "height": 840,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-propagation",
+    "overview": "grafana-propagation",
+    "bands": [
+      {
+        "name": "grafana-propagation-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-synthetic-probes",
+    "overview": "grafana-synthetic-probes",
+    "bands": [
+      {
+        "name": "grafana-synthetic-probes-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-access-audit",
+    "overview": "grafana-access-audit",
+    "bands": [
+      {
+        "name": "grafana-access-audit-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-access-audit-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-dns-abuse",
+    "overview": "grafana-dns-abuse",
+    "bands": [
+      {
+        "name": "grafana-dns-abuse-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-dns-abuse-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 10,
+          "y": 20
+        },
+        "panels": [
+          10,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-l7-flood",
+    "overview": "grafana-l7-flood",
+    "bands": [
+      {
+        "name": "grafana-l7-flood-1",
+        "top": 0,
+        "height": 612,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "name": "grafana-l7-flood-2",
+        "top": 16,
+        "height": 612,
+        "anchor": {
+          "id": 5,
+          "y": 16
+        },
+        "panels": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-security-overview",
+    "overview": "grafana-security-overview",
+    "bands": [
+      {
+        "name": "grafana-security-overview-1",
+        "top": 0,
+        "height": 460,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      {
+        "name": "grafana-security-overview-2",
+        "top": 12,
+        "height": 650,
+        "anchor": {
+          "id": 7,
+          "y": 12
+        },
+        "panels": [
+          7,
+          8,
+          9,
+          10,
+          11
+        ]
+      },
+      {
+        "name": "grafana-security-overview-3",
+        "top": 29,
+        "height": 308,
+        "anchor": {
+          "id": 12,
+          "y": 29
+        },
+        "panels": [
+          12,
+          13
+        ]
+      },
+      {
+        "name": "grafana-security-overview-4",
+        "top": 37,
+        "height": 802,
+        "anchor": {
+          "id": 14,
+          "y": 37
+        },
+        "panels": [
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ]
+      },
+      {
+        "name": "grafana-security-overview-5",
+        "top": 58,
+        "height": 536,
+        "anchor": {
+          "id": 24,
+          "y": 58
+        },
+        "panels": [
+          24,
+          25
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-telemetry-integrity",
+    "overview": "grafana-telemetry-integrity",
+    "bands": [
+      {
+        "name": "grafana-telemetry-integrity-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-tls-posture",
+    "overview": "grafana-tls-posture",
+    "bands": [
+      {
+        "name": "grafana-tls-posture-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-tls-posture-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 10,
+          "y": 20
+        },
+        "panels": [
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-waf",
+    "overview": "grafana-waf",
+    "bands": [
+      {
+        "name": "grafana-waf-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-waf-2",
+        "top": 20,
+        "height": 612,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-backups",
+    "overview": "grafana-backups",
+    "bands": []
+  },
+  {
+    "uid": "cdnf-control-plane",
+    "overview": "grafana-control-plane",
+    "bands": [
+      {
+        "name": "grafana-control-plane-1",
+        "top": 0,
+        "height": 840,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "name": "grafana-control-plane-2",
+        "top": 22,
+        "height": 612,
+        "anchor": {
+          "id": 11,
+          "y": 22
+        },
+        "panels": [
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      {
+        "name": "grafana-control-plane-3",
+        "top": 38,
+        "height": 308,
+        "anchor": {
+          "id": 16,
+          "y": 38
+        },
+        "panels": [
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-daily-checks",
+    "overview": "grafana-daily-checks",
+    "bands": [
+      {
+        "name": "grafana-daily-checks-1",
+        "top": 0,
+        "height": 156,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "name": "grafana-daily-checks-2",
+        "top": 4,
+        "height": 1144,
+        "anchor": {
+          "id": 4,
+          "y": 4
+        },
+        "panels": [
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-data-stores",
+    "overview": "grafana-data-stores",
+    "bands": [
+      {
+        "name": "grafana-data-stores-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-data-stores-2",
+        "top": 20,
+        "height": 422,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10,
+          11
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-fleet-rollouts",
+    "overview": "grafana-fleet-rollouts",
+    "bands": [
+      {
+        "name": "grafana-fleet-rollouts-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-fleet-rollouts-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 10,
+          "y": 20
+        },
+        "panels": [
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-hosts-containers",
+    "overview": "grafana-hosts-containers",
+    "bands": [
+      {
+        "name": "grafana-hosts-containers-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-hosts-containers-2",
+        "top": 20,
+        "height": 422,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10,
+          11,
+          12
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-telemetry-pipeline",
+    "overview": "grafana-telemetry-pipeline",
+    "bands": [
+      {
+        "name": "grafana-telemetry-pipeline-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-telemetry-pipeline-2",
+        "top": 20,
+        "height": 232,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-incident",
+    "overview": "grafana-incident",
+    "bands": [
+      {
+        "name": "grafana-incident-1",
+        "top": 0,
+        "height": 574,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "name": "grafana-incident-2",
+        "top": 15,
+        "height": 688,
+        "anchor": {
+          "id": 4,
+          "y": 15
+        },
+        "panels": [
+          4,
+          5,
+          6
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-logs-explorer",
+    "overview": "grafana-logs-explorer",
+    "bands": [
+      {
+        "name": "grafana-logs-explorer-1",
+        "top": 0,
+        "height": 688,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2
+        ]
+      },
+      {
+        "name": "grafana-logs-explorer-2",
+        "top": 18,
+        "height": 688,
+        "anchor": {
+          "id": 3,
+          "y": 18
+        },
+        "panels": [
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      {
+        "name": "grafana-logs-explorer-3",
+        "top": 36,
+        "height": 688,
+        "anchor": {
+          "id": 7,
+          "y": 36
+        },
+        "panels": [
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "name": "grafana-logs-explorer-4",
+        "top": 54,
+        "height": 688,
+        "anchor": {
+          "id": 11,
+          "y": 54
+        },
+        "panels": [
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      {
+        "name": "grafana-logs-explorer-5",
+        "top": 72,
+        "height": 688,
+        "anchor": {
+          "id": 15,
+          "y": 72
+        },
+        "panels": [
+          15,
+          16,
+          17,
+          18
+        ]
+      },
+      {
+        "name": "grafana-logs-explorer-6",
+        "top": 90,
+        "height": 308,
+        "anchor": {
+          "id": 19,
+          "y": 90
+        },
+        "panels": [
+          19,
+          20
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-request-trace",
+    "overview": "grafana-request-trace",
+    "bands": [
+      {
+        "name": "grafana-request-trace-1",
+        "top": 0,
+        "height": 802,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-slos",
+    "overview": "grafana-slos",
+    "bands": [
+      {
+        "name": "grafana-slos-1",
+        "top": 0,
+        "height": 650,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "name": "grafana-slos-2",
+        "top": 17,
+        "height": 270,
+        "anchor": {
+          "id": 4,
+          "y": 17
+        },
+        "panels": [
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-domain-comparison",
+    "overview": "grafana-domain-comparison",
+    "bands": [
+      {
+        "name": "grafana-domain-comparison-1",
+        "top": 0,
+        "height": 650,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "name": "grafana-domain-comparison-2",
+        "top": 17,
+        "height": 308,
+        "anchor": {
+          "id": 4,
+          "y": 17
+        },
+        "panels": [
+          4,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-domain-overview",
+    "overview": "grafana-domain-overview",
+    "bands": [
+      {
+        "name": "grafana-domain-overview-1",
+        "top": 0,
+        "height": 536,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "name": "grafana-domain-overview-2",
+        "top": 14,
+        "height": 650,
+        "anchor": {
+          "id": 11,
+          "y": 14
+        },
+        "panels": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ]
+      },
+      {
+        "name": "grafana-domain-overview-3",
+        "top": 31,
+        "height": 308,
+        "anchor": {
+          "id": 17,
+          "y": 31
+        },
+        "panels": [
+          17,
+          18
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-capacity",
+    "overview": "grafana-capacity",
+    "bands": [
+      {
+        "name": "grafana-capacity-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "name": "grafana-capacity-2",
+        "top": 20,
+        "height": 308,
+        "anchor": {
+          "id": 9,
+          "y": 20
+        },
+        "panels": [
+          9,
+          10
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-growth",
+    "overview": "grafana-growth",
+    "bands": [
+      {
+        "name": "grafana-growth-1",
+        "top": 0,
+        "height": 764,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-usage-billing",
+    "overview": "grafana-usage-billing",
+    "bands": [
+      {
+        "name": "grafana-usage-billing-1",
+        "top": 0,
+        "height": 574,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "name": "grafana-usage-billing-2",
+        "top": 15,
+        "height": 308,
+        "anchor": {
+          "id": 8,
+          "y": 15
+        },
+        "panels": [
+          8,
+          9
+        ]
+      },
+      {
+        "name": "grafana-usage-billing-3",
+        "top": 23,
+        "height": 650,
+        "anchor": {
+          "id": 10,
+          "y": 23
+        },
+        "panels": [
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      {
+        "name": "grafana-usage-billing-4",
+        "top": 40,
+        "height": 612,
+        "anchor": {
+          "id": 16,
+          "y": 40
+        },
+        "panels": [
+          16,
+          17,
+          18,
+          19,
+          20
+        ]
+      }
+    ]
+  },
+  {
+    "uid": "cdnf-query-samples",
+    "overview": "grafana-query-samples",
+    "bands": [
+      {
+        "name": "grafana-query-samples-1",
+        "top": 0,
+        "height": 726,
+        "anchor": {
+          "id": 1,
+          "y": 0
+        },
+        "panels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  }
+]
