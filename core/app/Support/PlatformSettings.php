@@ -30,6 +30,18 @@ final class PlatformSettings
         return $this->loaded['display'] === null ? 'UTC' : (string) $this->get('display', 'timezone');
     }
 
+    /** Whether the Request logs page, the request log API and exports are available. */
+    public function requestLogsEnabled(): bool
+    {
+        // Until the additive migration has run, the feature is on, as it was before the switch existed.
+        return SystemSetting::query()->find('request_logs') === null || $this->get('request_logs', 'enabled') === true;
+    }
+
+    public static function requireRequestLogs(): void
+    {
+        abort_unless(app(self::class)->requestLogsEnabled(), 403, 'Request logs are turned off by the administrator.');
+    }
+
     public function formatTimestamp(string|\DateTimeInterface|null $timestamp, string $format = 'Y-m-d H:i:s'): string
     {
         return filled($timestamp)

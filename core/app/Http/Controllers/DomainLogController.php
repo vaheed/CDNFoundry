@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Domain;
 use App\Support\AnalyticsStore;
 use App\Support\LogFilters;
+use App\Support\PlatformSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -15,6 +16,9 @@ class DomainLogController extends Controller
     public function index(Request $request, Domain $domain, string $stream, AnalyticsStore $store): JsonResponse
     {
         Gate::authorize('view', $domain);
+        if ($stream === 'requests') {
+            PlatformSettings::requireRequestLogs();
+        }
         $internal = $request->user()->isAdmin();
         $filters = LogFilters::parse($request->query('filters'), $stream, $internal);
         $range = $store->range($request, true);

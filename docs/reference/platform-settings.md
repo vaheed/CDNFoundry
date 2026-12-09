@@ -30,7 +30,7 @@ requests or scheduled work. They do not rewrite every domain.
 
 Each table below lists the field name used in the API and commands, the default,
 and the allowed range. Ranges are inclusive. The API group names are `display`,
-`operations`, `telemetry`, `observability`, `dns_lifecycle`, `domain_monitoring`, `notifications`, `log_push`, `revision_history`,
+`operations`, `telemetry`, `observability`, `dns_lifecycle`, `domain_monitoring`, `notifications`, `request_logs`, `log_push`, `revision_history`,
 `rate_limits`, `edge_runtime`, `origin_safety`, and `proxy_defaults`.
 
 The platform DNS zone and its nameservers have their own settings endpoint,
@@ -247,6 +247,14 @@ serving traffic.
 - `origin_error_percent` and `origin_error_min_requests`: a domain whose origin errors reach this share of at least this many requests over five minutes sends one notification, then waits an hour. See [Notifications](../guides/notifications.md).
 - `server_error_percent`, `server_error_min_requests`: a domain whose 5xx share over five minutes reaches this percentage, is at least double the share over the hour before, and covers at least this many requests sends one `server.errors_high` notification. It sends no other while the condition lasts, and the condition ends after 15 minutes without it.
 - `response_time_jump_percent`, `response_time_min_ms`, `response_time_min_requests`: a domain whose P95 response time over five minutes is at least this many percent above the hour before, and at least this many milliseconds, sends one `response_time.high` notification, with the same repeat rule. Both periods need this many timed requests.
+
+## Request logs
+
+| Field | Default | Allowed |
+| --- | --- | --- |
+| `enabled` | on | on or off |
+
+- `enabled`: when turned off, the **Request logs** page is hidden in both panels, `GET /api/domains/{domain}/logs/requests` and `GET /api/admin/logs/requests` answer 403, and requests for an export and for the file answer 403. Exports that are waiting fail with `request_logs_disabled`. Stored events, log push, the error, security and DNS logs, and Analytics are not affected. Turning it on again restores everything. See [Request logs](../guides/logs.md).
 
 ## Log push
 

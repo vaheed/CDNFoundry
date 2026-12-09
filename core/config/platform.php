@@ -143,6 +143,13 @@ return [
                 'response_time_min_requests' => ['type' => 'integer', 'label' => 'Response time minimum requests', 'default' => 100, 'description' => 'A domain needs at least this many timed requests in the five minutes, and in the hour before, before its response time is judged.', 'rules' => ['required', 'integer', 'between:10,100000']],
             ],
         ],
+        'request_logs' => [
+            'label' => 'Request logs',
+            'description' => 'Lets people read stored requests in the Request logs page, through the request log API, and as exported files. The logs are stored either way.',
+            'fields' => [
+                'enabled' => ['type' => 'boolean', 'label' => 'Request logs are available', 'default' => true, 'description' => 'When off, the Request logs page is hidden in both panels, the request log API and exports answer 403, and exports that are waiting fail. Stored events, log push and the other logs are not affected.', 'rules' => ['required', 'boolean']],
+            ],
+        ],
         'log_push' => [
             'label' => 'Log push',
             'description' => 'Lets domain users send the logs of their own domains to an endpoint they control. Central platform logs are not affected.',
