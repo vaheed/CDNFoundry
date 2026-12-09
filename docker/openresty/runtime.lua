@@ -1,5 +1,5 @@
 local cjson = require "cjson.safe"
-local resolver = require "resty.dns.resolver"
+local origin_resolver = require "origin_resolver"
 local balancer = require "ngx.balancer"
 local bit = require "bit"
 local cache_target = require "cache_key"
@@ -1158,47 +1158,6 @@ function M.select_certificate()
     if not ok then error("unable to select certificate: " .. (err or "unknown")) end
     ok, err = ssl.set_der_priv_key(cached.key)
     if not ok then error("unable to select certificate key: " .. (err or "unknown")) end
-end
-
-local function resolve(host, networks, blocked_networks, denied, response_timeout_ms)
-    if host:match("^%d+%.%d+%.%d+%.%d+$") or host:find(":", 1, true) then
-        if blocked(host, networks, blocked_networks, denied) then return nil, "blocked_destination" end
-        return host
-    end
-    local r = resolver:new{nameservers={"127.0.0.11"}, retrans=2, timeout=1000}
-    if not r then return nil, "dns_resolution_failed" end
-    -- Individual resolver timeouts include retries and TCP fallback. Race the
-    -- complete A/AAAA lookup against one deadline, then close all its sockets.
-    local budget = math.min(3000, math.max(500, tonumber(response_timeout_ms) or 3000))
-    local query = ngx.thread.spawn(function()
-        local selected, record_count = nil, 0
-        for _, qtype in ipairs({r.TYPE_A, r.TYPE_AAAA}) do
-            local answers = r:query(host, {qtype=qtype})
-            if not answers or (answers.errcode and answers.errcode ~= 0) then
-                return nil, "dns_resolution_failed"
-            end
-            record_count = record_count + #answers
-            if record_count > 64 then return nil, "dns_response_limit" end
-            for _, answer in ipairs(answers) do
-                if answer.address then
-                    if blocked(answer.address, networks, blocked_networks, denied) then return nil, "blocked_destination" end
-                    selected = selected or answer.address
-                end
-            end
-        end
-        if not selected then return nil, "dns_resolution_failed" end
-        return selected
-    end)
-    local deadline = ngx.thread.spawn(function()
-        ngx.sleep(budget / 1000)
-        return nil, "dns_resolution_timeout"
-    end)
-    local ok, address, failure = ngx.thread.wait(query, deadline)
-    if coroutine.status(query) ~= "dead" then ngx.thread.kill(query) end
-    if coroutine.status(deadline) ~= "dead" then ngx.thread.kill(deadline) end
-    r:destroy()
-    if not ok then return nil, "dns_resolution_failed" end
-    return address, failure
 end
 
 local function reject(status)
@@ -3527,7 +3486,7 @@ function M.origin_access()
         ngx.header["X-CDNF-Error"] = "blocked_destination"
         return ngx.exit(502)
     end
-    local address, err = resolve(origin.host, origin.private_allowlist, origin.blocked_networks, origin.blocked_addresses, origin.response_timeout_ms)
+    local address, err = origin_resolver.resolve(origin.host, blocked, origin.private_allowlist, origin.blocked_networks, origin.blocked_addresses, origin.response_timeout_ms)
     if not address then
         ngx.log(ngx.WARN, "origin rejected: ", err)
         ngx.header["X-CDNF-Error"] = err

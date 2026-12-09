@@ -655,11 +655,15 @@ def main() -> None:
             try:
                 stale = request_with("stale.example", "/stale")
                 assert stale.returncode == 0 and "X-CDNF-Cache: STALE" in stale.stderr, stale.stderr
+                # The cell keeps the origin's resolved address for its DNS TTL, so
+                # a killed origin is an unreachable address (504 after the connect
+                # timeout) rather than a name that no longer resolves (502).
+                origin_down = ("502 Bad Gateway", "504 Gateway Time-out")
                 no_stale = request_with("no-stale.example", "/stale")
-                assert no_stale.returncode != 0 and "502 Bad Gateway" in no_stale.stderr, no_stale.stderr
+                assert no_stale.returncode != 0 and any(code in no_stale.stderr for code in origin_down), no_stale.stderr
                 time.sleep(16.2)
                 expired_stale = request_with("stale.example", "/stale")
-                assert expired_stale.returncode != 0 and "502 Bad Gateway" in expired_stale.stderr, expired_stale.stderr
+                assert expired_stale.returncode != 0 and any(code in expired_stale.stderr for code in origin_down), expired_stale.stderr
             finally:
                 # Restore the origin even when an assertion fails; a stopped origin
                 # otherwise breaks every later run until someone starts it by hand.

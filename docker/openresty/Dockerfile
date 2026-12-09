@@ -115,6 +115,7 @@ COPY docker/openresty/safe_upload.lua /etc/cdnfoundry/safe_upload.lua
 COPY docker/openresty/domain_budget.lua /etc/cdnfoundry/domain_budget.lua
 COPY docker/openresty/client_key.lua /etc/cdnfoundry/client_key.lua
 COPY docker/openresty/ip_list.lua /etc/cdnfoundry/ip_list.lua
+COPY docker/openresty/origin_resolver.lua /etc/cdnfoundry/origin_resolver.lua
 COPY docker/openresty/challenge_solver.js /etc/cdnfoundry/challenge_solver.js
 COPY --chmod=755 docker/openresty/entrypoint.sh /usr/local/bin/cdnfoundry-edge-entrypoint
 

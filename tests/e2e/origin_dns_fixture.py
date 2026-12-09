@@ -41,6 +41,7 @@ def answer(packet: bytes, protocol: str) -> bytes:
     time.sleep(delay)
     code = int(settings.get('error', 0))
     records = []
+    ttl = min(300, max(0, int(settings.get('ttl', 0))))
     flags = 0x8180 | code
     if settings.get('tcp') and protocol == 'udp':
         flags |= 0x0200
@@ -48,13 +49,13 @@ def answer(packet: bytes, protocol: str) -> bytes:
         owner = b'\xc0\x0c'
         if settings.get('cname'):
             target = encode_name(settings['cname'])
-            records.append(owner + struct.pack('!HHIH', 5, 1, 0, len(target)) + target)
+            records.append(owner + struct.pack('!HHIH', 5, 1, ttl, len(target)) + target)
             owner = target
         for address in settings.get(family, [])[:128]:
             packed = ipaddress.ip_address(address).packed
             if len(packed) != (4 if qtype == 1 else 16):
                 raise ValueError('Fixture address family mismatch')
-            records.append(owner + struct.pack('!HHIH', qtype, 1, 0, len(packed)) + packed)
+            records.append(owner + struct.pack('!HHIH', qtype, 1, ttl, len(packed)) + packed)
     print(json.dumps({'name': name, 'type': family, 'protocol': protocol, 'records': len(records), 'error': code}), flush=True)
     return packet[:2] + struct.pack('!HHHHH', flags, 1, len(records), 0, 0) + question + b''.join(records)
 
