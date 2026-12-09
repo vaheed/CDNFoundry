@@ -2859,6 +2859,7 @@ button.cdn-outcome-bar:focus-visible {
 
 .cdn-assistant-side {
     order: 2;
+    min-width: 0;
 }
 
 @media (min-width: 64rem) {
@@ -2869,6 +2870,7 @@ button.cdn-outcome-bar:focus-visible {
 
 .cdn-assistant-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--cdn-space-3);
     padding: var(--cdn-space-3);
 }
@@ -2988,7 +2990,14 @@ button.cdn-outcome-bar:focus-visible {
 
 .cdn-assistant-field {
     display: grid;
+    min-width: 0;
     gap: 0.25rem;
+}
+
+.cdn-assistant-side .fi-input-wrp,
+.cdn-assistant-side .fi-input-wrp select {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .cdn-assistant-label {
@@ -3043,6 +3052,7 @@ button.cdn-outcome-bar:focus-visible {
 
 .cdn-assistant-facts {
     display: grid;
+    min-width: 0;
     gap: var(--cdn-space-1);
     border-top: 1px solid var(--cdn-hairline);
     padding-top: var(--cdn-space-3);
@@ -3059,8 +3069,9 @@ button.cdn-outcome-bar:focus-visible {
 .cdn-assistant-fact {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--cdn-space-2);
+    gap: var(--cdn-space-1) var(--cdn-space-2);
     border-top: 1px solid var(--cdn-hairline);
     padding: 0.375rem 0;
     font-size: 0.875rem;
@@ -3072,6 +3083,11 @@ button.cdn-outcome-bar:focus-visible {
 
 .cdn-assistant-fact dt {
     color: var(--cdn-text-default);
+}
+
+.cdn-assistant-fact dd {
+    min-width: 0;
+    max-width: 100%;
 }
 
 @media (max-width: 63.99rem) {

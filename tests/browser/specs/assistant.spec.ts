@@ -36,7 +36,8 @@ test('domain assistant opens scoped history and displays the queued and validate
     // The status of the selected domain is on screen before the user asks anything.
     await expect(page.getByTestId('assistant-context')).toContainText('Domain status');
     await expect(page.getByTestId('assistant-context-fact').filter({ hasText: 'Certificate' })).toBeVisible();
-    await expect(page.getByTestId('assistant-suggestion')).toHaveCount(3);
+    // A reply is queued in this conversation, so the suggested questions stay hidden until it finishes.
+    await expect(page.getByTestId('assistant-suggestion')).toHaveCount(0);
     await expectAccessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     await expect(page).toHaveScreenshot('assistant-history.png', { fullPage: true });
