@@ -8,17 +8,16 @@ description: Understand CDNFoundry edge enrollment, runtime cells, placement, an
 ```mermaid
 flowchart TB
     subgraph Placement["Stable placement"]
-      Domain["Domain desired state"] --> Pool["Selected pool"]
+      Domain["Domain desired state"] --> Shared["Pool shared-default"]
+      Domain -. "when quarantined" .-> Quarantine["Pool quarantine-default"]
     end
     subgraph EdgeA["Edge A"]
-      Pool --> SharedA["cell-01 · shared"]
-      Pool --> QuarantineA["cell-02 · quarantine"]
-      SharedA --> RuntimeA["One data-driven runtime"]
+      Shared --> SharedA["cell-01"]
+      Quarantine --> QuarantineA["cell-02"]
     end
     subgraph EdgeB["Edge B"]
-      Pool --> SharedB["cell-01 · shared"]
-      Pool --> QuarantineB["cell-02 · quarantine"]
-      SharedB --> RuntimeB["One data-driven runtime"]
+      Shared --> SharedB["cell-01"]
+      Quarantine --> QuarantineB["cell-02"]
     end
 ```
 

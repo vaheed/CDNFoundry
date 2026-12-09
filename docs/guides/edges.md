@@ -31,12 +31,11 @@ sequenceDiagram
       participant Target as Target cell
     end
     CP->>Target: Publish signed current revision
-    Target-->>CP: Activate and become listener-ready
-    CP->>DNS: Publish target capacity
-    DNS-->>CP: Acknowledge
-    CP->>Source: Begin bounded drain
-    Source-->>CP: Drain complete
-    CP->>Source: Remove assignment
+    Target-->>CP: Activate, ready cells acknowledge (edge quorum)
+    CP->>DNS: Answer with the target pool's addresses
+    DNS-->>CP: Deployment acknowledged
+    Note over CP,Source: Source keeps serving for the placement drain period
+    CP->>Source: Publish a revision without the source cells
 ```
 
 ::: warning Never clone identity state

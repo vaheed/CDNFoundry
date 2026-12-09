@@ -70,8 +70,9 @@ become unreachable exactly when you need it to repair DNS.
 
 Only three things belong on public ingress: DNSdist, the edge-gateway service
 listeners, and the reverse proxy for the browser and API. Edge control uses
-mutual TLS. The production Caddy configuration restricts the telemetry and
-PowerDNS API gateways by source address. Keep these private: databases, Valkey,
+mutual TLS. The production Caddy configuration restricts the telemetry gateway
+by source address, and the DNS primary's transfer port 5300 refuses unsigned
+transfers and admits only DNS node addresses. Keep these private: databases, Valkey,
 ClickHouse, raw metrics, Grafana port 3000, and PowerDNS itself. For remote
 Grafana access, use an authenticated HTTPS proxy or a trusted tunnel that you
 run.
