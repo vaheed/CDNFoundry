@@ -39,7 +39,7 @@ final class AssistantSessionContext
             return null;
         }
 
-        $data = json_decode($tool->handle(new ToolRequest) ?? '{}', true);
+        $data = json_decode($tool->handle(new ToolRequest), true);
         $empty = ['available' => false, 'observed_at' => null, 'advisories' => [], 'facts' => []];
         if (! is_array($data) || ($data['availability'] ?? null) !== 'available') {
             return $empty + ['scope' => $topic->value, 'heading' => $domain === null ? __('Platform health') : __('Domain status')];
