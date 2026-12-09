@@ -127,6 +127,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::post('/domains/{domain}/rollback', [ProxyController::class, 'rollback'])->middleware('idempotent');
     Route::get('/domains/{domain}/revisions', [ProxyController::class, 'revisions']);
     Route::get('/domains/{domain}/cache', [CacheController::class, 'show']);
+    Route::get('/domains/{domain}/cache/explain', [CacheController::class, 'explain']);
     Route::patch('/domains/{domain}/cache', [CacheController::class, 'update'])->middleware('idempotent');
     Route::post('/domains/{domain}/cache/development-mode', [CacheController::class, 'enableDevelopmentMode'])->middleware('idempotent');
     Route::delete('/domains/{domain}/cache/development-mode', [CacheController::class, 'disableDevelopmentMode'])->middleware('idempotent');

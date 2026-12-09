@@ -156,6 +156,20 @@ within a minute, the resource is within its variants, and the domain still has a
 
 An object refused this way is served from the origin, reported as `BYPASS`, and can be stored by a later request.
 
+## Explain caching
+
+Choose **Explain** in the Cache section of the domain page, or call `GET /api/domains/{domain}/cache/explain`, to see what the cells would do with one request. Enter a URL of the domain and a method. Optionally add the cookie names the visitor sends, whether the request has an `Authorization` or `Range` header, and what the origin answers (status, `Cache-Control`, `Vary`, whether it sets a cookie, and its size).
+
+The answer lists the cache key, the cache rule that matches, the edge and browser lifetime, and each check in the order the cell makes it: caching on, method, cache rule, edge TTL, `Authorization` and `Range`, cookies, development mode, query string, admission and, when you gave a response, status TTL, `Set-Cookie`, `Cache-Control`, `Vary`, size and lifetime. The key is built with the same rules as a purge by URL. The cell adds the purge epoch, the URL purge generation and a hash of the cache policy to it; the page shows the epoch.
+
+**It is a prediction.** It reads the saved settings and rules and asks no edge and no origin. Admission counts, purge generations and what the origin really sends are runtime facts. A rule that depends on the client address, a header or another detail you did not give is marked **Undecided** and the answer says so.
+
+```http
+GET /api/domains/7/cache/explain?url=https%3A%2F%2Fwww.example.com%2Fapp.css%3Fv%3D3&response[status]=200&response[cache_control]=private
+```
+
+The request needs a `read` token, changes nothing, and answers `data.outcome` as `stored`, `cacheable` (no response given) or `not_stored`, with `data.key`, `data.rule`, `data.edge_ttl_seconds`, `data.browser_ttl_seconds` and `data.steps`.
+
 ## Development mode
 
 Development mode bypasses the cache for 1 to 1,440 minutes.

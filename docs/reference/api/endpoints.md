@@ -56,6 +56,7 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/domains/{domain}/analytics/volume/edges` | Required | No | `get.domains.domain.analytics.volume.edges` |
 | `DELETE` | `/domains/{domain}/cache/development-mode` | Required | Supported | `delete.domains.domain.cache.development-mode` |
 | `POST` | `/domains/{domain}/cache/development-mode` | Required | Supported | `post.domains.domain.cache.development-mode` |
+| `GET` | `/domains/{domain}/cache/explain` | Required | No | `get.domains.domain.cache.explain` |
 | `GET` | `/domains/{domain}/cache/purges/{purge}` | Required | No | `get.domains.domain.cache.purges.purge` |
 | `GET` | `/domains/{domain}/cache/purges` | Required | No | `get.domains.domain.cache.purges` |
 | `POST` | `/domains/{domain}/cache/purge` | Required | Supported | `post.domains.domain.cache.purge` |

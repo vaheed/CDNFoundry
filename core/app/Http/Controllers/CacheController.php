@@ -8,12 +8,15 @@ use App\Models\AuditLog;
 use App\Models\CachePurge;
 use App\Models\Domain;
 use App\Models\Operation;
+use App\Support\CacheDecisionExplanation;
 use App\Support\CachePolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class CacheController extends Controller
@@ -23,6 +26,37 @@ class CacheController extends Controller
         Gate::authorize('view', $domain);
 
         return response()->json(['data' => $this->state($domain)]);
+    }
+
+    /** A prediction from stored settings and rules. It contacts no edge or origin and changes nothing. */
+    public function explain(Request $request, Domain $domain): JsonResponse
+    {
+        Gate::authorize('view', $domain);
+        $data = $request->validate([
+            'url' => ['required', 'string', 'max:2048'],
+            'method' => ['sometimes', 'string', Rule::in(CacheDecisionExplanation::METHODS)],
+            'cookie_names' => ['sometimes', 'array', 'max:32'],
+            'cookie_names.*' => ['string', 'regex:/^[A-Za-z0-9_.-]{1,63}$/'],
+            'authorization' => ['sometimes', 'boolean'],
+            'range' => ['sometimes', 'boolean'],
+            'user_agent' => ['sometimes', 'string', 'max:256'],
+            'country' => ['sometimes', 'string', 'size:2'],
+            'response' => ['sometimes', 'array'],
+            'response.status' => ['required_with:response', 'integer', 'between:100,599'],
+            'response.cache_control' => ['sometimes', 'nullable', 'string', 'max:512'],
+            'response.set_cookie' => ['sometimes', 'boolean'],
+            'response.vary' => ['sometimes', 'nullable', 'string', 'max:512'],
+            'response.content_length' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'response.expires_in_seconds' => ['sometimes', 'nullable', 'integer', 'min:0'],
+        ]);
+
+        // A query string carries booleans as text.
+        foreach (['authorization', 'range'] as $flag) {
+            isset($data[$flag]) && $data[$flag] = filter_var($data[$flag], FILTER_VALIDATE_BOOL);
+        }
+        isset($data['response']['set_cookie']) && $data['response']['set_cookie'] = filter_var($data['response']['set_cookie'], FILTER_VALIDATE_BOOL);
+
+        return response()->json(['data' => CacheDecisionExplanation::explain($domain, $data['method'] ?? 'GET', $data['url'], Arr::except($data, ['url', 'method', 'response']), $data['response'] ?? null)]);
     }
 
     public function update(Request $request, Domain $domain): JsonResponse

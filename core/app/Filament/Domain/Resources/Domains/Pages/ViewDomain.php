@@ -40,6 +40,7 @@ use App\Models\EdgeRevision;
 use App\Models\Operation;
 use App\Support\ApiSchemaData;
 use App\Support\BindZone;
+use App\Support\CacheDecisionExplanation;
 use App\Support\CachePolicy;
 use App\Support\CredentialCheckData;
 use App\Support\DnsZoneImporter;
@@ -107,6 +108,9 @@ class ViewDomain extends ViewRecord
 
         return $domain;
     }
+
+    /** The last prediction of the Explain caching action, shown in its result sheet. */
+    public array $cacheExplanation = [];
 
     /** Every action re-reads the domain and tells the header widgets and the open tab, so no change needs a reload. */
     public function callMountedAction(array $arguments = []): mixed
@@ -419,6 +423,42 @@ class ViewDomain extends ViewRecord
                 $purge = DispatchCachePurge::execute($this->record, $data['type'], $urls, auth()->user(), request()->ip());
                 Notification::make()->info()->title('Cache purge queued')->body("Purge {$purge->id} is visible in per-edge delivery state.")->send();
             }),
+            Action::make('explainCache')->label('Explain caching')->icon('phosphor-question')->extraAttributes(['data-testid' => 'cache-explain-action'])
+                ->modalDescription('Predicts what the cells do with one request, from the saved cache settings and rules. Nothing is sent to an edge or an origin.')
+                ->schema([
+                    TextInput::make('url')->label('URL')->placeholder('https://'.$this->domain()->name.'/styles/app.css')->maxLength(2048)->required(),
+                    Select::make('method')->label('Method')->options(array_combine(CacheDecisionExplanation::METHODS, CacheDecisionExplanation::METHODS))->default('GET')->native(false)->selectablePlaceholder(false)->required(),
+                    Section::make('Request details')->collapsed()->schema([
+                        TagsInput::make('cookie_names')->label(FilamentHelp::label('Cookie names', 'Cookies the visitor sends. Any cookie not on the ignored list bypasses the cache.'))->placeholder('session')->rules(['array', 'max:32']),
+                        Toggle::make('authorization')->label('Sends an Authorization header'),
+                        Toggle::make('range')->label('Sends a Range header'),
+                    ]),
+                    Section::make('Origin response')->collapsed()->description('Add what the origin sends to see whether the response would be stored.')->schema([
+                        TextInput::make('status')->label('Status')->numeric()->minValue(100)->maxValue(599)->placeholder('200'),
+                        TextInput::make('cache_control')->label('Cache-Control')->maxLength(512)->placeholder('public, max-age=300'),
+                        TextInput::make('vary')->label('Vary')->maxLength(512)->placeholder('Accept-Encoding'),
+                        Toggle::make('set_cookie')->label('Sets a cookie'),
+                        TextInput::make('content_length')->label('Size (bytes)')->numeric()->minValue(0)->placeholder('20480'),
+                    ]),
+                ])->modalSubmitActionLabel('Explain')
+                ->action(function (array $data): void {
+                    try {
+                        $this->cacheExplanation = CacheDecisionExplanation::explain(
+                            $this->domain(), (string) $data['method'], (string) $data['url'],
+                            ['cookie_names' => array_values($data['cookie_names'] ?? []), 'authorization' => (bool) ($data['authorization'] ?? false), 'range' => (bool) ($data['range'] ?? false)],
+                            filled($data['status'] ?? null) ? ['status' => (int) $data['status'], 'cache_control' => $data['cache_control'] ?? null, 'vary' => $data['vary'] ?? null,
+                                'set_cookie' => (bool) ($data['set_cookie'] ?? false), 'content_length' => filled($data['content_length'] ?? null) ? (int) $data['content_length'] : null] : null,
+                        );
+                    } catch (ValidationException $exception) {
+                        // The sheet stays open so the URL can be corrected.
+                        Notification::make()->danger()->title('This URL cannot be explained')->body($exception->errors()['url'][0] ?? 'The URL is not valid.')->send();
+                        throw new \Filament\Support\Exceptions\Halt;
+                    }
+                    $this->replaceMountedAction('cacheExplanation');
+                }),
+            Action::make('cacheExplanation')->label('Cache prediction')->modalWidth(Width::TwoExtraLarge)->slideOver()
+                ->modalContent(fn () => view('filament.domain.cache-explanation', ['explanation' => $this->cacheExplanation]))
+                ->modalSubmitAction(false)->modalCancelActionLabel('Close')->extraAttributes(['data-testid' => 'cache-explanation-action']),
             Action::make('proxyDefaults')->label('Proxy defaults')->icon('phosphor-sliders-horizontal')->schema([
                 Toggle::make('enabled')->label(FilamentHelp::label('Proxy enabled', 'Off makes the edge answer 503 for every proxied hostname of this domain. DNS-only records are not affected.'))->default(true)->required(),
                 Toggle::make('redirect_https')->label(FilamentHelp::label('Redirect HTTP to HTTPS', 'Plain HTTP requests get a 301 to the same address over HTTPS.'))->default(false)->required(),
@@ -916,7 +956,7 @@ class ViewDomain extends ViewRecord
             }),
         ];
         // Long forms open as a right-side sheet; a form of one or two fields opens as a small centered dialog.
-        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'safeUpload', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
+        $sheets = ['explainCache', 'importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'safeUpload', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
         $dialogs = ['moveEdgePool', 'developmentMode', 'purgeCache', 'tlsMode', 'securityAlert', 'reputationSharing', 'startIncident', 'startMaintenance', 'rollbackProxy'];
 
         // Every form names what its button does; a generic "Submit" never shows.
