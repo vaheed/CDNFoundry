@@ -55,6 +55,25 @@ class ControlPlaneMetricsTest extends TestCase
         $this->assertStringContainsString('route="unmatched"', $body);
     }
 
+    public function test_sweep_cycle_time_is_a_gauge_per_known_sweep(): void
+    {
+        Cache::flush();
+        $this->assertStringNotContainsString('cdnfoundry_sweep_cycle_seconds', $this->scrape(), 'no sweep has reported yet');
+
+        ControlPlaneMetrics::recordSweepCycle('dns_drift', 4200);
+        ControlPlaneMetrics::recordSweepCycle('unknown_sweep', 9);
+        ControlPlaneMetrics::startSweepPass('revision_prune');
+        $this->travel(90)->seconds();
+        ControlPlaneMetrics::startSweepPass('revision_prune');
+        ControlPlaneMetrics::completeSweepPass('revision_prune');
+
+        $body = $this->scrape();
+        $this->assertStringContainsString("# TYPE cdnfoundry_sweep_cycle_seconds gauge\n", $body);
+        $this->assertStringContainsString("cdnfoundry_sweep_cycle_seconds{sweep=\"dns_drift\"} 4200\n", $body);
+        $this->assertMatchesRegularExpression('/cdnfoundry_sweep_cycle_seconds\{sweep="revision_prune"\} 9[01]\n/', $body, 'a second start does not restart a running pass');
+        $this->assertStringNotContainsString('unknown_sweep', $body);
+    }
+
     public function test_distinct_route_labels_stop_at_the_cap(): void
     {
         Cache::flush();

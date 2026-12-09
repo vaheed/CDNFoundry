@@ -56,10 +56,48 @@ class ControlPlaneMetrics
         });
     }
 
+    /** The scheduled sweeps that report how long one full pass over their items takes. */
+    public const SWEEPS = ['dns_drift', 'origin_checks', 'revision_prune'];
+
+    /** Mark the start of a sweep's pass over all of its items, unless one is already running. */
+    public static function startSweepPass(string $sweep): void
+    {
+        self::guard(fn () => Cache::add('cdnf_metrics:sweep_started:'.$sweep, now()->getTimestamp()));
+    }
+
+    /** Record that a sweep finished a full pass and how long it took. */
+    public static function completeSweepPass(string $sweep): void
+    {
+        self::guard(function () use ($sweep): void {
+            $started = Cache::pull('cdnf_metrics:sweep_started:'.$sweep);
+            if (is_int($started)) {
+                self::recordSweepCycle($sweep, max(0, now()->getTimestamp() - $started));
+            }
+        });
+    }
+
+    /** A sweep that works oldest-first reports the age of its oldest item as its cycle time. */
+    public static function recordSweepCycle(string $sweep, int $seconds): void
+    {
+        self::guard(fn () => in_array($sweep, self::SWEEPS, true) && Cache::forever('cdnf_metrics:sweep_cycle:'.$sweep, $seconds));
+    }
+
     /** @return list<string> Prometheus exposition lines. */
     public static function lines(): array
     {
         $lines = [];
+        $cycles = [];
+        foreach (self::SWEEPS as $sweep) {
+            $seconds = Cache::get('cdnf_metrics:sweep_cycle:'.$sweep);
+            if (is_int($seconds)) {
+                $cycles[] = sprintf('cdnfoundry_sweep_cycle_seconds{sweep="%s"} %d', $sweep, $seconds);
+            }
+        }
+        if ($cycles !== []) {
+            $lines[] = '# HELP cdnfoundry_sweep_cycle_seconds How long a scheduled sweep takes to cover all of its items: the last full pass, or the age of the oldest item for an oldest-first sweep.';
+            $lines[] = '# TYPE cdnfoundry_sweep_cycle_seconds gauge';
+            $lines = [...$lines, ...$cycles];
+        }
         $requests = self::read('requests');
         if ($requests !== []) {
             $lines[] = '# HELP cdnfoundry_http_requests_total Control-plane requests by route pattern and status class.';
