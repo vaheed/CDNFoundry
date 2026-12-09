@@ -1,6 +1,6 @@
 ---
 title: CDNFoundry roadmap
-description: Owner-admitted features and fixes, and the proposed performance and scalability programme for 100,000 domains on 20 PoPs.
+description: Owner-admitted features and fixes, and the proposed programme to run 1,000,000 domains on 150 PoPs.
 ---
 
 # CDNFoundry roadmap
@@ -40,642 +40,698 @@ None admitted.
 
 ## Performance and scalability programme
 
-Status: **proposed**. The owner asked for this audit on 2026-12-10. No item below is admitted yet, and nothing in it is
-implemented. Each `PERF-n` item becomes `open` only when the owner admits it here. Items that change data accuracy,
-retention or the deferred scope say so and need an explicit owner decision.
+Status: **proposed**. The owner asked for this programme on 2026-12-10 and widened it the same day: it must carry a
+real CDN of **1,000,000 domains on 150 PoPs**, and it may change code, logic and architecture. No item below is
+admitted and nothing in it is implemented. Each `PERF-n` item becomes `open` only when the owner admits it here.
+Items that change the contract in `AGENTS.md`, data accuracy or the deferred scope say so in
+[Contract changes this needs](#contract-changes-this-needs) and need an explicit owner decision first.
 
-The target is one deployment that serves **at least 100,000 active domains from 20 PoPs**, with **5 ClickHouse nodes**,
-**2 control nodes** (primary and warm standby) and distributed DNS, without a later change of architecture. Every item
-keeps tenant isolation, the security decisions on the edge, the signed and revisioned delivery, and the rule that
-nothing is created per domain.
+The measurements behind this programme are in the
+[performance audit of 2026-12-10](operations/performance-audit-2026-12-10.md). Every number on this page is marked:
 
-### How to read the evidence
+- **Measured**: taken on 2026-12-10 on this branch, or on an earlier measured page that is linked.
+- **Calculated**: derived from measured numbers with a formula on this page.
+- **Assumption**: not measured; it must be replaced by a measurement or by the owner's forecast before hardware is
+  bought.
 
-Every number on this page is one of three kinds, and says which:
+### The target
 
-- **Measured**: run on 2026-12-10 on this branch, or taken from an earlier measured page that is linked.
-- **Calculated**: derived from measured numbers with a formula shown on this page.
-- **Assumption**: not measured; the item that would measure it is named.
-
-Raw results stay outside git, because some were taken against the staging fleet.
-
-### Test environment and method
-
-| Part | Setup |
+| Dimension | Target |
 | --- | --- |
-| Host | 32 vCPU Intel Xeon E5-2697 v4 at 2.3 GHz (the CPU model of the staging fleet), 16 GB RAM, kernel 6.8, cgroup v2, Docker 29 |
-| Edge cell | `tests/e2e/edge_cell_benchmark.py` with the image built from this tree (`runtime.lua` checksum equal to the repository file). 20 hostnames, 10 KB cached object unless noted, keep-alive, 20-second runs after a 5-second warm-up, two runs per case. CPU per request comes from the cell's cgroup, so throttling is included |
-| Floor | The same harness with `--nginx-conf`: plain OpenResty `proxy_cache` with no Lua, once with the same JSON syslog access log and once with no access log |
-| Runtime state | Synthetic cell runtime files built from a real dev cell host entry (4.3 KB per hostname plus a 1.8 KB ECDSA certificate entry), decoded with the image's LuaJIT and `cjson`, one CPU |
-| Edge agent | `compileRuntime`, the cell file `json.Marshal`, and the stored-state read and digest that `sync()` runs on every poll, at 100 to 100,000 domains built from a real dev artifact, Go 1.26, two CPUs |
-| Gateway | The gateway's `relay()` alone in a one-CPU container between two Docker containers, compared with `io.Copy` (kernel splice) |
-| ClickHouse | A scratch database on the dev ClickHouse 26.8 with the production `edge_events` definition, 30 million synthetic rows over one day for 100,000 domains with a skewed distribution. Dropped afterwards |
-| Control plane | `ReconcileEdgeDomain::handle()` and `PromoteReadyEdgePlacements::execute()` on the dev database inside a transaction that was rolled back, with queues faked |
-| Staging | Low-rate sampling only (at most 4 requests per second): 60 new HTTPS connections and 60 DNS queries per PoP, and read-only cgroup counters on one PoP. No load test was run against staging in this audit |
+| Domains | 1,000,000 active, about 3,000,000 proxied hostnames, about 1,200,000 certificates |
+| DNS | 1,000,000 zones, about 20,000,000 records (assumption: 20 per zone) |
+| PoPs | 150: about 30 large PoPs at major exchange points and 120 small ones (assumption about the split) |
+| Change rate | 10 domain changes per second on average, 200 at peak; 2,000 URL purges per second at peak; about 17,000 certificate renewals a day (assumption, except renewals, which follow from 1.2 million certificates and 70-day renewal) |
+| Propagation | a change or purge is served by 99 % of edge hosts within 5 s at p95 |
+| Traffic | three reference scenarios, all assumptions to be replaced by the owner's forecast: **S** 2 million requests per second at the global peak, **M** 5 million, **L** 10 million; mixed profile of 60 KB average response, 90 % cache hits, 20 % of requests with the WAF on, 5 % new TLS connections |
+| Availability | losing any one host, any one PoP, any one regional hub, the control region, or the ClickHouse cluster never stops serving cached or proxied traffic |
 
-### Current performance baseline
+### Why the current architecture cannot reach it
 
-#### Edge cell, one cell (measured)
+The current design is correct and safe at the size it was built for. Its cost grows with **domains times edges**,
+and at this target that product is 1,000,000 × about 330 edge hosts. The audit found these hard limits
+(measured, see the audit for the figures):
 
-| Case | Requests per second | CPU per request | p50 | p99 |
-| --- | ---: | ---: | ---: | ---: |
-| Cache HIT, HTTP, WAF off, 1 CPU, 32 connections | 2,315 to 2,539 | 393 to 432 µs | 12 ms | 30 ms |
-| Cache HIT, HTTPS (keep-alive), WAF off, 1 CPU | 1,914 to 1,997 | 499 to 522 µs | 15 ms | 35 ms |
-| Cache MISS, local origin by hostname, 1 CPU, 16 connections | 789 to 804 | 1,240 to 1,266 µs | 18 ms | 41 to 45 ms |
-| Cache HIT, WAF balanced, 1 CPU | 274 to 288 | 3,467 to 3,645 µs | 104 to 109 ms | 216 to 222 ms |
-| Cache HIT, WAF off, 2 CPU, 64 connections | 4,120 to 4,723 | 422 to 485 µs | 13 ms | 37 to 44 ms |
-| Cache HIT, WAF off, 4 CPU, 128 connections | 7,354 to 7,508 | 496 to 531 µs | 16 to 17 ms | 39 to 46 ms |
-| 1 MB cached object, WAF off, 1 CPU | 345 to 406 | 2,458 to 2,889 µs | 37 to 41 ms | 84 to 91 ms |
-| Cache HIT, WAF off, 50 request rules and 50 firewall rules, 1 CPU | 1,766 to 1,813 | 551 to 567 µs | 17 ms | 41 to 43 ms |
-| Floor: plain `proxy_cache`, same JSON syslog log, 1 CPU | 5,146 to 5,430 | 184 to 194 µs | 5.4 to 5.9 ms | 13 ms |
-| Floor: plain `proxy_cache`, no access log, 1 CPU | 8,707 to 9,336 | 107 to 115 µs | 3.2 to 3.3 ms | 7.5 to 8 ms |
+1. **Every change rewrites and reloads whole state.** A cell's whole runtime file is decoded by every worker
+   (1.2 s per worker at 10,000 hostnames, 6.4 s at 50,000), and the file is capped at 64 MiB, about 10,900 TLS
+   hostnames per cell. The agent recompiles every domain on every change (72 s at 100,000 domains) and re-reads every
+   stored domain on every 5-second poll. At 1,000,000 domains none of this finishes.
+2. **The control plane writes one artifact per domain per edge.** `ReconcileEdgeDomain` signs and stores a copy for
+   every edge: 1,000,000 domains on 330 hosts is 330 million artifact rows for one revision of every domain. Placement
+   (`PlanDomainEdgeCells`) loops over every edge per domain, and promotion and tombstones are acknowledged per domain
+   per edge inside the heartbeat.
+3. **Purges are per-edge tasks.** Each purge becomes an `edge_tasks` row per edge, and each agent rewrites one JSON
+   file of every purge of the past year, refusing purges past 50,000 keys (`edge-agent/cache_purges.go`). At 2,000
+   purges per second across 330 hosts that is 660,000 task rows per second, and the key limit is reached in seconds.
+4. **Raw telemetry is one event per request,** sent as one datagram (78 µs of CPU per request at the cell), with
+   small inserts into one ClickHouse node. At scenario M that is 216 billion raw rows a day.
+5. **Every byte crosses a user-space relay** (the gateway: about 2.2 Gbit/s per core, indicative), and a cell's CPU
+   quota pauses it under bursts.
+6. **DNS distribution is per zone over AXFR** with a SQLite secondary per PoP and onboarding at about 1.6 zones per
+   second (17 hours per 100,000 zones; about 7 days for 1,000,000).
+7. **A cache miss at any of 150 PoPs goes to the origin.** With no tier between edge and origin, a popular object can
+   be fetched from the customer's origin up to 150 times, once per PoP, and once per host inside a PoP.
 
-What this shows (calculated from the table):
+The edge request path itself is the least of the problems: it needs about 2.8 times the CPU of the target below, which
+is a cost, not a wall.
 
-- A cached request costs about **412 µs** of CPU. About **111 µs** is NGINX and the network, about **78 µs** is the
-  JSON access log sent as one syslog datagram per request, and about **223 µs** (54 %) is the CDNFoundry Lua logic.
-- CPU per request **rises with workers**: 412 µs at one worker, 453 µs at two and 513 µs at four, a 25 % loss at four
-  workers. Every worker updates the same shared dictionaries under one lock each (see PERF-3).
-- During the MISS runs `dockerd` used **1.26 to 1.48 cores**. The cell resolves the origin hostname through Docker's
-  embedded DNS (`127.0.0.11`) on every miss, twice (A and AAAA). That is about 1.7 ms of `dockerd` CPU per miss,
-  more than the cell's own cost (see PERF-4).
-- The WAF costs 8.6 times a cached request.
-- A 1 MB object costs about 2.7 ms per request at the cell: about **3.1 Gbit/s per cell core**, before the gateway.
+### Target architecture
 
-#### Edge runtime state against domain count (measured)
+The design keeps every product rule that matters for safety: one modular monolith as the control plane, PostgreSQL
+as the only desired state, everything at the edge derived and rebuildable, signed and revisioned delivery, no
+traffic or security decision through Laravel, and nothing created per domain. It changes **how state travels and
+where it lives**.
 
-Decode of one cell runtime file, as every OpenResty worker does on every change (`load()` in `runtime.lua`):
+```text
+                        Control region (active) ── async replica ── Control region (standby)
+   ┌────────────────────────────────────────────────────────────────────────────────────┐
+   │ App nodes (Laravel: panels, API, Horizon compile workers)   PostgreSQL primary+sync │
+   │ Change log publisher: one ordered, signed log of objects    Valkey (3, Sentinel)    │
+   │ Object storage (log segments, snapshots, DNS LMDB, backups) PowerDNS hidden primary │
+   │ ClickHouse cluster + Keeper      Central Prometheus, Loki, Grafana, Alertmanager    │
+   └───────────────┬──────────────────────────────────────────────▲─────────────────────┘
+          log, snapshots, DNS (pull)                     aggregates, sampled events, metrics
+   ┌───────────────▼──────────────────────────────────────────────┴─────────────────────┐
+   │ Regional hubs, 2 per region, 6 regions: log relay and cache, Vector aggregator,    │
+   │ regional Prometheus. Also the upper cache tier for their region's PoPs.            │
+   └───────────────┬────────────────────────────────────────────────────────────────────┘
+   ┌───────────────▼────────────────────────────────────────────────────────────────────┐
+   │ PoP (150): 2 to 4 edge hosts behind the operator's anycast and ECMP                 │
+   │ Edge host: agent applies the log into a local LMDB store; OpenResty on the host     │
+   │ network reads it per hostname; DNSdist + PowerDNS (LMDB) answer DNS; Vector sends   │
+   │ per-minute aggregates and sampled events to the hub.                                │
+   └────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-| Hostnames in the cell | File size | Decode CPU per worker | Lua heap per worker |
-| ---: | ---: | ---: | ---: |
-| 100 | 0.6 MB | 21 ms | 1.2 MiB |
-| 1,000 | 5.9 MB | 178 ms | 11.6 MiB |
-| 10,000 | 58.7 MB | 1,211 ms | 112.5 MiB |
-| 25,000 | 147 MB | 2,960 ms | not measured |
-| 50,000 | 294 MB | 6,444 ms | 610 MiB |
+Eight design rules, each turned into items below:
 
-Edge agent work per activation and per poll (two CPUs):
+1. **Cost follows the change, not the fleet.** A one-domain change costs the same at 1,000 domains and at
+   1,000,000, and the same at 2 PoPs and at 150.
+2. **One global log instead of per-edge artifacts.** The control plane writes each changed object once, as an
+   immutable, content-addressed, signed entry in one ordered log. Every edge applies the same log. Nothing is stored
+   or signed per edge.
+3. **Shared objects are referenced, not copied.** Platform defaults, pool settings, WAF profiles and rule sets are
+   their own log objects that domain records point to by digest, so a platform-wide setting is one entry, not
+   1,000,000.
+4. **Placement is computed, not delivered.** Which cell or host serves a domain is a deterministic function of the
+   domain, the pool and the local topology, with explicit overrides (quarantine, dedicated) as log entries.
+5. **Every edge host holds every domain in a memory-mapped store** and decodes only what it serves, on demand.
+6. **Acknowledgement by sequence.** An edge reports the last log sequence it applied; a change is live everywhere when
+   every serving edge's sequence passes it. That is one number per edge, not one row per domain per edge.
+7. **Aggregate at the edge, keep raw events selectively.** Exact counts per domain per minute come from the edge;
+   raw rows are kept for errors, security decisions and a sample.
+8. **Tiers for traffic.** Anycast spreads load over PoPs, a cache tier per region protects origins, and hosts inside a
+   PoP share one cache instead of each fetching the same object.
 
-| Domains on the edge | `compileRuntime` | Cell file marshal | Cell JSON | Allocated | Stored-state read and digest, every 5 s poll |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 59 ms | 40 ms | 0.5 MiB | 6 MiB | 17 ms |
-| 1,000 | 618 ms | 260 ms | 5.3 MiB | 60 MiB | 224 ms |
-| 10,000 | 4.9 s | 4.3 s | 53 MiB | 670 MiB | 1.6 s |
-| 50,000 | 25.9 s | 14.0 s | 266 MiB | 3.1 GiB | 9.4 s |
-| 100,000 | 39.6 s | 32.7 s | 533 MiB | 6.2 GiB | 97.5 s |
+### Contract changes this needs
 
-Calculated consequences with the production defaults (cell 0.5 CPU, agent 0.25 CPU and 256 MiB):
+These change rules in `AGENTS.md` or documented behaviour. Each needs the owner's decision before the items that
+depend on it can be admitted. Kafka, Kubernetes, microservices and a second backend stay excluded: the design does
+not need them.
 
-- The cell file limit is 64 MiB, so **one cell can hold about 10,900 TLS hostnames** today. The full snapshot from
-  `EdgeAgentController::full()` has the same 64 MiB bound; at the measured 7.5 KB per domain artifact it fits about
-  **8,900 domains per edge**. 100,000 domains per edge do not fit.
-- A cell at 0.5 CPU spends about **2.4 seconds of wall time** decoding a 10,000-host file, and its worker serves
-  nothing meanwhile. Every change to any domain of that cell repeats it.
-- At 10,000 domains the agent needs about 9 CPU-seconds per activation, about 37 seconds at its 0.25 CPU quota, and
-  its per-poll stored-state read (1.6 CPU-seconds) already needs more than its whole quota every 5 seconds.
-- Configuration propagation is therefore bounded by domain count, not by the change. With hostnames spread over cells
-  (calculated, for 10,000 domains per edge): 0.2 s control-plane job, 2.5 to 3 s average poll wait, about 37 s of agent
-  compile at 0.25 CPU, then up to 1 s refresh tick and 2.4 s decode per cell. At 100,000 domains it is several minutes.
+| Change | Rule it touches | Why it is needed | Items |
+| --- | --- | --- | --- |
+| Add a private S3-compatible object store (3 or more nodes) | New private service | Log segments, full snapshots for new hosts, DNS LMDB snapshots and ClickHouse backups are large immutable files; serving them from PostgreSQL does not scale to 330 hosts | PERF-21, PERF-23, PERF-34 |
+| Add a regional hub role | New private role; telemetry no longer goes from Vector at the edge straight to ClickHouse | 330 hosts writing to ClickHouse over long-distance links make hundreds of small inserts per second and lose data on every link fault; 330 hosts pulling the log from one region multiplies its bandwidth | PERF-22, PERF-29 |
+| Replace per-edge artifacts with one signed log, and per-edge cell plans with computed placement | Runtime changes; [runtime generations](operations/runtime-generations.md), placement and acknowledgement as documented | Rules 1 to 6 above | PERF-2, PERF-3, PERF-4, PERF-21 |
+| Store raw request events selectively | Analytics accuracy: today every request is a log row | Scenario M is 216 billion raw rows a day; see PERF-28 | PERF-27, PERF-28 |
+| Admit tiered caching and an origin shield | Deferred scope | Origins would see up to 150 fetches per object | PERF-24, PERF-25 |
+| Admit HTTP/3 | Deferred scope | Expected by clients on mobile networks at this scale; not a capacity need | PERF-36 |
+| Serve OpenResty on the host network and remove the gateway from the byte path | Cells, gateway and placement as documented | The relay costs more CPU than the cell for large objects | PERF-12 |
+| Distribute DNS as LMDB snapshots (PowerDNS Lightning Stream) instead of AXFR to SQLite | DNS runtime documentation | 1,000,000 zones cannot be transferred zone by zone to 150 PoPs | PERF-15 |
+| Packet-level filtering on edge hosts (XDP) | "Protection does not claim volumetric scrubbing" stays true, but hosts drop floods earlier | Anycast spreads floods, but each host must survive its share | PERF-35 |
+| Health-gated anycast announcements | CDNFoundry never controls BGP ([Simple Anycast](operations/simple-anycast.md)) | 150 PoPs cannot be steered by hand. The proposal keeps the rule: CDNFoundry publishes a signed health state per host, and the operator's own route speaker reads it to announce or withdraw | PERF-33 |
+| Several active application nodes and automatic PostgreSQL failover | Today: one primary control node and a warm standby with manual promotion | 1,000,000 domain users and 330 polling hosts need more than one application node, and minutes of manual failover stop every change | PERF-30, PERF-31 |
 
-#### Edge gateway (measured, indicative)
+### Programme items
 
-The gateway relays every byte in user space with a 32 KiB buffer per direction and two deadline updates per read
-(`copyWithIdle` in `edge-gateway/relay.go`). In the isolated test it used about **0.15 core for 0.34 Gbit/s**, about
-**2.2 Gbit/s per core**. Kernel splice (`io.Copy`) measured the same in this setup. The test was limited by its own
-generator, so neither figure is a line-rate result. Production limits the gateway to **1 CPU, 256 MiB and 8,192
-connections** (`compose.prod.yml`), which caps a PoP host at roughly 2 Gbit/s and 8,192 concurrent client connections
-(calculated).
+Each item names its files, the current cost, the cause, the change, the evidence, the expected effect, the risk and
+the acceptance test. Items PERF-1 to PERF-20 were written for the first target of 100,000 domains and are revised
+here; PERF-21 onwards are new. Ids are kept stable.
 
-#### TLS (measured with `openssl speed`, one core)
+#### Stage: state delivery that scales with change
 
-| Operation | Per second per core |
-| --- | ---: |
-| ECDSA P-256 sign (managed certificates are P-256) | 25,359 |
-| X25519 key agreement | 12,476 |
-| RSA 2048 sign (uploaded RSA certificates) | 942 |
+This stage removes the walls. Nothing else reaches the target without it.
 
-A full TLS 1.3 handshake with a P-256 certificate needs one sign and one key agreement, about 120 µs of crypto, plus
-the handshake and certificate selection (assumption: 250 to 300 µs in total, see PERF-9). An RSA 2048 certificate
-adds about 1 ms per handshake.
+##### PERF-21: one ordered, signed change log
 
-#### Staging, low rate (measured)
-
-| Measure | PoP 1 | PoP 2 |
-| --- | ---: | ---: |
-| Network round trip from the test host | 1.7 ms | 2.0 ms |
-| New HTTPS connection, TLS handshake p50 / p95 | 26.6 / 37.5 ms | 26.1 / 36.1 ms |
-| Cached 3 KB page, first byte after TLS, p50 / p95 | 14.7 / 23.2 ms | 14.9 / 23.2 ms |
-| Plain HTTP to the gateway only (421 answer), first byte after connect | 3 ms | not measured |
-| DNS, p50 / p95 | under 1 / 1 ms | under 1 / 1 ms |
-
-On an idle PoP with a 2 ms round trip, a cached page takes about 15 ms and a handshake about 26 ms. The gateway alone
-answers in about 3 ms, so most of the time is in the cell. The cells' cgroups on PoP 1 showed CPU throttling in about
-**10 % of active periods, about 58 ms each** (`nr_throttled`, `throttled_usec`), and the host had CPU pressure
-`some avg10` of 8 %. A 0.5 CPU quota pauses a busy cell for the rest of each 100 ms period, which lands in p95 and
-p99 (see PERF-1).
-
-#### DNS (measured earlier)
-
-The [2026-11-21 audit](operations/performance-audit-2026-11-21.md#dns) measured about **12,000 queries per second
-with no loss** per DNS node with DNSdist at 1.6 cores, PowerDNS at 0.86 and the dnstap Vector at 1.45 (about 3,000
-queries per second per vCPU). The first failure is UDP receive buffer drops, not CPU. A random-name flood costs
-PowerDNS about 3 times a positive query. The [sizing page](operations/hardware-requirements.md)
-records zone onboarding at about **1.6 zones per second**: 100,000 zones take about 17 hours (calculated). Not
-re-measured in this audit.
-
-#### Telemetry and ClickHouse (measured)
-
-| Measure | Result |
-| --- | ---: |
-| Synthetic `edge_events` row, compressed | about 61 bytes (the earlier production-like figure is 49 bytes) |
-| JSONEachRow insert of 1,000,000 full rows | 12.1 s wall, 38 CPU-seconds of parsing: about 26,000 rows per second per core |
-| Log page of the busiest domain (645,000 rows that day), last hour | 20 to 63 ms |
-| Log page of a median domain, 24 hours | 29 to 59 ms |
-| Blocked requests per minute, busiest domain, 24 hours | 35 to 61 ms |
-| Top client addresses, busiest domain, 24 hours | 103 to 139 ms |
-| Platform requests per minute, 24 hours, raw events, 30 million rows | 0.74 to 1.51 s |
-| Platform top hostnames by 5xx, 24 hours, raw events | 1.04 to 1.13 s |
-
-Per-domain queries are fast because `edge_events` is ordered by `domain_id`. Platform-wide queries on raw events grow
-linearly with rows: at the target's event volume (below) one day is billions of rows, so they must read rollups.
-
-Vector sends each ClickHouse sink in batches of **500 to 1,000 events every 1 to 2 seconds** per PoP. At 20 PoPs and
-tens of thousands of events per second per PoP, that is hundreds of small inserts per second into one table, and each
-insert creates a part (calculated; ClickHouse's guidance is about one insert per second per table with large batches).
-
-#### Control plane (measured)
-
-| Measure | Result |
-| --- | ---: |
-| `ReconcileEdgeDomain` for one domain, 2 edges, warm | 211 to 221 ms, 59 queries |
-| `PromoteReadyEdgePlacements::execute()`, nothing deploying | 7.5 to 8.6 ms, 2 queries |
-| Production Horizon processes: `edge` / `bulk_maintenance` lanes | 3 / 1 |
-
-Calculated: a change that touches every domain (a platform setting that every snapshot carries, such as public
-headers or proxy defaults) needs 100,000 reconciles, about **6 worker-hours** at 215 ms on the single bulk worker,
-plus 20 artifact rows per domain. While placements are deploying, `promoteWhenQuorumAcknowledged` runs about three
-queries per placement per edge: 100 placements times 20 edges is about **6,000 queries inside one heartbeat
-request**, and every agent sends a heartbeat every 5 seconds.
-
-### Bottlenecks by component
-
-The items below are ordered by the stage that holds them. Each names its files, the current cost, the cause, the
-change, the evidence, the expected effect, the risk and the acceptance test.
-
-#### Stage: edge state at scale
-
-This stage removes the hard ceilings that stop 100,000 domains from fitting on an edge at all. It comes first because
-nothing else on this page reaches the target without it.
-
-##### PERF-1: give latency-critical containers whole CPUs, not fractional quotas
-
-- **Files:** `compose.prod.yml` (`x-edge-cell` `cpus: ${EDGE_CELL_CPUS:-0.5}`, `edge-agent` `cpus: 0.25`,
-  `edge-gateway` `cpus: 1`), `docker/openresty/entrypoint.sh` (worker count from the quota), Fleet bundle rendering.
-- **Now:** cells get 0.5 CPU and one worker. Staging cells are throttled in about 10 % of active periods for about
-  58 ms each; an idle cached page takes 15 ms.
-- **Cause:** a CFS quota smaller than the work of one burst stops the whole container until the next 100 ms period.
-- **Change:** size cells in whole CPUs (at least 1, with as many workers as CPUs), pin the cell set of a host with
-  `cpuset` per cell or per group of cells on dedicated cores when the host is large, and keep quotas only as a
-  ceiling for noisy neighbours (CPU weight inside the edge slice). Give the agent at least 1 CPU and 1 GiB at 10,000
-  domains (until PERF-2 lands). Raise the gateway to the host's network cores (see PERF-6).
-- **Evidence:** staging cgroup counters above; the cell benchmark is throttled less than 1 % at a 1 CPU quota.
-- **Impact:** p95 and p99 at idle and moderate load drop toward the network round trip plus about 1 ms; no change in
-  throughput per core.
-- **Complexity and risk:** low. More reserved CPU per host; the sizing tables below already assume whole CPUs.
-- **Acceptance:** at 50 % of a cell's measured capacity, `nr_throttled` grows by less than 0.5 % of periods, and an
-  idle cached request has a first byte within 2 ms of the gateway-only answer.
-
-##### PERF-2: incremental, indexed runtime state on the cell
-
-- **Files:** `docker/openresty/runtime.lua` (`load`, `refresh`, `state.hosts[...]` lookups in `access`,
-  `origin_access`, `select_certificate`, header and log phases), `edge-agent/main.go` (`activateWithKeys`,
-  `compileRuntime`, `writeCellRuntime`), `edge-agent/state_store.go`, `edge-agent/generation.go`,
-  `docs/operations/runtime-generations.md`.
-- **Now:** every change rewrites each affected cell's whole file; every worker decodes it whole (1.2 s per worker at
-  10,000 hostnames, 6.4 s at 50,000) and keeps its own copy (112 MiB per worker at 10,000). The domain's settings,
-  security, WAF and rules are copied into every hostname of the domain. A 64 MiB bound caps a cell at about 10,900
-  TLS hostnames.
-- **Cause:** one JSON document is the unit of change, delivery and loading.
-- **Change:** keep the generation and its signed, atomic activation, but make the unit a hostname:
-  1. The agent writes a generation as a directory of per-domain entries plus a small index (hostname to domain entry
-     and content digest), and a per-generation change list against the previous generation.
-  2. The cell loads the index into one `lua_shared_dict` per cell (one copy, not one per worker) and keeps decoded
-     domain entries in a per-worker `lua-resty-lrucache` bounded by entry count. A lookup miss decodes one entry of a
-     few kilobytes (about 20 µs, calculated from the measured 178 ms per 1,000 entries).
-  3. A change applies only the listed entries: the old entry stays served until the new one is verified, and the
-     generation pointer still switches atomically.
-  4. Domain-level blocks are stored once per domain, and hostnames point to them.
-  5. Certificates move to their own store keyed by certificate id, in DER (see PERF-9).
-  A second implementation choice, `lua-resty-lmdb` with one memory-mapped file per cell, is worth a spike: it is the
-  proven pattern for very large NGINX configurations, but it adds a native module to the image.
-- **Evidence:** the decode and heap tables above.
-- **Impact:** cell reload cost becomes proportional to the change (one domain: milliseconds), memory per cell becomes
-  one shared copy plus a bounded cache, and the 64 MiB bound disappears (calculated: about 6 KB per hostname in
-  shared memory, 600 MB for 100,000 hostnames per cell set).
-- **Complexity and risk:** high. It changes the cell's loading model; the generation identity, rollback, the
-  cell-generation mismatch report and `cell_generation_reload` must keep working. Keep the whole-file path behind a
-  setting for one release.
-- **Acceptance:** with 100,000 hostnames on a cell: a one-domain change is served within 1 s of activation, no worker
-  is blocked for more than 5 ms by a change, the p99 of a constant 50 % load does not change during 10 changes per
-  second, and cell memory is below 1.5 GiB.
-
-##### PERF-3: agent work proportional to the change
-
-- **Files:** `edge-agent/main.go` (`sync`, `full`, `activate`, `compileRuntime`), `edge-agent/state_store.go`
-  (`loadStoredState`, `persistState`), `core/app/Http/Controllers/EdgeAgentController.php` (`full`).
-- **Now:** every 5-second poll reads and hashes every stored domain file (1.6 s at 10,000 domains, 97 s at 100,000);
-  every activation recompiles and re-marshals all domains (9 s at 10,000, 72 s at 100,000) and allocates 6.2 GiB at
-  100,000. The full snapshot is one signed document with a 64 MiB bound.
-- **Cause:** the state is reloaded from disk instead of kept in memory, and compilation is not incremental.
-- **Change:** keep the loaded state and the digests in memory between polls and read the disk only at start; compile
-  only changed domains into the per-hostname store of PERF-2; page the full snapshot (for example 2,000 artifacts per
-  signed page, with the sequence of the last page as the snapshot sequence) so a new PoP can load 100,000 domains.
-- **Evidence:** the agent table above.
-- **Impact:** a poll with no change costs microseconds; a one-domain change costs milliseconds; a new PoP onboards
-  100,000 domains in minutes instead of failing.
-- **Complexity and risk:** medium. Crash recovery and the backup must still rebuild the state; the paged snapshot must
-  stay signed and refuse a mixed set of pages.
-- **Acceptance:** at 100,000 domains: idle poll CPU below 5 ms, one-domain change from manifest to written store below
-  200 ms, agent memory below 1 GiB, and an empty PoP serves all domains within 15 minutes of enrollment.
-
-##### PERF-4: control-plane delivery that does not grow with domains times edges
-
-- **Files:** `core/app/Jobs/ReconcileEdgeDomain.php`, `core/app/Actions/PromoteReadyEdgePlacements.php`,
-  `core/app/Http/Controllers/EdgeAgentController.php` (`heartbeat`, `applied`, `completeAcknowledgedTombstones`),
-  `core/app/Console/Commands/PruneEdgeRevisionHistory.php`, `config/horizon.php`, `edge_artifacts`.
-- **Now:** one reconcile is about 215 ms and 59 queries with 2 edges, with a query loop per edge; it stores one
-  artifact row with the whole payload per edge (7.5 KB average), so one revision of 100,000 domains is 2,000,000 rows
-  and about 15 GB before TOAST compression. Pruning handles at most 1,000 domains a day. Promotion runs inside the
-  heartbeat and the `applied` request, with about three queries per placement per edge.
-- **Cause:** per-edge payload copies differ only in the cell list and the PoP label; promotion and tombstone checks are
-  N+1 loops on the request path.
+- **Files:** `core/app/Jobs/ReconcileEdgeDomain.php`, `core/app/Actions/PlanDomainEdgeCells.php`,
+  `core/app/Actions/PromoteReadyEdgePlacements.php`, `core/app/Http/Controllers/EdgeAgentController.php`
+  (`manifest`, `full`, `applied`, `rejected`, `heartbeat`), `core/app/Support/ArtifactSigner.php`, the
+  `edge_artifacts`, `domain_edge_cells` and `edge_tasks` tables, new `change_log` tables.
+- **Now:** one signed artifact per domain per edge; placement and acknowledgement per domain per edge; one reconcile
+  takes about 215 ms and 59 queries with two edges and grows per edge (measured).
+- **Cause:** delivery is addressed to an edge instead of published once.
 - **Change:**
-  1. Store the payload once per domain revision and keep per-edge rows small (edge, domain, revision, cells, PoP
-     label, checksum, signature). The agent merges the cell list and label, which are already signed per edge.
-  2. Move `PromoteReadyEdgePlacements` and `completeAcknowledgedTombstones` out of the heartbeat into a unique queued
-     job that the heartbeat only dispatches, and rewrite promotion as set queries (acknowledgement per placement from
-     one join of `domain_edge_cells`, `edge_cells` and the latest artifact sequence per edge).
-  3. Batch platform-wide recompiles: one job compiles a chunk of domains, writes artifacts with one insert, and the
-     bulk lane gets its own worker pool sized from the queue age (bounded, never per domain).
-  4. Prune per revision count as well as age, in chunks that keep up with the change rate.
-  5. Filter operations by the indexed `domain_id` column instead of `input->domain_id`.
-- **Evidence:** the control-plane table above; the query loops are visible in the named methods.
-- **Impact:** artifact storage drops about 20 times at 20 edges (calculated); a heartbeat costs a fixed few queries; a
-  platform-wide recompile of 100,000 domains finishes in under 15 minutes on 8 bulk workers (calculated from 215 ms
-  per domain, which batching should reduce).
-- **Complexity and risk:** medium. Artifact signatures and the per-edge delivery scope must keep binding the cell
-  list; rejection and tombstone handling must keep their current tests.
-- **Acceptance:** with 100,000 domains and 20 edges in a disposable PostgreSQL: heartbeat p99 below 50 ms with 1,000
-  placements deploying, `edge_artifacts` below 3 GB, and a platform-wide setting change acknowledged by every edge
-  within 20 minutes.
+  1. A compile job turns one domain revision into immutable objects: the domain record, its certificates (sealed, see
+     PERF-26), and references by digest to shared objects (platform defaults, pool, WAF profile, rule sets).
+  2. The job appends one entry per changed object to `change_log` (sequence, object kind, key, digest, previous
+     digest, tombstone flag) in the same transaction that marks the revision compiled. Sequence comes from one
+     PostgreSQL sequence.
+  3. A publisher cuts the log into segments (for example every second or every 1,000 entries), writes each segment
+     and its objects to object storage, and signs the segment once with the platform key. A segment names the
+     segment before it, so an edge can prove it has a gap-free log.
+  4. Every 6 hours (and after large changes) the publisher writes a **full snapshot**: the store image at a sequence,
+     signed, for new or recovering hosts.
+  5. Placement overrides (quarantine, dedicated cells or hosts, a domain restricted to some PoPs) are log objects too.
+- **Evidence:** the per-edge loops in the files above and the audit's control-plane table.
+- **Impact (calculated):** storage per revision is one copy, not 330; a platform-wide change is one shared object;
+  compile cost no longer depends on the number of edges.
+- **Complexity and risk:** high. Signatures, rejection handling, tombstones and rollback must be rebuilt on the log.
+  The previous valid state stays: an edge that cannot verify a segment keeps serving the last verified sequence.
+- **Acceptance:** with 1,000,000 generated domains and 330 simulated hosts: a one-domain change is published in a
+  signed segment within 1 s of commit; a platform setting change is one log entry; `change_log` plus objects stay
+  below 50 GB with 3 revisions kept.
 
-#### Stage: edge request path
+##### PERF-22: regional hubs relay the log and snapshots
 
-This stage cuts CPU per request. It holds the largest efficiency gains per core.
+- **Files:** `edge-agent` (a relay mode of the same binary), `compose.prod.yml` (new hub role), Fleet roles.
+- **Now:** every agent polls the control plane every 5 s and downloads its own artifacts.
+- **Change:** hub nodes (2 per region) long-poll the control plane for new segments, cache segments, objects and
+  snapshots on NVMe, and serve them to the PoPs of their region over mutual TLS. Agents long-poll their hub and fall
+  back to the second hub, then to the control region. Everything served is immutable and signed, so a hub is a cache,
+  not a source of truth, and needs no keys that sign.
+- **Impact (calculated):** the control region serves about 12 hub connections instead of 330 hosts; a full snapshot
+  (about 10 GB, PERF-2) leaves the control region 6 times instead of 330 times; propagation is control to hub to host,
+  two long-poll hops.
+- **Complexity and risk:** medium. A hub outage must only add latency (fallback), never stop delivery.
+- **Acceptance:** with 330 simulated hosts: p95 from commit to applied on 99 % of hosts below 5 s; stopping both hubs
+  of a region raises that region's p95 below 15 s; control-region egress for log delivery below 50 Mbit/s at 200
+  changes per second.
 
-##### PERF-5: precompute per-domain decisions and cut shared-dictionary traffic
+##### PERF-2: a memory-mapped store on every edge host
 
-- **Files:** `docker/openresty/runtime.lua` (`access`, `request_cache_key`, `effective_limits`, `emergency_actions`,
-  `prepare_compression`, `client_ban_remaining`, `usage_count`, `finish`, `public_headers`, `cache_status`), and
-  `docker/nginx/edge-runtime.conf` (`set_by_lua_block` lines).
-- **Now:** about 223 µs of Lua per cached request; CPU per request grows 25 % from one to four workers.
-- **Cause (from the code):**
-  - about 25 to 30 shared-dictionary operations per request, most on `runtime_limits`, which has one lock for all
-    workers; two keys are global and hot (`capacity:requests:<second>` and `compression:active`);
-  - `request_cache_key` builds a policy string and its MD5 on every request although it depends only on the domain's
-    snapshot and the matching cache rule; four to six `ngx.md5` calls per request;
-  - `ngx.req.get_headers(100)` builds a table of every header on every request, used only by header conditions;
-  - the host is lowered and normalized six or more times per request (`early_domain_id`, `early_telemetry_proof`,
-    `access`, `prepare_waf`, header filters, log phase);
-  - `effective_limits` and `emergency_actions` read and sometimes decode JSON from shared memory on every request;
-  - the usage counters add six `incr` calls per request.
-- **Change:** compute per-domain constants once per loaded entry (cache policy digest, allowed-method set, limits
-  merged with the overlay when the overlay changes); keep per-worker counters for global capacity numbers and flush
-  them once a second; build the header table only when a rule reads a header; normalize the host once and keep it in
-  a request variable; read emergency state from a per-worker copy refreshed by the existing 0.5 s timer; batch usage
-  counts per worker and add them to the shared dictionary once a second, keeping the bucket rotation exact.
-- **Evidence:** the floor measurements (111 µs without Lua and logging) and the worker scaling above.
-- **Impact:** target **below 250 µs per cached HTTP request** at one CPU and **below 10 % growth** from one to eight
-  workers (assumption until measured).
-- **Complexity and risk:** medium. Every security decision stays where it is; only how state is read changes. The
-  usage accounting must stay exact; `traffic_volume_accuracy` and the counter tests prove it.
-- **Acceptance:** `edge_cell_benchmark.py` HIT case at 1, 2, 4 and 8 CPUs meets the targets; all runtime security
-  suites named in the [2026-11-21 audit](operations/performance-audit-2026-11-21.md#test-results) pass unchanged.
+- **Files:** `docker/openresty/runtime.lua` (`load`, `refresh`, every `state.hosts[...]` read, `select_certificate`),
+  `edge-agent/main.go` (`activateWithKeys`, `compileRuntime`, `writeCellRuntime`), `edge-agent/state_store.go`,
+  `docker/openresty/Dockerfile` (adds `lua-resty-lmdb`), [runtime generations](operations/runtime-generations.md).
+- **Now:** each cell holds a whole JSON file per worker; capped at about 10,900 TLS hostnames per cell (measured).
+- **Change:** the agent applies log entries into one LMDB environment per host (hostname index, domain records,
+  shared objects, certificates, purge markers, overlays). LMDB gives readers a consistent snapshot without locks, and
+  a write transaction commits a whole segment atomically, so the "generation" becomes the log sequence and
+  activation stays atomic. OpenResty opens the environment read-only, looks up the hostname on the first request of a
+  connection, and keeps the decoded record in a per-worker `lua-resty-lrucache` bounded by entries, invalidated by the
+  record digest. A record that fails to decode is refused and reported, and the previous digest stays served.
+- **Evidence:** decode and heap tables in the audit (178 ms and 11.6 MiB per 1,000 hostnames per worker today).
+- **Impact (calculated):** store size about 4 KB per domain after deduplication plus about 2.5 KB per certificate
+  (DER, sealed key) plus about 100 bytes per hostname: roughly **8 to 12 GB for 1,000,000 domains**, read through
+  the page cache and shared by every process on the host. A one-domain change touches a few pages. A cold lookup
+  costs one decode of a few kilobytes (about 20 µs, from the measured 178 ms per 1,000 records).
+- **Complexity and risk:** high. A native module joins the image. A corrupt store must fail closed to the last
+  verified sequence; the agent keeps the previous environment until the new sequence is verified.
+- **Acceptance:** 1,000,000 domains and 3,000,000 hostnames on one host: first byte of a cold hostname within 1 ms of
+  the store lookup, no worker blocked more than 5 ms by applying a segment of 1,000 entries, OpenResty resident
+  memory below 4 GiB on top of the page cache, and the cached p99 under constant load unchanged during 200 changes
+  per second.
 
-##### PERF-6: an access log that is not one datagram per request
+##### PERF-3: the agent applies the log instead of recompiling state
 
-- **Files:** `docker/nginx/openresty.conf` (`log_format edge_json`, `access_log syslog:...`),
-  `docker/vector/vector.yaml` (`edge_syslog`, `framed_edge_syslog`, `decoded_edge_syslog`).
-- **Now:** about 78 µs per request (19 % of a cached request) for a JSON line of about 70 fields sent as one UDP
-  datagram. Vector parses it with a regular expression, parses the JSON, and computes the proof hash on every event.
-- **Cause:** NGINX's syslog target has no buffering, and every line repeats every field name.
-- **Change:** write the access log to a buffered target (for example a per-cell file or socket on tmpfs with
-  `buffer=256k flush=1s`, read by Vector's file or socket source), shorten the line (positional or short keys that
-  Vector maps back), and compute the expected proof once at Vector start. A full buffer must drop lines and count
-  them, never block a worker.
-- **Evidence:** floor with and without the access log.
-- **Impact:** about 60 µs less per request (calculated), and less Vector CPU per event.
-- **Complexity and risk:** medium. The telemetry proof, the drop-on-full rule and the startup fallback must keep
-  working; `telemetry_proof` and `edge_telemetry_startup` cover them.
-- **Acceptance:** HIT CPU per request falls by at least 50 µs; no event is lost at 5,000 requests per second per cell
-  for 10 minutes; a stopped Vector never changes serving latency.
+- **Files:** `edge-agent/main.go` (`sync`, `full`, `activate`, `compileRuntime`), `edge-agent/state_store.go`.
+- **Now:** a poll reads and hashes every stored domain (97 s at 100,000 domains, measured); an activation recompiles
+  everything (72 s and 6.2 GiB allocated at 100,000, measured).
+- **Change:** the agent verifies each segment's signature and chain, fetches the objects it names from the hub,
+  validates each object with the same strict typed checks it applies today, and writes the segment in one LMDB
+  transaction. A new host loads the latest snapshot, then the segments after it. Polling becomes a long poll on the
+  hub with the last sequence.
+- **Impact (calculated):** idle CPU near zero; work per segment proportional to its entries.
+- **Acceptance:** at 1,000,000 domains: idle agent CPU below 0.01 core; 200 changes per second applied with less
+  than 0.2 core; agent memory below 512 MiB; an empty host serves all domains within 15 minutes of enrollment over a
+  1 Gbit/s link to its hub.
+
+##### PERF-4: acknowledgement by sequence, placement by computation
+
+- **Files:** `core/app/Actions/PromoteReadyEdgePlacements.php`, `core/app/Actions/PlanDomainEdgeCells.php`,
+  `core/app/Http/Controllers/EdgeAgentController.php` (`heartbeat`, `applied`, `completeAcknowledgedTombstones`),
+  `core/app/Console/Commands/PruneEdgeRevisionHistory.php`, the domain status shown in both panels.
+- **Now:** per domain per edge rows and checks, run inside the heartbeat (measured cost in the audit).
+- **Change:** each host reports its applied sequence and the entries it refused. A domain revision is deployed when
+  every serving host's sequence is at or past it; the panel status reads one indexed comparison. Refused entries are
+  rare and tracked per entry. Placement of domains on cells inside a host is a stable hash of the domain over the
+  pool's cells on that host; moves follow the documented rule "activate a target before draining a source" through an
+  override entry. Pruning keeps the last 3 revisions per object and deletes in chunks.
+- **Acceptance:** heartbeat p99 below 20 ms at 330 hosts; "deployed" status correct for 1,000,000 domains with one
+  query; no per-domain per-edge table remains.
+
+##### PERF-23: purges on the log, markers in the store
+
+- **Files:** `core/app/Jobs` purge dispatch, `CachePurge` model, `edge-agent/cache_purges.go`, `edge-agent/main.go`
+  (`runCachePurge`, `restorePurges`), `docker/openresty/runtime.lua` (purge checks), `docker/nginx/edge-runtime.conf`
+  (`cache_purges`).
+- **Now:** one task per edge per purge; an agent rewrites its whole purge file per purge and refuses purges past
+  50,000 keys a year; cells keep markers in a 16 MB shared dictionary where eviction can bring a purged object back
+  (code).
+- **Change:** purges get their own fast log (same signing and hub path, smaller segments, cut every 100 ms). URL
+  purges become markers in the store keyed by cache key hash, kept as long as the longest cache lifetime and pruned by
+  the agent; full purges keep the per-domain epoch. A marker is checked on every cache hit with one LMDB read.
+- **Impact:** 2,000 purges per second cost about 2,000 small entries per second on each host instead of 660,000
+  task rows per second at the control plane (calculated); purge markers are never evicted early.
+- **Acceptance:** 2,000 URL purges per second for one hour: p95 from accepted to stale on 99 % of hosts below 2 s,
+  and no purged object served afterwards in a sampled check of 10,000 keys.
+
+#### Stage: control plane at a million domains
+
+##### PERF-30: several active application nodes
+
+- **Files:** `compose.prod.yml` (`core`, `web`, `horizon`, scheduler), `config/horizon.php`, `routes/console.php`,
+  `docs/operations/control-plane-high-availability.md`.
+- **Now:** one primary control node; Horizon lanes of 3 edge workers and 1 bulk worker in production; about two dozen
+  scheduled commands start a PHP process each minute (earlier audit: about 0.45 core).
+- **Change:** run 3 or more identical application nodes behind the existing reverse proxy, with sessions and locks in
+  Valkey, one scheduler elected by lock, and Horizon workers on every node. Compile, DNS, TLS, purge, analytics and
+  bulk lanes get their own process pools sized from queue age, so bulk work cannot starve interactive changes. Run the
+  minute commands as queued jobs. Measure whether Laravel Octane (an application server package, not a second
+  backend) cuts per-request cost enough to adopt it.
+- **Acceptance:** with 1,000,000 domains: panel and API p95 below 300 ms at 2,000 requests per second (assumption for
+  the peak), compile lane queue age below 5 s at 200 changes per second, and losing one application node raises
+  neither.
+
+##### PERF-31: PostgreSQL at a million domains
+
+- **Files:** `compose.prod.yml` (`control-db`), migrations for large tables, `docs/operations/control-plane-high-availability.md`.
+- **Now:** one primary and a streaming standby promoted by hand; no partitioning; some dev tables are mostly bloat
+  (`dns_records` 677 MB for about 1 MB of live rows, measured on dev).
+- **Change:** a synchronous standby in a second failure domain with automatic failover (Patroni with a 3-member
+  etcd, or `pg_auto_failover`; choose by a failover test), an asynchronous replica in the standby region, PgBouncer in
+  transaction mode on every application node, monthly partitions for operations, audit logs, change log and probe
+  results, `pg_trgm` indexes for panel search, explicit autovacuum settings for the hot tables, and trimmed stored
+  exception payloads.
+- **Sizing (calculated, assumption on row sizes):** domains, hostnames and settings about 10 GB; 20 million DNS records
+  about 10 GB with indexes; certificates about 6 GB; change log and objects with 3 revisions about 50 GB; 90 days of
+  operations and audit about 100 GB: **about 200 to 300 GB**.
+- **Acceptance:** failover with no committed change lost and writes back within 30 s; p99 of log and heartbeat
+  queries below 10 ms; replication lag below 1 s during a platform-wide recompile.
+
+##### PERF-37: compile work in batches
+
+Carried over from the first draft of PERF-4: a platform-wide recompile is chunked (one job compiles 500 to 2,000
+domains and writes their objects in one insert), runs on its own bounded pool, and with shared objects (rule 3)
+it is needed only when the record format itself changes. Acceptance: 1,000,000 domains recompiled in under 30
+minutes on 64 workers, with the interactive compile lane's queue age unchanged.
+
+##### PERF-19: scheduled sweeps sized to the domain count
+
+- **Files:** `core/routes/console.php` and the swept commands.
+- **Now:** fixed limits per run (origin checks 100 a minute, DNS drift 100 every 5 minutes, revision pruning 1,000
+  domains a day). At 1,000,000 domains a DNS drift sweep takes about 35 days.
+- **Change:** each sweep derives its batch from the domain count and its target cycle (for example DNS drift over
+  1,000,000 zones in 24 hours is about 3,500 zones every 5 minutes) and reports its cycle time as a metric.
+- **Acceptance:** every sweep finishes its cycle within its target at 1,000,000 domains, without raising the
+  interactive lanes' queue age.
+
+##### PERF-26: certificates for 1,200,000 names
+
+- **Files:** `core/app/Jobs` certificate issuance and renewal, `core/app/Support/EdgeKeyEnvelope.php`, ACME
+  client settings, `runtime.lua` (`select_certificate`).
+- **Now:** issuance through one ACME account; private keys sealed per edge.
+- **Change:** spread issuance and renewal with ACME Renewal Information and a renewal window; use several ACME
+  accounts and at least two certificate authorities with automatic failover, inside each authority's published rate
+  limits (and a raised limit agreed with the authority); seal private keys once per object to a key that every
+  authorized host can open, rotated, instead of once per edge; keep P-256 keys (an RSA 2048 handshake costs about
+  1 ms of CPU, measured).
+- **Impact (calculated):** about 17,000 renewals a day, about 0.2 per second, well inside one worker; the risk is the
+  authorities' limits, not CPU.
+- **Acceptance:** a simulated renewal wave of 100,000 certificates completes inside its window with no certificate
+  closer than 20 days to expiry; a revoked host can open no key issued after its revocation.
+
+#### Stage: edge host and request path
+
+##### PERF-1: whole CPUs and no CPU quota pauses
+
+- **Files:** `compose.prod.yml` (`EDGE_CELL_CPUS`, agent and gateway limits), `docker/openresty/entrypoint.sh`.
+- **Now:** cells at 0.5 CPU are paused in about 10 % of active periods for about 58 ms each on staging (measured).
+- **Change:** run OpenResty with one worker per dedicated core and no quota on edge hosts; keep CPU weights and
+  memory limits for noisy-neighbour protection; pin network interrupts to their own cores.
+- **Acceptance:** under 60 % load, no throttled periods and a cached first byte within 2 ms of the network round trip.
+
+##### PERF-12: OpenResty on the host network, no relay in the byte path
+
+- **Files:** `edge-gateway/main.go`, `edge-gateway/relay.go`, `compose.prod.yml` (gateway, cells, networks),
+  `core/app/Http/Controllers/EdgeAgentController.php` (`gatewayConfig`), pool and cell documentation.
+- **Now:** every byte passes through the Go gateway (about 2.2 Gbit/s per core, indicative), which sends it over a
+  Docker bridge to a cell; production allows the gateway 1 CPU and 8,192 connections.
+- **Cause:** the gateway exists to send one public address to several cells by SNI. With every domain in the shared
+  store (PERF-2), any OpenResty worker can serve any domain of its pool, so SNI routing is no longer needed.
+- **Change:** OpenResty listens on the pool's addresses on the host network with `reuseport`; isolation between
+  pools (shared, quarantine, dedicated) is by address, which pools already own. The gateway keeps only the duties
+  that are not in the byte path (readiness, the address map) or is removed. Cells become worker groups bound to pool
+  addresses rather than containers behind a relay.
+- **Impact (assumption until measured at line rate):** removes the relay's CPU (calculated today: about 0.2 ms per
+  60 KB response, more than the cell's own cached cost) and one loopback hop; per-host connection limits follow
+  memory, not a fixed 8,192.
+- **Complexity and risk:** high. Quarantine and dedicated isolation must stay as strong; the tests for pool
+  isolation and cell drain move to address-based checks.
+- **Acceptance:** on a 2 × 25 GbE host: 40 Gbit/s of cached 1 MB objects below 30 % host CPU; 500,000 open keep-alive
+  connections held below 16 GiB; quarantine traffic never reaches shared workers.
+
+##### PERF-5: cut Lua work per request
+
+Unchanged from the first draft: compute per-domain constants once per decoded record (cache policy digest, method
+set, merged limits), normalize the host once, build the header table only when a rule reads headers, keep global
+counters per worker and flush every second, read emergency state from a per-worker copy. Measured today: about
+223 µs of Lua per cached request, and 25 % more CPU per request at four workers than at one. Target: below 120 µs of
+Lua and below 10 % growth from 1 to 32 workers. Acceptance: `edge_cell_benchmark.py` at 1, 4, 16 and 32 workers, and
+the runtime security suites unchanged.
+
+At 1,000,000 domains the per-domain shared dictionaries also need resizing or moving into per-worker counters
+(`usage_counters` is 24 MB, `domain_limits` 8 MB, about 100,000 to 150,000 keys each by size, calculated): usage
+counters flush per worker into the per-minute aggregates of PERF-27 instead.
+
+##### PERF-6 and PERF-27: count at the edge, log selectively
+
+- **Files:** `docker/nginx/openresty.conf` (`log_format edge_json`, `access_log`), `docker/openresty/runtime.lua`
+  (`finish`, usage counters), `docker/vector/vector.yaml`, `docker/clickhouse/init.sql`.
+- **Now:** a JSON line of about 70 fields per request sent as one datagram: about 78 µs per cached request (measured);
+  Vector parses every line.
+- **Change:** OpenResty keeps exact per-minute counters per domain (requests, bytes, status class, cache status,
+  security action, country, PoP) in per-worker tables, flushed once per minute through one buffered local socket to
+  Vector; it writes a full log line only for requests chosen by the raw-row policy of PERF-28, through a buffered
+  target (`buffer=256k flush=1s`) that drops and counts on overflow. The telemetry proof moves to the aggregate
+  stream.
+- **Impact (calculated):** about 70 µs less per request for the 90 % of requests not logged raw; Vector handles about
+  one tenth of today's events.
+- **Acceptance:** per-minute counts equal a full log of the same traffic within 0.01 % for 24 hours; stopped Vector
+  never changes serving latency.
 
 ##### PERF-7: cache origin name resolution
 
-- **Files:** `docker/openresty/runtime.lua` (`resolve`, `origin_access`, `M.balance`).
-- **Now:** every cache MISS creates a resolver, queries A and then AAAA in sequence, spawns two light threads and
-  destroys the resolver. Docker's embedded DNS does not cache, so the `dockerd` process used 1.3 to 1.5 cores at 800
-  misses per second.
-- **Cause:** no cache of resolution results.
-- **Change:** a per-worker cache of validated addresses keyed by origin host, bounded by entries, honouring the answer
-  TTL with a floor and a ceiling (for example 5 to 300 seconds), queried in parallel for A and AAAA, with
-  stale-while-refresh. The destination checks (`blocked`, allowed ports) still run on every request against the
-  cached address and again in `balance()`, so the security rule "revalidate resolution before connection" still holds.
-  Point the cell at a local caching resolver instead of `127.0.0.11`.
-- **Evidence:** MISS benchmark and `dockerd` CPU above.
-- **Impact:** removes two DNS round trips from each miss (sub-millisecond locally, tens of milliseconds when the
-  upstream resolver is remote), and about 1.7 ms of `dockerd` CPU per miss.
-- **Complexity and risk:** low to medium. A DNS answer that changes to a blocked address must be refused at its next
-  use; `origin_destinations` covers this and needs a TTL case.
-- **Acceptance:** MISS benchmark: `dockerd` below 0.05 core, MISS p50 down by at least the measured DNS time;
-  `origin_destinations` passes with a rebinding case.
+Unchanged: a per-worker cache of resolved and validated origin addresses with TTL floor and ceiling, parallel A and
+AAAA, stale-while-refresh, the destination checks run on every use, and a local caching resolver instead of
+Docker's. Measured today: `dockerd` used 1.3 to 1.5 cores at 800 misses per second. Acceptance: no `dockerd` cost on
+misses, and `origin_destinations` passes with a rebinding case.
 
-##### PERF-8: one proxy hop for a cache miss
+##### PERF-8: one proxy hop for a miss
 
-- **Files:** `docker/nginx/edge-runtime.conf` (`@cache_*` locations, the 127.0.0.1:9081 server),
-  `docker/nginx/cache-upstream.conf`, `docker/nginx/origin-proxy.conf`.
-- **Now:** a miss is proxied twice: the cache location sends it over loopback HTTP to a second server, which runs
-  `origin_access` and proxies to the origin. The loopback upstream has no keep-alive, so each miss opens a new TCP
-  connection, parses the request twice and buffers the response twice. A miss costs 1,253 µs against 412 µs for a hit.
-- **Cause:** the second hop gives the origin request its own phase handlers (failover, circuit, retries) separate from
-  the cache.
-- **Change:** first, add an `upstream` block with `keepalive` for the loopback hop (small, measurable). Then evaluate
-  running `origin_access` inside the cache location's balancer and moving its failover bookkeeping to the log phase,
-  removing the hop.
-- **Evidence:** MISS cost against HIT cost; the configuration shows the second hop.
-- **Impact:** keep-alive alone: assumption, 50 to 150 µs per miss; removing the hop: assumption, 300 to 500 µs per
-  miss.
-- **Complexity and risk:** keep-alive low; removing the hop high (stale-if-error, `origin_failure`, passive failure
-  recording and WebSocket upgrades depend on it).
-- **Acceptance:** MISS CPU per request below 800 µs; `edge_purge_protocol`, origin failover and WebSocket suites pass.
+Unchanged: keep-alive on the loopback upstream first, then evaluate folding `origin_access` into the cache location.
+Measured today: a miss costs 1,253 µs against 412 µs for a hit. Acceptance: miss CPU below 500 µs.
 
-##### PERF-9: certificate selection without per-handshake parsing
+##### PERF-9: parsed certificates in a bounded cache
 
-- **Files:** `docker/openresty/runtime.lua` (`select_certificate`, `certificate_cache`).
-- **Now:** each worker keeps at most 512 converted certificates in insertion order; past that every handshake converts
-  PEM to DER, and `set_der_cert` and `set_der_priv_key` parse the DER again on every handshake.
-- **Change:** keep parsed objects (`ngx.ssl.parse_pem_cert`, `parse_pem_priv_key`, `set_cert`, `set_priv_key`) in an
-  LRU sized to the cell's certificates, filled from the certificate store of PERF-2 (DER written by the agent). Prefer
-  P-256 for uploaded certificates in the panel guidance; RSA 2048 costs 1 ms per handshake.
-- **Evidence:** `openssl speed` above; the code path.
-- **Impact:** assumption, 30 to 100 µs less per handshake, and no cliff past 512 certificates.
-- **Complexity and risk:** low.
-- **Acceptance:** new-connection benchmark (to be added to the harness) at 5,000 handshakes per second: CPU per
-  handshake below 300 µs with 10,000 certificates on the cell.
+Unchanged, now reading DER from the store: keep parsed `cdata` certificate and key objects in an LRU sized by memory,
+so 1,200,000 certificates cost only the ones in use. Acceptance: handshake CPU below 250 µs with 1,200,000
+certificates in the store and a 20 % working set.
 
-##### PERF-10: cheaper GeoIP lookups
+##### PERF-10 and PERF-11: GeoIP and WAF
 
-- **Files:** `docker/openresty/geoip.lua`, `access` in `runtime.lua`.
-- **Now:** two MMDB lookups per request (city and ASN), each decoding a record into a Lua table before reading one or
-  two fields.
-- **Change:** profile first; if the lookups show up, cache results per worker by client address (bounded LRU, a few
-  seconds) or read only the needed paths.
-- **Evidence:** code path only. Not measured.
-- **Acceptance:** profile shows GeoIP below 3 % of a cached request.
+Unchanged: profile GeoIP and cache per client address if it shows; reduce WAF CPU only within the
+[security acceptance thresholds](operations/security-acceptance-thresholds.md) (measured today: 3,556 µs per
+request with the balanced profile).
 
-##### PERF-11: WAF cost per request
+##### PERF-13: cache sized from the disk
 
-- **Files:** `docker/openresty/runtime.lua` (`score_request`, `prepare_waf`), `docker/openresty/waf-score.conf`,
-  `docker/openresty/waf.conf`.
-- **Now:** 3,556 µs per cached request with the balanced profile (8.6 times a request with the WAF off). Earlier work
-  removed ModSecurity from requests that do not need it and moved to jemalloc.
-- **Change:** measure, then decide in this order: skip scoring for requests that cannot carry an attack in scope of the
-  rules (for example a `GET` of a static extension with no query and no body, when the domain opts in), cache scores
-  of identical normalized requests for a short time per domain, and evaluate Coraza or a newer ModSecurity only with
-  the [security acceptance thresholds](operations/security-acceptance-thresholds.md). Any skip changes what is
-  inspected, so it needs an owner decision and the WAF verification baseline.
-- **Impact:** assumption, 30 to 60 % less WAF CPU on typical web traffic.
-- **Complexity and risk:** high (security behaviour).
-- **Acceptance:** the WAF verification baseline passes unchanged, and balanced HIT CPU falls below 1,500 µs.
+Unchanged: render `max_size`, `keys_zone` and `inactive` from settings per pool and host instead of the fixed
+256 MB to 8 GB zones (13.25 GB per cell today), one cache directory per pool and profile, never per domain.
 
-#### Stage: edge host, network and storage
+##### PERF-24: one cache per PoP, not per host
 
-##### PERF-12: gateway throughput and connection capacity
+- **Files:** `docker/nginx/edge-runtime.conf`, `docker/nginx/cache-upstream.conf`, `runtime.lua`.
+- **Now:** each host (and each cell) caches on its own; with 3 hosts a PoP stores and fetches every object up to 3
+  times.
+- **Change:** on a miss, the receiving host sends the request to the host that owns the cache key in the PoP
+  (consistent hashing over the PoP's healthy hosts, from the topology in the log), which fetches and caches it; very
+  hot objects are also kept on the receiving host. The hop uses the private PoP network with keep-alive.
+- **Impact (calculated):** PoP cache capacity becomes the sum of its disks; origin and upper-tier fetches fall by up to
+  the number of hosts.
+- **Acceptance:** with 3 hosts and a working set of twice one host's cache, the PoP hit ratio is within 2 points of
+  one host with 3 times the disk.
 
-- **Files:** `edge-gateway/relay.go` (`relay`, `copyWithIdle`), `edge-gateway/main.go` (`accept`, `handle`),
-  `compose.prod.yml` (`edge-gateway` limits, cell networks).
-- **Now:** every byte passes through Go user space; 64 KiB of buffers and two goroutines per connection; deadlines are
-  set twice per read; limits of 1 CPU, 256 MiB and 8,192 connections; cells sit behind a Docker bridge.
-- **Change:** move the idle timeout to a per-connection timer reset on progress instead of a deadline per read, so the
-  copy can use `io.Copy` between TCP sockets (kernel splice); pool buffers; size the connection limit and memory from
-  the host (for example 100,000 connections and 2 GiB); put cells on host networking or a macvlan/ipvlan network so
-  the gateway-to-cell hop does not cross a bridge and NAT. Benchmark at line rate before choosing.
-- **Evidence:** relay measurement (about 2.2 Gbit/s per core, indicative), production limits.
-- **Impact:** assumption: 10 Gbit/s or more per gateway core with splice on a real NIC; 100,000 concurrent connections
-  per host.
-- **Complexity and risk:** medium. Idle and half-close bounds must keep their tests (`relay_test.go`).
-- **Acceptance:** on a 25 GbE host: 20 Gbit/s of 1 MB cached objects with the gateway below 4 cores; 100,000 idle
-  keep-alive connections held with gateway memory below 2 GiB.
+##### PERF-25: a regional cache tier (origin shield)
 
-##### PERF-13: cache capacity that follows the disk
+- **Files:** `runtime.lua` (`origin_access`, `balance`), domain and pool settings, the data model, both panels.
+- **Change:** a miss at a PoP goes to the upper tier of its region (the regional hubs, or chosen large PoPs) before the
+  origin, over mutual TLS between PoPs; a domain may pin one shield near its origin. The upper tier applies the same
+  origin checks as an edge. Failover to direct origin access when the tier is unhealthy.
+- **Impact (calculated):** origin fetches per object fall from up to 150 to up to 6 (one per region), or 1 with a
+  pinned shield.
+- **Acceptance:** for a new object requested from all 150 PoPs within one minute, the origin sees at most 6 requests
+  (1 with a pinned shield); with the tier down, misses still reach the origin within the origin timeout.
 
-- **Files:** `docker/nginx/openresty.conf` (`proxy_cache_path` lines), `docker/nginx/proxy-cache.conf`,
-  `compose.prod.yml` (cell cache volumes), `core` pool cache profiles (`CachePolicy::profile`).
-- **Now:** fixed per cell: `small` 256 MB, `standard` 1 GB (16 MB keys, about 128,000 objects), `large` 4 GB,
-  `streaming` 8 GB, with `inactive` from 30 minutes to 24 hours. Eight cells give at most 106 GB per host whatever the
-  disk. `proxy_cache_lock_timeout` is 65 s.
-- **Cause:** sizes are constants in the image.
-- **Change:** render `max_size`, `keys_zone` (about 8,000 keys per MB) and `inactive` per cell from settings, defaulting
-  to a share of the cache volume; set the lock timeout from the origin response timeout; keep one cache directory per
-  profile and cell (never per domain).
-- **Evidence:** configuration.
-- **Impact:** calculated: a 3.84 TB NVMe per host holds 30 to 35 times more content; hit ratio is workload-specific
-  and must be measured.
-- **Complexity and risk:** low to medium (disk budgeting and `min_free`).
-- **Acceptance:** a cell configured for 500 GB fills to its limit without evictions before `inactive`, and serves the
-  same HIT CPU per request as today.
+##### PERF-14 and PERF-35: kernel, NIC and packet filtering
 
-##### PERF-14: host kernel and NIC settings for edge and DNS hosts
+- **Files:** `scripts/install-production-prerequisites.sh`, Fleet host preparation, `docker/dnsdist/dnsdist.conf`.
+- **Change:** set and verify socket buffers, backlogs, the `fq` qdisc with BBR, port ranges, interrupt and RSS spread,
+  and no connection tracking for DNS UDP. Add an XDP program, loaded by Fleet, that drops malformed packets, applies
+  per-source SYN and UDP rate limits, and passes DNS to DNSdist's own AF_XDP path. It never claims to absorb a flood
+  larger than the uplink.
+- **Acceptance:** a 4-core DNS host answers 50,000 queries per second with no loss; an edge host keeps serving cached
+  traffic at its sized rate during a SYN flood of 5 million packets per second.
 
-- **Files:** `scripts/install-production-prerequisites.sh`, Fleet host preparation, `docs/operations/production-best-practices.md`.
-- **Now:** not set by the installer. The DNS limit is UDP receive buffer drops; DNS is published through Docker port
-  mapping, so each UDP query creates a connection-tracking entry.
-- **Change:** set and verify `net.core.rmem_max`/`wmem_max`, `somaxconn`, `tcp_max_syn_backlog`, the `fq` qdisc with
-  BBR, `ip_local_port_range`, connection-tracking size or `NOTRACK` for DNS UDP, and IRQ and RSS spread across cores.
-- **Evidence:** the earlier DNS audit (receive buffer drops at about 12,000 queries per second).
-- **Impact:** assumption: DNS loss-free rate up by 50 % or more per node; fewer SYN drops under connection floods.
-- **Acceptance:** DNS benchmark loss-free rate of at least 20,000 queries per second on 4 cores; no
-  `RcvbufErrors` or conntrack drops at that rate.
+##### PERF-15: DNS for a million zones
 
-##### PERF-15: DNS node throughput and zone onboarding
-
-- **Files:** `docker/dnsdist/dnsdist.conf`, `docker/pdns/pdns.conf`, `edge-agent/dns_sync.go`,
+- **Files:** `docker/pdns/pdns.conf`, `docker/dnsdist/dnsdist.conf`, `edge-agent/dns_sync.go`,
   `core/app/Jobs/ReconcileDnsZone.php`, `core/app/Support/PowerDnsClient.php`.
-- **Now:** about 3,000 queries per second per vCPU; the global `MaxQPSRule(50000)` caps a node; onboarding about 1.6
-  zones per second on the hidden primary; a DNS node pulls at most 1,000 changed zones per agent loop; one reconcile
-  job writes one zone to every cluster in sequence. Proxied records are CNAMEs to the pool hostname (apex uses a LUA
-  lookup), so a pool change does not rewrite customer zones. That is the right design and must stay.
-- **Change:** more DNSdist listeners and backends only together with PERF-14; make the global QPS cap a setting sized
-  per node; batch zone writes on the hidden primary (one transaction per batch through the PowerDNS API or a bulk
-  loader for initial import); move PowerDNS secondaries from SQLite to LMDB if write contention shows during mass
-  transfers (assumption, measure first); keep the dnstap stream sampled or aggregated at Vector for high query rates.
-- **Impact:** assumption: 100,000 zones onboard in under 2 hours; a node serves 30,000 to 50,000 queries per second.
-- **Acceptance:** onboarding 100,000 generated zones completes in under 2 hours on the reference primary; the DNS
-  benchmark at 30,000 queries per second shows no loss and p99 below 5 ms.
+- **Now:** AXFR per zone to a SQLite secondary per PoP; about 1.6 zones per second onboarding; about 3,000 queries
+  per second per vCPU per node; no DNSdist packet cache (measured earlier and in code).
+- **Change:** the hidden primary uses the PowerDNS LMDB backend; PowerDNS Lightning Stream copies its changes to object
+  storage, and every PoP's PowerDNS (LMDB backend) pulls them, so a change reaches every PoP as one small diff, without
+  NOTIFY or AXFR per zone. The agent's catalog and transfer loop is removed. Zone writes are batched by the reconcile
+  job. DNSdist gets a packet cache sized to the PoP's query mix, invalidated by the short TTLs CDNFoundry already uses
+  for proxied records. DNS runs on every edge host, so every PoP answers DNS.
+- **Impact (assumption until measured):** onboarding bounded by the primary's write rate (target 500 zones per second
+  in batches, so 1,000,000 zones in about 35 minutes); propagation in seconds; a node serves well above today's
+  12,000 queries per second because most answers come from the packet cache.
+- **Acceptance:** 1,000,000 zones and 20,000,000 records on the primary and 150 simulated PoPs; a record change
+  answered by every PoP within 5 s at p95; a 4-core node answers 50,000 queries per second with p99 below 2 ms and
+  no loss.
 
 #### Stage: telemetry and analytics
 
-##### PERF-16: ClickHouse batching and the five-node layout
+##### PERF-29: hubs aggregate telemetry, ClickHouse becomes a cluster
 
-- **Files:** `docker/vector/vector.yaml` (ClickHouse sinks), `docker/clickhouse/init.sql` and migrations,
-  `core/app/Support/AnalyticsStore.php`, `compose.prod.yml` (`clickhouse`).
-- **Now:** one MergeTree node; Vector inserts 500 to 1,000 events every 1 to 2 seconds per sink per PoP.
-- **Change:** raise batches to 50,000 events or 10 MB with a 5-second timeout (or use asynchronous inserts), keep the
-  disk buffers and `drop_newest`; for five nodes use `ReplicatedMergeTree` with ClickHouse Keeper on three of the
-  nodes, sharded by `cityHash64(domain_id)` so per-domain queries stay on one shard, and a `Distributed` table for
-  reads. A layout of 2 shards times 2 replicas plus a fifth node for Keeper, the rollup queries and spare capacity
-  keeps every shard replicated (see sizing below).
-- **Impact:** calculated: inserts per second into `edge_events` fall from hundreds to about 20 (one per PoP every 5
-  seconds per sink); merges stay bounded.
-- **Complexity and risk:** medium. The outage rule stays: the panels read through `AnalyticsStore` and answer
-  `analytics_unavailable` when ClickHouse is down; `AnalyticsOutageTest` must pass on the distributed tables.
-- **Acceptance:** 500,000 events per second sustained for one hour across 20 synthetic PoPs with active parts per
-  partition below 300 and no Vector buffer growth.
+- **Files:** `docker/vector/vector.yaml`, hub Vector configuration, `docker/clickhouse/init.sql` and migrations,
+  `core/app/Support/AnalyticsStore.php`.
+- **Now:** one ClickHouse node; Vector inserts 500 to 1,000 events every 1 to 2 s per sink per PoP (configuration).
+- **Change:** edge Vector sends aggregates and sampled events to its hub over a disk-buffered, acknowledged
+  connection; hub Vector merges per minute and inserts batches of about 100,000 rows or every 5 s per table in
+  ClickHouse's native format. ClickHouse runs `ReplicatedMergeTree` tables sharded by `cityHash64(domain_id)` so a
+  domain's queries stay on one shard, with a `Distributed` table for reads, 3 dedicated ClickHouse Keeper nodes, and
+  cold parts older than 30 days on object storage. The outage rule stays: panels read through `AnalyticsStore` and
+  answer `analytics_unavailable` when ClickHouse is down, and `AnalyticsOutageTest` runs on the cluster tables.
+- **Impact (calculated):** about 1 insert per table per hub every 5 s (about 2 to 3 per second in total) instead of
+  hundreds; JSON parsing (measured: about 26,000 rows per second per core) leaves the insert path.
+- **Acceptance:** scenario M for 24 hours across 12 hubs: no buffer growth at hubs or edges, active parts per
+  partition below 300, a hub outage loses no event (its PoPs fail over to the other hub), and per-domain panel
+  queries p95 below 300 ms.
 
-##### PERF-17: raw request events at CDN volume (needs an owner decision)
+##### PERF-28: which raw rows are kept (owner decision)
 
-- **Files:** `docker/vector/vector.yaml`, `docker/clickhouse/init.sql` (`edge_hourly_mv`, `edge_traffic_1m`),
-  usage rollups.
-- **Now:** every request becomes one raw row, and the hourly and per-minute rollups are built from raw rows by
-  materialized views. At 1,000,000 requests per second that is 86 billion rows a day, about 4.2 to 5.3 TB a day
-  compressed at 49 to 61 bytes per row, and about 38 cores of JSON parsing alone at the measured 26,000 rows per
-  second per core (calculated).
-- **Change (decision needed):** keep counts exact and make raw rows selective. Aggregate per minute at Vector (or from
-  the cells' counter-backed usage that already exists) into the rollup tables, and keep raw rows for every request
-  that is not a plain allowed cache hit (errors, security decisions, misses) plus a configurable sample of plain hits,
-  per domain. The log views then say which rows are sampled. This changes what the request log shows, so it is not
-  proposed as a default without the owner.
-- **Impact:** calculated: with a 10 % sample of plain hits at a 90 % hit ratio, raw rows fall to about 19 % of today's.
-- **Acceptance:** usage and analytics totals equal the edge counters within 0.1 % over 24 hours at the target rate.
+- **Proposal:** keep a raw row for every request with a 4xx or 5xx status, every security action, and a configurable
+  sample of the rest (default 5 %), per domain; counts and bytes always come from the exact per-minute aggregates.
+  The request log in the panels says which rows are sampled. An optional, later feature can deliver a domain's full
+  logs to the customer's own storage instead of ClickHouse.
+- **Impact (calculated):** about 10 % of requests become raw rows (assumption: 5 % errors and security actions).
+- **Acceptance:** analytics and usage totals equal edge counters within 0.1 %, and every blocked request remains
+  findable in the log.
 
-##### PERF-18: panel and API queries at 100,000 domains
+##### PERF-18: panel queries on rollups only
 
-- **Files:** `core/app/Support/AnalyticsStore.php`, `core/app/Support/QueriesLogs.php`,
-  `core/app/Http/Controllers/MetricsController.php`, Filament resources with `searchable()` columns.
-- **Now:** per-domain ClickHouse queries read 20 to 140 ms at 645,000 rows per domain per day; platform queries on
-  raw events read about 1 s per 30 million rows. The Prometheus scrape of the control plane runs about 50 PostgreSQL
-  queries every 15 seconds, several of them counts over whole tables (DNS deployments, certificates, edge cells).
-  Text search in the panels uses `LIKE` on columns without trigram indexes.
-- **Change:** every platform-wide view reads `edge_traffic_1m` or the hourly rollups (add a rollup where one is
-  missing, such as blocked requests per minute); compute the control-plane gauges in a scheduled job every 30 seconds
-  and serve the cached text; add `pg_trgm` indexes for the searched columns of domains, DNS records, operations and
-  audit logs.
-- **Acceptance:** with 100,000 domains, 1,000,000 DNS records and 30 days of rollups: every panel page used in the
-  handbook renders in under 1 s at p95, `/metrics` in under 100 ms, and no analytics query reads raw events across
-  domains.
+Unchanged and wider: every platform view and every chart over more than one hour reads the per-minute or hourly
+aggregates; only the request log reads raw rows, always for one domain and a bounded window. The control-plane
+`/metrics` endpoint serves gauges computed by a job. Acceptance: no panel query scans raw rows across domains; every
+handbook page under 1 s p95 at 1,000,000 domains.
 
-#### Stage: control plane and data stores
+##### PERF-32: monitoring at 330 hosts
 
-##### PERF-19: scheduler and queue workers
+- **Files:** `docker/prometheus`, `compose.prod.yml`, Grafana dashboards, alert rules.
+- **Change:** a Prometheus pair on each hub scrapes its region's hosts and keeps local detail for 15 days; the central
+  Prometheus pair reads pre-aggregated series by federation (per PoP, per pool) and evaluates global alerts;
+  Alertmanager runs as a 3-member cluster; Loki receives only service and error logs, never request logs.
+- **Acceptance:** losing the control region leaves regional alerting working; central Prometheus below 2 million
+  active series.
 
-- **Files:** `core/routes/console.php`, `config/horizon.php`, the `cdnf:*` scheduled commands.
-- **Now:** about two dozen commands start a new PHP process every minute (about 1 CPU-second each, measured in the
-  earlier audit, about 0.45 core). Sweeps are bounded per run (for example origin checks 100 a minute, DNS drift 100
-  every 5 minutes, revision pruning 1,000 domains a day), so at 100,000 domains a full sweep takes many hours.
-- **Change:** run the minute commands as queued jobs from one long-running scheduler process (`schedule:work` already
-  keeps one process; dispatching instead of spawning removes the boot cost), and size each sweep's limit from the
-  domain count so a sweep finishes inside its own period (for example DNS drift over 100,000 zones in 24 hours needs
-  about 350 zones every 5 minutes).
-- **Acceptance:** scheduler CPU below 0.1 core at idle; every sweep reports its cycle time and finishes within its
-  target with 100,000 domains.
+#### Stage: operating 150 PoPs
 
-##### PERF-20: PostgreSQL at the target size
+##### PERF-33: health-gated anycast
 
-- **Files:** `compose.prod.yml` (`control-db`), `docs/operations/control-plane-high-availability.md`, migrations.
-- **Now:** the dev `dns_records` table holds about 1 MB of live data in 677 MB with indexes, after bulk tests, because
-  plain `VACUUM` does not shrink files; failed jobs are 767 MB for 42 rows.
-- **Change:** set explicit memory and autovacuum settings for the control database; put PgBouncer in transaction mode
-  in front of FPM and Horizon when worker count grows; trim stored exception payloads; document a reindex and
-  repack procedure; keep the standby replica for HA and point read-only report and analytics-metadata reads at it
-  only if the primary is CPU bound (measure first).
-- **Acceptance:** with 100,000 domains: database below 20 GB excluding artifacts, p99 of the agent API queries below
-  20 ms, and replication lag below 1 s during a platform-wide recompile.
+- **Files:** `edge-agent` health reporting, Fleet, [Simple Anycast](operations/simple-anycast.md).
+- **Change:** each host exposes a signed, local health state ("serve" or "withdraw", with the reason: store sequence
+  too old, cells not ready, disk full, uplink saturated). The operator's route speaker on the host or router reads it
+  and announces or withdraws the PoP's prefixes. CDNFoundry still never runs BGP itself.
+- **Acceptance:** a host whose store falls 60 s behind or whose OpenResty fails is withdrawn by the operator's
+  speaker within 10 s, and its traffic moves to the next PoP without client errors beyond in-flight requests.
 
-### Implementation order
+##### PERF-34: Fleet for 330 hosts
 
-| Order | Stage | Items | Why here |
+- **Files:** `scripts/cdnfoundry_fleet`, its web page and inventory.
+- **Now:** Fleet drives releases host by host over SSH.
+- **Change:** releases roll out in waves (one canary host, one PoP, 5 %, 25 %, then the rest), with bounded
+  parallelism, an automatic halt when error rate, latency or store lag passes a limit during a wave, and an inventory
+  that groups hosts by region and PoP. Release images are served from object storage or a registry mirror on the hubs.
+- **Acceptance:** a release reaches 330 hosts in under 2 hours; a bad release halts after the canary or first PoP with
+  no other host changed.
+
+##### PERF-36: HTTP/3
+
+- **Files:** `docker/openresty/Dockerfile`, `docker/nginx/edge-runtime.conf`, gateway removal (PERF-12).
+- **Change:** enable the HTTP/3 module of the NGINX core in OpenResty on the host-network listeners, with UDP
+  connection IDs that survive the PoP's ECMP spread (QUIC load-balancer aware routing, or one host per address).
+- **Acceptance:** HTTP/3 to cached objects at the same CPU per request as HTTP/2 within 20 %, and no connection
+  breaks when a host is added to a PoP.
+
+##### PERF-16 and PERF-20
+
+PERF-16 (ClickHouse batching and layout) is replaced by PERF-29. PERF-20 (PostgreSQL) is replaced by PERF-31.
+
+### Milestones
+
+The programme is delivered in three milestones. Each ends with its own qualification fleet and measured results
+before the next starts.
+
+| Milestone | Scale proven | Items | Exit condition |
 | --- | --- | --- | --- |
-| First | Measurement harness | Benchmarks in the regression section | Every later item is accepted against it |
-| Second | Edge state at scale | PERF-1, PERF-2, PERF-3, PERF-4 | Without them 100,000 domains do not fit on an edge |
-| Third | Edge request path | PERF-5, PERF-6, PERF-7, PERF-8, PERF-9, PERF-10 | Largest CPU per request gains |
-| Fourth | Edge host, network and storage | PERF-12, PERF-13, PERF-14, PERF-15 | Bandwidth, connections, cache size, DNS rate |
-| Fifth | Telemetry and analytics | PERF-16, PERF-17, PERF-18 | Event volume at the target rate |
-| Sixth | Control plane and data stores | PERF-19, PERF-20, PERF-11 | Operational headroom; WAF needs the security baseline |
+| Foundations | 10,000 domains, 20 PoPs, current architecture | PERF-1, PERF-5, PERF-7, PERF-8 (keep-alive), PERF-13, PERF-14, PERF-19, the harnesses below | Cached CPU per request below 250 µs; no throttling; benchmarks in CI |
+| State at scale | 100,000 domains, 50 PoPs | PERF-21, PERF-22, PERF-2, PERF-3, PERF-4, PERF-23, PERF-26, PERF-30, PERF-31, PERF-37, PERF-6/27, PERF-28, PERF-29 | One-domain change and purge within 5 s at p95; new host serves everything within 15 minutes; hub and control-region failover proven |
+| Global | 1,000,000 domains, 150 PoPs | PERF-12, PERF-15, PERF-24, PERF-25, PERF-32, PERF-33, PERF-34, PERF-35, PERF-36, PERF-9 to PERF-11, PERF-18 | The final acceptance below |
 
-PERF-1, PERF-7 and the keep-alive part of PERF-8 are small and can be admitted on their own at any time.
+### Target metrics
 
-### Target performance metrics
+| Metric | Today (measured) | Target |
+| --- | --- | --- |
+| Domains per edge host | about 8,900 (full snapshot bound) | 1,000,000 |
+| Hostnames per serving process | about 10,900 per cell | 3,000,000 |
+| Commit to served on 99 % of hosts, p95 | about 6 s plus about 9 s per 10,000 domains | 5 s at any domain count |
+| URL purge to stale on 99 % of hosts, p95 | per-edge tasks, capped at 50,000 keys a year per edge | 2 s, unbounded count |
+| Worker stall per change | 1.2 s per 10,000 hostnames | below 5 ms |
+| Cached HTTPS request, CPU, 2.3 GHz core | 511 µs | 200 µs |
+| Cached request, CPU growth from 1 worker to many | 25 % at 4 workers | below 10 % at 32 |
+| Cache miss, CPU | 1,253 µs plus 1.7 ms in `dockerd` | 500 µs |
+| WAF balanced, CPU | 3,556 µs | 1,500 µs |
+| Bytes in the relay | every byte, about 2.2 Gbit/s per core | none |
+| Origin fetches per new object | up to 150 PoPs × hosts | at most 6, or 1 with a pinned shield |
+| DNS zones onboarded per second | about 1.6 | 500 in batches |
+| DNS node, 4 cores, loss-free | about 12,000 queries per second | 50,000 |
+| ClickHouse inserts per second into the events tables | hundreds at the target | about 3 |
+| Raw rows per request | 1 | about 0.1 (owner decision) |
 
-| Metric | Today | Target | Kind |
-| --- | --- | --- | --- |
-| Cached HTTP request, CPU per request, 1 CPU | 412 µs | below 250 µs | measured / target |
-| Cached request, growth from 1 to 8 workers | 25 % at 4 workers | below 10 % | measured / target |
-| Cache MISS, CPU per request | 1,253 µs plus 1.7 ms in `dockerd` | below 800 µs, no `dockerd` cost | measured / target |
-| WAF balanced, CPU per request | 3,556 µs | below 1,500 µs | measured / target |
-| Idle cached request, first byte over the network round trip | about 13 ms | below 2 ms | measured / target |
-| Hostnames per cell | about 10,900 | 100,000 | calculated / target |
-| Domains per edge | about 8,900 (full snapshot bound) | 100,000 | calculated / target |
-| One-domain change, control commit to served on every PoP | about 6 s plus 9 s per 10,000 domains | p95 below 15 s at 100,000 domains | calculated / target |
-| Worker stall per change | 1.2 s per 10,000 hostnames | below 5 ms | measured / target |
-| Gateway, per core | about 2.2 Gbit/s (indicative) | at least 10 Gbit/s | measured / target |
-| DNS node, loss-free | about 12,000 queries per second | at least 30,000 | measured / target |
-| ClickHouse inserts per second per table | hundreds at target load | about 20 | calculated / target |
-| Panel page p95 at 100,000 domains | not measured | below 1 s | target |
+### Capacity formulas
 
-### Capacity planning formulas
-
-Symbols: `R` peak requests per second, `h` cache hit ratio, `w` share of requests with the WAF on, `t` share of
-requests that open a new TLS connection, `S` average response size in KB, `u` target utilization (0.6).
-
-Edge CPU cores at a PoP:
+Symbols: `R` peak requests per second, `h` cache hit ratio, `w` share with the WAF on, `t` share of requests that open
+a TLS connection, `S` average response in KB, `u` target utilization (0.6), `k` speed of the chosen core against the
+measured 2.3 GHz core (assumption: 1.7 for a current server core at 3.5 GHz or more; measure it).
 
 ```text
-cores = ( R·(1−w)·h·C_hit + R·w·C_waf + R·(1−w)·(1−h)·C_miss + R·t·C_tls + R·max(0, S−10)·C_kb
-          + (R·S·8/10^6) / G_gw + R / E_vec ) / u
+µs per request = (1−w)·h·C_hit + w·C_waf + (1−w)·(1−h)·C_miss + t·C_tls + max(0, S−10)·C_kb
+               + relay(S) + 10^6 / E_vec
+edge cores     = R · (µs per request) / 10^6 / k / u
 ```
 
-| Constant | Today (measured) | After the roadmap (target) |
+| Constant | Today (measured) | Target |
 | --- | --- | --- |
-| `C_hit` (HTTPS, keep-alive) | 511 µs | 200 µs |
+| `C_hit` | 511 µs | 200 µs |
 | `C_waf` | 3,556 µs | 1,500 µs |
 | `C_miss` | 1,253 µs | 500 µs |
 | `C_tls` | 300 µs (assumption) | 250 µs |
 | `C_kb`, per KB above 10 KB | 2.67 µs | 1.0 µs (assumption) |
-| `G_gw`, gateway Gbit/s per core | 2.2 | 10 (assumption) |
-| `E_vec`, events per second per Vector core | 20,000 (assumption) | 40,000 (assumption) |
+| `relay(S)` | `S·8 / 2.2` µs (1 Gbit/s = 1 kbit/µs) | 0 (PERF-12) |
+| `E_vec`, events per second per Vector core | 20,000 (assumption) | 40,000 aggregate events (assumption) |
+
+For the mixed profile this gives **1,596 µs per request today and 572 µs at the target** on the measured core, or
+**939 and 336 µs** on a current core (calculated, `k` = 1.7).
 
 Other formulas:
 
-- Uplink, Gbit/s at a PoP: `R·S·8/10^6 / 0.7` (keep 30 % headroom). Monthly egress: average Gbit/s × 328.5 TB.
-- Edge memory: cells `1 GiB + 2 GiB per 10,000 hostnames per cell today` (measured heap times workers plus a reload
-  copy), after PERF-2 `1 GiB + 0.6 GiB per 100,000 hostnames` per cell set; gateway `2 GiB per 100,000 connections`;
-  page cache for hot objects on top.
-- Cache disk: `hot working set ÷ 0.8`, never less than one day of unique cacheable bytes for the PoP's region.
-- Cache disk throughput: `R·(1−h)·S` written plus the share of hits not in page cache read; size NVMe for at least
-  `2 ×` that.
-- DNS cores: `Q / 3,000` today, `Q / 7,500` after PERF-14 and PERF-15 (assumption); memory `1 GiB + 8 KB per zone`.
-- ClickHouse raw rows a day: `86,400 · R_total · f_raw`, where `f_raw` is the raw-row fraction (1 today, about 0.19 with
-  PERF-17); storage: rows × 55 bytes × retention days × replicas; ingest cores: rows per second ÷ 26,000.
-- Control plane: agent API requests per second `≈ 6 · edge hosts / 5`; bulk recompile time
-  `domains × 0.215 s ÷ bulk workers` today.
+- Uplink: `R·S·8/10^6` Gbit/s at peak, divided by 0.7 for headroom. Monthly egress: average Gbit/s × 328.5 TB.
+- Edge store: `4 KB × domains + 2.5 KB × certificates + 0.1 KB × hostnames`, plus 50 % for LMDB free pages.
+- Edge memory: store size + per-worker LRU (10,000 records × 10 KB × workers) + DNS store + the hot-object page cache.
+- DNS store: assumption about 300 bytes per record in the PowerDNS LMDB backend, so `0.3 KB × records`.
+- DNS cores: `Q / (3,000 · k)` without a packet cache; with a packet cache hit ratio `p`, `Q·(1−p) / (3,000 · k)` plus
+  the cache path (assumption: 50,000 cached answers per second per core).
+- ClickHouse raw rows a day: `86,400 · R_avg · f_raw`; storage `rows × 55 bytes × days × 2 replicas`; aggregate rows
+  per second `A` (active domain and PoP pairs per minute × about 4 tuples ÷ 60); aggregate storage
+  `A × 86,400 × 20 bytes × days × 2`; leave disks at most 65 % full.
+- Control plane: compile workers `peak changes per second × compile seconds ÷ 0.6`; log bytes per host per second
+  `changes per second × 6 KB`.
 
-### Workload profiles
+### Sizing for 1,000,000 domains on 150 PoPs
 
-Calculated with the formula above for **10,000 requests per second at one PoP**, before the 0.6 utilization divisor
-is applied in the "cores" columns. Cores are E5-2697 v4 class at 2.3 GHz; a current 3.5 GHz server core does roughly
-1.6 to 2 times the work (assumption, measure on the chosen CPU).
+All figures in this section are **calculated** from the formulas above with the mixed profile, the target constants,
+a current server core (`k` = 1.7), 60 % CPU and 70 % uplink at peak, and N+1 hosts per PoP. The traffic scenarios are
+assumptions. 30 large PoPs carry 60 % of traffic and 120 small PoPs 40 %.
 
-| Profile | Size | Hit | WAF | Gbit/s | Cores today | Cores after roadmap |
+#### Edge PoPs
+
+| Scenario | PoP | Peak requests per second | Peak egress | Uplink at least | Cores at 60 % (target) | Cores at 60 % (today's code) | Hosts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| S, 2 M rps | Large | 40,000 | 19 Gbit/s | 2 × 25 GbE | 22 | 63 | 2 × 32 cores |
+| S | Small | 6,700 | 3.2 Gbit/s | 2 × 10 GbE | 4 | 10 | 2 × 16 cores |
+| M, 5 M rps | Large | 100,000 | 48 Gbit/s | 2 × 100 GbE | 56 | 157 | 3 × 48 cores |
+| M | Small | 16,700 | 8 Gbit/s | 2 × 25 GbE | 9 | 26 | 2 × 16 cores |
+| L, 10 M rps | Large | 200,000 | 96 Gbit/s | 4 × 100 GbE | 112 | 313 | 4 × 48 cores |
+| L | Small | 33,300 | 16 Gbit/s | 2 × 25 GbE | 19 | 52 | 2 × 32 cores |
+
+| Scenario | Edge hosts | Edge cores | Peak egress | Monthly egress at a 50 % average |
+| --- | ---: | ---: | ---: | ---: |
+| S | 300 | about 5,800 | about 1 Tbit/s | about 160 PB |
+| M | 330 | about 8,200 | about 2.4 Tbit/s | about 390 PB |
+| L | 360 | about 13,400 | about 4.8 Tbit/s | about 790 PB |
+
+Small PoPs are sized by redundancy, not load: two hosts are the minimum for N+1. Today's code would need about 2.8
+times the edge cores, and it cannot hold 1,000,000 domains at all.
+
+Edge host specification:
+
+| Part | Small PoP host | Large PoP host |
+| --- | --- | --- |
+| CPU | 16 to 32 cores at 3 GHz or more, AES-NI and AVX2 (or Arm Neoverse with crypto extensions) | 48 to 64 cores at 3 GHz or more |
+| RAM | 128 GB: 12 GB store, 8 GB DNS, about 8 GB processes, the rest page cache | 256 to 512 GB |
+| Disk | 2 × 3.84 TB NVMe for cache, 1 × 960 GB NVMe for the system, store and DNS | 4 to 8 × 7.68 TB NVMe for cache, 2 × 960 GB NVMe mirrored for the system and store |
+| Disk throughput | 100,000 read IOPS | 500,000 read IOPS and 4 GB/s per host |
+| Network | 2 × 25 GbE | 2 × 100 GbE (video PoPs), otherwise 2 × 25 GbE per 25 Gbit/s of peak egress |
+
+#### DNS
+
+Run DNSdist and PowerDNS on every edge host (assumption: 1,000,000 queries per second at the global peak in scenario M,
+plus floods). A large PoP at 60 % of 1,000,000 ÷ 30 = 20,000 queries per second needs about 2 cores at 50 % load
+with an 80 % packet cache hit ratio (calculated, assumptions as stated), spread over its hosts; floods need the
+headroom of PERF-35, not more cores. Memory: about 6 GB
+for 20,000,000 records (assumption). The hidden primary is 2 nodes (active and standby) of 16 cores, 64 GB RAM and
+1 TB NVMe.
+
+#### ClickHouse
+
+The answer to "how many ClickHouse nodes" depends on the raw-row decision more than on domains or PoPs:
+
+| Scenario | Average requests per second | Raw rows per day (10 % kept) | Stored, 7 days raw, 30 days per minute, 400 days hourly, 2 copies | Data nodes (32 cores, 256 GB RAM, 24 TB NVMe) | Keeper | Data nodes if every request is kept raw |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| S | 1 M | 8.4 billion | about 21 TB | **4** (2 shards × 2 replicas) | 3 | 8 |
+| M | 2.5 M | 21 billion | about 50 TB | **6** (3 shards × 2 replicas) | 3 | 16 |
+| L | 5 M | 42 billion | about 96 TB | **10** (5 shards × 2 replicas) | 3 | 32 |
+
+Storage uses 55 bytes per raw row (measured 49 to 61) and 20 bytes per aggregate row (assumption), with 50 % added for
+the other tables and disks at most 65 % full. Disk alone allows fewer nodes in S and M; the counts above add CPU for
+merges and panel queries (assumption: about 100 cores in scenario M). The 5 nodes of the first draft fit scenario S
+only. Keeper nodes need 4 cores, 16 GB RAM and 200 GB NVMe each.
+
+#### Control region and hubs
+
+| Node | Count | Each | Purpose |
+| --- | ---: | --- | --- |
+| Application | 4 (3 + 1 spare) | 32 cores, 64 GB RAM, 500 GB NVMe | Panels, API, Horizon lanes, log publisher, scheduler by election |
+| PostgreSQL | 3 (primary, synchronous standby, asynchronous replica in the standby region) | 32 cores, 256 GB RAM, 4 TB NVMe, 50,000 IOPS | Desired state, about 200 to 300 GB |
+| Failover coordination | 3 (can share the PostgreSQL and application nodes) | 2 cores, 4 GB RAM | etcd or the `pg_auto_failover` monitor |
+| Valkey | 3 | 8 cores, 32 GB RAM | Queues, sessions, locks, with Sentinel |
+| Object storage | 4 or more | 16 cores, 64 GB RAM, 12 × 16 TB | Log segments, snapshots, DNS diffs, release images, ClickHouse cold parts and backups: about 300 TB usable in scenario M (assumption) |
+| PowerDNS hidden primary | 2 | 16 cores, 64 GB RAM, 1 TB NVMe | LMDB primary and Lightning Stream |
+| ClickHouse | see above | 32 cores, 256 GB RAM, 24 TB NVMe | Analytics |
+| ClickHouse Keeper | 3 | 4 cores, 16 GB RAM, 200 GB NVMe | Replication coordination |
+| Monitoring | 2 Prometheus, 3 Alertmanager, 3 Loki, 2 Grafana (can share 4 nodes of 16 cores, 128 GB, 4 TB) | | Central view and alerts |
+| Regional hub | 12 (2 in each of 6 regions) | 16 to 32 cores, 128 GB RAM, 2 × 7.68 TB NVMe, 2 × 25 GbE | Log relay and cache, telemetry aggregation, regional Prometheus, optionally the upper cache tier (then sized like a large PoP host) |
+| Standby control region | the same as the control region, without ClickHouse | | Takes over the control plane if the active region is lost; edges keep serving meanwhile |
+
+#### Network capacity per uplink
+
+Mixed profile, 60 KB average, target CPU constants on a current core, 70 % uplink use:
+
+| Uplink | Sustained egress | Requests per second | Edge cores at 60 % | Monthly egress at a 50 % average |
+| --- | ---: | ---: | ---: | ---: |
+| 1 Gbit/s | 0.7 Gbit/s | 1,460 | 1 | 164 TB |
+| 10 Gbit/s | 7 Gbit/s | 14,600 | 8 | 1.6 PB |
+| 25 Gbit/s | 17.5 Gbit/s | 36,500 | 20 | 4.1 PB |
+| 100 Gbit/s | 70 Gbit/s | 146,000 | 82 | 16.4 PB |
+
+#### Workload profiles
+
+Cores at 60 % for 10,000 requests per second on the measured 2.3 GHz core (divide by `k` for a current core):
+
+| Profile | Size | Hit | WAF | Gbit/s | Today | Target |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Small websites | 30 KB | 85 % | 10 % | 2.4 | 19 | 8 |
 | High-traffic websites | 80 KB | 92 % | 10 % | 6.4 | 24 | 9 |
@@ -685,131 +741,65 @@ is applied in the "cores" columns. Cores are E5-2697 v4 class at 2.3 GHz; a curr
 | WAF-intensive | 40 KB | 60 % | 100 % | 3.2 | 64 | 27 |
 | Mixed CDN | 60 KB | 90 % | 20 % | 4.8 | 27 | 10 |
 
-DNS-intensive workloads are sized by queries: 30,000 queries per second need about 10 cores today and 4 after
-PERF-14 and PERF-15 (calculated), plus 1 GiB and 8 KB per zone of memory.
-
-Large-object and video profiles are limited by bytes, not requests. Today they need more cores for the gateway than
-for the cells, which is why PERF-12 comes before scaling hardware for those workloads.
-
-### Node sizing for the target deployment
-
-The reference load (an assumption to replace with the owner's forecast): **1,000,000 requests per second at the
-platform peak**, mixed profile (60 KB average, 90 % hits, 20 % WAF, 5 % new TLS connections), unevenly spread so the
-busiest PoP takes 75,000 requests per second and a typical PoP 50,000; 100,000 domains, 300,000 proxied hostnames,
-200,000 DNS queries per second at the platform peak.
-
-Calculated per PoP:
-
-| PoP | Requests per second | Egress | Edge cores today | Edge cores after roadmap |
-| --- | ---: | ---: | ---: | ---: |
-| Busiest | 75,000 | 36 Gbit/s | 200 | 78 |
-| Typical | 50,000 | 24 Gbit/s | 133 | 52 |
-| Small | 25,000 | 12 Gbit/s | 67 | 26 |
-
-#### Per node type
-
-| Node | Minimum | Recommended | Disk throughput | Network | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Edge host | 16 cores at 3 GHz or more, 64 GB RAM, 2 × 1.92 TB NVMe | 32 to 64 cores at 3 GHz or more (x86-64 with AES-NI and AVX2, or Arm Neoverse with crypto extensions), 128 to 256 GB RAM, 2 to 4 × 3.84 TB NVMe | 200,000 random read IOPS and 2 GB/s sequential per host for 25 GbE; size from the formula above | 2 × 10 GbE minimum, 2 × 25 GbE recommended, 100 GbE for video PoPs | Cache on NVMe, no swap, whole-CPU cells (PERF-1). Memory today grows with hostnames per cell; after PERF-2 page cache dominates |
-| DNS node | 4 cores, 8 GB RAM, 100 GB SSD | 8 to 16 cores at 3 GHz or more, 16 GB RAM, 200 GB NVMe | low; SQLite writes during mass transfers | 2 × 10 GbE, public IPv4 and IPv6 | Two or more per region; can share edge hosts until query rates pass 20,000 per second per node |
-| Primary control node | 8 cores, 32 GB RAM, 200 GB NVMe | 16 cores, 64 GB RAM, 500 GB NVMe | 10,000 IOPS for PostgreSQL | 10 GbE private, 1 GbE public | Runs FPM, Horizon, scheduler, Valkey; PostgreSQL may stay on this node up to the sizes below |
-| Backup control node | Same as primary | Same as primary | Same | Same | Warm standby with streaming replication, same keys; promotion is a command, not automatic |
-| PostgreSQL (if split from control) | 8 cores, 32 GB RAM, 500 GB NVMe | 16 cores, 64 GB RAM, 1 TB NVMe | 20,000 IOPS, low latency | 10 GbE private | Needed when FPM, Horizon and PostgreSQL compete for CPU; artifacts dominate size until PERF-4 |
-| ClickHouse node (× 5) | 16 cores, 64 GB RAM, 4 TB NVMe | 32 cores, 128 to 256 GB RAM, 8 to 16 TB NVMe | 1 GB/s sequential write per node | 10 GbE minimum, 25 GbE recommended | See the layout below |
-| Monitoring and telemetry node | 8 cores, 16 GB RAM, 500 GB SSD | 16 cores, 32 GB RAM, 1 TB NVMe | moderate | 10 GbE private | Prometheus (30 days), Loki, Grafana, Alertmanager; Vector runs on each edge |
-
-#### ClickHouse at the reference load
-
-| Option | Raw rows per day | Compressed per day (55 bytes) | 7 days, 2 copies | Ingest cores (parse) | Fits 5 nodes of 32 cores and 16 TB |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Every request raw (today) | 86.4 billion | 4.75 TB | 66.5 TB | 38 | No: storage exceeds 80 TB raw capacity once rollups and merges are added |
-| PERF-17 at 10 % plain-hit sample | 16.4 billion | 0.9 TB | 12.6 TB | 7.3 | Yes, with room for rollups (400 days) and merges |
-
-Recommended layout: 2 shards × 2 replicas on four nodes, ClickHouse Keeper on three nodes, and the fifth node as a
-third replica of the busier shard or as the rollup query node. Vector writes to the `Distributed` table through a
-load balancer that spreads inserts across replicas.
-
-#### Network capacity per uplink (calculated, mixed profile, 60 KB, 70 % utilization)
-
-| Uplink | Sustainable egress | Requests per second | Edge cores today | After roadmap | Monthly egress at 50 % average |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1 Gbit/s | 0.7 Gbit/s | 1,460 | 4 | 2 | 164 TB |
-| 10 Gbit/s | 7 Gbit/s | 14,600 | 39 | 15 | 1.6 PB |
-| 25 Gbit/s | 17.5 Gbit/s | 36,500 | 97 | 38 | 4.1 PB |
-| 100 Gbit/s | 70 Gbit/s | 146,000 | 389 | 151 | 16.4 PB |
-
-At 100 Gbit/s a PoP needs several edge hosts behind ECMP or anycast; one host today cannot saturate 25 Gbit/s at
-this profile.
+The target column still counts the relay; with PERF-12 the byte-heavy profiles (static, video) fall further. Video
+PoPs are sized by uplink and disk throughput, not CPU. DNS-intensive workloads are sized by the DNS formula.
 
 #### Headroom rules
 
-- Plan edges at 60 % CPU and uplinks at 70 % at the forecast peak, and keep N+1 hosts per PoP.
-- DNS at 50 % of the measured loss-free rate.
-- ClickHouse disks below 70 % full including merges; Vector disk buffers sized for one hour of the PoP's events.
-- Control plane: Horizon queue age below 60 s on every lane at the forecast change rate.
+- Edge CPU at most 60 % and uplinks at most 70 % at the forecast peak, with N+1 hosts per PoP and one PoP's loss
+  absorbed by its neighbours.
+- DNS at most 50 % of the measured loss-free rate.
+- ClickHouse disks at most 65 % full; Vector buffers at edges and hubs hold 2 hours of events.
+- Compile lane queue age below 5 s; purge lane below 1 s.
 
-### Scalability limits found
+### Scalability limits removed
 
-| Limit | Where | Value today | Removed by |
+| Limit today | Where | Value | Removed by |
 | --- | --- | --- | --- |
-| Cell runtime file bound | `runtime.lua` `load()` | 64 MiB, about 10,900 TLS hostnames | PERF-2 |
-| Full snapshot bound | `EdgeAgentController::full()`, agent `full()` | 64 MiB, about 8,900 domains | PERF-3 |
-| Domains per edge | agent `activate()` | 100,000 | PERF-2, PERF-3 make it reachable |
-| Gateway connections | `GATEWAY_MAX_CONNECTIONS` | 8,192 (max 65,536) at 256 MiB | PERF-12 |
-| Gateway CPU | `compose.prod.yml` | 1 CPU, about 2 Gbit/s | PERF-12 |
-| Cache size per cell | `openresty.conf` | 13.25 GB in four zones | PERF-13 |
-| Per-worker connections | `worker_connections 4096`, `nofile` 32,768 | about 2,000 proxied requests per worker | PERF-1, PERF-12 |
-| DNS per-node cap | `MaxQPSRule(50000)` | 50,000 queries per second, then truncation | PERF-15 |
-| DNS sync per loop | `dns_sync.go` | 1,000 zone changes per agent loop | PERF-15 |
-| Bulk lane | `config/horizon.php` | 1 worker | PERF-4, PERF-19 |
-| Revision pruning | `PruneEdgeRevisionHistory` | 1,000 domains a day | PERF-4 |
-| Purge markers | `cache_purges` 16 MB with one-year TTL | evicted markers fall back to generation 0 | Recorded for a correctness review; size it with PERF-13 |
+| Cell runtime file | `runtime.lua` `load()` | 64 MiB, about 10,900 TLS hostnames | PERF-2 |
+| Full snapshot | `EdgeAgentController::full()`, agent `full()` | 64 MiB, about 8,900 domains | PERF-21, PERF-3 |
+| Domains per pool cell | `maximum_domains_per_cell` | at most 100,000 | PERF-2, PERF-4 |
+| Artifacts | `ReconcileEdgeDomain` | one per domain per edge | PERF-21 |
+| Purge keys | `edge-agent/cache_purges.go` | 50,000 per edge per year | PERF-23 |
+| Purge markers | `cache_purges` 16 MB | evicted markers fall back | PERF-23 |
+| Per-domain dictionaries | `usage_counters` 24 MB, `domain_limits` 8 MB | about 100,000 to 150,000 keys | PERF-5, PERF-27 |
+| Gateway | `compose.prod.yml` | 1 CPU, 8,192 connections | PERF-12 |
+| Cache per cell | `openresty.conf` | 13.25 GB | PERF-13, PERF-24 |
+| DNS per node | `MaxQPSRule(50000)`, about 12,000 loss-free | | PERF-14, PERF-15, PERF-35 |
+| Zone onboarding | hidden primary | about 1.6 zones per second | PERF-15 |
+| Sweeps | `routes/console.php` | fixed per run | PERF-19 |
 
-### Performance regression prevention
+### Regression prevention
 
-- Add the probes used here to the repository as reproducible harnesses: the runtime decode probe, the agent scale
-  probe (as a Go benchmark), the gateway relay probe, and a ClickHouse query probe on a generated table. Each prints
-  one JSON line like `edge_cell_benchmark.py`.
-- Keep a baseline file per harness with the reference CPU named. A change that touches `docker/openresty`,
-  `docker/nginx`, `edge-agent`, `edge-gateway` or `docker/vector` runs the matching harness and fails when CPU per
-  request, decode time or allocation grows more than 10 % against the baseline on the same host.
-- Add Prometheus series for the new bounds (cell state load time, LRU hit ratio, agent compile time per change,
-  gateway active connections against the limit, ClickHouse parts per partition) with alerts, documented in the
-  alert reference.
-- Run a 24-hour soak at 60 % of measured capacity before each release that changes the edge.
+- Commit the audit's probes as harnesses that print one JSON line each: the cell benchmark (exists), the store lookup
+  and apply probe, the agent apply probe at 1,000,000 synthetic domains, the log publisher at 200 changes per second,
+  the relay or host-network throughput probe, and a ClickHouse probe on a generated table.
+- Keep a baseline per harness with the reference CPU named; a change under `docker/openresty`, `docker/nginx`,
+  `edge-agent`, `edge-gateway`, `docker/vector` or the compile jobs fails when its harness regresses more than 10 %
+  on the same host.
+- Export and alert on the new bounds: store sequence lag per host, segment apply time, LRU hit ratio, purge lag,
+  compile queue age, hub buffer size, ClickHouse parts per partition, and certificates closer than 20 days to expiry.
+- A synthetic fleet test (330 simulated agents, 1,000,000 synthetic domains) runs before each release that changes
+  delivery, and a 24-hour soak at 60 % of measured capacity before each release that changes the edge.
 
-### Final acceptance for the target infrastructure
+### Final acceptance
 
-The programme is complete when, on a qualification fleet of the recommended node sizes (at least 3 PoPs, scaled
-results extrapolated with the formulas on this page and stated as such):
+The programme is complete when, on a qualification fleet of the recommended node types (at least 3 regions with hubs,
+10 PoPs and the full control region; results for 150 PoPs extrapolated with the formulas on this page and labelled as
+such), with 1,000,000 synthetic domains, 3,000,000 hostnames, 1,200,000 certificates and 1,000,000 zones:
 
-1. 100,000 domains and 300,000 proxied hostnames are deployed; every PoP serves all of them; an empty PoP enrolls and
-   serves all of them within 15 minutes.
-2. A one-domain change is served on every PoP within 15 s at p95 and 30 s at p99, while 10 changes per second run, and
-   no edge worker is blocked for more than 5 ms by a change.
-3. A platform-wide setting change is acknowledged by every edge within 20 minutes, without raising the p99 of
-   customer changes above 30 s.
-4. Each edge host sustains its sized request rate at 60 % CPU for 24 hours with cached p99 below 50 ms at the host
-   and no errors from the edge.
-5. Each PoP sustains its sized egress with the gateway below 20 % of host CPU.
-6. Each DNS node answers 30,000 queries per second with no loss and p99 below 5 ms; 100,000 zones onboard in under 2
-   hours.
-7. ClickHouse ingests the reference event rate for 24 hours with no Vector buffer growth, parts per partition below
-   300, and every panel page under 1 s at p95; a ClickHouse outage still leaves every panel page loading.
-8. Usage and analytics totals match edge counters within 0.1 %.
+1. Every host serves every domain; an empty host serves all of them within 15 minutes of enrollment.
+2. A one-domain change and a URL purge are served by 99 % of hosts within 5 s and 2 s at p95, during 200 changes and
+   2,000 purges per second, with no worker blocked more than 5 ms.
+3. A platform-wide setting change is one log entry and is served everywhere within 5 s.
+4. Each host sustains its sized rate at 60 % CPU for 24 hours with cached p99 below 50 ms at the host.
+5. A new object requested from every PoP reaches the origin at most once per region.
+6. Each DNS node answers 50,000 queries per second with no loss; a record change is answered everywhere within 5 s.
+7. ClickHouse ingests the scenario's events for 24 hours with no buffer growth; aggregates match edge counters within
+   0.1 %; a ClickHouse outage still leaves every panel page loading.
+8. Losing a host, a PoP, a hub, the active control region, or the PostgreSQL primary never stops serving, and the
+   control plane is writable again within the stated failover time.
 9. The security suites, the WAF verification baseline, tenant isolation tests and the browser suite pass unchanged.
-
-### Not measured in this audit
-
-- A whole edge host under combined load, HTTP/2 with many streams, new-connection TLS rate at the cell, and
-  bandwidth at a real 10 or 25 GbE line rate.
-- Vector CPU per edge event, Loki and Prometheus at the target fleet size, dashboard response times in the panels
-  (the browser suite measures function, not speed), and API throughput under concurrent load.
-- DNS was not re-measured; its numbers come from the 2026-11-21 audit.
-- Load tests against staging: this audit only sampled latency at a low rate.
-
-HTTP/3 and an origin shield stay in the deferred scope below. Neither is needed to reach the target; an origin shield
-would cut origin load for multi-PoP misses and should be evaluated after PERF-13 if origin load becomes the limit.
 
 ## Done
 
@@ -824,4 +814,5 @@ Moved from the previous roadmap, still not admitted:
   [thresholds](operations/security-acceptance-thresholds.md) in a new owner-admitted proposal.
 - Scheduled or automatic security updates, and previewing an update in the panel.
 - Bot scoring, shared reputation enforcement and an interactive CAPTCHA.
-- Origin shield, HTTP/3, and a rewrite of the documentation site or of all dashboards.
+- Origin shield and HTTP/3. Both are proposed for admission as PERF-25 and PERF-36 in the performance programme.
+- A rewrite of the documentation site or of all dashboards.
