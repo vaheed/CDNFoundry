@@ -66,6 +66,24 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - DNS query aggregates;
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
+### Click to filter
+
+Choosing a row filters the whole page by it. In **Status codes**, **Countries**, **Hostnames** and **Paths** each value is a button; choosing it adds a chip above the summary, and every chip has a button that removes it. **Clear all** removes them together. The filters are kept in the address, so a filtered view can be bookmarked or shared with someone who can see the same domains. A value in the address that is not valid (a status outside 100 to 599, a country that is not two letters, a hostname or path with unexpected characters) is ignored.
+
+Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 92 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
+
+Not every number can be narrowed by every filter, and the page says so rather than showing unfiltered numbers as filtered:
+
+| Component | Status | Country | Hostname | Path |
+| --- | --- | --- | --- | --- |
+| Summary, charts, domains | yes | yes | yes | no |
+| Status codes, Countries, Hostnames | yes | yes | yes | no |
+| Paths (last 24 hours of the range) | yes | yes | yes | yes |
+| DNS queries, DNS breakdown | no | no | no | no |
+| Cache and origin, response time, security, recent events, finalized usage | no | no | no | no |
+
+A component that cannot apply an active filter shows a line naming it, such as **Not narrowed by the path filter**, and the DNS total in the summary reads **Not filtered**. Filters narrow only the domains you were already allowed to see.
+
 ### Compare with the previous period
 
 **Compare previous period** is on by default. Each total in the summary (requests, bandwidth, cache hit ratio, origin errors and DNS queries) shows its change against the same length of time just before the chosen range, for example `+12.0% vs previous period`. A previous period with no requests shows `No comparable baseline` and never a made-up percentage. When the earlier period is older than the aggregates are kept, or a custom range is invalid, no comparison is shown. If only the earlier period cannot be read, the totals still appear with `Previous period unavailable`. Turn the switch off to skip the second query.
