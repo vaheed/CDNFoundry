@@ -16,6 +16,14 @@ optional and run only on the developer's machine.
 `AGENTS.md` remains the contract. Skills explain how to apply it in each area,
 and they never override it.
 
+## Subagents
+
+| Subagent | Model | Use it for |
+| --- | --- | --- |
+| `docs-writer` (`.claude/agents/docs-writer.md`) | Sonnet | Documentation audits, the Admin and Domain User handbooks, the Grafana guide, and real screenshots from staging. It does not change product code. |
+
+The subagent follows `AGENTS.md`. It commits in small logical commits and never pushes.
+
 ## Skills
 
 | Skill | Use it for |
