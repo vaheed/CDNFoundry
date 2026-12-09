@@ -17,6 +17,8 @@ final class NotificationEvents
         'incident.started' => 'Incident profile started',
         'incident.ended' => 'Incident profile ended',
         'origin.errors_high' => 'Origin errors above threshold',
+        'server.errors_high' => 'Server errors jumped',
+        'response_time.high' => 'Response time jumped',
         'security.mitigations_high' => 'Mitigated requests above threshold',
         'log_push.failing' => 'Log push failing',
         'client_script.new' => 'New script or connection seen on a page',

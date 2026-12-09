@@ -44,6 +44,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `cdnf:challenge-keys:maintain` | `MaintainChallengeKeys.php` | **none** |
 | `cdnf:usage:migrate` | `MigrateUsageDatabase.php` | `remote_control_database.py`, `usage_backup_restore.py`, `usage_database_role.py` and 1 more |
 | `cdnf:notifications:origin-errors` | `NotifyOriginErrors.php` | **none** |
+| `cdnf:notifications:traffic-jumps` | `NotifyTrafficJumps.php` | `TrafficJumpAlertTest.php` |
 | `cdnf:notifications:security-mitigations` | `NotifySecurityMitigations.php` | `SecurityAlertTest.php`, `security_alert.py` |
 | `cdnf:control:observe` | `ObserveControlReplication.php` | **none** |
 | `cdnf:edge:promote-placements` | `PromoteEdgePlacements.php` | `PlacementResilienceTest.php` |

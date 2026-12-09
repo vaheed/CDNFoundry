@@ -235,11 +235,18 @@ serving traffic.
 | `pause_after_failures` | 10 | 3–100 |
 | `origin_error_percent` | 20 | 1–100 |
 | `origin_error_min_requests` | 100 | 10–100,000 |
+| `server_error_percent` | 10 | 1–100 |
+| `server_error_min_requests` | 100 | 10–100,000 |
+| `response_time_jump_percent` | 100 | 20–1,000 |
+| `response_time_min_ms` | 500 | 50–60,000 |
+| `response_time_min_requests` | 100 | 10–100,000 |
 
 - `domain_user_channels`: lets domain users add Telegram, Discord, and Slack channels for their assigned domains. When turned off, user channels stop sending within a minute and are kept.
 - `channel_messages_per_minute`: further events inside the minute are merged into one digest message.
 - `pause_after_failures`: a channel whose deliveries fail this many times in a row is paused until its owner resumes it.
 - `origin_error_percent` and `origin_error_min_requests`: a domain whose origin errors reach this share of at least this many requests over five minutes sends one notification, then waits an hour. See [Notifications](../guides/notifications.md).
+- `server_error_percent`, `server_error_min_requests`: a domain whose 5xx share over five minutes reaches this percentage, is at least double the share over the hour before, and covers at least this many requests sends one `server.errors_high` notification. It sends no other while the condition lasts, and the condition ends after 15 minutes without it.
+- `response_time_jump_percent`, `response_time_min_ms`, `response_time_min_requests`: a domain whose P95 response time over five minutes is at least this many percent above the hour before, and at least this many milliseconds, sends one `response_time.high` notification, with the same repeat rule. Both periods need this many timed requests.
 
 ## Log push
 

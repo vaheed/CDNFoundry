@@ -619,6 +619,33 @@ final class AnalyticsStore
     }
 
     /**
+     * Per domain, the last window of the one-minute rollup beside the stretch before it: requests, 5xx responses and the P95 of
+     * response time, counting only requests that have a timing. Domains below the minimum in the window are left out.
+     *
+     * @return list<array<string, int|string|float|null>>
+     */
+    public function trafficJumpsByDomain(CarbonImmutable $from, CarbonImmutable $split, CarbonImmutable $to, int $minimumRequests): array
+    {
+        $rows = $this->query("SELECT domain_id, sumIf(requests, interval_start >= {split:DateTime}) AS window_requests, sumIf(requests, interval_start >= {split:DateTime} AND status >= 500 AND status < 600) AS window_errors_5xx, "
+            ."sumIf(requests, interval_start < {split:DateTime}) AS base_requests, sumIf(requests, interval_start < {split:DateTime} AND status >= 500 AND status < 600) AS base_errors_5xx, "
+            ."sumIf(requests, interval_start >= {split:DateTime} AND protocol != '') AS window_timed_requests, sumIf(requests, interval_start < {split:DateTime} AND protocol != '') AS base_timed_requests, "
+            ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start >= {split:DateTime} AND protocol != '') AS window_quantiles, "
+            ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start < {split:DateTime} AND protocol != '') AS base_quantiles "
+            .'FROM cdnf.edge_traffic_1m WHERE interval_start >= {from:DateTime} AND interval_start < {to:DateTime} AND domain_id != 0 GROUP BY domain_id HAVING window_requests >= {minimum:UInt64} ORDER BY window_requests DESC LIMIT 1000',
+            ['from' => $from->format('Y-m-d H:i:s'), 'split' => $split->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s'), 'minimum' => $minimumRequests]);
+
+        return array_map(function (array $row): array {
+            foreach (['window' => 'p95_ms', 'base' => 'base_p95_ms'] as $prefix => $key) {
+                $value = $row["{$prefix}_quantiles"][1] ?? null;
+                $row[$key] = is_numeric($value) && ! is_nan((float) $value) ? (int) round((float) $value) : null;
+            }
+            unset($row['window_quantiles'], $row['base_quantiles']);
+
+            return $row;
+        }, $rows);
+    }
+
+    /**
      * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields and an
      * integer domain id; events newer than `$until` are left for the next run so late-arriving inserts are not skipped.
      *

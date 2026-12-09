@@ -126,6 +126,7 @@ runs them through `cdnfoundry-fleet control ...` (see
 | `cdnf:client-security:sync-scripts` | For each active domain with client-side security, reads the script and connection reports of the last 30 minutes from ClickHouse, records each page and origin once, approves what first appears inside the baseline window, and queues one `client_script.new` notification per domain for the rest. | Every minute |
 | `cdnf:notifications:security-mitigations` | For each active domain with a security alert, sums the blocked, challenged, and rate-limited requests the edges reported over the alert's period and queues one `security.mitigations_high` notification when the threshold is reached, then waits an hour for that domain. Reads stored security events only. | Every minute |
 | `cdnf:notifications:origin-errors` | Reads the one-minute traffic rollup and queues one `origin.errors_high` notification for each domain whose origin errors reach the platform threshold over five minutes, then waits an hour for that domain. Reads telemetry only; stores nothing. | Every five minutes |
+| `cdnf:notifications:traffic-jumps` | Reads the one-minute traffic rollup and queues one `server.errors_high` or `response_time.high` notification for each domain whose 5xx share or P95 response time over five minutes jumped against the hour before, above the platform minimums. It sends none again while the condition lasts. Reads telemetry only. | Every five minutes |
 | `cdnf:security:expire-incidents {--limit=200}` | Ends incident profiles whose time is up, in a bounded batch, and sends the end overlay. | Every minute |
 | `cdnf:log-push:dispatch` | Queues one bounded push on the `log-push` lane for each active destination that is due, while the administrator switch is on. Retrying destinations wait for their backoff. It stores nothing. | Every minute |
 | `cdnf:edge:prune-revisions {--limit=1000}` | Permanently removes expired derived edge revisions and artifacts while retaining active and rollback-protected state. Limit is clamped to 1–10,000. | Daily at 02:30 |
@@ -201,6 +202,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:client-security:sync-scripts` | Every minute | Record browser-reported scripts and notify on new ones |
 | `cdnf:notifications:security-mitigations` | Every minute | Notify when a domain's mitigated requests reach its alert |
 | `cdnf:notifications:origin-errors` | Every five minutes | Notify on origin error spikes |
+| `cdnf:notifications:traffic-jumps` | Every five minutes | Notify on server error and response time jumps |
 | `cdnf:security:expire-incidents` | Every minute | End finished incident profiles |
 | `cdnf:log-push:dispatch` | Every minute | Queue due log pushes |
 | `cdnf:edge:prune-revisions` | Daily at 02:30 | Remove expired derived revision history |

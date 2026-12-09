@@ -34,6 +34,8 @@ alerts such as a stale edge heartbeat never reach a domain user.
 | Incident profile started or ended | A domain's [incident profile](incident-response.md#under-attack-mode-on-a-domain) turned on or off |
 | Security state changed | The automatic security state of a domain changed |
 | Origin errors above threshold | Origin errors reached the platform threshold over five minutes |
+| Server errors jumped | The share of 5xx responses over five minutes reached the threshold and at least doubled against the hour before. One notification, and none again while it lasts |
+| Response time jumped | The P95 response time over five minutes is above the minimum and well above the hour before. One notification, and none again while it lasts |
 | Mitigated requests above threshold | The domain's [security alert](security.md#security-alerts) threshold was reached |
 | Log push failing | A [log push](log-push.md) destination failed several deliveries in a row |
 | New script or connection seen on a page | [Client-side security](security.md#client-side-security) saw a script or connection after its baseline window |
