@@ -117,7 +117,8 @@ Expected result: Playwright lists every spec as passed in all four projects (lig
 
 1. It generates the admin and user passwords.
 2. It builds the assets and starts `browser-app` from `compose.browser.yml`. That service uses a disposable SQLite database on tmpfs, no PostgreSQL, and no named volumes.
-3. It runs the suite and removes the container.
+3. It runs each project against a freshly started container, so a spec in one project never inherits the seeded data that an earlier project changed. With `--project` it starts one container and runs only that project.
+4. It removes the container.
 
 The script refuses any base URL other than localhost. Never point it at production.
 
@@ -129,7 +130,7 @@ The specs in `tests/browser/specs`:
 | --- | --- |
 | `spike.spec.ts` | Key workflows, with snapshots |
 | `every-screen.spec.ts` | Loads every screen of both panels and runs axe on each |
-| `crawl.spec.ts` | Opens every sidebar link, list record, action, and tab, and fails on any server error or uncaught JavaScript error |
+| `zz-crawl.spec.ts` | Runs last. Opens every sidebar link, list record, action, and tab, and fails on any server error or uncaught JavaScript error |
 | `first-run-setup.spec.ts` | Hides the first-run wizard once the system has data |
 | `request-logs.spec.ts` | Request logs in both panels: filters, row detail, paging, the chart, and the ClickHouse outage state |
 | `screens-rich.spec.ts` | Review screenshots, only when requested |
