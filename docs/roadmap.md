@@ -10,9 +10,9 @@ platform assistant roadmap, whose history stays in git. The contract changes bel
 `dev`, in bounded increments. Commit and push only on owner request.
 
 The owner also admitted [analytics and observability](#analytics-and-observability) work on 8 December 2026. As of
-9 December 2026, response time, origin and cache diagnosis and the Logs page are done, domain delivery status is built but
-not qualified on a running stack, and click to filter, comparison and alerts, cache decision explanation and the analytics
-gate have not started.
+9 December 2026, every item in it is done and recorded in the [analytics completion gate](#analytics-completion-gate).
+Domain delivery status was checked on the development stack, but its `live` state is covered by feature tests only,
+because the test edges acknowledge by hand and a managed certificate stays pending without an ACME server.
 
 Machine learning detection, adaptive learning and distributed learning were part of this programme. The owner removed them on
 8 December 2026 after testing found no engine that passes the thresholds; see
