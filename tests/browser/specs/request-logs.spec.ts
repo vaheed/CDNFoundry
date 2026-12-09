@@ -147,6 +147,9 @@ test('an administrator also reads and filters by edge and cell', async ({ page }
         await page.getByTestId('logs-columns').click();
         await page.getByTestId('logs-column-edge').uncheck();
         await page.keyboard.press('Escape');
+        // The table is dimmed while the column choice reloads, which would be measured as low contrast.
+        await expect(page.getByTestId('logs-table').locator('thead')).not.toContainText('Edge');
+        await expect(page.locator('.opacity-60')).toHaveCount(0);
     }
     expect(await noPageScroll(page)).toBe(true);
     await expectAccessible(page);
