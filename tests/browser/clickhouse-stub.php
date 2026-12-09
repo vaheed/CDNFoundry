@@ -18,6 +18,62 @@ if (getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' && isset($_GET['param_domai
     }
 }
 
+// Request logs: outcomes over the window and sixty awkward events (long path, punycode, IPv6, no response, a block). The
+// status filter is honored, and a path filter of "outage-drill" answers like a failing store.
+if (str_contains($sql, 'AS cache_requests') || str_contains($sql, 'waf_engine, upload_verdict, upload_reason, upload_engine, tls_error, snapshot_sequence')) {
+    if (in_array('outage-drill', $_GET, true)) {
+        http_response_code(500);
+        echo 'Code: 241. DB::Exception';
+
+        return;
+    }
+    $utc = fn (string $value): int => (new DateTimeImmutable($value, new DateTimeZone('UTC')))->getTimestamp();
+    $minimum = str_contains($sql, 'status >= {lf0:UInt64}') ? (int) $_GET['param_lf0'] : 0;
+    if (str_contains($sql, 'AS cache_requests')) {
+        $step = (int) $_GET['param_step'];
+        $first = intdiv($utc($_GET['param_from']), $step) * $step;
+        foreach (range(0, 29) as $index) {
+            if ($index % 11 === 7) {
+                continue;
+            }
+            echo json_encode(['bucket' => $first + $index * $step, 'cache_requests' => $minimum > 0 ? 0 : 40 + ($index * 13) % 55,
+                'origin_requests' => 8 + ($index * 7) % 23, 'blocked_requests' => $index > 17 && $index < 22 ? 60 : $index % 5, 'edge_requests' => $index % 3])."\n";
+        }
+
+        return;
+    }
+    $end = $utc($_GET['param_to']);
+    $base = ['event_type' => 'request', 'domain_id' => 1, 'hostname' => 'alpha-browser.example', 'method' => 'GET', 'path' => '/', 'status' => 200, 'scheme' => 'https',
+        'server_protocol' => 'h2', 'ssl_protocol' => 'TLSv1.3', 'ssl_cipher' => 'TLS_AES_256_GCM_SHA384', 'bytes_in' => 612, 'bytes_out' => 18230, 'bytes_sent' => 18790, 'request_time_ms' => 12,
+        'client_ip' => '203.0.113.77', 'ip_version' => '4', 'country' => 'DE', 'continent' => 'EU', 'asn' => 64500, 'user_agent' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'cache_status' => 'HIT', 'origin_latency_ms' => null, 'security_action' => 'allow', 'waf_profile' => 'balanced', 'waf_action' => 'pass', 'waf_rule_id' => 0, 'compression_encoding' => 'br', 'compression_ratio' => 3.4,
+        'edge_id' => 'edge-without-a-registration', 'cell' => 'cell-01', 'pop' => 'ams', 'region' => 'europe'];
+    $kinds = [
+        ['path' => '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst', 'cache_status' => 'MISS', 'origin_latency_ms' => 231, 'request_time_ms' => 4120],
+        ['method' => 'POST', 'path' => '/checkout', 'status' => 502, 'cache_status' => 'BYPASS', 'origin_error' => '502', 'origin_latency_ms' => 3001, 'client_ip' => '2001:db8:abcd:12::77', 'ip_version' => '6', 'country' => 'US', 'request_time_ms' => 3010],
+        ['path' => '/wp-login.php', 'status' => 403, 'cache_status' => '', 'security_action' => 'block', 'security_reason' => 'custom_rule_block', 'security_rule' => 'r1', 'country' => 'FR', 'client_ip' => '198.51.100.9', 'asn' => 0, 'user_agent' => 'sqlmap/1.7.2#stable (https://sqlmap.org)'],
+        ['hostname' => 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example', 'path' => '/assets/app.css', 'status' => 200, 'country' => 'ZZ'],
+        ['path' => '/stream', 'status' => 0, 'cache_status' => '', 'origin_error' => 'timeout', 'server_protocol' => '', 'request_time_ms' => 0],
+        ['path' => '/old-page', 'status' => 301, 'cache_status' => '', 'request_rule' => 'redirect:3'],
+    ];
+    $rows = [];
+    foreach (range(0, 59) as $index) {
+        $rows[] = [...$base, ...$kinds[$index % 6], 'occurred_at' => gmdate('Y-m-d H:i:s.000', $end - 5 - $index * 20),
+            'event_id' => sprintf('00000000-0000-4000-8000-%012d', $index + 1), 'request_id' => sprintf('4fa1c2d9e0b34a7d%04d', $index + 1)];
+    }
+    // Newest first with rising ids, so the page after a cursor holds the higher ids.
+    $after = str_starts_with((string) $_GET['param_cursor_id'], 'ffffffff') ? '' : (string) $_GET['param_cursor_id'];
+    $rows = array_values(array_filter($rows, fn (array $row): bool => $row['status'] >= $minimum && $row['event_id'] > $after));
+    if (! str_contains($sql, 'edge_id, cell, pop, region')) {
+        $rows = array_map(fn (array $row): array => array_diff_key($row, array_flip(['edge_id', 'cell', 'pop', 'region'])), $rows);
+    }
+    foreach (array_slice($rows, 0, (int) $_GET['param_limit']) as $row) {
+        echo json_encode($row, JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
 // Response time: one overall row, or a few awkward groups (a very long hostname and path, punycode, a group with no origin time).
 if (str_contains($sql, 'AS total_quantiles')) {
     $timing = fn (int $total, array $totalQuantiles, int $origin, array $originQuantiles): array => ['total_requests' => (string) $total, 'total_quantiles' => $totalQuantiles, 'origin_requests' => (string) $origin, 'origin_quantiles' => $originQuantiles];
