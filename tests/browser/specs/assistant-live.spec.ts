@@ -30,7 +30,8 @@ test('administrator receives different replies for status, priority, diagnosis a
     await page.goto('/admin/assistant');
 
     await test.step('Cancel the seeded reply before starting a new conversation', async () => {
-        await page.getByRole('button', { name: /^General/ }).click();
+        await page.getByTestId('assistant-history-button').click();
+        await page.getByRole('button', { name: /General · / }).click();
         await page.getByRole('button', { name: 'Cancel reply' }).click();
         await expect(page.getByText('Reply cancelled')).toBeVisible();
         await page.getByRole('button', { name: 'New conversation' }).click();

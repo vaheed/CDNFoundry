@@ -1,44 +1,42 @@
 <x-filament-panels::page>
     <div class="cdn-assistant" @if (in_array($purge?->status, ['pending', 'running'], true) || in_array($ruleOperation?->status, ['pending', 'running'], true)) wire:poll.3s.visible @endif>
-        <section class="cdn-panel cdn-assistant-history" aria-label="{{ __('Conversations') }}">
-            <div class="cdn-panel-head">
-                <h2 class="cdn-panel-title">{{ __('Conversations') }}</h2>
-            </div>
-            <div class="cdn-assistant-body">
-                <x-filament::button color="gray" icon="phosphor-plus" class="w-full" wire:click="newConversation" data-testid="assistant-new-conversation">
-                    {{ __('New conversation') }}
-                </x-filament::button>
-                <ul class="cdn-assistant-conversations">
-                    @foreach ($conversations as $conversation)
-                        <li wire:key="conversation-{{ $conversation->id }}">
-                            <button
-                                type="button"
-                                class="cdn-assistant-conversation"
-                                @if ($this->conversationId === $conversation->id) aria-current="true" @endif
-                                wire:click="selectConversation('{{ $conversation->id }}')"
-                                data-testid="assistant-conversation-row"
-                            >
-                                <span class="cdn-assistant-conversation-title" title="{{ $conversation->domain?->name ?? __('General') }}">{{ $conversation->domain?->name ?? __('General') }}</span>
-                                <time class="cdn-assistant-conversation-time" datetime="{{ $conversation->updated_at?->toIso8601String() }}" title="{{ $conversation->updated_at?->translatedFormat('M j, H:i') }}">
-                                    {{ $conversation->updated_at?->diffForHumans() }}
-                                </time>
-                            </button>
-                        </li>
-                    @endforeach
-                </ul>
-            </div>
-        </section>
-
         <section class="cdn-panel cdn-assistant-chat" aria-label="{{ __('Conversation') }}">
             <div class="cdn-panel-head">
                 <h2 class="cdn-panel-title">{{ $domain?->name ?? __('General conversation') }}</h2>
-                @if ($this->conversationId !== null)
-                    <div class="cdn-panel-actions">
+                <div class="cdn-panel-actions">
+                    @if ($conversations !== [])
+                        <x-filament::dropdown placement="bottom-end" teleport width="sm" max-height="20rem">
+                            <x-slot name="trigger">
+                                <x-filament::button color="gray" size="xs" icon="phosphor-clock-counter-clockwise" data-testid="assistant-history-button">
+                                    {{ __('History') }}
+                                </x-filament::button>
+                            </x-slot>
+                            <x-filament::dropdown.list>
+                                @foreach ($conversations as $conversation)
+                                    <x-filament::dropdown.list.item
+                                        wire:key="conversation-{{ $conversation->id }}"
+                                        wire:click="selectConversation('{{ $conversation->id }}')"
+                                        :icon="$this->conversationId === $conversation->id ? 'phosphor-check' : null"
+                                        data-testid="assistant-conversation-row"
+                                    >
+                                        <span class="cdn-assistant-conversation-text">
+                                            <span class="cdn-assistant-conversation-title">{{ \Illuminate\Support\Str::limit($conversation->firstTurn?->question ?? __('New conversation'), 60) }}</span>
+                                            <span class="cdn-assistant-conversation-time" title="{{ $conversation->updated_at?->translatedFormat('M j, H:i') }}">{{ $conversation->domain?->name ?? __('General') }} · {{ $conversation->updated_at?->diffForHumans() }}</span>
+                                        </span>
+                                    </x-filament::dropdown.list.item>
+                                @endforeach
+                            </x-filament::dropdown.list>
+                        </x-filament::dropdown>
+                    @endif
+                    <x-filament::button color="gray" size="xs" icon="phosphor-plus" wire:click="newConversation" data-testid="assistant-new-conversation">
+                        {{ __('New conversation') }}
+                    </x-filament::button>
+                    @if ($this->conversationId !== null)
                         <x-filament::button color="danger" outlined size="xs" icon="phosphor-trash" wire:click="deleteConversation" wire:confirm="{{ __('Delete this conversation and all its replies?') }}" data-testid="assistant-delete-conversation">
                             {{ __('Delete conversation') }}
                         </x-filament::button>
-                    </div>
-                @endif
+                    @endif
+                </div>
             </div>
 
             @if ($context !== null && $context['advisories'] !== [])
@@ -79,10 +77,41 @@
                                         <x-filament::icon icon="phosphor-sparkle" class="size-4" aria-hidden="true" />
                                         {{ __('Assistant') }}
                                     </p>
-                                    @if ($turn->status === 'succeeded')
+                                    @if ($turn->status === 'succeeded' && $this->revealTurnId === $turn->id)
+                                        {{-- The reply is already validated. It is shown a few characters at a time, once, and wire:ignore keeps the later renders from restarting it. --}}
+                                        <div
+                                            wire:key="reply-reveal-{{ $turn->id }}"
+                                            wire:ignore
+                                            dir="auto"
+                                            class="fi-prose max-w-none"
+                                            x-data
+                                            x-init="
+                                                if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                                                const nodes = [];
+                                                const walker = document.createTreeWalker($el, NodeFilter.SHOW_TEXT);
+                                                while (walker.nextNode()) nodes.push(walker.currentNode);
+                                                const full = nodes.map(node => node.textContent);
+                                                nodes.forEach(node => { node.textContent = ''; });
+                                                $el.setAttribute('aria-busy', 'true');
+                                                let node = 0, offset = 0;
+                                                const step = () => {
+                                                    let budget = 5;
+                                                    while (budget > 0 && node < nodes.length) {
+                                                        const take = Math.min(budget, full[node].length - offset);
+                                                        nodes[node].textContent = full[node].slice(0, offset + take);
+                                                        offset += take; budget -= take;
+                                                        if (offset >= full[node].length) { node++; offset = 0; }
+                                                    }
+                                                    $dispatch('assistant-scroll-to-latest');
+                                                    if (node < nodes.length) requestAnimationFrame(step); else $el.removeAttribute('aria-busy');
+                                                };
+                                                step();
+                                            "
+                                        >{{ \App\Support\AssistantReplyMarkup::render((string) $turn->answer) }}</div>
+                                    @elseif ($turn->status === 'succeeded')
                                         <div dir="auto" class="fi-prose max-w-none" wire:stream="assistant-reply-{{ $turn->id }}">{{ \App\Support\AssistantReplyMarkup::render((string) $turn->answer) }}</div>
                                     @elseif (in_array($turn->status, ['pending', 'running'], true))
-                                        <div dir="auto" class="fi-prose max-w-none" wire:poll.3s.visible="streamReply('{{ $turn->id }}')" wire:stream="assistant-reply-{{ $turn->id }}">{{ $turn->status === 'pending' ? __('Reply queued') : __('Preparing reply') }}</div>
+                                        <div wire:key="reply-pending-{{ $turn->id }}" dir="auto" class="fi-prose max-w-none" wire:poll.3s.visible="streamReply('{{ $turn->id }}', true)" wire:stream="assistant-reply-{{ $turn->id }}">{{ $turn->status === 'pending' ? __('Reply queued') : __('Preparing reply') }}</div>
                                         <div>
                                             <x-filament::button color="gray" outlined size="sm" wire:click="cancelReply('{{ $turn->id }}')">
                                                 {{ __('Cancel reply') }}
