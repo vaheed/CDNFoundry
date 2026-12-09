@@ -759,6 +759,29 @@ class FilamentWorkflowTest extends TestCase
             ->assertSee('cells-ui-edge replica 1: cell-02 (deploying)');
     }
 
+    public function test_domain_user_does_not_see_pool_cell_or_edge_names_or_the_raw_placement_error(): void
+    {
+        $user = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'hidden-cells.example.test', 'display_name' => 'Hidden cells', 'revision' => 4, 'nameservers_verified_at' => now()]);
+        $source = EdgePool::query()->where('kind', 'shared')->firstOrFail();
+        $edge = Edge::query()->create(['name' => 'hidden-cells-edge', 'country_code' => 'IR', 'continent_code' => 'AS']);
+        $cell = $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $source->id, 'status' => 'assigned']);
+        DomainEdgePlacement::query()->create(['domain_id' => $domain->id, 'active_pool_id' => $source->id, 'desired_revision' => 4, 'state' => 'failed', 'last_error' => 'cell-01 on hidden-cells-edge rejected the bundle']);
+        DomainEdgeCell::query()->create(['domain_id' => $domain->id, 'edge_id' => $edge->id, 'replica' => 1, 'active_cell_id' => $cell->id, 'desired_revision' => 4, 'state' => 'active']);
+        $domain->users()->attach($user);
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $this->actingAs($user);
+
+        Livewire::test(ViewDomain::class, ['record' => $domain->id])
+            ->assertDontSee('hidden-cells-edge')
+            ->assertDontSee('rejected the bundle')
+            ->assertDontSee($source->name)
+            ->assertSee('has not reached every edge yet');
+        Livewire::test(\App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention::class, ['record' => $domain])
+            ->assertDontSee('rejected the bundle')
+            ->assertSee('has not reached every edge yet');
+    }
+
     public function test_administrator_can_assign_a_free_cell_from_the_edge_screen(): void
     {
         Queue::fake();

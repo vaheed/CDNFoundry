@@ -4,6 +4,7 @@ namespace App\Filament\Domain\Resources\Domains\Widgets;
 
 use App\Enums\DomainLifecycleState;
 use App\Models\DnsRecord;
+use App\Filament\Domain\Resources\Domains\DomainDetailSections;
 use App\Models\Domain;
 use App\Support\OriginHealth;
 use Filament\Widgets\Widget;
@@ -60,7 +61,7 @@ class DomainNeedsAttention extends Widget
         }
         $placementError = $domain->edgePlacement()->value('last_error');
         if (filled($placementError)) {
-            $problems[] = ['text' => 'Edge deployment failed', 'fix' => (string) $placementError];
+            $problems[] = ['text' => 'Edge deployment failed', 'fix' => auth()->user()?->isAdmin() === true ? (string) $placementError : DomainDetailSections::PLACEMENT_FAILURE_FOR_USERS];
         }
         $certificateError = $domain->activeTlsCertificate?->last_error ?? $domain->latestTlsOrder?->last_error;
         if (filled($certificateError)) {

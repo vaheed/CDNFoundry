@@ -53,3 +53,18 @@ test('a failed step is named with what to do next', async ({ page }) => {
     await expectAccessible(page);
     await expect(card).toHaveScreenshot('delivery-status-failed.png');
 });
+
+test('a domain user does not see pool, cell or edge names in the delivery card', async ({ page }) => {
+    await signIn(page, 'app', 'user@browser.test', userPassword);
+    await page.goto('/app/domains');
+    await settle(page);
+    await page.getByText('alpha-browser.example', { exact: true }).first().click();
+    await settle(page);
+    const delivery = page.getByTestId('overview-section-delivery');
+    await expect(delivery).toBeVisible();
+    await expect(delivery).toContainText('Placement');
+    for (const label of ['Pool', 'Cells', 'Target cells', 'DNS target']) {
+        await expect(delivery.getByText(label, { exact: true })).toHaveCount(0);
+    }
+    await expect(delivery).not.toContainText(/cell-0\d|edge-(tehran|frankfurt|with)/);
+});

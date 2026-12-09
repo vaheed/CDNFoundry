@@ -35,6 +35,7 @@ class DomainDetailSections
         'moveEdgePool' => 'phosphor-arrows-left-right',
         'cacheSettings' => 'phosphor-sliders-horizontal',
         'purgeCache' => 'phosphor-broom',
+        'explainCache' => 'phosphor-question',
         'developmentMode' => 'phosphor-code',
         'disableDevelopmentMode' => 'phosphor-code',
         'tlsMode' => 'phosphor-lock',
@@ -123,8 +124,13 @@ class DomainDetailSections
         ]];
     }
 
+    /** Shown to domain users in place of the raw placement error, which names pools, cells and edges. */
+    public const PLACEMENT_FAILURE_FOR_USERS = 'The latest change has not reached every edge yet. It is retried automatically. If this stays, contact your administrator.';
+
     private static function delivery(Domain $domain): array
     {
+        $admin = auth()->user()?->isAdmin() === true;
+        $placementError = $domain->edgePlacement()->value('last_error');
         $placement = $domain->edgePlacement()->with(['activePool', 'targetPool'])->first();
         $pool = $placement?->state === 'draining' ? $placement->targetPool : $placement?->activePool;
         $settings = PlatformDnsSetting::query()->find(1);
@@ -139,14 +145,15 @@ class DomainDetailSections
             self::action('rollbackProxy', 'Roll back', menu: true), self::action('moveEdgePool', 'Move service pool', menu: true),
         ], 'rows' => [
             self::row('Placement', $placement?->state, 'badge', empty: 'Not placed'),
-            self::row('Pool', $placement?->activePool?->name, 'mono'),
-            self::row('Moving to', $placement?->targetPool?->name, 'mono'),
-            self::row('Cells', self::cellAssignments($domain, 'activeCell') ?: null, 'list', collapse: 3),
-            self::row('Target cells', self::cellAssignments($domain, 'targetCell') ?: null, 'list', collapse: 3),
-            self::row('DNS target', $pool !== null && $settings !== null ? EdgeRoutingCompiler::poolHostname($settings, $pool) : null, 'mono', copy: true, empty: 'Waiting for placement'),
+            // Pool, cell and edge names and the raw placement error are platform internals; only administrators see them.
+            self::row('Pool', $admin ? $placement?->activePool?->name : null, 'mono'),
+            self::row('Moving to', $admin ? $placement?->targetPool?->name : null, 'mono'),
+            self::row('Cells', $admin ? (self::cellAssignments($domain, 'activeCell') ?: null) : null, 'list', collapse: 3),
+            self::row('Target cells', $admin ? (self::cellAssignments($domain, 'targetCell') ?: null) : null, 'list', collapse: 3),
+            self::row('DNS target', $admin && $pool !== null && $settings !== null ? EdgeRoutingCompiler::poolHostname($settings, $pool) : null, 'mono', copy: true, empty: $admin ? 'Waiting for placement' : null),
             self::row('Revisions', $revisions ?: null, 'list', collapse: 2),
             self::row('Proxy', self::proxySettings($domain->proxy_settings), 'chips'),
-            self::row('Last failure', $placement?->last_error, 'text'),
+            self::row('Last failure', filled($placementError) ? ($admin ? $placementError : self::PLACEMENT_FAILURE_FOR_USERS) : null, 'text'),
         ]];
     }
 
@@ -174,10 +181,10 @@ class DomainDetailSections
 
     private static function cache(Domain $domain): array
     {
-        $settings = $domain->cache_settings ?? CacheController::defaults();
+        $settings = \App\Support\CachePolicy::normalize($domain->cache_settings);
 
         return ['title' => 'Cache', 'actions' => [
-            self::action('cacheSettings', 'Settings'), self::action('purgeCache', 'Purge'),
+            self::action('cacheSettings', 'Settings'), self::action('explainCache', 'Explain'), self::action('purgeCache', 'Purge'),
             self::action('developmentMode', 'Development mode', state: false), self::action('disableDevelopmentMode', 'Development mode', state: true),
         ], 'rows' => [
             self::row('Policy', [
