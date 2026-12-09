@@ -7,6 +7,8 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-09
+
 ### Added
 
 - A **Request logs** page in both panels: typed filters, an outcome chart that narrows the time window, rows with every
@@ -28,17 +30,46 @@ single source of truth; `make version-check` enforces it.
 - The Security updates page and API list what an update image has to satisfy and the commit or digest of each upstream
   release.
 - Images that compile third-party code carry its license texts, and `NOTICE` lists the components.
+- Request logs can be exported as CSV or NDJSON in a background job, and administrators can turn request logs off from
+  platform settings.
+- Domain analytics: filter by status, country, hostname and path, click a row or chart point to narrow the page, and
+  compare totals with the previous period.
+- Alerts for jumps in server errors and response time.
+- The cache decision for a URL is explained as a labelled prediction, checked against a real cell on shared cases.
+- The domain page shows the latest change and whether it is live on the edges.
+- Origin health signals are explained in the record form, and details are hidden when the health check is off.
+- The assistant keeps its session context, shows history as a dropdown titled by the first question, and reveals
+  finished replies progressively.
+- The Admin sidebar is grouped into four collapsible sections, and the section holding the current page opens.
 
 ### Changed
 
+- The roadmap is reset to an empty, admission-ready template. The closed security and analytics programme moved to
+  `docs/operations/security-and-analytics-programme-record.md`.
 - The domain log API no longer returns edge or DNS cluster names to domain users. Administrators still receive them.
 - A service pool WAF change re-reconciles only that pool's domains, reports success after edges acknowledge it, and is
   refused when a domain would be left without a capable pool.
 - A request is scored a second time only when a log-only rule matched.
+- A new health check defaults to path `/` and a 600 second interval in the record form.
+- Edge refuses zip uploads that expand far beyond their size.
 
 ### Fixed
 
 - Log push of security events delivered every request, not only blocked or flagged ones.
+- A request log export whose job dies is marked failed instead of waiting forever, so the next export can start.
+- The assistant session context keeps its select and status badges inside the card.
+- Pool, cell and edge names and raw placement errors are hidden from domain users.
+- Origin failures are divided by the requests sent to an origin, and the cache admission budget is spent only on objects
+  that will be stored.
+- Memory is bounded for every list that ranks request paths and for the response time path breakdown.
+- Single traffic shares and percentiles are read over the selected range; an idle Grafana panel says why it is empty, a
+  quiet PoP stays visible to Prometheus, and log lines show in the Grafana logs explorer templates.
+- Upload scanning keeps scanning while signatures reload, and scan slots are returned when a client abandons an upload.
+- Removing managed WAF from a pool that domains depend on is refused, and update request conflicts use the documented
+  error shape.
+- Stored codes show as words in an opened request, and the retention, assistant and token help text is corrected.
+- Layout fixes on a phone (diagnosis numbers, response time card, queue lane names, domain list) and on the sidebar
+  chevron and live logs label.
 
 ## [2.4.1] - 2026-12-08
 
