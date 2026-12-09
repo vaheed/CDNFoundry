@@ -513,11 +513,24 @@ abstract class RequestLogsPage extends Page
                 $detail[$group][$label] = match (true) {
                     $column === 'occurred_at' => app(PlatformSettings::class)->formatTimestamp((string) $value, 'Y-m-d H:i:s.v T'),
                     $column === 'domain_id' && isset($names[(int) $value]) => $value.' ('.$names[(int) $value].')',
-                    default => (string) $value,
+                    default => $this->words($column, (string) $value),
                 };
             }
         }
 
         return ['detail' => $detail, 'empty' => $empty];
+    }
+
+    /** A stored code of a closed list as a person reads it. Reason and rule codes stay as stored, because filters match them. */
+    private function words(string $column, string $value): string
+    {
+        return match ($column) {
+            'country' => $value === 'ZZ' ? 'Unknown' : GeoVocabulary::countryName($value),
+            'continent' => GeoVocabulary::continentOptions()[$value] ?? $value,
+            'ip_version' => "IPv{$value}",
+            'security_action', 'waf_action' => LogFilters::fields('requests', false)[$column]['options'][$value] ?? $value,
+            'event_type', 'waf_profile', 'waf_body_limit', 'origin_role', 'upload_verdict' => str($value)->replace('_', ' ')->ucfirst()->toString(),
+            default => $value,
+        };
     }
 }

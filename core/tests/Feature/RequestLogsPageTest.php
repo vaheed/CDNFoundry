@@ -37,6 +37,8 @@ class RequestLogsPageTest extends TestCase
         $page = Livewire::actingAs($user)->test(DomainRequestLogs::class)
             ->assertSee('/page-1')->assertSee('203.0.113.0/24')->assertDontSee('203.0.113.77')
             ->assertSee('Served from cache')->assertSee('No value recorded')->assertSee('Newer')
+            // The opened row reads in words, not stored codes.
+            ->assertSee('Germany')->assertSee('Allowed')->assertDontSee('<span>allow</span>', false)
             ->assertDontSee('edge-secret-1')->assertDontSee('cell-secret');
         Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'domain_id IN {domain_ids:Array(UInt64)}') && $this->parametersOf($request)['param_domain_ids'] === "[{$domain->id}]");
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->body(), 'edge_id') || str_contains($request->body(), 'region'));
