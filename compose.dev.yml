@@ -213,7 +213,7 @@ services:
     logging: *bounded-logging
     <<: *core
     command: [php, artisan, horizon]
-    networks: [control, dns]
+    networks: [control, dns, telemetry]
     healthcheck:
       test: [CMD-SHELL, "php artisan horizon:status | grep -q running"]
       interval: 30s
