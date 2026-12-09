@@ -18,8 +18,6 @@ platform's own health over time, use [Grafana](../grafana.md).
 
 <Screenshot name="admin-telemetry" alt="The Traffic analytics page in the admin panel with the range and filters, the summary, and the traffic, DNS, compression, and usage sections." caption="Traffic analytics: the platform-wide view of the charts a domain user sees for one domain." />
 
-The menu entry is **Traffic analytics**; the page title reads **Telemetry**.
-
 1. Under **Filters**, pick the **Time range** (**1 hour**, **6 hours**,
    **24 hours**, or **7 days**), a **Domain**, an **Edge**, and an **HTTP
    status** family, then choose **Apply filters**. Each Overview KPI opens this
