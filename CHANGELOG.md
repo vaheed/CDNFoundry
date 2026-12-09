@@ -42,6 +42,11 @@ single source of truth; `make version-check` enforces it.
   finished replies progressively.
 - The Admin sidebar is grouped into four collapsible sections, and the section holding the current page opens.
 
+### Removed
+
+- The assistant no longer offers the full cache purge and monitoring rule previews. It only answers questions; changes are
+  made on the domain page or through the API.
+
 ### Changed
 
 - The roadmap is reset to an empty, admission-ready template. The closed security and analytics programme moved to
