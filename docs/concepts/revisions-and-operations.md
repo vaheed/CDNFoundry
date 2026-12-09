@@ -35,7 +35,7 @@ shows you which work is pending and which state is the last valid one.
 A long change creates an operation and returns its UUID. Poll
 `GET /api/operations/{operation}` until the status is `succeeded` or `failed`.
 While it runs, the status is `pending` or `running`. In the admin panel, open
-**Operate → Operations**.
+**Operations**.
 
 - Administrators can list all operations, read failures, and retry supported types
   (`POST /api/admin/operations/{operation}/retry`).
