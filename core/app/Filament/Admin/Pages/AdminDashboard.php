@@ -45,9 +45,9 @@ class AdminDashboard extends Dashboard
 
     protected static ?string $title = 'Overview';
 
-    protected static ?string $navigationLabel = 'Overview';
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-squares-four';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Observe';
+    protected static ?string $navigationLabel = 'Overview';
 
     protected Width|string|null $maxContentWidth = Width::Full;
 

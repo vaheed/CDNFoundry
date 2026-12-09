@@ -49,7 +49,7 @@ class NotificationChannels extends Page
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        return self::isAdminPanel() ? 'Governance' : 'Account';
+        return 'Account';
     }
 
     public static function canAccess(): bool

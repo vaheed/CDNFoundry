@@ -37,8 +37,6 @@ class EdgeResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-globe-hemisphere-west';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Infrastructure';
-
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

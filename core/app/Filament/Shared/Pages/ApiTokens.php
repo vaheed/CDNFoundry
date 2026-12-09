@@ -6,7 +6,6 @@ use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Support\Impersonation;
-use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
@@ -41,7 +40,7 @@ class ApiTokens extends Page
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        return Filament::getCurrentPanel()?->getId() === 'admin' ? 'Governance' : 'Account';
+        return 'Account';
     }
 
     public function getTokensProperty(): Collection

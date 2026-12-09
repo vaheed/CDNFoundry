@@ -17,10 +17,6 @@ class PlatformSettings extends Page
 
     protected static ?string $navigationLabel = 'Platform settings';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Governance';
-
-    protected static ?int $navigationSort = 10;
-
     protected static ?string $title = 'Platform settings';
 
     protected string $view = 'filament.admin.pages.platform-settings';

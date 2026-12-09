@@ -22,10 +22,6 @@ class AssistantSettings extends Page
 {
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-sparkle';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Governance';
-
-    protected static ?int $navigationSort = 11;
-
     protected static ?string $title = 'Assistant settings';
 
     protected string $view = 'filament.admin.pages.assistant-settings';

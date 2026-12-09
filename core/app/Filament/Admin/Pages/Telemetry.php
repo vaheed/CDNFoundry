@@ -50,11 +50,7 @@ class Telemetry extends Page
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-chart-line';
 
-    protected static ?string $navigationLabel = 'Traffic and telemetry';
-
-    protected static string|\UnitEnum|null $navigationGroup = 'Observe';
-
-    protected static ?int $navigationSort = 10;
+    protected static ?string $navigationLabel = 'Traffic analytics';
 
     protected string $view = 'filament.admin.pages.telemetry';
 

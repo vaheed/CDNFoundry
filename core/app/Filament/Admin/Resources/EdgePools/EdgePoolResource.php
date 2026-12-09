@@ -37,8 +37,6 @@ class EdgePoolResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-squares-four';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Infrastructure';
-
     protected static ?string $navigationLabel = 'Service pools';
 
     public static function form(Schema $schema): Schema

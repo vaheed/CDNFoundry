@@ -19,8 +19,6 @@ class UpdateRequestResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-shield-check';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Operate';
-
     protected static ?string $navigationLabel = 'Security updates';
 
     protected static ?string $modelLabel = 'update request';
