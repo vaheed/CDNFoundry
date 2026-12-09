@@ -31,7 +31,7 @@ test('administrator receives different replies for status, priority, diagnosis a
 
     await test.step('Cancel the seeded reply before starting a new conversation', async () => {
         await page.getByTestId('assistant-history-button').click();
-        await page.getByRole('button', { name: /General · / }).click();
+        await page.getByRole('menuitem', { name: /General · / }).click();
         await page.getByRole('button', { name: 'Cancel reply' }).click();
         await expect(page.getByText('Reply cancelled')).toBeVisible();
         await page.getByRole('button', { name: 'New conversation' }).click();
@@ -65,7 +65,7 @@ test('domain user receives scoped replies for domain health and traffic', async 
     test.setTimeout(100_000);
     await signIn(page, 'app', 'user@browser.test', userPassword);
     await page.goto('/app/assistant');
-    await page.getByRole('button', { name: /alpha-browser.example/ }).click();
+    await page.getByRole('menuitem', { name: /alpha-browser.example/ }).click();
     await page.getByRole('button', { name: 'Cancel reply' }).click();
     await expect(page.getByText('Reply cancelled')).toBeVisible();
     await page.getByRole('button', { name: 'Change domain' }).click();
