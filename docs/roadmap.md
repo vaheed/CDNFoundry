@@ -294,7 +294,11 @@ the overall `live` state is covered by the feature tests, not by that run.
 Done on 9 December 2026: **Explain cache decision** on the domain page and `GET /api/domains/{domain}/cache/explain`. The
 key comes from the same `CacheKey` as purge; the admission rules are a PHP port of the runtime's, so the result is
 labelled a prediction. `CacheDecisionExplanationTest` and the browser spec `cache-explanation.spec.ts` pass. The
-prediction has not been compared with a live cell's answers; that comparison is the remaining check on this item.
+prediction was compared with a live cell on 9 December 2026: `tests/e2e/cache_decision_parity.py` runs 17 requests
+and 2 key pairs from `core/tests/Fixtures/cache_decision_cases.json` on a real cell, and `CacheDecisionExplanationTest`
+checks the prediction against the same file, so both must give the recorded outcome. All matched. The cases cover method,
+cookies, Authorization and Range, origin headers, status TTLs, cache rules and the query policy; development mode and
+lifetimes in seconds are covered by the feature tests only.
 
 ## Analytics and observability
 
