@@ -280,7 +280,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `analytics-security.spec.ts` | 4 |
 | `application-protection.spec.ts` | 5 |
 | `cache-rules.spec.ts` | 2 |
-| `crawl.spec.ts` | 0 |
+| `zz-crawl.spec.ts` | 0 |
 | `credential-check.spec.ts` | 2 |
 | `detections.spec.ts` | 2 |
 | `docs-domain-features.spec.ts` | 1 |

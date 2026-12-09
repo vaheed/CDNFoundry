@@ -1,3 +1,5 @@
+// Named to run last. It clicks every action that runs at once, such as Reconcile, which changes the seeded domains and
+// would break the specs that expect the seeded state.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { adminPassword, settle, signIn, userPassword } from './helpers';
 
