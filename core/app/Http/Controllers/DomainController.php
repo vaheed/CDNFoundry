@@ -12,6 +12,7 @@ use App\Models\DnsDeployment;
 use App\Models\Domain;
 use App\Models\EdgeArtifact;
 use App\Models\Operation;
+use App\Support\DomainDeliveryStatus;
 use App\Support\PlatformSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,13 @@ class DomainController extends Controller
         Gate::authorize('view', $domain);
 
         return DomainResource::make($domain);
+    }
+
+    public function deliveryStatus(Request $request, Domain $domain): JsonResponse
+    {
+        Gate::authorize('view', $domain);
+
+        return response()->json(['data' => DomainDeliveryStatus::for($domain, $request->user()->isAdmin())]);
     }
 
     public function update(Request $request, Domain $domain): DomainResource

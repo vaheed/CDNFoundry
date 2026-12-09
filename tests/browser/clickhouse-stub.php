@@ -18,6 +18,140 @@ if (getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' && isset($_GET['param_domai
     }
 }
 
+// Request logs: outcomes over the window and sixty awkward events (long path, punycode, IPv6, no response, a block). The
+// status filter is honored, and a path filter of "outage-drill" answers like a failing store.
+if (str_contains($sql, 'AS cache_requests') || str_contains($sql, 'waf_engine, upload_verdict, upload_reason, upload_engine, tls_error, snapshot_sequence')) {
+    if (in_array('outage-drill', $_GET, true)) {
+        http_response_code(500);
+        echo 'Code: 241. DB::Exception';
+
+        return;
+    }
+    $utc = fn (string $value): int => (new DateTimeImmutable($value, new DateTimeZone('UTC')))->getTimestamp();
+    $minimum = str_contains($sql, 'status >= {lf0:UInt64}') ? (int) $_GET['param_lf0'] : 0;
+    if (str_contains($sql, 'AS cache_requests')) {
+        $step = (int) $_GET['param_step'];
+        $first = intdiv($utc($_GET['param_from']), $step) * $step;
+        foreach (range(0, 29) as $index) {
+            if ($index % 11 === 7) {
+                continue;
+            }
+            echo json_encode(['bucket' => $first + $index * $step, 'cache_requests' => $minimum > 0 ? 0 : 40 + ($index * 13) % 55,
+                'origin_requests' => 8 + ($index * 7) % 23, 'blocked_requests' => $index > 17 && $index < 22 ? 60 : $index % 5, 'edge_requests' => $index % 3])."\n";
+        }
+
+        return;
+    }
+    $end = $utc($_GET['param_to']);
+    $base = ['event_type' => 'request', 'domain_id' => 1, 'hostname' => 'alpha-browser.example', 'method' => 'GET', 'path' => '/', 'status' => 200, 'scheme' => 'https',
+        'server_protocol' => 'h2', 'ssl_protocol' => 'TLSv1.3', 'ssl_cipher' => 'TLS_AES_256_GCM_SHA384', 'bytes_in' => 612, 'bytes_out' => 18230, 'bytes_sent' => 18790, 'request_time_ms' => 12,
+        'client_ip' => '203.0.113.77', 'ip_version' => '4', 'country' => 'DE', 'continent' => 'EU', 'asn' => 64500, 'user_agent' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'cache_status' => 'HIT', 'origin_latency_ms' => null, 'security_action' => 'allow', 'waf_profile' => 'balanced', 'waf_action' => 'pass', 'waf_rule_id' => 0, 'compression_encoding' => 'br', 'compression_ratio' => 3.4,
+        'edge_id' => 'edge-without-a-registration', 'cell' => 'cell-01', 'pop' => 'ams', 'region' => 'europe'];
+    $kinds = [
+        ['path' => '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst', 'cache_status' => 'MISS', 'origin_latency_ms' => 231, 'request_time_ms' => 4120],
+        ['method' => 'POST', 'path' => '/checkout', 'status' => 502, 'cache_status' => 'BYPASS', 'origin_error' => '502', 'origin_latency_ms' => 3001, 'client_ip' => '2001:db8:abcd:12::77', 'ip_version' => '6', 'country' => 'US', 'request_time_ms' => 3010],
+        ['path' => '/wp-login.php', 'status' => 403, 'cache_status' => '', 'security_action' => 'block', 'security_reason' => 'custom_rule_block', 'security_rule' => 'r1', 'country' => 'FR', 'client_ip' => '198.51.100.9', 'asn' => 0, 'user_agent' => 'sqlmap/1.7.2#stable (https://sqlmap.org)'],
+        ['hostname' => 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example', 'path' => '/assets/app.css', 'status' => 200, 'country' => 'ZZ'],
+        ['path' => '/stream', 'status' => 0, 'cache_status' => '', 'origin_error' => 'timeout', 'server_protocol' => '', 'request_time_ms' => 0],
+        ['path' => '/old-page', 'status' => 301, 'cache_status' => '', 'request_rule' => 'redirect:3'],
+    ];
+    $rows = [];
+    foreach (range(0, 59) as $index) {
+        $rows[] = [...$base, ...$kinds[$index % 6], 'occurred_at' => gmdate('Y-m-d H:i:s.000', $end - 5 - $index * 20),
+            'event_id' => sprintf('00000000-0000-4000-8000-%012d', $index + 1), 'request_id' => sprintf('4fa1c2d9e0b34a7d%04d', $index + 1)];
+    }
+    // Newest first with rising ids, so the page after a cursor holds the higher ids.
+    $after = str_starts_with((string) $_GET['param_cursor_id'], 'ffffffff') ? '' : (string) $_GET['param_cursor_id'];
+    $rows = array_values(array_filter($rows, fn (array $row): bool => $row['status'] >= $minimum && $row['event_id'] > $after));
+    if (! str_contains($sql, 'edge_id, cell, pop, region')) {
+        $rows = array_map(fn (array $row): array => array_diff_key($row, array_flip(['edge_id', 'cell', 'pop', 'region'])), $rows);
+    }
+    foreach (array_slice($rows, 0, (int) $_GET['param_limit']) as $row) {
+        echo json_encode($row, JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
+// Response time: one overall row, or a few awkward groups (a very long hostname and path, punycode, a group with no origin time).
+if (str_contains($sql, 'AS total_quantiles')) {
+    $timing = fn (int $total, array $totalQuantiles, int $origin, array $originQuantiles): array => ['total_requests' => (string) $total, 'total_quantiles' => $totalQuantiles, 'origin_requests' => (string) $origin, 'origin_quantiles' => $originQuantiles];
+    $groups = match (true) {
+        str_contains($sql, 'GROUP BY hostname, path') => [['hostname' => 'alpha-browser.example', 'path' => '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst']],
+        str_contains($sql, 'GROUP BY hostname') => [['hostname' => 'alpha-browser.example'], ['hostname' => 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example']],
+        str_contains($sql, 'GROUP BY country') => [['country' => 'DE'], ['country' => 'ZZ']],
+        str_contains($sql, 'GROUP BY edge_id') => [['edge_id' => 'edge-without-a-registration']],
+        default => [[]],
+    };
+    // Like the real query, a breakdown ranked by origin time lists no group without one.
+    if (str_contains($sql, 'HAVING origin_requests > 0')) {
+        $groups = array_slice($groups, 0, 1);
+    }
+    foreach ($groups as $index => $group) {
+        echo json_encode($group + ($index === 0
+            ? $timing(1284903, [38, 412, 2210], 98211, [91, 640, 3105])
+            : $timing(312, [4, 9, 31], 0, [null, null, null])), JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
+// Cache and origin diagnosis: awkward rows (a very long hostname and path, punycode, failover attempts, no cache lookup).
+$longHost = 'a-very-long-subdomain-label-for-layout-checks.xn--bcher-kva.alpha-browser.example';
+$longPath = '/downloads/releases/2026/an-exceptionally-long-file-name-that-keeps-going-past-the-column-width.tar.zst';
+$diagnosis = match (true) {
+    str_contains($sql, 'AS failures') => [['hostname' => 'alpha-browser.example', 'failures' => '1284', 'origin_error' => '504'], ['hostname' => $longHost, 'failures' => '12', 'origin_error' => '']],
+    str_contains($sql, 'GROUP BY origin_error') => [['origin_error' => '504', 'requests' => '1100'], ['origin_error' => '502, 200', 'requests' => '184']],
+    str_contains($sql, 'AS average_ms') => [['hostname' => $longHost, 'average_ms' => 3105, 'samples' => '12'], ['hostname' => 'alpha-browser.example', 'average_ms' => 91, 'samples' => '98211']],
+    str_contains($sql, 'GROUP BY hostname, path, status') => [['hostname' => 'alpha-browser.example', 'path' => $longPath, 'status' => 504, 'requests' => '640']],
+    str_contains($sql, 'GROUP BY hostname, path, cache_status') => [['hostname' => 'alpha-browser.example', 'path' => $longPath, 'cache_status' => 'MISS', 'requests' => '5120'], ['hostname' => $longHost, 'path' => '/', 'cache_status' => 'BYPASS', 'requests' => '88']],
+    str_contains($sql, "IN ('MISS', 'BYPASS', 'EXPIRED') AND interval_start") || (str_contains($sql, 'GROUP BY hostname ORDER BY') && str_contains($sql, "IN ('MISS', 'BYPASS', 'EXPIRED')")) => [['hostname' => 'alpha-browser.example', 'requests' => '98211'], ['hostname' => $longHost, 'requests' => '312']],
+    str_contains($sql, 'GROUP BY cache_status ORDER BY sum(requests) DESC LIMIT 15') => [['cache_status' => 'HIT', 'requests' => '1186692', 'bytes_out' => '48318382080'], ['cache_status' => 'MISS', 'requests' => '98211', 'bytes_out' => '2147483648'], ['cache_status' => '', 'requests' => '725', 'bytes_out' => '104857']],
+    default => null,
+};
+if ($diagnosis !== null) {
+    foreach ($diagnosis as $row) {
+        echo json_encode($row, JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    return;
+}
+
+if (str_contains($sql, 'AS dns_queries')) {
+    echo json_encode(['dns_queries' => 77])."\n";
+
+    return;
+}
+// Click to filter: the hourly rollup answers only while a hostname filter is set, so every other screen keeps its
+// unavailable state. The status filter changes the numbers, so a click is visible in them.
+if (($_GET['param_dim_hostname'] ?? '') === 'alpha-browser.example' && str_contains($sql, 'FROM cdnf.edge_hourly')) {
+    $status = isset($_GET['param_dim_status']) ? (int) $_GET['param_dim_status'] : null;
+    $factor = $status === null ? 1.0 : ($status === 404 ? 0.03 : 0.02);
+    if (str_contains($sql, 'GROUP BY bucket')) {
+        for ($hour = 24; $hour >= 1; $hour--) {
+            echo json_encode(['bucket' => gmdate('Y-m-d H:00:00', time() - $hour * 3600), 'requests' => (int) (round(400 + 120 * sin($hour / 3)) * $factor), 'bytes_in' => 1000, 'bytes_out' => 900000,
+                'cache_hits' => (int) (300 * $factor), 'cache_misses' => 40, 'cache_bypass' => 0, 'cache_stale' => 0, 'cache_bytes_out' => 600000,
+                'requests_4xx' => (int) (30 * $factor), 'requests_5xx' => (int) (6 * $factor), 'origin_errors' => 1, 'origin_latency_sum_ms' => 0, 'origin_latency_samples' => 0])."\n";
+        }
+
+        return;
+    }
+    if (str_contains($sql, 'GROUP BY status')) {
+        foreach ([200 => 4000, 404 => 120, 502 => 80] as $code => $requests) {
+            if ($status === null || $status === $code) {
+                echo json_encode(['status' => $code, 'requests' => $requests])."\n";
+            }
+        }
+
+        return;
+    }
+    if (str_contains($sql, 'AS tls_failures')) {
+        echo json_encode(['requests' => (int) (4200 * $factor), 'bytes_in' => 1000000, 'bytes_out' => 900000000, 'cache_hits' => (int) (3000 * $factor), 'origin_errors' => 3, 'tls_failures' => 0, 'security_blocks' => 0])."\n";
+
+        return;
+    }
+}
 if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
     echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
 

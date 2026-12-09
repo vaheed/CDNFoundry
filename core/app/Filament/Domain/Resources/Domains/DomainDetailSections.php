@@ -3,14 +3,16 @@
 namespace App\Filament\Domain\Resources\Domains;
 
 use App\Enums\DomainLifecycleState;
-use App\Http\Controllers\CacheController;
 use App\Models\Domain;
 use App\Models\EdgeRevision;
 use App\Models\Operation;
 use App\Models\PlatformDnsSetting;
+use App\Support\CachePolicy;
+use App\Support\DomainDeliveryStatus;
 use App\Support\EdgeRoutingCompiler;
 use App\Support\IncidentProfile;
 use App\Support\PlatformSettings;
+use App\Support\SafeUploadData;
 use App\Support\SecurityAlertData;
 use App\Support\SecurityConfig;
 
@@ -33,6 +35,7 @@ class DomainDetailSections
         'moveEdgePool' => 'phosphor-arrows-left-right',
         'cacheSettings' => 'phosphor-sliders-horizontal',
         'purgeCache' => 'phosphor-broom',
+        'explainCache' => 'phosphor-question',
         'developmentMode' => 'phosphor-code',
         'disableDevelopmentMode' => 'phosphor-code',
         'tlsMode' => 'phosphor-lock',
@@ -62,9 +65,43 @@ class DomainDetailSections
         }
 
         return [
-            'left' => array_map($visible, [self::delegation($domain), self::dns($domain), self::delivery($domain)]),
+            'left' => array_map($visible, [self::latestChange($domain), self::delegation($domain), self::dns($domain), self::delivery($domain)]),
             'right' => array_map($visible, [self::protection($domain), self::tls($domain), self::cache($domain)]),
         ];
+    }
+
+    /** Whether the latest change is live, step by step. Raw errors already shown by another card are not repeated here. */
+    private static function latestChange(Domain $domain): array
+    {
+        $status = DomainDeliveryStatus::for($domain, auth()->user()?->isAdmin() === true);
+        $tone = fn (string $state): string => match ($state) {
+            'live', 'active' => 'success',
+            'failed' => 'danger',
+            'disabled', 'deprovisioning' => 'neutral',
+            default => 'warning',
+        };
+        $step = fn (string $label, string $name, ?string $progress = null): array => $status[$name]['state'] === 'not_required'
+            ? self::row($label, null, 'text')
+            : self::row($label, $status[$name]['state'] === 'live' ? null : $progress, 'text', badge: $status[$name]['state'], tone: $tone($status[$name]['state']));
+        $dns = $status['dns'];
+        $edge = $status['edge'];
+        $error = match ($status['failing_step']) {
+            'edge' => filled($domain->edgePlacement()->value('last_error')) ? null : ($edge['error'] ?? null),
+            'dns' => collect($dns['errors'] ?? [])->firstWhere('cluster', null)['message'] ?? null,
+            default => null,
+        };
+
+        return ['title' => 'Latest change', 'rows' => [
+            self::row('Status', $status['state'], 'badge', tone: $tone($status['state'])),
+            self::row('Revision', ['Desired #'.$status['desired_revision'], 'Applied '.($status['applied_revision'] === null ? 'none' : '#'.$status['applied_revision'])], 'chips'),
+            $step('DNS', 'dns', $dns['targets'] ? "{$dns['current_targets']} of {$dns['targets']} DNS targets updated" : null),
+            $step('Edges', 'edge', $edge['edges'] ? ($edge['edges'] - $edge['pending_edges'])." of {$edge['edges']} edges updated" : null),
+            $step('Certificate', 'certificate', ($status['certificate']['reason'] ?? null) === null ? null : ucfirst(str_replace('_', ' ', $status['certificate']['reason']))),
+            self::row('Failing step', ['dns' => 'DNS', 'edge' => 'Edges', 'certificate' => 'Certificate'][$status['failing_step']] ?? null, 'text'),
+            self::row('Waiting for', collect($edge['waiting'] ?? [])->map(fn (array $row): string => $row['name'].($row['rejected'] ? ' (rejected)' : ($row['reporting'] ? '' : ' (not reporting)')))->all() ?: null, 'list', collapse: 3),
+            self::row('Error', $error, 'text'),
+            self::row('Next step', $status['next_action']['message'] ?? null, 'text'),
+        ]];
     }
 
     private static function delegation(Domain $domain): array
@@ -87,8 +124,13 @@ class DomainDetailSections
         ]];
     }
 
+    /** Shown to domain users in place of the raw placement error, which names pools, cells and edges. */
+    public const PLACEMENT_FAILURE_FOR_USERS = 'The latest change has not reached every edge yet. It is retried automatically. If this stays, contact your administrator.';
+
     private static function delivery(Domain $domain): array
     {
+        $admin = auth()->user()?->isAdmin() === true;
+        $placementError = $domain->edgePlacement()->value('last_error');
         $placement = $domain->edgePlacement()->with(['activePool', 'targetPool'])->first();
         $pool = $placement?->state === 'draining' ? $placement->targetPool : $placement?->activePool;
         $settings = PlatformDnsSetting::query()->find(1);
@@ -103,14 +145,15 @@ class DomainDetailSections
             self::action('rollbackProxy', 'Roll back', menu: true), self::action('moveEdgePool', 'Move service pool', menu: true),
         ], 'rows' => [
             self::row('Placement', $placement?->state, 'badge', empty: 'Not placed'),
-            self::row('Pool', $placement?->activePool?->name, 'mono'),
-            self::row('Moving to', $placement?->targetPool?->name, 'mono'),
-            self::row('Cells', self::cellAssignments($domain, 'activeCell') ?: null, 'list', collapse: 3),
-            self::row('Target cells', self::cellAssignments($domain, 'targetCell') ?: null, 'list', collapse: 3),
-            self::row('DNS target', $pool !== null && $settings !== null ? EdgeRoutingCompiler::poolHostname($settings, $pool) : null, 'mono', copy: true, empty: 'Waiting for placement'),
+            // Pool, cell and edge names and the raw placement error are platform internals; only administrators see them.
+            self::row('Pool', $admin ? $placement?->activePool?->name : null, 'mono'),
+            self::row('Moving to', $admin ? $placement?->targetPool?->name : null, 'mono'),
+            self::row('Cells', $admin ? (self::cellAssignments($domain, 'activeCell') ?: null) : null, 'list', collapse: 3),
+            self::row('Target cells', $admin ? (self::cellAssignments($domain, 'targetCell') ?: null) : null, 'list', collapse: 3),
+            self::row('DNS target', $admin && $pool !== null && $settings !== null ? EdgeRoutingCompiler::poolHostname($settings, $pool) : null, 'mono', copy: true, empty: $admin ? 'Waiting for placement' : null),
             self::row('Revisions', $revisions ?: null, 'list', collapse: 2),
             self::row('Proxy', self::proxySettings($domain->proxy_settings), 'chips'),
-            self::row('Last failure', $placement?->last_error, 'text'),
+            self::row('Last failure', filled($placementError) ? ($admin ? $placementError : self::PLACEMENT_FAILURE_FOR_USERS) : null, 'text'),
         ]];
     }
 
@@ -138,10 +181,10 @@ class DomainDetailSections
 
     private static function cache(Domain $domain): array
     {
-        $settings = $domain->cache_settings ?? CacheController::defaults();
+        $settings = CachePolicy::normalize($domain->cache_settings);
 
         return ['title' => 'Cache', 'actions' => [
-            self::action('cacheSettings', 'Settings'), self::action('purgeCache', 'Purge'),
+            self::action('cacheSettings', 'Settings'), self::action('explainCache', 'Explain'), self::action('purgeCache', 'Purge'),
             self::action('developmentMode', 'Development mode', state: false), self::action('disableDevelopmentMode', 'Development mode', state: true),
         ], 'rows' => [
             self::row('Policy', [
@@ -208,6 +251,7 @@ class DomainDetailSections
             self::row('Firewall (WAF)', match ($domain->waf_profile) {
                 'off' => 'Off', 'monitor' => 'Observe', 'balanced' => 'Recommended', 'strict' => 'High sensitivity', default => $domain->waf_profile,
             }, 'text', action: self::action('wafProfile', 'Edit')),
+            self::row('Upload scanning', SafeUploadData::enabled($domain) ? (SafeUploadData::forDomain($domain)['mode'] === 'block' ? 'Block' : 'Observe').' on '.$plural(count(SafeUploadData::forDomain($domain)['endpoints']), 'path') : 'Off', 'text', action: self::action('safeUpload', $setUp($domain->safe_upload))),
             self::row('Security alert', $alert === null ? 'Off' : number_format((int) $alert['threshold']).' blocked in '.SecurityAlertData::PERIODS[$alert['period_minutes']], 'text', action: self::action('securityAlert', $setUp($alert))),
             self::row('Credential check', $credential === null ? 'Off' : $plural(count($credential['login_paths']), 'login path'), 'text', action: self::action('credentialCheck', $setUp($credential))),
             self::row('Sensitive data', $sensitive === null ? 'Off' : collect($sensitive['kinds'])->map(fn (string $kind): string => ['card' => 'Cards', 'iban' => 'IBANs', 'private_key' => 'Private keys', 'api_key' => 'API keys'][$kind] ?? $kind)->implode(', '), 'text', action: self::action('sensitiveDataCheck', $setUp($sensitive))),

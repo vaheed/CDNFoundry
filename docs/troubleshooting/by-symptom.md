@@ -88,6 +88,18 @@ Details: [TLS and cache](tls-and-cache.md#https-serves-the-bootstrap-certificate
 **Fix:** correct the origin address or its TLS settings, then test again.
 Details: [Edge and origin](edge-and-origin.md#origin-test-fails).
 
+## An upload is refused
+
+The site answers `403`, `415` or `503` to a file upload on a domain that uses upload scanning.
+
+1. Open the domain's security logs and read the reason: `upload_blocked`, `upload_unsupported` or
+   `upload_scan_unavailable`.
+2. For `503`, check **Upload scanner** on the edge in the Admin panel.
+3. For `415`, check whether the client compresses the request or sends one file in several parts.
+
+**Fix:** switch the domain to Observe while you find out why, or change the path's settings.
+Details: [Upload scanning](../guides/upload-scanning.md#refusals).
+
 ## A change does not show up
 
 For a redirect, rewrite, header, or cache-rule change, also check the domain's
@@ -104,3 +116,34 @@ removed; check with `curl` without following redirects. See
 
 **Fix:** reconcile the smallest affected scope, for one domain rather than all.
 Details: [Revisions and operations](../concepts/revisions-and-operations.md).
+
+## A page, tab, or button is missing
+
+Many screens appear only when their feature is on, so two people can see
+different menus. Check the condition before you suspect a fault:
+
+| Missing | Shown when |
+| --- | --- |
+| **Request logs** in either panel | **Platform settings → Request logs** is on |
+| **Notifications** in the domain panel | Domain-user channels are on under **Platform settings → Notifications** |
+| **Assistant**, or **Ask assistant** on a domain | **Assistant settings** enables the assistant, passes its connection test, and allows your role. It is also hidden while an administrator is logged in as you |
+| **Live operational logs** in the admin panel | A Grafana Explore address is set |
+| **First-run setup** in the admin panel | The install is untouched (one user, no domains, no edges, no recorded change) and setup was never finished or skipped |
+| Every tab except **DNS records** and **History** on a domain | The domain's nameservers are verified |
+| **Log push** tab | Domain-user log push is on, or the domain already has a destination |
+| **Scripts and connections** tab | Client-side security is set up on the domain |
+| **Users** tab | You are an administrator |
+| **Move service pool** or **Quarantine domain** | You are an administrator and the domain has a proxied record |
+
+**Fix:** turn the feature on in the setting named, as an administrator. The
+[Admin handbook](../handbook/admin/index.md#find-your-way-around) and the
+[Domain User handbook](../handbook/domain-user/index.md#find-your-way-around)
+list every screen with its condition.
+
+## A Grafana graph is tinted red
+
+The red band is an annotation, not data: the **Critical alerts** switch shades
+the time a critical alert was firing, and **Emergency mode** shades the time
+emergency mode was on. Open **Now** to see which alert, or turn the switch off
+under the dashboard's variables to read the lines plainly. See
+[Refresh and annotations](../handbook/grafana.md#refresh-and-annotations).

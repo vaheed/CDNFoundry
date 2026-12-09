@@ -38,7 +38,8 @@ class Operation extends Model
      */
     public function scopeUnresolvedFailures(Builder $query): Builder
     {
-        return $query->where('operations.status', 'failed')->whereNull('operations.acknowledged_at')
+        // A log export an account asked for and that failed is that account's to retry, not an operator's to resolve.
+        return $query->where('operations.status', 'failed')->where('operations.type', '!=', 'logs.export')->whereNull('operations.acknowledged_at')
             ->where(fn ($target) => $target->whereNull('operations.input->domain_id')->orWhereExists(fn ($domain) => $domain->selectRaw('1')
                 ->from('domains')->whereColumn('domains.id', 'operations.domain_id')->whereNull('domains.deleted_at')))
             ->whereNotExists(function ($recovered): void {

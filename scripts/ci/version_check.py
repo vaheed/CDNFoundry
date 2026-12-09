@@ -26,6 +26,7 @@ def main() -> int:
         "core/config/release.php": regex("core/config/release.php", r"'version' => '([^']+)'"),
         "edge-agent/main.go": regex("edge-agent/main.go", r'^var version = "([^"]+)"'),
         "edge-gateway/main.go": regex("edge-gateway/main.go", r'^var version = "([^"]+)"'),
+        "docs/reference/api/index.md": regex("docs/reference/api/index.md", r"/CDNFoundry/v(\d+\.\d+\.\d+)/docs/public/openapi\.json"),
     }
     bake = (ROOT / "docker-bake.hcl").read_text()
     if re.search(r'RELEASE_VERSION"\s*{\s*default\s*=\s*"([^"]+)"', bake) is None:

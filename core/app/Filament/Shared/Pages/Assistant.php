@@ -4,17 +4,14 @@ namespace App\Filament\Shared\Pages;
 
 use App\Ai\AssistantContentGuard;
 use App\Ai\AssistantConversations;
-use App\Ai\AssistantDomainChanges;
 use App\Ai\AssistantQuestionIntent;
 use App\Ai\AssistantScope;
-use App\Ai\PlatformAssistant;
+use App\Ai\AssistantSessionContext;
 use App\Enums\AssistantTopic;
 use App\Enums\DomainLifecycleState;
 use App\Models\AssistantConversation;
 use App\Models\AssistantSetting;
-use App\Models\CachePurge;
 use App\Models\Domain;
-use App\Models\Operation;
 use App\Models\User;
 use App\Support\AssistantReplyMarkup;
 use App\Support\Impersonation;
@@ -22,13 +19,12 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use Laravel\Ai\Tools\Request as ToolRequest;
 use Livewire\Attributes\Locked;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class Assistant extends Page
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-sparkle';
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-chat-circle';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Account';
 
@@ -45,21 +41,9 @@ final class Assistant extends Page
     #[Locked]
     public string $requestId;
 
-    /** @var array{token: string, from: int, to: int}|null */
+    /** The reply that just finished in this browser session; its text is revealed progressively once. */
     #[Locked]
-    public ?array $purgePreview = null;
-
-    #[Locked]
-    public ?string $purgeId = null;
-
-    /** @var array{token: string, prefix: string, position: int}|null */
-    #[Locked]
-    public ?array $rulePreview = null;
-
-    #[Locked]
-    public ?string $ruleOperationId = null;
-
-    public string $prefix = '';
+    public ?string $revealTurnId = null;
 
     public string $topic = 'documentation';
 
@@ -173,9 +157,13 @@ final class Assistant extends Page
             if (! in_array($exception->getStatusCode(), [409, 429], true)) {
                 throw $exception;
             }
-            $this->addError('question', $exception->getStatusCode() === 429
-                ? __('The assistant is at capacity. Try again later.')
-                : __('Wait for your current reply or delete a conversation to make room.'));
+            $atLimit = $this->conversationId === null && count($conversations->recent($actor)) >= AssistantConversations::CONVERSATION_LIMIT;
+            $this->addError('question', match (true) {
+                $exception->getStatusCode() === 429 => __('The assistant is at capacity. Try again later.'),
+                $atLimit => __('You have :count conversations. Open History, choose one, and delete it to start another.', ['count' => AssistantConversations::CONVERSATION_LIMIT]),
+                $this->conversationId !== null && $this->conversation($this->conversationId)->turns()->count() >= AssistantConversations::TURN_LIMIT => __('This conversation has reached :count questions. Start a new conversation.', ['count' => AssistantConversations::TURN_LIMIT]),
+                default => __('Wait for your current reply to finish before asking again.'),
+            });
 
             return;
         }
@@ -185,14 +173,13 @@ final class Assistant extends Page
         $this->dispatch('assistant-scroll-to-latest');
     }
 
-    public function useExample(): void
+    public function askSuggestion(int $index, AssistantConversations $conversations): void
     {
-        $topic = AssistantTopic::tryFrom($this->topic);
-        abort_unless($topic !== null && array_key_exists($this->topic, $this->topicChoices()), 403);
+        $suggestions = AssistantTopic::tryFrom($this->topic)?->suggestions() ?? [];
+        abort_unless(array_key_exists($index, $suggestions) && array_key_exists($this->topic, $this->topicChoices()), 403);
 
-        $this->question = $topic->exampleQuestion();
-        $this->resetValidation('question');
-        $this->dispatch('assistant-focus-question');
+        $this->question = $suggestions[$index];
+        $this->send($conversations);
     }
 
     public function editFailedQuestion(string $id): void
@@ -207,7 +194,8 @@ final class Assistant extends Page
         $this->dispatch('assistant-focus-question');
     }
 
-    public function streamReply(string $id): void
+    /** $reveal is true only for the poll of a reply that was still pending, so replies already on screen never replay. */
+    public function streamReply(string $id, bool $reveal = false): void
     {
         abort_if($this->conversationId === null || ! Str::isUuid($id), 404);
         $turn = $this->conversation($this->conversationId)->turns()->findOrFail($id, ['status', 'answer']);
@@ -215,6 +203,7 @@ final class Assistant extends Page
             return;
         }
 
+        $this->revealTurnId = $reveal ? $id : null;
         $this->stream(to: 'assistant-reply-'.$id, content: AssistantReplyMarkup::render($turn->answer)->toHtml(), replace: true);
     }
 
@@ -231,93 +220,16 @@ final class Assistant extends Page
         $this->continueWith($this->domainId);
     }
 
-    public function previewPurge(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null, 404);
-        $this->purgePreview = $changes->previewPurge($this->actor(), $domain);
-        $this->resetValidation('purge');
-    }
-
-    public function dismissPurge(): void
-    {
-        $this->purgePreview = null;
-        $this->resetValidation('purge');
-    }
-
-    public function confirmPurge(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null || $this->purgePreview === null, 404);
-        try {
-            $purge = $changes->confirmPurge($this->actor(), $domain, $this->purgePreview['token'], request()->ip());
-        } catch (HttpExceptionInterface $exception) {
-            if ($exception->getStatusCode() !== 409) {
-                throw $exception;
-            }
-            $this->dismissPurge();
-            $this->addError('purge', __('The domain changed or the preview expired. Preview the purge again.'));
-
-            return;
-        }
-
-        $this->purgeId = $purge->id;
-        $this->dismissPurge();
-    }
-
-    public function previewMonitorRule(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null, 404);
-        $this->rulePreview = null;
-        $this->rulePreview = $changes->previewMonitorRule($this->actor(), $domain, trim($this->prefix));
-        $this->resetValidation('prefix');
-    }
-
-    public function dismissRule(): void
-    {
-        $this->rulePreview = null;
-        $this->resetValidation('prefix');
-    }
-
-    public function confirmMonitorRule(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null || $this->rulePreview === null, 404);
-        try {
-            $operation = $changes->confirmMonitorRule($this->actor(), $domain, $this->rulePreview['token'], request()->ip());
-        } catch (HttpExceptionInterface $exception) {
-            if ($exception->getStatusCode() !== 409) {
-                throw $exception;
-            }
-            $this->dismissRule();
-            $this->addError('prefix', __('The domain changed, the rule limit was reached, or the preview expired.'));
-
-            return;
-        }
-
-        $this->ruleOperationId = $operation->id;
-        $this->reset('prefix');
-        $this->dismissRule();
-    }
-
     protected function getViewData(): array
     {
         $actor = $this->actor();
         $service = app(AssistantConversations::class);
         $history = $this->conversationId === null ? [] : $service->history($actor, $this->conversation($this->conversationId));
         $domain = $this->domain();
-        $purge = $this->purgeId === null || $domain === null ? null : CachePurge::query()
-            ->where('domain_id', $domain->id)->where('requested_by', $actor->id)->find($this->purgeId);
-        $ruleOperation = $this->ruleOperationId === null || $domain === null ? null : Operation::query()
-            ->where('domain_id', $domain->id)->where('type', 'edge.domain_reconcile')->find($this->ruleOperationId);
 
         return [
             'domain' => $domain,
-            'advisories' => $this->advisories($actor, $domain),
-            'canPreviewChanges' => $domain?->isVerified() && $domain->lifecycle_state === DomainLifecycleState::Active,
-            'purge' => $purge,
-            'ruleOperation' => $ruleOperation,
+            'context' => AssistantSessionContext::for($actor, $domain),
             'conversations' => $service->recent($actor),
             'history' => $history,
             'pending' => collect($history)->contains(fn ($turn): bool => in_array($turn->status, ['pending', 'running'], true)),
@@ -326,6 +238,7 @@ final class Assistant extends Page
                 ->when(! $actor->isAdmin(), fn ($query) => $query->whereHas('users', fn ($users) => $users->whereKey($actor->id)))
                 ->orderBy('name')->limit(25)->get(['id', 'name']) : collect(),
             'questionExample' => AssistantTopic::tryFrom($this->topic)?->exampleQuestion(),
+            'suggestions' => AssistantTopic::tryFrom($this->topic)?->suggestions() ?? [],
         ];
     }
 
@@ -335,43 +248,6 @@ final class Assistant extends Page
         abort_unless($actor instanceof User && self::canAccess(), 403);
 
         return $actor;
-    }
-
-    /** @return list<string> */
-    private function advisories(User $actor, ?Domain $domain): array
-    {
-        $topic = $domain === null ? AssistantTopic::Platform : AssistantTopic::Domain;
-        $tool = PlatformAssistant::forPanelUser($actor, $domain)->toolFor($topic);
-        $data = json_decode($tool?->handle(new ToolRequest) ?? '{}', true);
-        if (($data['availability'] ?? null) !== 'available') {
-            return [];
-        }
-
-        if ($topic === AssistantTopic::Platform) {
-            $groups = array_keys(array_filter($data['groups'], fn (string $status): bool => in_array($status, ['degraded', 'outage'], true)));
-
-            $messages = $groups === [] ? [] : [__('Published platform health reports a problem with :groups.', ['groups' => implode(', ', $groups)])];
-            $pressuredCells = $data['operational_details']['counts']['edge_capacity']['pressured_cells'] ?? 0;
-            if ($pressuredCells > 0) {
-                $messages[] = trans_choice('Capacity pressure was reported in :count edge cell.|Capacity pressure was reported in :count edge cells.', $pressuredCells);
-            }
-            $reportPeriod = $data['latest_operations_report']['period'] ?? null;
-            if ($reportPeriod !== null) {
-                $messages[] = __('An operations report is available for :period.', ['period' => $reportPeriod]);
-            }
-
-            return $messages;
-        }
-
-        $messages = [
-            'origin_needs_attention' => __('Recent origin health signals show a problem.'),
-            'active_certificate_expired' => __('The active TLS certificate has expired.'),
-            'active_certificate_expiring' => __('The active TLS certificate is approaching expiry.'),
-            'cache_policy_review' => __('Caching is disabled. Review whether eligible proxied routes could benefit from caching.'),
-            'security_state_active' => __('This domain is outside its normal security state.'),
-        ];
-
-        return array_values(array_intersect_key($messages, array_flip($data['conditions'])));
     }
 
     private function namedDomain(User $actor, ?Domain $selected, string $name): ?Domain
@@ -416,11 +292,8 @@ final class Assistant extends Page
         $this->conversationId = $conversationId;
         $this->topic = $domainId === null ? AssistantTopic::Documentation->value : AssistantTopic::Domain->value;
         $this->requestId = (string) Str::uuid();
-        $this->purgePreview = null;
-        $this->purgeId = null;
-        $this->rulePreview = null;
-        $this->ruleOperationId = null;
-        $this->reset('question', 'prefix');
+        $this->revealTurnId = null;
+        $this->reset('question');
         $this->resetValidation();
     }
 

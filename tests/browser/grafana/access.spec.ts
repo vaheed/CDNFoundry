@@ -35,6 +35,11 @@ test.describe('folder access', () => {
             expect(meta.canSave, `${team} edit rights`).toBe(settings.edit);
             const write = await context.post('/api/dashboards/db', { data: { dashboard: { title: `${team} attempt`, panels: [] }, folderUid: settings.folders[0], overwrite: false } });
             expect(write.ok(), `${team} must ${settings.edit ? '' : 'not '}create dashboards`).toBe(settings.edit);
+            // Remove the probe dashboard, so repeated runs do not leave copies in the team's folder.
+            if (write.ok()) {
+                const { uid } = (await write.json()) as { uid: string };
+                expect((await context.delete(`/api/dashboards/uid/${uid}`)).ok(), `${team} removes its probe dashboard`).toBe(true);
+            }
             await context.dispose();
         });
     }

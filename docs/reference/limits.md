@@ -34,6 +34,7 @@ their documented bounds.
 | Platform rulesets | 10 rulesets, 100 rules per ruleset, 500 listed domains per ruleset |
 | Rule presets | 50 user agents, 50 file extensions, and 48 allowed referer hosts per domain |
 | Managed WAF adjustments | 100 disabled rules and 100 log-only rules per domain, from the pinned ruleset's catalog |
+| Upload scanning | 10 paths per domain; 50 files and 8 MiB per request; 8 concurrent scans per cell, 4 per domain |
 | Security rules | 1,000 per domain, 500 per import, 5 conditions per rule, 100 values per list condition, 20 rate-limit rules (ceiling 50) |
 | Usage export | 10,000 rows |
 | TLS upload | 16 KiB leaf, 64 KiB chain, 16 KiB key. Keys: RSA 2048 to 4096 bits, or EC P-256 or P-384 |
@@ -50,6 +51,8 @@ their documented bounds.
 | `purge` | 1 | 128 MiB | 3 | 120 s |
 | `bulk_maintenance` | 1 | 192 MiB | 2 | 300 s |
 | `assistant` | 1 | 128 MiB | 1 | 45 s |
+
+Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. A service pool policy change waits up to 30 minutes for edge acknowledgements.
 
 Health marks a queue degraded when its depth is above 1,000 or its oldest job is older than 900 seconds.
 

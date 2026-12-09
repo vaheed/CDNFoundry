@@ -15,6 +15,7 @@ Choose a reasonable, reversible approach and keep working through implementation
 - One Laravel modular monolith is the control plane. Filament provides both panels, using the CDNFoundry theme and the patterns in `docs/development/frontend.md`. No screen uses Filament's default theme, and no second frontend is added.
 - PostgreSQL owns desired state. PowerDNS data, edge snapshots, artifacts, and aggregates are derived and rebuildable.
 - DNS and HTTP traffic, security decisions, certificate selection, and raw telemetry never pass through Laravel.
+- A ClickHouse outage never takes the control plane down. Panel pages still load, and only the parts that need ClickHouse say the data is unavailable. Analytics and log APIs answer 503 `analytics_unavailable`, never 500. Panel and API code reads ClickHouse through `AnalyticsStore` and handles `AnalyticsUnavailableException`; `AnalyticsOutageTest` opens every screen with ClickHouse down.
 - External side effects are asynchronous, revisioned, idempotent, coalesced, and preserve the previous valid state.
 - Scale by adding workers, DNS capacity, ClickHouse capacity, edge nodes, and bounded OpenResty cells.
 - Never create a default per-domain process, container, worker, timer, Nginx server block, cache directory, or reload.
@@ -30,6 +31,16 @@ Use standard Laravel controllers, form requests, API resources, policies, Eloque
 Synchronous external effects and synchronous deployment work are forbidden.
 
 Use descriptive production names. Never put roadmap phase numbers, `V2`, `New`, `Final`, or similar lifecycle labels in production code or filenames.
+
+## Application security programme
+
+The owner admitted the [security programme](docs/operations/security-and-analytics-programme-record.md). These rules extend or narrow the rest of this file only for that programme; each capability is optional, disabled by default, and ships disabled until its roadmap gate passes.
+
+- One private service is admitted by name: a local ClamAV scanner. It is not a second backend or panel, it is not public, and it adds no default per-domain process.
+- Security policy stays data-driven. Reloads are coalesced; one domain change never causes its own reload or server block.
+- Machine learning detection is not admitted. It needs a new owner decision and must pass the [security acceptance thresholds](docs/operations/security-acceptance-thresholds.md).
+- Security decisions never pass through Laravel, and the platform assistant stays outside the serving plane.
+- Panels may record security update intent. Fleet alone verifies, signs, and deploys; panels never get SSH, the Docker socket, command execution, or signing keys.
 
 ## API and authorization
 
@@ -60,6 +71,19 @@ Keep internal services private. Compose files define networks, volumes, health c
 
 Use production-safe migrations and expand/contract for mixed-version fields. Add database constraints that protect correctness. JSONB accepts only validated typed structures. PowerDNS runtime migrations remain separate.
 
+## Documentation
+
+The documentation is part of the product contract. A change is not complete while any page describes the old behavior. Every change to code, configuration, Compose, a panel screen, an API, a CLI command, a setting, a limit, a Grafana dashboard, or an alert updates the pages that describe it in the same branch, as its own `docs:` commit next to the change (or in the same commit when it is a one-line correction). A change with no documentation impact says so, with the reason, in the report.
+
+- **Find every affected page.** Search `docs/`, `README.md`, and the generator inputs for the changed label, route, setting key, metric, command, or error code before you call the work done. Fix every hit, not only the obvious page.
+- **Each fact has one home.** Screens belong to the handbooks (`docs/handbook/`: the Domain User handbook, the Admin handbook, and Using Grafana). Procedures belong to `docs/guides/` and `docs/operations/`. Field-by-field facts belong to `docs/reference/`. Confirmed failure modes belong to `docs/troubleshooting/`. Other pages link to the home instead of repeating it.
+- **Handbook pages follow the screen.** A new or changed panel page, tab, action, menu entry, column, field, or status updates its handbook page: the **Where** path, **Who** can open it and under which condition, what it shows, the numbered workflow, how the reader can tell the change took effect, and its screenshot. Use the labels exactly as the screen shows them. A screen or button shown only under a condition lists that condition, and the "A page, tab, or button is missing" table in `docs/troubleshooting/by-symptom.md` stays complete.
+- **Generated pages are never edited by hand.** Run the generator and commit its output: `scripts/ci/generate_grafana_reference.py` (dashboards, from the dashboard JSON and `docker/grafana/guides/<uid>.md`, which must explain any new or renamed panel), `scripts/ci/generate_alert_reference.py`, `scripts/ci/generate_fleet_cli_reference.py`, and `scripts/ci/generate_release_index.py`.
+- **Screenshots come only from the capture specs.** After a change to a documented screen, run the spec that covers it with `CDNF_BROWSER_UPDATE_DOCS=1` (`tests/browser/specs/docs-handbook.spec.ts` for the panels, `tests/browser/grafana/docs-screenshots.spec.ts` for Grafana, the Fleet docs spec for Fleet), in both themes, and check the images and the inventory the handbook spec writes. Never edit, crop, or mask an image by hand, never use staging or production data in one, and never publish a mockup. A screen that cannot be captured is described from the code and the missing capture is stated on the page and in the report.
+- **Write from the code, not from memory.** Check every claim against the code, the tests, and the rendered screen. Document only admitted, existing behavior. Cite a threshold only when an alert, objective, or setting defines it. A defect found while documenting is recorded and reported, not described as intended behavior.
+- **Style.** Plain English, task first, short sentences, no em dashes, no roadmap phase numbers. Follow `docs/contributing/documentation.md` and keep real domains, addresses, hostnames, and credentials out of every page and image.
+- **Gate.** `make docs-check` passes before every commit that touches documentation, generated pages, or screenshots, and before every push. Report which pages changed and the result of the check.
+
 ## Tests and change discipline
 
 Before coding, identify the documented requirement, durable state, external effects, rollback, bounds, permissions, and real tests. Cover happy path, permissions, validation, idempotency, retry/failure, rollback/last-valid-state, IPv4/IPv6, and real runtime behavior where applicable. Do not replace runtime qualification with mocks.
@@ -68,11 +92,13 @@ Browser qualification is agent-owned and uses Playwright under `tests/browser`. 
 
 Non-UI end-to-end and real-runtime qualification is agent-owned and uses Python under `tests/e2e`. It may exercise HTTP APIs, queues, databases, Compose services, DNS, TLS, restarts, and runtime state, Rendered UI is tested in `tests/browser`, not in `tests/e2e`.
 
-Before completion run relevant tests (the browser suite for any UI change), formatting/static checks, Compose validation, artifact validation, and documentation updates.
+Before completion run relevant tests (the browser specs that cover any UI change), formatting/static checks, Compose validation, artifact validation, and documentation updates.
 
-Match the test size to the change. For a small or local change, run only the specs, test files, or e2e scripts that cover what changed, plus the checks that apply (formatting, static analysis, documentation). Run a whole suite (the full PHP suite, the full `tests/browser/run.sh` run, every e2e script) only when the change can reach beyond its own area: shared components, themes or layout, migrations, dependency or image upgrades, a release, or the pre-pull-request gate the owner asks for. Say in the report which tests were run and which were left out, and never report a skipped test as passed. Report files changed, behavior, tests actually executed, migrations/operations, the browser suite results, and limitations. Never report an unexecuted test as passed.
+Match the test size to the change. For a small or local change, run only the specs, test files, or e2e scripts that cover what changed, plus the checks that apply (formatting, static analysis, documentation). Run the full PHP suite or every e2e script only when the change can reach beyond its own area: shared components, themes or layout, migrations, dependency or image upgrades, a release, or the pre-pull-request gate the owner asks for.
 
-Commit history is part of the contract. Work is committed in several small, logical commits, never one commit for a whole phase or increment. Each commit holds one concern (for example: contract or documentation, database or model change, backend behavior, UI, runtime or Compose, tests, generated artifacts), builds on its own, and carries the tests that belong to it. Use Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`) that say what changed and why, in the repository's existing style. Commit under the repository owner's configured identity and add no tool or agent attribution lines or mentions. Commit and push only when the owner asks, and never rewrite shared history.
+The full browser suite (`tests/browser/run.sh` with no spec named) runs only when a pull request into `main` is wanted. At any other time, including after changes to shared components, themes, or layout, run only the specs that cover the changed screens. Say in the report which tests were run and which were left out, and never report a skipped test as passed. Report files changed, behavior, tests actually executed, migrations/operations, the browser suite results, and limitations. Never report an unexecuted test as passed.
+
+Commit history is part of the contract. Work is committed in several small, logical commits, never one commit for a whole phase or increment. Each commit holds one concern (for example: contract or documentation, database or model change, backend behavior, UI, runtime or Compose, tests, generated artifacts), builds on its own, and carries the tests that belong to it. Use Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`) that say what changed and why, in the repository's existing style. Commit under the repository owner's configured identity and add no tool or agent attribution lines or mentions. Commit every finished change as you go, in logical commits, without waiting to be asked, so the working tree never holds finished work that is not committed. Push only when the owner asks, and never rewrite shared history.
 
 Before every push, run and pass:
 

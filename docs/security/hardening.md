@@ -26,7 +26,8 @@ Publish only these:
 - DNSdist on UDP and TCP port 53.
 - The shared and quarantine OpenResty HTTP and HTTPS addresses you intend to serve.
 - Edge-control mutual TLS, limited to the exact edge source addresses.
-- The DNS API and telemetry TLS gateways, limited to their allowed sources.
+- The telemetry TLS gateway, limited to its allowed sources.
+- The DNS primary's TSIG-signed transfer port 5300, limited to the DNS node addresses.
 
 Keep these private: PostgreSQL, Valkey, PowerDNS, ClickHouse, Vector internals,
 Prometheus, Alertmanager, Loki, node-exporter, the OpenResty control endpoint, and

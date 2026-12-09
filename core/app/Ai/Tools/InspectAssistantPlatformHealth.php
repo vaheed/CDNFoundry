@@ -3,8 +3,11 @@
 namespace App\Ai\Tools;
 
 use App\Ai\AssistantScope;
+use App\Exceptions\AnalyticsUnavailableException;
 use App\Models\GeneratedReport;
+use App\Support\AnalyticsStore;
 use App\Support\SystemHealth;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
@@ -23,7 +26,7 @@ final readonly class InspectAssistantPlatformHealth implements Tool
 
     public function description(): string
     {
-        return 'Read the most recent published CDNFoundry service health summary and its observation time.';
+        return 'Read the most recent published CDNFoundry service health summary, and platform-wide request, error and average origin response time totals for the last two days.';
     }
 
     public function handle(Request $request): string
@@ -64,7 +67,45 @@ final readonly class InspectAssistantPlatformHealth implements Tool
             'groups' => $groups,
             'operational_details' => $details,
             'latest_operations_report' => $this->latestOperationsReport(),
+            'traffic' => $this->traffic(),
         ], JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Totals across every domain for the last 24 complete UTC hours and the 24 before them. No domain is named.
+     *
+     * @return array<string, mixed>
+     */
+    private function traffic(): array
+    {
+        $to = CarbonImmutable::now('UTC')->startOfHour();
+        $periods = [];
+        try {
+            $store = app(AnalyticsStore::class)->withinWidgetBudget();
+            foreach (['last_24_hours' => $to->subDay(), 'previous_24_hours' => $to->subDays(2)] as $name => $from) {
+                $rows = $store->operationalTrafficSeries(null, ['from' => $from, 'to' => $from->addDay(), 'raw' => false]);
+                $sum = fn (string $field): float => array_sum(array_map(floatval(...), array_column($rows, $field)));
+                $samples = $sum('origin_latency_samples');
+                $periods[$name] = [
+                    'requests' => (int) $sum('requests'),
+                    'bytes_out' => (int) $sum('bytes_out'),
+                    'cache_hits' => (int) $sum('cache_hits'),
+                    'responses_4xx' => (int) $sum('requests_4xx'),
+                    'responses_5xx' => (int) $sum('requests_5xx'),
+                    'origin_errors' => (int) $sum('origin_errors'),
+                    'origin_response_average_ms' => $samples > 0 ? round($sum('origin_latency_sum_ms') / $samples, 1) : null,
+                ];
+            }
+        } catch (AnalyticsUnavailableException) {
+            return ['availability' => 'unavailable'];
+        }
+
+        return [
+            'availability' => 'available',
+            'until' => $to->toIso8601String(),
+            ...$periods,
+            'limits' => 'Response time is an average of requests that reached an origin. Percentiles and per-edge figures are not included.',
+        ];
     }
 
     /** @return array{period: string, generated_at: ?string}|null */

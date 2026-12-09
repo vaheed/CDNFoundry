@@ -73,12 +73,12 @@ def interpolate(text: str, kind: str, filtered: bool = False) -> str:
     text = re.sub(r"\b\w+ IN \(\$\{(\w+):csv\}\)", lambda match: match[0] if match[1] in selected else "1=1", text)
     wildcard = ".+" if kind == "loki" else ".*"
     defaults = dict.fromkeys(("environment", "region", "pop", "edge", "pool", "domain", "hostname", "alertname", "service", "level", "host", "slo"), wildcard)
-    defaults.update(dict.fromkeys(("cell", "operation_id", "task_id", "revision", "event_type", "free_text"), ""))
+    defaults.update(dict.fromkeys(("log_domain", "log_edge", "cell", "operation_id", "task_id", "revision", "event_type", "free_text"), ""))
     defaults.update(rule_id="942100" if EXPECT_DATA else "0", request_id="cdnf-seed-request-0001" if EXPECT_DATA else "none")
     if kind == "loki":
-        # These variables are text boxes in Logs Explorer. Their queries already
-        # include wildcards around the input and the empty default matches all.
-        defaults.update(domain="", edge="", request_id="")
+        # A text box in Logs Explorer. Its query already includes wildcards around
+        # the input and the empty default matches all.
+        defaults.update(request_id="")
 
     def replace(match: re.Match) -> str:
         name = match[1] or match[3]

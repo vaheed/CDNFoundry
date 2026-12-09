@@ -25,15 +25,11 @@ class DnsClusterResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-hard-drives';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Infrastructure';
-
     protected static ?string $navigationLabel = 'DNS primary';
 
     protected static ?string $modelLabel = 'DNS primary';
 
     protected static ?string $pluralModelLabel = 'DNS primaries';
-
-    protected static ?int $navigationSort = 30;
 
     public static function form(Schema $schema): Schema
     {

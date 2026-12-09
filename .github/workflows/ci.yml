@@ -321,6 +321,8 @@ jobs:
         run: python3 tests/e2e/vector_journal.py
       - name: Qualify Vector traffic decoders and redaction
         run: python3 tests/e2e/vector_traffic.py
+      - name: Qualify metrics of a quiet PoP
+        run: python3 tests/e2e/vector_idle_metrics.py
       - name: Qualify ClickHouse LTS data upgrade and permissions
         run: python3 tests/e2e/clickhouse_upgrade.py
       - name: Qualify patched Caddy with production configs and real TLS

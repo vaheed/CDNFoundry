@@ -196,6 +196,15 @@ transforms:
       .waf_processing_us = to_int(.waf_processing_us) ?? 0
       .waf_body_limit = slice!(to_string(.waf_body_limit) ?? "none", 0, 16)
       .waf_exclusion_id = to_int(.waf_exclusion_id) ?? 0
+      .waf_engine = slice!(to_string(.waf_engine) ?? "", 0, 48)
+      if !match(.waf_engine, r'^crs [0-9a-f]{12} modsecurity [0-9a-f]{12}$') { .waf_engine = "" }
+      # Upload inspection: the verdict and a reason code, never a file name or content. Empty means no endpoint was inspected.
+      .upload_verdict = slice!(to_string(.upload_verdict) ?? "", 0, 16)
+      if !includes(["", "allowed", "detected", "blocked", "skipped", "unsupported", "timed_out", "failed"], .upload_verdict) { .upload_verdict = "" }
+      .upload_reason = slice!(to_string(.upload_reason) ?? "", 0, 32)
+      if !match(.upload_reason, r'^[a-z_]*$') { .upload_reason = "" }
+      .upload_engine = slice!(to_string(.upload_engine) ?? "", 0, 48)
+      if !match(.upload_engine, r'^(clamav [A-Za-z0-9./-]+)?$') { .upload_engine = "" }
       # The CRS rules that matched, at most eight six-digit ids joined by commas; anything else is dropped.
       .waf_rule_ids = slice!(to_string(.waf_rule_ids) ?? "", 0, 63)
       if !match(.waf_rule_ids, r'^[0-9]{6}(,[0-9]{6}){0,7}$') { .waf_rule_ids = "" }
@@ -492,6 +501,8 @@ sinks:
     address: 0.0.0.0:9598
     # Counters of a quiet PoP stay exported; they are bounded by the label sets above.
     flush_period_secs: 3600
+    # A sample stamped with the last request time is stale to Prometheus five minutes into a quiet spell.
+    suppress_timestamp: true
     # No default_namespace: Vector 0.58 turns an empty one into a leading underscore (_cdnf_...), and the
     # recording rules and dashboards read the cdnf_ names.
     buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
@@ -612,6 +623,32 @@ tests:
           - type: vrl
             source: |-
               if .path == "/forged" { assert_eq!(.client_key, ""); assert_eq!(.snapshot_sequence, 0) } else { assert_eq!(.client_key, "0123456789ab"); assert_eq!(.snapshot_sequence, 42) }
+  - name: keep_inspection_codes_and_drop_anything_else
+    inputs:
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /upload
+          upload_verdict: detected
+          upload_reason: malware
+          upload_engine: clamav 1.4.7/28203
+          waf_engine: crs e03a4f6dabc7 modsecurity 1925753989cc
+      - insert_at: safe_edge_events
+        type: log
+        log_fields:
+          domain_id: 1
+          path: /forged
+          upload_verdict: clean
+          upload_reason: invoice.pdf
+          upload_engine: "<script>"
+          waf_engine: anything
+    outputs:
+      - extract_from: safe_edge_events
+        conditions:
+          - type: vrl
+            source: |-
+              if .path == "/forged" { assert_eq!(.upload_verdict, ""); assert_eq!(.upload_reason, ""); assert_eq!(.upload_engine, ""); assert_eq!(.waf_engine, "") } else { assert_eq!(.upload_verdict, "detected"); assert_eq!(.upload_reason, "malware"); assert_eq!(.upload_engine, "clamav 1.4.7/28203"); assert_eq!(.waf_engine, "crs e03a4f6dabc7 modsecurity 1925753989cc") }
   - name: keep_customer_dns_events_and_drop_the_synthetic_probe
     inputs:
       - insert_at: safe_dns_events

@@ -23,6 +23,7 @@ use App\Support\ManagedWaf;
 use App\Support\OriginPolicy;
 use App\Support\PlatformSettings;
 use App\Support\RequestRuleData;
+use App\Support\SafeUploadData;
 use App\Support\SecurityConfig;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,14 +39,23 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $uniqueFor = 300;
 
-    public function __construct(public int $domainId)
+    /** Declared outside the constructor so jobs queued by the previous release still unserialize. */
+    public bool $bulk = false;
+
+    /** Fleet-wide and pool-wide work uses the bulk lane, so it never queues ahead of a customer's change. */
+    public function __construct(public int $domainId, bool $bulk = false)
     {
+        $this->bulk = $bulk;
         $this->onQueue('edge');
+        if ($bulk) {
+            $this->onQueue('bulk_maintenance');
+        }
     }
 
     public function uniqueId(): string
     {
-        return (string) $this->domainId;
+        // Each lane coalesces on its own: a queued bulk job must not swallow a customer's dispatch.
+        return ($this->bulk ? 'bulk:' : '').$this->domainId;
     }
 
     public function handle(): void
@@ -64,18 +74,23 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
             DomainEdgeCell::query()->where('domain_id', $domain->id)->delete();
         } else {
             $requiresWaf = $domain->waf_profile !== 'off';
+            $requiresScan = SafeUploadData::enabled($domain);
             $current = DomainEdgePlacement::query()->where('domain_id', $domain->id)->first();
             $currentPoolId = $current?->target_pool_id ?? $current?->active_pool_id;
             // Automatic placement uses shared pools only. A non-shared pool is kept only
             // when an administrator action already placed the domain there.
             $pools = EdgePool::query()->where('enabled', true)->where('withdrawn', false)
                 ->when($requiresWaf, fn ($query) => $query->where('waf_capable', true))
+                ->when($requiresScan, fn ($query) => $query->where('upload_scan_capable', true))
                 ->where(fn ($query) => $query->where('kind', 'shared')->when($currentPoolId !== null, fn ($q) => $q->orWhere('id', $currentPoolId)))
                 ->orderBy('id')->get();
             if ($pools->isEmpty()) {
-                throw new \RuntimeException($requiresWaf
-                    ? 'No enabled WAF-capable pool exists.'
-                    : 'No enabled edge pool exists.');
+                throw new \RuntimeException(match (true) {
+                    $requiresWaf && $requiresScan => 'No enabled pool offers both managed WAF and upload scanning.',
+                    $requiresWaf => 'No enabled WAF-capable pool exists.',
+                    $requiresScan => 'No enabled pool with upload scanning exists.',
+                    default => 'No enabled edge pool exists.',
+                });
             }
             DomainEdgePlacement::query()->firstOrCreate(['domain_id' => $domain->id], ['desired_revision' => $revision]);
             $obsolete = false;
@@ -111,7 +126,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
             });
             if ($obsolete) {
                 $operation?->update(['status' => 'pending']);
-                self::dispatch($domain->id);
+                self::dispatch($domain->id, $this->bulk);
 
                 return;
             }
@@ -165,6 +180,8 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
             ],
             'security' => SecurityConfig::compile($domain),
             'waf' => ManagedWaf::compile($domain),
+            // Present only when on, so turning the feature on is the only thing that changes a domain's snapshot.
+            ...(SafeUploadData::enabled($domain) ? ['safe_upload' => SafeUploadData::forDomain($domain)] : []),
             'rules' => RequestRuleData::forEdge($domain),
             'tls' => [
                 'mode' => $domain->tls_mode,
@@ -257,7 +274,7 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
         });
         if (! $published) {
             $operation?->update(['status' => 'pending']);
-            self::dispatch($domain->id);
+            self::dispatch($domain->id, $this->bulk);
 
             return;
         }

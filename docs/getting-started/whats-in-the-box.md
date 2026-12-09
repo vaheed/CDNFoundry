@@ -38,6 +38,8 @@ open them. They store data and metrics for the tools above. Keep them private.
 | Redirect a URL, rewrite an origin path, or change headers | Domain panel **Rules**, or the API | [Request rules](../guides/request-rules.md) |
 | See if a PoP is healthy | Admin panel **Edges**, or Grafana **PoP fleet** | [Edges and placement](../guides/edges.md) |
 | See traffic and errors | Domain panel **Analytics**, or Grafana | [Analytics](../guides/analytics.md) |
+| Find or export individual requests | Domain panel or admin panel **Request logs**, or the API | [Request logs](../guides/logs.md) |
+| Scan uploaded files, or update the WAF and the scanner | Domain panel **Security**; admin panel **Security updates**, then Fleet | [Upload scanning](../guides/upload-scanning.md), [Security updates](../operations/security-updates.md) |
 | Upgrade the platform | Fleet CLI or Fleet web | [Upgrade](../deployment/upgrade.md) |
 | Respond to an alert | Grafana, then the runbook | [Runbooks](../operations/runbooks.md) |
 | Back up and restore | Fleet, plus the admin panel | [Backup and recovery](../operations/backup-and-recovery.md) |

@@ -55,7 +55,9 @@ test('stored usage shows incomplete coverage and the build age', async ({ page }
     await expect(states.filter({ hasText: 'Counted' })).toHaveCount(1);
     await expect(states.filter({ hasText: 'Corrected' })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await expect(page.getByTestId('analytics-usage')).toHaveScreenshot('analytics-usage-coverage.png', { mask: [builtAt] });
+    // The seed is relative to now, so the interval times differ every day.
+    const intervals = page.getByTestId('analytics-usage').locator('tbody td').filter({ hasText: /\d{2}-\d{2} \d{2}:\d{2}/ });
+    await expect(page.getByTestId('analytics-usage')).toHaveScreenshot('analytics-usage-coverage.png', { mask: [builtAt, intervals] });
     await expectAccessible(page);
 });
 

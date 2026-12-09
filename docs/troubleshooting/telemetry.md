@@ -44,10 +44,31 @@ A flood of ordinary requests cannot push out security events, and DNS has a smal
 loss budget. A long ClickHouse outage can still fill any buffer. Before you bill
 from an interval with a gap, compare it with other durable records.
 
-The administrator **Traffic and telemetry** page shows labeled Vector Prometheus series. Buffer
+The administrator **Traffic analytics** page shows labeled Vector Prometheus series. Buffer
 bytes and events are current values. Discarded events and component errors are
 counters since Vector started. When the collector is available, the page shows zeros
 instead of an empty panel.
+
+## A Grafana panel says it has nothing to show
+
+The word the panel shows names the source that came back empty: **No traffic**,
+**Not reporting**, **No matching records**, or **No data**. The table in
+[Using Grafana](../handbook/grafana.md#empty-panels-zero-missing-and-no-data)
+says which of them can mean an idle platform, and each dashboard's reference page
+explains its own panels.
+
+Single shares and percentiles (5xx ratio, cache hit, p50, p95) read ClickHouse over the dashboard's time range, so a longer
+range answers when the last minutes were quiet. DNS shares read at most the last 48 hours.
+
+Request, byte and query rates read Prometheus. A PoP with no requests for an hour stops being exported, and its rate
+panels then say **No traffic**. If a PoP is busy and still missing, check that Prometheus reaches its collector:
+
+```text
+up{job=~"vector.*"}
+```
+
+Releases before the exporter stopped stamping samples with the last request time also lost every series five minutes into
+a quiet spell, which left rate panels and the alerts built on them with gaps. Deploying a newer release restarts Vector.
 
 ## DNS events have domain ID zero
 

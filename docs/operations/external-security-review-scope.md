@@ -1,6 +1,6 @@
 ---
-title: External security review, scope and evidence pack
-description: What an independent reviewer is given, what is in scope, and which evidence already exists. The review itself is an owner and external task and has not happened.
+title: External security review scope
+description: What an independent security reviewer is given, what is in scope, and which evidence already exists. The review itself has not happened yet.
 ---
 
 # External security review, scope and evidence pack

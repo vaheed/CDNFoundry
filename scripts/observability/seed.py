@@ -65,7 +65,7 @@ SELECT
     multiIf(cityHash64(n, 10) % 1000 < 3, 'waf_rule_matched', cityHash64(n, 10) % 1000 < 5, 'cache_abuse_detected', cityHash64(n, 10) % 1000 < 8, 'domain_rate_exceeded', ''),
     multiIf(cityHash64(n, 10) % 1000 < 3, 'waf', cityHash64(n, 10) % 1000 < 5, 'cache_abuse_detected', cityHash64(n, 10) % 1000 < 8, 'block', ''),
     pop_row.3, pop_row.1, pop_row.2,
-    if(cityHash64(n, 11) % 100 < 70, concat('198.51.', toString(100 + cityHash64(n, 12) % 4), '.', toString(1 + cityHash64(n, 13) % 250)), concat('2001:db8:', hex(cityHash64(n, 12) % 8), '::', toString(1 + cityHash64(n, 13) % 1000))) AS ip,
+    if(cityHash64(n, 11) % 100 < 70, concat(arrayElement(['192.0.2', '198.51.100', '203.0.113'], 1 + cityHash64(n, 12) % 3), '.', toString(1 + cityHash64(n, 13) % 250)), concat('2001:db8:', hex(cityHash64(n, 12) % 8), '::', toString(1 + cityHash64(n, 13) % 1000))) AS ip,
     if(position(ip, ':') > 0, '6', '4'),
     arrayElement(['DE','US','SG','FR','GB','BR','IN','JP','NL','CA'], 1 + cityHash64(n, 14) % 10) AS country,
     arrayElement(['EU','NA','AS','EU','EU','SA','AS','AS','EU','NA'], 1 + cityHash64(n, 14) % 10),
@@ -94,10 +94,16 @@ VALUES (now() - INTERVAL 1 HOUR, 9001, 'site1.seed.test', 'GET', '/assets/trace-
     'h2', 'TLSv1.3', 'https', 'cdnf-seed-request-0001', 'request', 'allow');
 INSERT INTO cdnf.edge_events (occurred_at, event_type, hostname, tls_error, ssl_protocol, edge_id, pop, region, security_action)
 SELECT now() - toIntervalSecond(cityHash64(number) % (86400 * 28)), 'tls', 'unknown.invalid', 'unknown_sni', 'TLSv1.3', 'seed', 'seed-fra', 'eu', 'allow' FROM numbers(4000);
+INSERT INTO cdnf.edge_events (occurred_at, domain_id, hostname, method, path, status, cache_status, event_type, security_action, waf_action, upload_verdict, upload_reason, upload_engine, edge_id, pop, region)
+SELECT now() - toIntervalSecond(cityHash64(number, 1) % (86400 * 6)), 9001 + cityHash64(number, 2) % 8, concat('site', toString(1 + cityHash64(number, 2) % 8), '.seed.test'),
+       'POST', '/upload', if(verdict.1 = 'blocked', 403, 200), 'BYPASS', 'request', if(verdict.1 = 'blocked', 'block', 'allow'), 'off', verdict.1, verdict.2, 'ClamAV 1.4.7',
+       '00000000-0000-4000-8000-0000000000a1', 'seed-fra', 'eu'
+FROM (SELECT number, arrayElement([('allowed', ''), ('allowed', ''), ('allowed', ''), ('detected', 'upload_detected'), ('blocked', 'upload_blocked'),
+      ('unsupported', 'upload_unsupported'), ('failed', 'upload_scan_unavailable')], 1 + cityHash64(number, 3) % 7) AS verdict FROM numbers(700));
 INSERT INTO cdnf.dns_events (occurred_at, domain_id, zone, qname, qtype, rcode, client_ip, dns_cluster, country, continent, outcome, asn, pop, region)
 SELECT now() - toIntervalSecond(cityHash64(number, 1) % (86400 * 28)), 0, 'seed.test', concat('www.site', toString(1 + cityHash64(number, 2) % 8), '.seed.test'),
        arrayElement(['A','AAAA','TXT','ANY'], 1 + cityHash64(number, 3) % 4), if(cityHash64(number, 4) % 100 < 12, 'NXDOMAIN', 'NOERROR'),
-       concat('198.51.', toString(100 + cityHash64(number, 5) % 4), '.', toString(1 + cityHash64(number, 6) % 250)), 'seed-dnsdist', 'ZZ', 'ZZ', 'answered',
+       concat(arrayElement(['192.0.2', '198.51.100', '203.0.113'], 1 + cityHash64(number, 5) % 3), '.', toString(1 + cityHash64(number, 6) % 250)), 'seed-dnsdist', 'ZZ', 'ZZ', 'answered',
        64500 + cityHash64(number, 7) % 12, 'seed-fra', 'eu'
 FROM numbers(120000);
 """)

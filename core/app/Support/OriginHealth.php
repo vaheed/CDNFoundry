@@ -182,7 +182,7 @@ final class OriginHealth
                 $kind === 'active' && in_array($signal['scope'] ?? '', ['regional', 'unconfirmed'], true) => 'degraded',
                 default => (string) $signal['status'],
             };
-            $detail[$kind] = ['state' => $isFresh ? $reading : 'stale', 'at' => $signal['at'] ?? null]
+            $detail[$kind] = ['state' => $isFresh ? $reading : 'stale', 'at' => $signal['at'] ?? null, 'last_result' => $reading]
                 + array_intersect_key($signal, array_flip(['observer', 'latency_ms', 'http_status', 'failure_reason', 'resolved_address', 'failure_count', 'scope', 'failed_groups', 'not_monitored', 'worker_faults']));
             if (isset($signal['regions'])) {
                 $detail[$kind]['regions'] = array_map(function (array $region) use ($now, $ttl, $isFresh): array {

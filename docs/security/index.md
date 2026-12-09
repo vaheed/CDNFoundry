@@ -18,7 +18,7 @@ flowchart LR
     subgraph Control["Control trust"]
       Human["Human/API user"] -->|"session or token"| Policy["Laravel policies"]
       Policy --> Desired[("Desired state")]
-      Worker["Worker"] -->|"verified HTTPS"| DNSAPI["DNS API"]
+      Worker["Worker"] -->|"API key, private network"| DNSAPI["Hidden PowerDNS primary"]
     end
     subgraph Edge["Edge trust"]
       Agent["Edge agent"] <-->|"short-lived mTLS"| EdgeControl["edge-control"]

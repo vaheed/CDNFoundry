@@ -1271,3 +1271,17 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return body
 }
+
+func TestWorseScannerReport(t *testing.T) {
+	fresh := map[string]any{"ready": true, "signatures_at": float64(200)}
+	stale := map[string]any{"ready": true, "signatures_at": float64(100)}
+	down := map[string]any{"ready": false}
+	for name, reports := range map[string][]map[string]any{"down first": {down, fresh}, "down last": {fresh, down}} {
+		if got := worseScannerReport(worseScannerReport(nil, reports[0]), reports[1]); got["ready"] != false {
+			t.Fatalf("%s: a cell that cannot reach the scanner must win, got %v", name, got)
+		}
+	}
+	if got := worseScannerReport(worseScannerReport(nil, fresh), stale); got["signatures_at"] != float64(100) {
+		t.Fatalf("the older signature database must win, got %v", got)
+	}
+}

@@ -37,6 +37,9 @@ flowchart TD
 | Incident controls | Explicit actions for a domain, pool, cell, or edge |
 
 For application attack detection, see [Managed WAF](managed-waf.md).
+To check uploaded files before they reach your server, see [Upload scanning](upload-scanning.md). Newer rules and scanner
+versions arrive through [Security updates](../operations/security-updates.md). What these features do not cover is listed in
+[Security limitations](../operations/security-limitations.md).
 For redirects, origin URL rewrites, header changes, and cache overrides, use
 [Request rules](request-rules.md). Those run after security and cannot bypass
 a block or challenge. The diagram shows the normal path; any earlier rejection
@@ -602,7 +605,7 @@ before them.
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-Open **Operate → Platform rulesets**, choose **New ruleset**, and name it. Turn on
+Open **Security and access → Platform rulesets**, choose **New ruleset**, and name it. Turn on
 **Apply to all domains**, or search for the domains to include. Save, then add
 rules on the ruleset page with **Add rule**. The sheet is the same one a domain
 uses, including the rate limit.
@@ -757,7 +760,7 @@ rule list.
 the event (see [Notifications](notifications.md)).
 
 An alert tells you when your rules and the managed firewall block a lot of
-requests. Open the domain, choose **Security, Security alert**, enter how many
+requests. Open the domain, find **Security alert** in the **Protection** section, choose **Set up** (or **Edit**), enter how many
 blocked requests should trigger it and over 5, 10, or 15 minutes, and save. The API
 is `PUT /api/domains/{domain}/security/alert` with `threshold` (1 to 1,000,000) and
 `period_minutes`; `DELETE` removes it and `GET` reads it.

@@ -21,7 +21,7 @@ manifest, the recovery keys, and the backup location in your secure inventory.
 
 1. Open the administrator panel at `https://control.<operator-domain>/admin`.
 2. Sign in with the administrator you created during the quick start.
-3. Under **Customers → Users**, create one named administrator account for each
+3. Under **Security and access → Users**, create one named administrator account for each
    operator. Choose the administrator type. The API calls this `users.type = admin`.
 4. Sign in as each new account to check that it works.
 5. If several people shared the first account, disable it or give it a new
@@ -51,7 +51,7 @@ only once, when you issue it, so store it right away.
    and from each PoP. The answers from a recursive resolver, or the NS records
    inside your own zone, do not prove the delegation. If the parent still returns
    the old nameservers, wait for them to change, then ask for verification again.
-   When verification passes, choose **Activate**.
+   Verification activates the domain by itself.
 3. Add DNS records with the TTLs you want. Wait until both PoPs acknowledge the
    change. Then query both authoritative servers over UDP and TCP.
 4. For each proxied hostname, set one origin. Check its Host header, scheme, port,

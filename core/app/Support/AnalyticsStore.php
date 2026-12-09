@@ -16,6 +16,8 @@ use Throwable;
 
 final class AnalyticsStore
 {
+    use QueriesLogs;
+
     /** Upper bound for one domain-set query (a user's portfolio), keeping the generated DNS scope small. */
     public const MAX_SCOPE_DOMAINS = 100;
 
@@ -26,6 +28,49 @@ final class AnalyticsStore
     private const FAILURE_MEMORY_SECONDS = 10;
 
     private ?int $widgetDeadline = null;
+
+    /** @var array{status?: int, country?: string, hostname?: string, path?: string} */
+    private array $dimensions = [];
+
+    /**
+     * Narrows the hourly and raw-event queries that carry these columns. Rollups without a column are not narrowed by it, so
+     * the caller says which numbers are unfiltered. The values are bound as typed parameters, never joined into SQL.
+     *
+     * @param  array<string, mixed>  $dimensions  status, country, hostname and path
+     */
+    public function withDimensions(array $dimensions): self
+    {
+        $store = clone $this;
+        $store->dimensions = array_filter(array_intersect_key($dimensions, array_flip(['status', 'country', 'hostname', 'path'])), fn (mixed $value): bool => $value !== null && $value !== '');
+
+        return $store;
+    }
+
+    /** The extra WHERE terms for one source: the hourly rollup has no path, raw events have all four. */
+    private function dimensionSql(string $source): string
+    {
+        $sql = '';
+        foreach (['status' => 'UInt16', 'country' => 'String', 'hostname' => 'String', 'path' => 'String'] as $name => $type) {
+            if (isset($this->dimensions[$name]) && ($name !== 'path' || $source === 'raw')) {
+                $sql .= " AND {$name} = {dim_{$name}:{$type}}";
+            }
+        }
+
+        return $sql;
+    }
+
+    /** @return array<string, int|string> the parameters dimensionSql() names for this source, and no others */
+    private function dimensionParameters(string $source): array
+    {
+        $parameters = [];
+        foreach ($this->dimensions as $name => $value) {
+            if ($name !== 'path' || $source === 'raw') {
+                $parameters["dim_{$name}"] = $value;
+            }
+        }
+
+        return $parameters;
+    }
 
     public function withinWidgetBudget(): self
     {
@@ -58,7 +103,7 @@ final class AnalyticsStore
         $diagnostics = $includeDiagnostics
             ? ", sumIf(requests, status = 502) AS responses_502, sumIf(requests, cache_status = 'MISS') AS cache_misses, sumIf(requests, cache_status = 'EXPIRED') AS cache_expirations, sumIf(requests, cache_status = 'BYPASS') AS cache_bypasses"
             : '';
-        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks{$diagnostics} FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
+        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks{$diagnostics} FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}".$this->dimensionSql('hourly'), [...$parameters, ...$this->dimensionParameters('hourly')])[0] ?? [];
         $dnsScope = $this->dnsScopeFor($domain, 'interval_start', true);
         $dns = $this->query("SELECT sum(queries) AS dns_queries FROM cdnf.dns_hourly WHERE {$dnsScope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
         $requests = (int) ($edge['requests'] ?? 0);
@@ -103,13 +148,27 @@ final class AnalyticsStore
             $scope .= " AND event_type = 'request'";
         }
 
-        return $this->query("SELECT {$select} FROM cdnf.{$table} WHERE {$scope} AND {$timeColumn} >= {from:DateTime64} AND {$timeColumn} < {to:DateTime64}{$groupSql} ORDER BY {$order} LIMIT 1000", $parameters);
+        $source = "cdnf.{$table} WHERE {$scope} AND {$timeColumn} >= {from:DateTime64} AND {$timeColumn} < {to:DateTime64}";
+        $narrowing = match ($table) {
+            'edge_hourly' => $this->dimensionSql('hourly'), 'edge_events' => $this->dimensionSql('raw'), default => '',
+        };
+        if ($narrowing !== '') {
+            $source .= $narrowing;
+            $parameters = [...$parameters, ...$this->dimensionParameters($table === 'edge_events' ? 'raw' : 'hourly')];
+        }
+        $settings = [];
+        if ($view === 'security-paths') {
+            // Ranked by mitigated requests first, so the candidates are the most mitigated paths and the busiest ones.
+            $source = $this->amongBusiest($source, 'path', ["topKIf(1000, 3)(path, security_action = 'block' OR security_rule != '')", 'topK(1000, 3)(path)']);
+            $settings = $this->twoReads();
+        }
+
+        return $this->query("SELECT {$select} FROM {$source}{$groupSql} ORDER BY {$order} LIMIT 1000", $parameters, $settings);
     }
 
     /**
      * Return the bounded hourly evidence used by the administrator operations
-     * overview. Percentile latency is intentionally absent because the current
-     * aggregate schema stores only a latency sum and sample count.
+     * overview. Percentile latency is read by responseTimes().
      *
      * @return array<int, array<string, mixed>>
      */
@@ -137,9 +196,9 @@ final class AnalyticsStore
                 sum(origin_latency_sum) AS origin_latency_sum_ms,
                 sum(origin_latency_samples) AS origin_latency_samples
             FROM cdnf.edge_hourly
-            WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}
+            WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}{$this->dimensionSql('hourly')}
             GROUP BY bucket ORDER BY bucket LIMIT {$limit}",
-            array_filter([...$this->parameters($range, $domain), 'edge_id' => $edgeId], fn ($value): bool => $value !== null),
+            array_filter([...$this->parameters($range, $domain), ...$this->dimensionParameters('hourly'), 'edge_id' => $edgeId], fn ($value): bool => $value !== null),
         );
     }
 
@@ -166,90 +225,226 @@ final class AnalyticsStore
      * Detail tables behind a dashboard drill-down. Hourly aggregates cover the whole range; the raw
      * event tables are bounded to the raw window the caller passes. Every query has a small LIMIT.
      *
-     * @return list<array{title: string, description: string, columns: array<string, string>, rows: list<array<string, mixed>>}>
+     * Pass no raw window when request details no longer exist for the range; those tables then have no rows.
+     *
+     * @return list<array{key: string, title: string, description: string, columns: array<string, string>, rows: list<array<string, mixed>>}>
      */
-    public function investigation(Domain|array|null $domain, array $range, array $rawRange, string $view, ?string $statusFamily = null): array
+    public function investigation(Domain|array|null $domain, array $range, ?array $rawRange, string $view, ?string $statusFamily = null): array
     {
         $scope = $this->edgeScope($domain);
         $aggregate = fn (string $select, string $group, string $order, string $extra = '1'): array => $this->query(
             "SELECT {$select} FROM cdnf.edge_hourly WHERE {$scope} AND ({$extra}) AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY {$group} ORDER BY {$order} LIMIT 15",
             $this->parameters($range, $domain),
         );
-        $raw = fn (string $select, string $group, string $order, string $extra = '1', string $source = 'edge_events', ?string $sourceScope = null): array => $this->query(
-            "SELECT {$select} FROM cdnf.{$source} WHERE ".($sourceScope ?? $scope)." AND ({$extra}) AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} GROUP BY {$group} ORDER BY {$order} LIMIT 15",
-            $this->parameters($rawRange, $domain),
-        );
+        $raw = function (string $select, string $group, string $order, string $extra = '1', string $source = 'edge_events', ?string $sourceScope = null) use ($domain, $rawRange, $scope): array {
+            if ($rawRange === null) {
+                return [];
+            }
+            $events = "cdnf.{$source} WHERE ".($sourceScope ?? $scope)." AND ({$extra}) AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+            $paths = str_contains($group, 'path');
+
+            return $this->query(
+                "SELECT {$select} FROM ".($paths ? $this->amongBusiest($events, "({$group})", ["topK(100, 10)(({$group}))"]) : $events)." GROUP BY {$group} ORDER BY {$order} LIMIT 15",
+                $this->parameters($rawRange, $domain),
+                $paths ? $this->twoReads() : [],
+            );
+        };
         $status = match ($statusFamily) {
             '4xx' => 'status >= 400 AND status < 500',
             '5xx' => 'status >= 500 AND status < 600',
             default => '1',
         };
         $window = 'the whole range';
-        $rawWindow = 'the latest '.max(1, (int) ceil($rawRange['from']->diffInHours($rawRange['to']))).' hours';
+        $hours = $rawRange === null ? 0 : max(1, (int) ceil($rawRange['from']->diffInHours($rawRange['to'])));
+        $rawWindow = match ($hours) {
+            0 => 'request details, which are no longer kept for this range',
+            1 => 'the last hour of the range',
+            default => "the last {$hours} hours of the range",
+        };
+        // Cache results are few, so their share of the listed rows is their share of the range.
+        $shares = static function (array $rows): array {
+            $total = max(1, array_sum(array_column($rows, 'requests')));
+
+            return array_map(fn (array $row): array => [...$row, 'share' => round(100 * $row['requests'] / $total, 1)], $rows);
+        };
 
         return match ($view) {
             'traffic' => [
-                ['title' => 'Busiest hostnames', 'description' => "Requests and egress by hostname over {$window}.", 'columns' => ['hostname' => 'Hostname', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
+                ['key' => 'hostnames', 'title' => 'Busiest hostnames', 'description' => "Requests and egress by hostname over {$window}.", 'columns' => ['hostname' => 'Hostname', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
                     'rows' => $aggregate('hostname, sum(requests) AS requests, sum(bytes_out) AS bytes_out', 'hostname', 'sum(requests) DESC', "hostname != '' AND {$status}")],
-                ['title' => 'Status codes', 'description' => "Responses by HTTP status over {$window}.", 'columns' => ['status' => 'Status', 'requests' => 'Requests'],
+                ['key' => 'status_codes', 'title' => 'Status codes', 'description' => "Responses by HTTP status over {$window}.", 'columns' => ['status' => 'Status', 'requests' => 'Requests'],
                     'rows' => $aggregate('status, sum(requests) AS requests', 'status', 'sum(requests) DESC', $status)],
-                ['title' => 'Countries', 'description' => "Where requests came from over {$window}.", 'columns' => ['country' => 'Country', 'continent' => 'Continent', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
+                ['key' => 'countries', 'title' => 'Countries', 'description' => "Where requests came from over {$window}.", 'columns' => ['country' => 'Country', 'continent' => 'Continent', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
                     'rows' => $aggregate('country, continent, sum(requests) AS requests, sum(bytes_out) AS bytes_out', 'country, continent', 'sum(requests) DESC', $status)],
-                ['title' => 'Edges', 'description' => "Requests served by each edge over {$window}.", 'columns' => ['edge_id' => 'Edge', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
+                ['key' => 'edges', 'title' => 'Edges', 'description' => "Requests served by each edge over {$window}.", 'columns' => ['edge_id' => 'Edge', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
                     'rows' => $aggregate('edge_id, sum(requests) AS requests, sum(bytes_out) AS bytes_out', 'edge_id', 'sum(requests) DESC', $status)],
-                ['title' => 'Most requested paths', 'description' => "Paths by request count in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
+                ['key' => 'paths', 'title' => 'Most requested paths', 'description' => "Paths by request count in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
                     'rows' => $raw('hostname, path, count() AS requests, sum(bytes_out) AS bytes_out', 'hostname, path', 'requests DESC', "event_type = 'request' AND {$status}")],
             ],
             'cache' => [
-                ['title' => 'Cache outcomes', 'description' => "How requests were answered over {$window}.", 'columns' => ['cache_status' => 'Cache status', 'requests' => 'Requests', 'bytes_out' => 'Egress bytes'],
-                    'rows' => $aggregate('cache_status, sum(requests) AS requests, sum(bytes_out) AS bytes_out', 'cache_status', 'sum(requests) DESC')],
-                ['title' => 'Hostnames with the most misses and bypasses', 'description' => "Hostnames that reached the origin most often over {$window}.", 'columns' => ['hostname' => 'Hostname', 'requests' => 'Uncached requests'],
+                ['key' => 'outcomes', 'title' => 'Cache outcomes', 'description' => "How requests were answered over {$window}.", 'columns' => ['cache_status' => 'Cache result', 'requests' => 'Requests', 'share' => 'Share', 'bytes_out' => 'Bandwidth'],
+                    'rows' => $shares($aggregate('cache_status, sum(requests) AS requests, sum(bytes_out) AS bytes_out', 'cache_status', 'sum(requests) DESC'))],
+                ['key' => 'hostnames', 'title' => 'Hostnames with the most misses and bypasses', 'description' => "Hostnames that reached the origin most often over {$window}.", 'columns' => ['hostname' => 'Hostname', 'requests' => 'Uncached requests'],
                     'rows' => $aggregate('hostname, sum(requests) AS requests', 'hostname', 'sum(requests) DESC', "hostname != '' AND upper(cache_status) IN ('MISS', 'BYPASS', 'EXPIRED')")],
-                ['title' => 'Paths that miss or bypass the cache', 'description' => "Candidates for a longer cache time in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'cache_status' => 'Cache status', 'requests' => 'Requests'],
+                ['key' => 'paths', 'title' => 'Paths that miss or bypass the cache', 'description' => "Candidates for a longer cache time in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'cache_status' => 'Cache result', 'requests' => 'Requests'],
                     'rows' => $raw('hostname, path, cache_status, count() AS requests', 'hostname, path, cache_status', 'requests DESC', "event_type = 'request' AND upper(cache_status) IN ('MISS', 'BYPASS', 'EXPIRED')")],
             ],
             'origin' => [
-                ['title' => 'Origin failures by hostname', 'description' => "Requests that failed at the origin or returned 5xx in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'failures' => 'Failures', 'origin_error' => 'Most common error'],
-                    'rows' => $raw('hostname, count() AS failures, topK(1)(origin_error)[1] AS origin_error', 'hostname', 'failures DESC', "event_type = 'request' AND (status >= 500 OR origin_error != '')")],
-                ['title' => 'Origin error reasons', 'description' => "What the edge recorded when the origin failed, in {$rawWindow}.", 'columns' => ['origin_error' => 'Reason', 'requests' => 'Requests'],
+                ['key' => 'failures', 'title' => 'Origin failures by hostname', 'description' => "Requests that failed at the origin or returned 5xx in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'failures' => 'Failures', 'origin_error' => 'Most common error'],
+                    'rows' => $raw('hostname, count() AS failures, topKIf(1)(origin_error, origin_error != \'\')[1] AS origin_error', 'hostname', 'failures DESC', "event_type = 'request' AND (status >= 500 OR origin_error != '')")],
+                ['key' => 'reasons', 'title' => 'Origin error reasons', 'description' => "What the edge recorded when the origin failed, in {$rawWindow}.", 'columns' => ['origin_error' => 'Reason', 'requests' => 'Requests'],
                     'rows' => $raw('origin_error, count() AS requests', 'origin_error', 'requests DESC', "origin_error != ''")],
-                ['title' => 'Slowest origins', 'description' => "Average origin response time per hostname in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'average_ms' => 'Average (ms)', 'samples' => 'Samples'],
+                ['key' => 'slowest', 'title' => 'Slowest origins', 'description' => "Average origin response time per hostname in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'average_ms' => 'Average (ms)', 'samples' => 'Samples'],
                     'rows' => $raw('hostname, round(avg(origin_latency_ms)) AS average_ms, count() AS samples', 'hostname', 'average_ms DESC', 'origin_latency_ms IS NOT NULL')],
-                ['title' => 'Failed paths', 'description' => "Paths with the most 5xx responses in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'status' => 'Status', 'requests' => 'Requests'],
+                ['key' => 'failed_paths', 'title' => 'Failed paths', 'description' => "Paths with the most 5xx responses in {$rawWindow}.", 'columns' => ['hostname' => 'Hostname', 'path' => 'Path', 'status' => 'Status', 'requests' => 'Requests'],
                     'rows' => $raw('hostname, path, status, count() AS requests', 'hostname, path, status', 'requests DESC', "event_type = 'request' AND status >= 500")],
             ],
             'dns' => [
-                ['title' => 'Query types and responses', 'description' => "DNS answers by type and response code over {$window}.", 'columns' => ['qtype' => 'Type', 'rcode' => 'Response', 'queries' => 'Queries'],
+                ['key' => 'types', 'title' => 'Query types and responses', 'description' => "DNS answers by type and response code over {$window}.", 'columns' => ['qtype' => 'Type', 'rcode' => 'Response', 'queries' => 'Queries'],
                     'rows' => $this->query('SELECT qtype, rcode, sum(queries) AS queries FROM cdnf.dns_hourly WHERE '.$this->dnsScopeFor($domain, 'interval_start', true).' AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY qtype, rcode ORDER BY sum(queries) DESC LIMIT 15', $this->parameters($range, $domain))],
-                ['title' => 'Most queried names', 'description' => "Names queried most in {$rawWindow}.", 'columns' => ['qname' => 'Name', 'qtype' => 'Type', 'queries' => 'Queries'],
+                ['key' => 'names', 'title' => 'Most queried names', 'description' => "Names queried most in {$rawWindow}.", 'columns' => ['qname' => 'Name', 'qtype' => 'Type', 'queries' => 'Queries'],
                     'rows' => $raw('qname, qtype, count() AS queries', 'qname, qtype', 'queries DESC', '1', 'dns_events', $this->dnsScopeFor($domain, 'occurred_at', false))],
-                ['title' => 'Failing names', 'description' => "Names answered with SERVFAIL or REFUSED in {$rawWindow}.", 'columns' => ['qname' => 'Name', 'rcode' => 'Response', 'queries' => 'Queries'],
+                ['key' => 'failing_names', 'title' => 'Failing names', 'description' => "Names answered with SERVFAIL or REFUSED in {$rawWindow}.", 'columns' => ['qname' => 'Name', 'rcode' => 'Response', 'queries' => 'Queries'],
                     'rows' => $raw('qname, rcode, count() AS queries', 'qname, rcode', 'queries DESC', "upper(rcode) IN ('SERVFAIL', 'REFUSED')", 'dns_events', $this->dnsScopeFor($domain, 'occurred_at', false))],
-                ['title' => 'Resolver networks', 'description' => "Countries the queries came from in {$rawWindow}.", 'columns' => ['country' => 'Country', 'queries' => 'Queries'],
+                ['key' => 'resolvers', 'title' => 'Resolver networks', 'description' => "Countries the queries came from in {$rawWindow}.", 'columns' => ['country' => 'Country', 'queries' => 'Queries'],
                     'rows' => $raw('country, count() AS queries', 'country', 'queries DESC', '1', 'dns_events', $this->dnsScopeFor($domain, 'occurred_at', false))],
             ],
             default => throw ValidationException::withMessages(['view' => 'The analytics view is invalid.']),
         };
     }
 
-    public function topUrls(Domain|array $domain, array $range): array
+    /** Breakdowns of response time and the event columns each one groups by. */
+    public const RESPONSE_TIME_DIMENSIONS = ['hostname' => ['hostname'], 'path' => ['hostname', 'path'], 'country' => ['country'], 'edge' => ['edge_id']];
+
+    /** Most groups one response time breakdown returns. */
+    public const RESPONSE_TIME_ROWS = 100;
+
+    /**
+     * P50, P95, and P99 of total and origin response time with the requests each was measured on. Without a breakdown the
+     * answer is one row for the whole scope. Paths are read from raw events, so that range is at most 24 hours; everything
+     * else comes from the rollup percentile states.
+     *
+     * The path breakdown measures only the busiest paths, picked as amongBusiest() describes.
+     *
+     * A total time is recorded only where the event also carries the protocol: the collector stores 0 for a missing timing,
+     * which a sub-millisecond response also has. A missing origin time is null and never enters the origin states.
+     *
+     * @param  Domain|array<int, Domain>|null  $domain
+     * @param  'total'|'origin'  $order  the measure that ranks the groups; groups without a sample of it are left out
+     * @return list<array<string, int|string|null>>
+     */
+    public function responseTimes(Domain|array|null $domain, array $range, ?string $by = null, string $order = 'total', ?string $edgeId = null): array
     {
-        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} GROUP BY path ORDER BY requests DESC, path LIMIT 100', $this->parameters($range, $domain));
+        $keys = $by === null ? [] : (self::RESPONSE_TIME_DIMENSIONS[$by] ?? throw ValidationException::withMessages(['by' => 'The response time breakdown is invalid.']));
+        $order = $order === 'origin' ? 'origin' : 'total';
+        $scope = $this->edgeScope($domain);
+        $parameters = $this->parameters($range, $domain);
+        if ($edgeId !== null) {
+            $scope .= ' AND edge_id = {edge_id:String}';
+            $parameters['edge_id'] = $edgeId;
+        }
+        $levels = '(0.5, 0.95, 0.99)';
+        $settings = [];
+        if ($by === 'path') {
+            if ($range['from']->diffInSeconds($range['to']) > self::RAW_MAX_HOURS * 3600) {
+                throw ValidationException::withMessages(['from' => 'Path ranges must be no longer than 24 hours.']);
+            }
+            $measures = "countIf(server_protocol != '') AS total_requests, quantilesTDigestIf{$levels}(request_time_ms, server_protocol != '') AS total_quantiles, "
+                ."countIf(origin_latency_ms IS NOT NULL) AS origin_requests, quantilesTDigestIf{$levels}(ifNull(origin_latency_ms, 0), origin_latency_ms IS NOT NULL) AS origin_quantiles";
+            $events = "cdnf.edge_events WHERE {$scope} AND event_type != 'tls' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}";
+            $sampled = $order === 'origin' ? 'origin_latency_ms IS NOT NULL' : "server_protocol != ''";
+            $source = $this->amongBusiest($events, '(hostname, path)', ['topKIf('.self::RESPONSE_TIME_ROWS.", 10)((hostname, path), {$sampled})"]);
+            $settings = $this->twoReads();
+        } else {
+            $measures = "sumIf(requests, protocol != '') AS total_requests, quantilesTDigestMergeIf{$levels}(edge_latency_q, protocol != '') AS total_quantiles, "
+                ."sum(origin_latency_samples) AS origin_requests, quantilesTDigestMerge{$levels}(origin_latency_q) AS origin_quantiles";
+            [$source, $days] = $this->responseTimeRollup($scope, $range, $keys);
+            $parameters = [...$parameters, ...$days];
+        }
+        $columns = implode(', ', $keys);
+        $grouping = $by === null ? '' : " GROUP BY {$columns} HAVING {$order}_requests > 0 ORDER BY {$order}_requests DESC, {$columns} LIMIT ".self::RESPONSE_TIME_ROWS;
+        $rows = $this->query('SELECT '.($by === null ? '' : "{$columns}, ")."{$measures} FROM {$source}{$grouping}", $parameters, $settings);
+
+        return array_map(function (array $row) use ($keys): array {
+            $result = array_intersect_key($row, array_flip($keys));
+            foreach (['total', 'origin'] as $measure) {
+                $requests = (int) ($row["{$measure}_requests"] ?? 0);
+                $result["{$measure}_requests"] = $requests;
+                foreach (['p50', 'p95', 'p99'] as $index => $percentile) {
+                    $value = $row["{$measure}_quantiles"][$index] ?? null;
+                    $result["{$measure}_{$percentile}_ms"] = $requests > 0 && is_numeric($value) ? (int) round((float) $value) : null;
+                }
+            }
+
+            return $result;
+        }, $rows);
     }
 
-    public function logs(Domain|array|null $domain, array $range, string $stream, ?string $cursor, ?string $statusFamily = null): array
+    /**
+     * The hourly rollup holds the whole range. Past two days the whole UTC days in the middle come from the daily rollup,
+     * which has the same states and up to 24 times fewer rows, so both ends keep the hourly boundaries.
+     *
+     * @param  list<string>  $keys
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function responseTimeRollup(string $scope, array $range, array $keys): array
+    {
+        $within = 'interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}';
+        if ($range['from']->diffInSeconds($range['to']) <= 2 * 86400) {
+            return ["cdnf.edge_traffic_hourly WHERE {$scope} AND {$within}", []];
+        }
+        $from = $range['from']->utc();
+        $firstDay = $from->equalTo($from->startOfDay()) ? $from : $from->startOfDay()->addDay();
+        $columns = implode(', ', [...$keys, 'protocol', 'requests', 'origin_latency_samples', 'edge_latency_q', 'origin_latency_q']);
+        $days = 'interval_start >= {first_day:DateTime} AND interval_start < {last_day:DateTime}';
+
+        return [
+            "(SELECT {$columns} FROM cdnf.edge_traffic_hourly WHERE {$scope} AND {$within} AND NOT ({$days}) "
+                ."UNION ALL SELECT {$columns} FROM cdnf.edge_traffic_daily WHERE {$scope} AND {$days})",
+            ['first_day' => $firstDay->format('Y-m-d H:i:s'), 'last_day' => $range['to']->utc()->startOfDay()->format('Y-m-d H:i:s')],
+        ];
+    }
+
+    public function topUrls(Domain|array $domain, array $range): array
+    {
+        $events = 'cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}'.$this->dimensionSql('raw');
+
+        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM '.$this->amongBusiest($events, 'path', ['topK(100, 10)(path)']).' GROUP BY path ORDER BY requests DESC, path LIMIT 100', [...$this->parameters($range, $domain), ...$this->dimensionParameters('raw')], $this->twoReads());
+    }
+
+    /**
+     * Grouping every distinct path of a busy day exceeds the query memory limit. Bounded sketches pick the busiest values
+     * first and only their rows are grouped, so the counts of what is listed stay exact.
+     *
+     * @param  list<string>  $sketches
+     */
+    private function amongBusiest(string $events, string $key, array $sketches): string
+    {
+        $busiest = count($sketches) === 1 ? $sketches[0] : 'arrayConcat('.implode(', ', $sketches).')';
+
+        return "{$events} AND {$key} IN (SELECT arrayJoin({$busiest}) FROM {$events})";
+    }
+
+    /** The sketch pass reads the window a second time, which must not halve the events a window may hold. */
+    private function twoReads(): array
+    {
+        return ['max_rows_to_read' => 2 * (int) config('services.clickhouse.max_rows_to_read')];
+    }
+
+    public function logs(Domain|array|null $domain, array $range, string $stream, ?string $cursor, ?string $statusFamily = null, ?LogFilters $filters = null): array
     {
         $decoded = $this->decodeCursor($cursor);
-        $parameters = [...$this->parameters($range, $domain), 'cursor_time' => $decoded['occurred_at'] ?? '9999-12-31 23:59:59.999', 'cursor_id' => $decoded['event_id'] ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
+        $filters ??= LogFilters::none();
+        $parameters = [...$this->parameters($range, $domain), ...$filters->parameters(), 'cursor_time' => $decoded['occurred_at'] ?? '9999-12-31 23:59:59.999', 'cursor_id' => $decoded['event_id'] ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
         $scope = $this->edgeScope($domain);
         $cursorSql = '(occurred_at, event_id) < ({cursor_time:DateTime64}, {cursor_id:UUID})';
         if ($stream === 'dns') {
             $scope = $this->dnsScopeFor($domain, 'occurred_at', false);
-            $rows = $this->query("SELECT occurred_at, event_id, domain_id, zone, qname, qtype, rcode, client_ip, dns_cluster, country, continent, outcome FROM cdnf.dns_events WHERE {$scope} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND {$cursorSql} ORDER BY occurred_at DESC, event_id DESC LIMIT 101", $parameters);
+            $rows = $this->query("SELECT occurred_at, event_id, domain_id, zone, qname, qtype, rcode, client_ip, dns_cluster, country, continent, outcome FROM cdnf.dns_events WHERE {$scope} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND {$cursorSql} AND {$filters->sql()} ORDER BY occurred_at DESC, event_id DESC LIMIT 101", $parameters);
         } else {
             $filter = match ($stream) {
                 'errors' => "status >= 500 OR origin_error != '' OR tls_error != ''",
-                'security' => "security_action = 'block' OR waf_action IN ('detect', 'block', 'excluded')",
+                'security' => "security_action = 'block' OR waf_action IN ('detect', 'block', 'excluded') OR upload_verdict IN ('detected', 'blocked', 'unsupported', 'timed_out', 'failed')",
                 'edges' => "event_type IN ('deployment', 'health')",
                 'requests' => "event_type = 'request'",
                 default => throw ValidationException::withMessages(['stream' => 'The log stream is invalid.']),
@@ -265,7 +460,7 @@ final class AnalyticsStore
                     ? $statusFilter
                     : "({$filter}) AND {$statusFilter}";
             }
-            $rows = $this->query("SELECT occurred_at, event_id, domain_id, hostname, method, path, status, bytes_in, bytes_out, cache_status, origin_latency_ms, origin_error, tls_error, security_action, security_reason, edge_id, client_ip, country, continent, event_type, compression_encoding, compression_ratio, compression_profile, compression_fallback, waf_profile, waf_rule_id, waf_score, waf_action, waf_processing_us, waf_body_limit, waf_exclusion_id FROM cdnf.edge_events WHERE {$scope} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND {$cursorSql} AND ({$filter}) ORDER BY occurred_at DESC, event_id DESC LIMIT 101", $parameters);
+            $rows = $this->query("SELECT occurred_at, event_id, domain_id, hostname, method, path, status, bytes_in, bytes_out, cache_status, origin_latency_ms, origin_error, tls_error, security_action, security_reason, edge_id, client_ip, country, continent, event_type, compression_encoding, compression_ratio, compression_profile, compression_fallback, waf_profile, waf_rule_id, waf_score, waf_action, waf_processing_us, waf_body_limit, waf_exclusion_id, waf_engine, upload_verdict, upload_reason, upload_engine FROM cdnf.edge_events WHERE {$scope} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND {$cursorSql} AND ({$filter}) AND {$filters->sql()} ORDER BY occurred_at DESC, event_id DESC LIMIT 101", $parameters);
         }
         $hasMore = count($rows) > 100;
         $rows = array_slice($rows, 0, 100);
@@ -374,7 +569,12 @@ final class AnalyticsStore
     {
         abort_unless(in_array($dimension, ['client_key', 'path', 'security_rule'], true), 422);
         $limit = max(1, min(20, $limit));
-        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block' GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1]);
+        $source = "cdnf.edge_events WHERE {$this->edgeScope($domain)} AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64} AND event_type = 'request' AND security_action = 'block'";
+        $paths = $dimension === 'path';
+        if ($paths) {
+            $source = $this->amongBusiest($source, 'path', ['topK(100, 10)(path)']);
+        }
+        $rows = $this->query("SELECT {$dimension} AS value, count() AS blocked FROM {$source} GROUP BY value ORDER BY value = '' DESC, blocked DESC, value LIMIT {limit:UInt8}", [...$this->parameters($range, $domain), 'limit' => $limit + 1], $paths ? $this->twoReads() : []);
         $unattributed = 0;
         $named = [];
         foreach ($rows as $row) {
@@ -469,6 +669,33 @@ final class AnalyticsStore
     }
 
     /**
+     * Per domain, the last window of the one-minute rollup beside the stretch before it: requests, 5xx responses and the P95 of
+     * response time, counting only requests that have a timing. Domains below the minimum in the window are left out.
+     *
+     * @return list<array<string, int|string|float|null>>
+     */
+    public function trafficJumpsByDomain(CarbonImmutable $from, CarbonImmutable $split, CarbonImmutable $to, int $minimumRequests): array
+    {
+        $rows = $this->query('SELECT domain_id, sumIf(requests, interval_start >= {split:DateTime}) AS window_requests, sumIf(requests, interval_start >= {split:DateTime} AND status >= 500 AND status < 600) AS window_errors_5xx, '
+            .'sumIf(requests, interval_start < {split:DateTime}) AS base_requests, sumIf(requests, interval_start < {split:DateTime} AND status >= 500 AND status < 600) AS base_errors_5xx, '
+            ."sumIf(requests, interval_start >= {split:DateTime} AND protocol != '') AS window_timed_requests, sumIf(requests, interval_start < {split:DateTime} AND protocol != '') AS base_timed_requests, "
+            ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start >= {split:DateTime} AND protocol != '') AS window_quantiles, "
+            ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start < {split:DateTime} AND protocol != '') AS base_quantiles "
+            .'FROM cdnf.edge_traffic_1m WHERE interval_start >= {from:DateTime} AND interval_start < {to:DateTime} AND domain_id != 0 GROUP BY domain_id HAVING window_requests >= {minimum:UInt64} ORDER BY window_requests DESC LIMIT 1000',
+            ['from' => $from->format('Y-m-d H:i:s'), 'split' => $split->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s'), 'minimum' => $minimumRequests]);
+
+        return array_map(function (array $row): array {
+            foreach (['window' => 'p95_ms', 'base' => 'base_p95_ms'] as $prefix => $key) {
+                $value = $row["{$prefix}_quantiles"][1] ?? null;
+                $row[$key] = is_numeric($value) && ! is_nan((float) $value) ? (int) round((float) $value) : null;
+            }
+            unset($row['window_quantiles'], $row['base_quantiles']);
+
+            return $row;
+        }, $rows);
+    }
+
+    /**
      * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields and an
      * integer domain id; events newer than `$until` are left for the next run so late-arriving inserts are not skipped.
      *
@@ -551,7 +778,7 @@ final class AnalyticsStore
         ];
     }
 
-    private function query(string $sql, array $parameters): array
+    private function query(string $sql, array $parameters, array $settings = []): array
     {
         $configuration = config('services.clickhouse');
         $failureKey = 'analytics:unavailable:'.hash('sha256', json_encode([$configuration['url'], $configuration['database'], $configuration['username']], JSON_THROW_ON_ERROR));
@@ -571,7 +798,7 @@ final class AnalyticsStore
             throw new AnalyticsUnavailableException;
         }
         $executionLimit = min($configuration['max_execution_time'], (int) ceil($timeout));
-        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1];
+        $query = ['database' => $configuration['database'], 'default_format' => 'JSONEachRow', 'max_execution_time' => $executionLimit, 'max_memory_usage' => $configuration['max_memory_usage'], 'max_rows_to_read' => $configuration['max_rows_to_read'], 'max_result_rows' => $configuration['max_result_rows'], 'prefer_column_name_to_alias' => 1, ...$settings];
         foreach ($parameters as $key => $value) {
             $query["param_{$key}"] = $value;
         }
@@ -595,10 +822,16 @@ final class AnalyticsStore
         }
         $body = trim($response->body());
         try {
-            return $body === '' ? [] : collect(explode("\n", $body))->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))->all();
+            $rows = $body === '' ? [] : collect(explode("\n", $body))->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))->all();
         } catch (Throwable $exception) {
             throw new AnalyticsUnavailableException(previous: $exception);
         }
+        // ClickHouse can report a failure as the last line of an answer that already started as successful.
+        if ($rows !== [] && isset($rows[count($rows) - 1]['exception'])) {
+            throw new AnalyticsUnavailableException;
+        }
+
+        return $rows;
     }
 
     private function widgetQueryTimedOut(ConnectionException $exception): bool

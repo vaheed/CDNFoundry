@@ -1,5 +1,5 @@
 ---
-title: Remote PostgreSQL for the control or usage database
+title: Remote PostgreSQL databases
 description: Run the control database, the usage database, or both on a PostgreSQL server you operate, choose it with one Fleet command, and what stays your responsibility.
 ---
 
@@ -8,6 +8,9 @@ description: Run the control database, the usage database, or both on a PostgreS
 CDNFoundry runs two PostgreSQL databases. The **control database** holds desired state (domains, DNS, TLS, users). The **usage
 database** holds usage and reporting history; by default it is stored in the control database. You choose where each one runs with
 `configure-database`, and the choice is one fleet setting, not a per-host edit.
+
+`configure-database` and `move-control-database` are Fleet CLI commands. Fleet web has no form for them; it can only add a
+`usage`-role node.
 
 | Target | Modes | Meaning |
 | --- | --- | --- |

@@ -9,6 +9,7 @@
                 @if ($meta['partial'] ?? false)<span class="block">The latest {{ $meta['finalization_delay_minutes'] ?? 15 }} minutes are provisional.</span>@endif
             @endif
         </p>
+        <x-ui.filter-notice :names="$ignored" />
         @if ($range['error'])
             <x-ui.widget-state class="cdn-widget-state--compact" state="invalid" :description="$range['error'] . ' Showing the last 24 hours.'" />
         @endif

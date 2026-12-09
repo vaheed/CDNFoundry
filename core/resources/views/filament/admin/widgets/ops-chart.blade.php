@@ -39,7 +39,7 @@
                 </div>
                 <details class="cdn-chart-summary">
                     <summary>Accessible data summary</summary>
-                    <p>{{ count($displayState['current'] ?? []) }} hourly points. Source through {{ $this->dashboardTimestamp($displayState['source_timestamp'] ?? null) }}. Use Traffic and telemetry for tabular detail.</p>
+                    <p>{{ count($displayState['current'] ?? []) }} hourly points. Source through {{ $this->dashboardTimestamp($displayState['source_timestamp'] ?? null) }}. Use Traffic analytics for tabular detail.</p>
                 </details>
             @endif
         </div>

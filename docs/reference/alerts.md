@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 86 alerts.
+There are 90 alerts.
 
 ## Team: noc
 
@@ -37,6 +37,7 @@ There are 86 alerts.
 | `SLOBurnEdge5xxFast` | critical | 2m | Edge 5xx ratio is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-5xx-burn) | SLOs |
 | `SLOBurnEdgeAvailabilityFast` | critical | 2m | Edge availability is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencyFast` | critical | 2m | Edge latency (95 percent under 500 ms) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
+| `UploadScannerUnavailable` | critical | 5m | An edge that offers upload scanning has no working scanner, so protected uploads are refused | [Runbook](../operations/runbooks.md#upload-scanner-unavailable) | Security overview |
 | `AcmeIssuanceFailing` | warning | 15m | Managed certificate orders are failing as often as they succeed | [Runbook](../operations/runbooks.md#acme-failure) | TLS posture |
 | `CellRulesetDiffers` | warning | 2m | A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it | [Runbook](../operations/runbooks.md#cell-ruleset-differs) | Config & purge propagation |
 | `DnsSerialPropagationSlow` | warning | 2m | A DNS deployment has waited over five minutes to reach its desired serial | [Runbook](../operations/runbooks.md#dns-cluster-failure) | DNS authoritative |
@@ -52,6 +53,7 @@ There are 86 alerts.
 | `SLOBurnEdge5xxSlow` | warning | 15m | Edge 5xx ratio is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-5xx-burn) | SLOs |
 | `SLOBurnEdgeAvailabilitySlow` | warning | 15m | Edge availability is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-availability-burn) | SLOs |
 | `SLOBurnEdgeLatencySlow` | warning | 15m | Edge latency (95 percent under 500 ms) is burning its error budget 6 times too fast over 6h and 30m | [Runbook](../operations/runbooks.md#edge-latency-burn) | SLOs |
+| `UploadScannerSignaturesStale` | warning | 30m | An upload scanner has used the same virus signatures for over three days, so its updates are failing | [Runbook](../operations/runbooks.md#upload-signatures-stale) | Security overview |
 | `WafScoringFailing` | warning | 5m | The managed WAF could not score requests, so inline inspection with unadjusted rules decided them | [Runbook](../operations/runbooks.md#waf-scoring-failing) | WAF |
 
 ## Team: platform
@@ -102,6 +104,8 @@ There are 86 alerts.
 | `TelemetryCollectorUnavailable` | warning | 2m | Prometheus cannot scrape the Vector telemetry collector | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryDeliveryFailures` | warning | 2m | Vector is failing to deliver telemetry | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryEventsDropped` | warning | 1m | Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert) | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `UpdateDeploymentFailed` | warning | 5m | Fleet reported that a requested update failed to deploy | [Runbook](../operations/runbooks.md#update-failed) | Security overview |
+| `UpdateDeploymentStalled` | warning | 5m | A requested update has been deploying for over four hours without a result | [Runbook](../operations/runbooks.md#update-failed) | Security overview |
 | `UsageCountersDisagree` | warning | 2h | The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure | [Runbook](../operations/runbooks.md#usage-counters) | Telemetry pipeline |
 | `UsageCoverageIncomplete` | warning | 6h | Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero | [Runbook](../operations/runbooks.md#usage-coverage) | Telemetry pipeline |
 | `UsageFinalizationStale` | warning | 30m | Usage finalization is behind by more than three hours | [Runbook](../operations/runbooks.md#usage-coverage) | Control plane |

@@ -202,7 +202,7 @@ flowchart LR
       ControlDB[("PostgreSQL")]
       Telemetry[("ClickHouse")]
       Metrics["Prometheus + Alertmanager"]
-      Grafana["Grafana<br/>two command centers"]
+      Grafana["Grafana<br/>team dashboards"]
       Web --> ControlDB
       Workers --> ControlDB
       Metrics --> Grafana

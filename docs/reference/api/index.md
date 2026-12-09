@@ -10,14 +10,23 @@ Do not retry a mutation without the same UUID `Idempotency-Key` and identical
 input. A timeout can occur after the server commits desired state.
 :::
 
+## OpenAPI contract for your release {#openapi}
+
+Use the contract that matches the release you run. The panel menu shows the
+installed version at the bottom.
+
+| You want | Contract |
+| --- | --- |
+| The latest release | [OpenAPI 3.1 for v2.5.0](https://raw.githubusercontent.com/vaheed/CDNFoundry/v2.5.0/docs/public/openapi.json) |
+| An older release | The same address with your tag in place of `v2.5.0` |
+| Unreleased work | [The `dev` branch contract](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/openapi.json), which can differ from any release |
+
 The control API is rooted at `/api`. The admin and domain panels use the same
 access rules, so a user can do through the API only what the panels allow.
-The [endpoint catalog](endpoints.md) is generated from the Laravel route list.
-The [development OpenAPI 3.1 contract](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/openapi.json)
-tracks `dev`. For a deployed release, use `docs/public/openapi.json` from its
-exact source checkout instead. The development branch and a deployed release
-can differ.
-Errors are described in [API errors](errors.md).
+The [endpoint catalog](endpoints.md) is generated from the Laravel route list of
+the checkout these pages were built from. Errors are described in
+[API errors](errors.md). To follow one change from a limited token to the edge,
+do the [API walkthrough](walkthrough.md).
 
 The generated contract covers routes, access requirements, common parameters,
 and response envelopes. It does not define every endpoint's full input schema.
@@ -157,8 +166,48 @@ curl --fail \
 
 An operation is `pending`, `running`, `succeeded`, or `failed`. A `succeeded`
 operation means the control plane finished its part. When you need to know that
-an edge or DNS server applied the change, use the domain deployment or task
-endpoint.
+a domain's latest change is live, read its delivery status; for one edge task,
+use the task's own status endpoint.
+
+### Delivery status
+
+`GET /api/domains/{domain}/delivery-status` answers from stored state and changes
+nothing. It works with a `read` token and before the nameservers are verified.
+
+```json
+{
+  "data": {
+    "domain_id": 7,
+    "state": "pending",
+    "desired_revision": 12,
+    "applied_revision": 11,
+    "revision_changed_at": "2026-12-09T10:15:00+00:00",
+    "failing_step": null,
+    "next_action": { "code": "wait", "message": "No action needed while the change spreads." },
+    "dns": { "state": "live", "applied_revision": 12, "targets": 2, "current_targets": 2, "reason": null },
+    "edge": { "state": "pending", "applied_revision": 11, "edges": 3, "pending_edges": 1, "reason": null },
+    "certificate": { "state": "active", "mode": "managed", "expires_at": "2027-02-07T00:00:00+00:00", "renewal_failing": false, "reason": null }
+  }
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `state` | `live`, `pending`, `failed`, `waiting_for_verification`, `waiting_for_activation`, `disabled`, `deprovisioning` |
+| `failing_step` | `dns`, `edge`, `certificate`, or null |
+| `dns.state`, `edge.state` | `live`, `pending`, `failed`, `not_required` |
+| `certificate.state` | `active`, `pending`, `failed`, `not_required` |
+| `dns.reason` | `no_dns_cluster`, `publish_failed`, `records_rejected`, or null |
+| `edge.reason` | `deployment_failed`, `edge_rejected`, or null |
+| `certificate.reason` | `not_yet_ordered`, `issuing`, `issuance_failed`, `authority_refused`, `certificate_missing`, `certificate_expired`, `hostname_not_covered`, or null |
+| `next_action.code` | `wait`, `verify_nameservers`, `activate_domain`, `review_dns_records`, `upload_certificate`, `allow_certificate_authority`, `contact_administrator`; for administrators also `enable_dns_cluster`, `reconcile_dns`, `retry_deployment`, `renew_certificate`, `check_edges` |
+
+`applied_revision` is the newest revision known to be served, and null when
+nothing has been applied. A `disabled` or `deprovisioning` domain keeps its last
+DNS zone on purpose, so only `edge` is checked. Administrators also receive
+`dns.errors` (cluster and message), `edge.error`, `edge.waiting` (the first 50
+edges that have not acknowledged, with their names), and `certificate.error`.
+Domain users never receive edge, cell, pool, or cluster names here.
 
 ## Rates and payloads
 

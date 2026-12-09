@@ -25,14 +25,34 @@ cleanup() {
 trap cleanup EXIT
 
 make dev-assets
-"${compose[@]}" up -d --no-deps --build browser-app
-for _ in $(seq 1 60); do
-  curl -fsS -o /dev/null "$CDNF_BROWSER_BASE_URL/admin/login" && break
-  sleep 2
-done
-curl -fsS -o /dev/null "$CDNF_BROWSER_BASE_URL/admin/login"
+
+start_stack() {
+  (cd "$browser_repo_root" && "${compose[@]}" rm -sf browser-app >/dev/null)
+  "${compose[@]}" up -d --no-deps --build browser-app
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null "$CDNF_BROWSER_BASE_URL/admin/login" && break
+    sleep 2
+  done
+  curl -fsS -o /dev/null "$CDNF_BROWSER_BASE_URL/admin/login"
+}
 
 cd tests/browser
 [ -d node_modules ] || npm install --no-audit --no-fund
 npx playwright install chromium
-npx playwright test "$@"
+
+# Without --project, every project runs against its own freshly seeded stack, because the specs change the seeded
+# domains and a later project must not inherit what an earlier one left behind.
+case " $* " in
+  *" --project"*)
+    (cd "$browser_repo_root" && start_stack)
+    npx playwright test "$@"
+    ;;
+  *)
+    status=0
+    for project in light-desktop light-phone dark-desktop dark-phone; do
+      (cd "$browser_repo_root" && start_stack)
+      npx playwright test --project="$project" "$@" || status=1
+    done
+    exit "$status"
+    ;;
+esac

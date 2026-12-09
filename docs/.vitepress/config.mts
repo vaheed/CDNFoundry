@@ -1,9 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { defineConfig, type HeadConfig } from 'vitepress'
 
 const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://vaheed.github.io/CDNFoundry').replace(/\/$/, '')
 const siteBase = process.env.DOCS_BASE ?? '/CDNFoundry/'
+
+// The release these pages describe, from the root VERSION file, and every release note, newest first.
+const releaseVersion = readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
+const releaseNotes = readdirSync(new URL('../operations/releases/', import.meta.url))
+  .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name))
+  .map((name) => name.slice(0, -3))
+  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
 
 function pageUrl(relativePath: string): string {
   const cleanPath = relativePath
@@ -22,6 +29,7 @@ const llmsSections: Array<[string, string]> = [
   ['', 'Start here'],
   ['getting-started', 'Get started'],
   ['concepts', 'Concepts'],
+  ['handbook', 'Handbooks'],
   ['guides', 'Guides'],
   ['deployment', 'Deploy'],
   ['operations', 'Operate'],
@@ -81,7 +89,8 @@ const getStarted = [
       { text: 'What is in CDNFoundry', link: '/getting-started/whats-in-the-box' },
       { text: 'Private CDN design guide', link: '/getting-started/private-cdn-design' },
       { text: 'Using CDNFoundry', link: '/getting-started/using-cdnfoundry' },
-      { text: 'Installation', link: '/getting-started/installation' },
+      { text: 'Try it locally', link: '/getting-started/try-locally' },
+      { text: 'Development installation', link: '/getting-started/installation' },
       { text: 'First domain', link: '/getting-started/first-domain' },
       { text: 'FAQ', link: '/getting-started/faq' }
     ]
@@ -91,6 +100,7 @@ const getStarted = [
     items: [
       { text: 'Product model', link: '/concepts/' },
       { text: 'CDN fundamentals', link: '/concepts/cdn-fundamentals' },
+      { text: 'Compared with other CDNs', link: '/concepts/compared-with-other-cdns' },
       { text: 'How it works in four diagrams', link: '/concepts/the-four-flows' },
       { text: 'How CDNFoundry works', link: '/concepts/how-cdnfoundry-works' },
       { text: 'Desired state', link: '/concepts/desired-state' },
@@ -101,13 +111,65 @@ const getStarted = [
   }
 ]
 
+// Every generated dashboard page, by title, for the Grafana group of the handbook sidebar.
+const grafanaDashboards = readdirSync(new URL('../reference/grafana/', import.meta.url))
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => {
+    const title = /^title: (.+?) dashboard$/m.exec(readFileSync(new URL(`../reference/grafana/${name}`, import.meta.url), 'utf8'))?.[1] ?? name
+    return { text: title, link: `/reference/grafana/${name.replace(/\.md$/, '')}` }
+  })
+  .sort((left, right) => left.text.localeCompare(right.text))
+
+const handbook = [
+  {
+    text: 'Handbooks',
+    items: [
+      { text: 'Choose your handbook', link: '/handbook/' }
+    ]
+  },
+  {
+    text: 'Domain User handbook',
+    items: [
+      { text: 'Start here', link: '/handbook/domain-user/' },
+      { text: 'Domains list and onboarding', link: '/handbook/domain-user/domains' },
+      { text: 'A domain page', link: '/handbook/domain-user/domain-page' },
+      { text: 'Domain tabs', link: '/handbook/domain-user/domain-tabs' },
+      { text: 'Analytics and request logs', link: '/handbook/domain-user/analytics-and-logs' },
+      { text: 'Your account', link: '/handbook/domain-user/account' }
+    ]
+  },
+  {
+    text: 'Admin handbook',
+    items: [
+      { text: 'Start here', link: '/handbook/admin/' },
+      { text: 'Overview, operations, assistant', link: '/handbook/admin/overview-and-operations' },
+      { text: 'Domains', link: '/handbook/admin/domains' },
+      { text: 'Monitoring', link: '/handbook/admin/monitoring' },
+      { text: 'Infrastructure', link: '/handbook/admin/infrastructure' },
+      { text: 'Security and access', link: '/handbook/admin/security-and-access' },
+      { text: 'Settings', link: '/handbook/admin/settings' }
+    ]
+  },
+  {
+    text: 'Grafana guide',
+    items: [
+      { text: 'Using Grafana', link: '/handbook/grafana' },
+      { text: 'Dashboards reference', link: '/reference/grafana-dashboards' },
+      { text: 'Grafana by team', link: '/operations/grafana-by-team' }
+    ]
+  },
+  {
+    text: 'Grafana dashboards',
+    collapsed: true,
+    items: grafanaDashboards
+  }
+]
+
 const guides = [
   {
     text: 'Guides',
     items: [
       { text: 'All guides', link: '/guides/' },
-      { text: 'Admin panel tour', link: '/guides/admin-panel' },
-      { text: 'Domain panel tour', link: '/guides/domain-panel' },
       { text: 'Users and access', link: '/guides/users-and-access' },
       { text: 'Domains', link: '/guides/domains' },
       { text: 'Authoritative DNS', link: '/guides/dns' },
@@ -121,9 +183,12 @@ const guides = [
       { text: 'Respond to an incident', link: '/guides/incident-response' },
       { text: 'Security', link: '/guides/security' },
       { text: 'Managed WAF', link: '/guides/managed-waf' },
+      { text: 'Upload scanning', link: '/guides/upload-scanning' },
       { text: 'Analytics and usage', link: '/guides/analytics' },
+      { text: 'Request logs', link: '/guides/logs' },
       { text: 'Notifications', link: '/guides/notifications' },
-      { text: 'Log push', link: '/guides/log-push' }
+      { text: 'Log push', link: '/guides/log-push' },
+      { text: 'Assistant', link: '/guides/assistant' }
     ]
   }
 ]
@@ -143,6 +208,7 @@ const operate = [
       { text: 'Fleet configuration', link: '/deployment/production-fleet-config-reference' },
       { text: 'Fleet architecture', link: '/deployment/production-fleet' },
       { text: 'Manual Docker Compose deployment', link: '/deployment/manual-compose' },
+      { text: 'Verify and hand over', link: '/deployment/verify-and-handoff' },
       { text: 'Topology', link: '/deployment/topology' },
       { text: 'Certificates', link: '/deployment/certificates' },
       { text: 'Upgrade', link: '/deployment/upgrade' }
@@ -171,40 +237,53 @@ const operate = [
       { text: 'Fleet engine and web', link: '/operations/fleet-engine' },
       { text: 'Fleet web guide', link: '/operations/fleet-web' },
       { text: 'Fleet rollouts', link: '/operations/fleet-rollouts' },
+      { text: 'Security updates', link: '/operations/security-updates' },
       { text: 'DNS nodes and the hidden primary', link: '/operations/dns-nodes' },
       { text: 'Edge gateway ingress', link: '/operations/gateway-ingress' },
       { text: 'Bounded cell inventory', link: '/operations/cell-inventory' },
       { text: 'Multi-cell pools', link: '/operations/multi-cell-pools' },
       { text: 'Pool service endpoints', link: '/operations/pool-service-endpoints' },
       { text: 'Simple Anycast', link: '/operations/simple-anycast' },
-      { text: 'Anycast qualification', link: '/operations/simple-anycast-qualification' },
       { text: 'Runtime generations', link: '/operations/runtime-generations' },
       { text: 'Signing-key rotation', link: '/operations/signing-key-rotation' },
       { text: 'Software supply chain', link: '/operations/software-supply-chain' },
       { text: 'Production qualification', link: '/operations/production-qualification' },
-      { text: 'Staging qualification 2026-11-15', link: '/operations/staging-qualification-2026-11-15' },
-      { text: 'Performance audit 2026-11-21', link: '/operations/performance-audit-2026-11-21' },
-      { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
-      { text: 'Request-rule qualification', link: '/operations/request-rules-qualification-2026-11-21' },
+      { text: 'Security acceptance thresholds', link: '/operations/security-acceptance-thresholds' },
+      { text: 'Security limitations', link: '/operations/security-limitations' },
+      { text: 'Hardware requirements', link: '/operations/hardware-requirements' }
+    ]
+  },
+  {
+    text: 'Releases',
+    collapsed: true,
+    items: [
+      { text: 'All release notes', link: '/operations/releases/' },
+      ...releaseNotes.map((name) => ({ text: `Release notes ${name}`, link: `/operations/releases/${name}` }))
+    ]
+  },
+  {
+    // Evidence from a given day. Current instructions are in the groups above.
+    text: 'Dated records and evidence',
+    collapsed: true,
+    items: [
+      { text: 'Assistant, 7 December 2026', link: '/operations/assistant-development-qualification' },
+      { text: 'Security, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
+      { text: 'Staging observation, 5 December 2026', link: '/operations/staging-observation-2026-12-05b' },
+      { text: 'Staging, 5 December 2026', link: '/operations/staging-qualification-2026-12-05' },
+      { text: 'Staging, 4 December 2026', link: '/operations/staging-qualification-2026-12-04' },
+      { text: 'Session, 30 November 2026', link: '/operations/qualification-session-2026-11-30' },
+      { text: 'Closeout, 29 November 2026', link: '/operations/implementation-closeout-2026-11-29' },
+      { text: 'Panels, 28 November 2026', link: '/operations/panel-qualification-2026-11-28' },
+      { text: 'Request rules, 21 November 2026', link: '/operations/request-rules-qualification-2026-11-21' },
+      { text: 'Performance audit, 21 November 2026', link: '/operations/performance-audit-2026-11-21' },
+      { text: 'Staging, 15 November 2026', link: '/operations/staging-qualification-2026-11-15' },
       { text: 'Fleet host and backup qualification', link: '/operations/fleet-bootstrap-qualification' },
-      { text: 'Hardware requirements', link: '/operations/hardware-requirements' },
-      { text: 'Release notes v2.2.0', link: '/operations/releases/v2.2.0' },
-      { text: 'Release notes v2.1.5', link: '/operations/releases/v2.1.5' },
-      { text: 'Release notes v2.1.4', link: '/operations/releases/v2.1.4' },
-      { text: 'Release notes v2.1.3', link: '/operations/releases/v2.1.3' },
-      { text: 'Release notes v2.1.2', link: '/operations/releases/v2.1.2' },
-      { text: 'Release notes v2.1.1', link: '/operations/releases/v2.1.1' },
-      { text: 'Release notes v2.1.0', link: '/operations/releases/v2.1.0' },
-      { text: 'Release notes v2.0.8', link: '/operations/releases/v2.0.8' },
-      { text: 'Release notes v2.0.7', link: '/operations/releases/v2.0.7' },
-      { text: 'Release notes v2.0.6', link: '/operations/releases/v2.0.6' },
-      { text: 'Release notes v2.0.5', link: '/operations/releases/v2.0.5' },
-      { text: 'Release notes v2.0.4', link: '/operations/releases/v2.0.4' },
-      { text: 'Release notes v2.0.3', link: '/operations/releases/v2.0.3' },
-      { text: 'Release notes v2.0.2', link: '/operations/releases/v2.0.2' },
-      { text: 'Release notes v2.0.1', link: '/operations/releases/v2.0.1' },
-      { text: 'Release notes v2.0.0', link: '/operations/releases/v2.0.0' },
-      { text: 'Release notes v1.2.1', link: '/operations/releases/v1.2.1' }
+      { text: 'Anycast qualification', link: '/operations/simple-anycast-qualification' },
+      { text: 'WAF verification baseline', link: '/operations/waf-verification-baseline' },
+      { text: 'Machine learning WAF feasibility', link: '/operations/ml-waf-feasibility' },
+      { text: 'Security and analytics programme record', link: '/operations/security-and-analytics-programme-record' },
+      { text: 'Validation findings', link: '/operations/validation/findings' },
+      { text: 'Feature matrix', link: '/operations/validation/feature-matrix' }
     ]
   },
   {
@@ -232,6 +311,7 @@ const reference = [
       { text: 'Firewall rules', link: '/reference/security-rules' },
       { text: 'Request rules', link: '/reference/request-rules' },
       { text: 'Managed WAF', link: '/reference/waf' },
+      { text: 'Security verdicts', link: '/reference/security-verdicts' },
       { text: 'Limits', link: '/reference/limits' },
       { text: 'CLI and scheduler', link: '/reference/cli-and-scheduler' },
       { text: 'Fleet CLI', link: '/reference/fleet-cli' },
@@ -245,6 +325,7 @@ const reference = [
     text: 'API reference',
     items: [
       { text: 'API conventions', link: '/reference/api/' },
+      { text: 'Walkthrough', link: '/reference/api/walkthrough' },
       { text: 'Endpoint catalog', link: '/reference/api/endpoints' },
       { text: 'Edge-agent API', link: '/reference/api/edge-agent' },
       { text: 'Errors', link: '/reference/api/errors' }
@@ -294,12 +375,17 @@ const community = [
   }
 ]
 
-// docs/versions.json lists the released documentation sets. The latest release is served at the site root.
+// docs/versions.json lists older released documentation sets, if any are published beside the site root.
 const versionFile = new URL('../versions.json', import.meta.url)
 const versions: Array<{ text: string; link: string }> = existsSync(versionFile)
   ? JSON.parse(readFileSync(versionFile, 'utf8'))
   : []
-const versionLinks = [{ text: 'Latest', link: '/' }, ...versions]
+const versionLinks = [
+  { text: `Release notes ${releaseVersion}`, link: `/operations/releases/v${releaseVersion}` },
+  { text: 'All releases', link: '/operations/releases/' },
+  { text: 'Upgrade guide', link: '/deployment/upgrade' },
+  ...versions
+]
 
 export default defineConfig({
   lang: 'en-US',
@@ -311,7 +397,19 @@ export default defineConfig({
   lastUpdated: true,
   metaChunk: true,
   sitemap: {
-    hostname: `${siteUrl}/`
+    hostname: `${siteUrl}/`,
+    // List each page's screenshots in the sitemap, so search engines index them as that page's images.
+    transformItems(items) {
+      return items.map((item) => {
+        const path = item.url.replace(/^\//, '')
+        const candidates = path === '' || path.endsWith('/') ? [`${path}index.md`] : [`${path}.md`, `${path}/index.md`]
+        const source = candidates.map((candidate) => new URL(`../${candidate}`, import.meta.url)).find((file) => existsSync(file))
+        if (source === undefined) return item
+        const images = [...readFileSync(source, 'utf8').matchAll(/<Screenshot\s+name="([^"]+)"\s+alt="([^"]*)"/g)]
+          .map(([, name, alt]) => ({ url: `${siteUrl}/screenshots/light/${name}.png`, caption: alt }))
+        return images.length > 0 ? { ...item, img: images } : item
+      })
+    }
   },
   markdown: {
     config(markdown) {
@@ -464,16 +562,19 @@ export default defineConfig({
     },
     nav: [
       { text: 'Get started', link: '/getting-started/', activeMatch: '^/(getting-started|concepts)/' },
+      { text: 'Handbooks', link: '/handbook/', activeMatch: '^/(handbook|reference/grafana)/' },
       { text: 'Guides', link: '/guides/', activeMatch: '^/guides/' },
       { text: 'Deploy and operate', link: '/deployment/', activeMatch: '^/(deployment|operations|troubleshooting)/' },
       { text: 'Reference', link: '/reference/', activeMatch: '^/reference/' },
       { text: 'Architecture', link: '/architecture/', activeMatch: '^/(architecture|security)/' },
       { text: 'Community', link: '/contributing/', activeMatch: '^/(contributing|development)' },
-      { text: 'Versions', items: versionLinks }
+      { text: `v${releaseVersion}`, items: versionLinks }
     ],
     sidebar: {
       '/getting-started/': getStarted,
       '/concepts/': getStarted,
+      '/handbook/': handbook,
+      '/reference/grafana/': handbook,
       '/guides/': guides,
       '/deployment/': operate,
       '/operations/': operate,

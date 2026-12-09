@@ -141,6 +141,7 @@ class Renderer:
             logs_enabled=logs_enabled,
             monitoring_host=monitoring_host or watcher,
             origin_probe=self._origin_probe_enabled(state, node),
+            upload_scanner=self._upload_scanner_enabled(state, node),
         )
         if watcher:
             ha.restrict_to_watcher(filtered["services"])
@@ -1285,7 +1286,12 @@ openssl verify -CAfile pki/edge-server-ca.crt pki/node.crt
             profiles.append("telemetry")
         if state["features"]["logs"]["mode"] == "centralized":
             profiles.append("logs")
+        if self._upload_scanner_enabled(state, node):
+            profiles.append("upload-scanner")
         return " ".join(f"--profile {profile}" for profile in profiles)
+
+    def _upload_scanner_enabled(self, state: dict[str, Any], node: dict[str, Any]) -> bool:
+        return node["role"] in {"edge", "dns-edge"} and state["features"].get("upload_scanner", {}).get("mode") == "enabled"
 
     def _origin_probe_enabled(self, state: dict[str, Any], node: dict[str, Any]) -> bool:
         return (self.origin_probe_allowed and node["role"] in {"edge", "dns-edge"}
@@ -1438,7 +1444,7 @@ docker compose --env-file .env.prod ps
             {"label": "Dedicated monitoring data services", "nodes": [n["name"] for n in enabled if n["role"] == "monitoring"]},
             {"label": "Dedicated usage database", "nodes": [n["name"] for n in enabled if n["role"] == "usage"]},
             {"label": "Control-plane database, Valkey, migrations, and control services", "nodes": [n["name"] for n in enabled if n["role"] == "control"]},
-            {"label": "Local PostgreSQL, PowerDNS migrations, and authoritative DNS", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
+            {"label": "Authoritative DNS: PowerDNS secondary and DNSdist", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
             {"label": "Edge runtime and gateways", "nodes": [n["name"] for n in enabled if n["role"] in {"edge", "dns-edge"}]},
             {"label": "Monitoring exporters and centralized log collectors", "nodes": [n["name"] for n in enabled]},
         ]

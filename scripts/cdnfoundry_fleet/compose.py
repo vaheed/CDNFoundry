@@ -108,6 +108,7 @@ def select_services(
     logs_enabled: bool,
     monitoring_host: bool,
     origin_probe: bool = False,
+    upload_scanner: bool = False,
 ) -> dict[str, Any]:
     if role not in ROLE_PROFILES:
         raise ValidationError(f"Unsupported role: {role}")
@@ -122,6 +123,8 @@ def select_services(
         active_profiles.add("logs")
     if origin_probe and "edge" in active_profiles:
         active_profiles.add("origin-probe")
+    if upload_scanner and "edge" in active_profiles:
+        active_profiles.add("upload-scanner")
 
     selected: set[str] = set()
     for name, service in services.items():

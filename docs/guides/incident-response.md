@@ -149,7 +149,7 @@ with a conflict until you end the first one.
 
 ## Check it worked
 
-1. Open the operation in **Operate → Operations**. It should reach *succeeded*.
+1. Open the operation in **Operations**. It should reach *succeeded*.
 2. Request the site yourself and read the response. Maintenance returns 503.
 3. In Grafana, open **Security overview** and look for the domain among the
    emergency-mode domains.

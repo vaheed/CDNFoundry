@@ -4,6 +4,12 @@ COPY compiler/go.mod compiler/go.sum ./
 RUN go mod download
 COPY compiler/*.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /mmdb-compiler .
+# The license text of every compiled module ships with the binary; a module without one fails the build.
+RUN mkdir /licenses && for module in $(go list -deps -f '{{with .Module}}{{if not .Main}}{{.Dir}}{{end}}{{end}}' . | sort -u); do \
+      name=$(basename "$module"); found=0; \
+      for file in "$module"/LICENSE* "$module"/COPYING*; do [ -f "$file" ] && cp "$file" "/licenses/${name}.$(basename "$file")" && found=1; done; \
+      [ "$found" = 1 ] || exit 1; \
+    done
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS location-build
 RUN apk add --no-cache --upgrade build-base pkgconf python3-dev openssl-dev gettext-dev \
@@ -13,7 +19,8 @@ ADD --checksum=sha256:222260d6f900dcec736671011037904e25be615df870b16a3163829be9
 RUN mkdir /build && tar -xzf /tmp/libloc.tar.gz -C /build --strip-components=1 \
     && cd /build && ./autogen.sh && ./configure --prefix=/usr --disable-perl --disable-lua \
        --disable-man-pages --with-systemd=no --disable-static \
-    && make -j2 && make DESTDIR=/out install
+    && make -j2 && make DESTDIR=/out install \
+    && mkdir -p /out/usr/share/licenses/libloc && cp COPYING /out/usr/share/licenses/libloc/
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
@@ -30,6 +37,7 @@ COPY --from=location-build /out/usr /usr
 RUN rm -f /usr/var/lib/location/database.db /usr/etc/cron.daily/location-update \
     && python3 -c 'import location; assert location.__version__ == "0.9.20"'
 COPY --from=compiler /mmdb-compiler /usr/local/bin/mmdb-compiler
+COPY --from=compiler /licenses /usr/share/licenses/mmdb-compiler
 COPY ipfire-export.py /usr/local/bin/ipfire-export
 # Public verification key from the official libloc 0.9.20 release; changes require image review.
 COPY ipfire-signing-key.pem /usr/local/share/ipfire-signing-key.pem

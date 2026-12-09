@@ -26,7 +26,7 @@
             </form>
             <div class="mt-3 flex flex-wrap gap-2">
                 <x-ui.status-pill tone="info">{{ $state['filters']['domain']?->name ?? 'All domains' }}</x-ui.status-pill>
-                @if ($state['filters']['edge'])<x-ui.status-pill tone="warning" title="Detailed tables are not edge-scoped">Edge {{ $state['filters']['edge'] }}</x-ui.status-pill>@endif
+                @if ($state['filters']['edge'])<x-ui.status-pill tone="warning" title="The charts and response time follow this edge; detail tables do not">Edge {{ $state['filters']['edge'] }}</x-ui.status-pill>@endif
                 @if ($state['filters']['view'])<x-ui.status-pill tone="info">{{ str($state['filters']['view'])->headline() }} focus</x-ui.status-pill>@endif
                 @if ($state['filters']['status_family'])<x-ui.status-pill tone="warning">HTTP {{ $state['filters']['status_family'] }} log focus</x-ui.status-pill>@endif
                 @foreach ($state['filters']['errors'] as $error)<x-ui.status-pill tone="danger">{{ $error }}</x-ui.status-pill>@endforeach
@@ -59,30 +59,11 @@
         @if ($state['available'])
             @if ($state['filters']['view'])
                 <x-filament::section :heading="str($state['filters']['view'])->headline() . ' details'" description="Detail tables for the selected focus, filtered by the range and domain above." icon="phosphor-magnifying-glass" data-testid="telemetry-investigation">
-                    <div class="cdn-dashboard-columns">
-                        @if (isset($failed['investigation']))
-                            <x-ui.empty-state title="Analytics details unavailable" />
-                        @endif
-                        @foreach ($state['investigation'] as $table)
-                            <div @class(['min-w-0', 'lg:col-span-2' => array_key_exists('path', $table['columns']) || array_key_exists('qname', $table['columns']) || array_key_exists('origin_error', $table['columns'])])>
-                                <div class="cdn-row-title">{{ $table['title'] }}</div>
-                                <p class="cdn-row-meta mb-2">{{ $table['description'] }}</p>
-                                <x-ui.data-table :caption="$table['title']" auto class="[&_.cdn-data-table]:min-w-[28rem]" role="region" tabindex="0" :aria-label="$table['title'] . ', scrolls sideways on a narrow screen'">
-                                    <x-slot:header><tr>@foreach ($table['columns'] as $key => $label)<th class="{{ in_array($key, ['requests', 'queries', 'bytes_out', 'failures', 'samples', 'average_ms'], true) ? 'text-right' : 'text-left' }}">{{ $label }}</th>@endforeach</tr></x-slot:header>
-                                    @forelse (array_slice($table['rows'], 0, 10) as $row)
-                                        <tr>@foreach ($table['columns'] as $key => $label)
-                                            @php $value = $row[$key] ?? ''; @endphp
-                                            @if (in_array($key, ['requests', 'queries', 'failures', 'samples', 'average_ms'], true))<td class="px-3 py-2 text-right tabular-nums">{{ number_format((float) $value) }}</td>
-                                            @elseif ($key === 'bytes_out')<td class="px-3 py-2 text-right tabular-nums">{{ $formatBytes($value) }}</td>
-                                            @else<td class="px-3 py-2" @if (! $loop->first) style="max-width: 18rem; overflow: hidden; text-overflow: ellipsis" @endif @if (strlen((string) $value) > 24) title="{{ $value }}" @endif>{{ $value === '' ? 'None' : $value }}</td>@endif
-                                        @endforeach</tr>
-                                    @empty
-                                        <tr><td colspan="{{ count($table['columns']) }}" class="px-3 py-6 text-center text-gray-500">Nothing was recorded for this table in the selected range.</td></tr>
-                                    @endforelse
-                                </x-ui.data-table>
-                            </div>
-                        @endforeach
-                    </div>
+                    @if (isset($failed['investigation']))
+                        <x-ui.empty-state title="Analytics details unavailable" />
+                    @else
+                        @include('filament.shared.investigation-tables', ['tables' => $state['investigation'], 'formatBytes' => $formatBytes])
+                    @endif
                 </x-filament::section>
             @endif
 
@@ -107,6 +88,8 @@
                 @livewire(\App\Filament\Admin\Widgets\TrafficOverviewChart::class, ['pageFilters' => ['range' => $state['filters']['range'], 'compare' => true, 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-traffic-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
                 @livewire(\App\Filament\Admin\Widgets\ErrorLatencyChart::class, ['pageFilters' => ['range' => $state['filters']['range'], 'compare' => true, 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-errors-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
             </div>
+
+            @livewire(\App\Filament\Admin\Widgets\ResponseTime::class, ['pageFilters' => ['range' => $state['filters']['range'], 'domain_id' => $state['filters']['domain']?->id, 'edge_id' => $state['filters']['edge']]], key('telemetry-response-time-'.$state['filters']['range'].'-'.($state['filters']['domain']?->id ?? 'all').'-'.($state['filters']['edge'] ?? 'all')))
 
             <div class="cdn-dashboard-columns">
                 <x-filament::section heading="Global traffic" icon="phosphor-chart-bar">

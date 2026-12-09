@@ -1,0 +1,45 @@
+{
+  "settings": {
+    "enabled": true, "edge_ttl_seconds": 600, "browser_ttl_seconds": 60, "maximum_object_bytes": 1048576,
+    "respect_origin_headers": true, "query_policy": "ignore_selected", "query_parameters": ["utm_source"],
+    "ignore_cookie_names": ["_ga*"], "status_ttl_seconds": {"200": 600, "404": 0}, "admission_requests": 1,
+    "maximum_variants_per_resource": 32
+  },
+  "rules": [
+    {"id": 1, "conditions": [{"field": "path", "operator": "starts_with", "value": "/nocache/"}], "action": {"mode": "bypass"}},
+    {"id": 2, "conditions": [{"field": "file_extension", "operator": "equals", "value": "css"}], "action": {"mode": "override", "edge_ttl_seconds": 300, "respect_origin": false}}
+  ],
+  "origin_paths": {
+    "/private": {"cache_control": "private"},
+    "/nostore": {"cache_control": "no-store"},
+    "/setcookie": {"set_cookie": true},
+    "/vary-cookie": {"vary": "Cookie"},
+    "/vary-encoding": {"vary": "Accept-Encoding"},
+    "/max-age-zero": {"cache_control": "max-age=0"},
+    "/missing": {"status": 404},
+    "/style.css": {"cache_control": "max-age=0"}
+  },
+  "cases": [
+    {"name": "plain GET", "path": "/ok", "expect": "stored"},
+    {"name": "HEAD is cacheable", "method": "HEAD", "path": "/ok-head", "expect": "stored"},
+    {"name": "POST bypasses", "method": "POST", "path": "/ok", "expect": "not_stored"},
+    {"name": "personal cookie", "path": "/ok", "cookies": ["session"], "expect": "not_stored"},
+    {"name": "listed analytics cookie", "path": "/ok", "cookies": ["_ga_ABC"], "expect": "stored"},
+    {"name": "Authorization header", "path": "/ok", "authorization": true, "expect": "not_stored"},
+    {"name": "Range header", "path": "/ok", "range": true, "expect": "not_stored"},
+    {"name": "origin private", "path": "/private", "expect": "not_stored"},
+    {"name": "origin no-store", "path": "/nostore", "expect": "not_stored"},
+    {"name": "origin sets a cookie", "path": "/setcookie", "expect": "not_stored"},
+    {"name": "Vary: Cookie", "path": "/vary-cookie", "expect": "not_stored"},
+    {"name": "Vary: Accept-Encoding", "path": "/vary-encoding", "expect": "stored"},
+    {"name": "max-age=0 from the origin", "path": "/max-age-zero", "expect": "not_stored"},
+    {"name": "status with no TTL", "path": "/missing", "expect": "not_stored"},
+    {"name": "bypass rule", "path": "/nocache/page", "expect": "not_stored"},
+    {"name": "override rule ignores the origin lifetime", "path": "/style.css", "expect": "stored"},
+    {"name": "ignored query parameter", "path": "/ok?utm_source=a&v=1", "expect": "stored"}
+  ],
+  "same_key": [
+    {"first": "/page?utm_source=a&v=1", "second": "/page?v=1&utm_source=b", "same": true},
+    {"first": "/page?v=1", "second": "/page?v=2", "same": false}
+  ]
+}

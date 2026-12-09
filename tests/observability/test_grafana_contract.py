@@ -143,6 +143,12 @@ class GrafanaContractTest(unittest.TestCase):
                 self.assertTrue(variable["includeAll"], f"{uid} {variable['name']}")
                 self.assertIn("$__all", variable["current"]["value"], f"{uid} {variable['name']}")
 
+    def test_no_dashboard_defines_a_variable_twice(self) -> None:
+        # Grafana keeps the first of two variables with one name, so a text filter named like a standard picker takes the picker's value.
+        for uid, dashboard in self.by_uid.items():
+            names = [variable["name"] for variable in dashboard["templating"]["list"]]
+            self.assertEqual(sorted(set(names)), sorted(names), uid)
+
     def test_every_dashboard_links_to_its_parent_siblings_and_runbook(self) -> None:
         for uid, dashboard in self.by_uid.items():
             links = dashboard["links"]
@@ -310,6 +316,17 @@ class GrafanaContractTest(unittest.TestCase):
                     continue
                 follows = any(re.search(r"[\$\{]\{?" + name + r"\b", queries) for name in filters)
                 self.assertTrue(follows or "fleet-wide" in panel.get("description", "").lower(), f"{uid}/{panel['title']}: it ignores every scope filter and does not say so")
+
+    def test_a_single_share_or_percentile_of_traffic_is_not_read_from_five_minute_rates(self) -> None:
+        """A quiet five minutes has nothing to divide, so the stat would read empty while ClickHouse holds the range."""
+        for uid, dashboard in self.by_uid.items():
+            for panel in resolved(dashboard, self.models):
+                if panel["type"] != "stat":
+                    continue
+                for target in targets(panel):
+                    expression = target.get("expr", "")
+                    if re.search(r"cdnf:(edge|dns)_\w+:rate5m", expression):
+                        self.assertNotRegex(expression, r"histogram_quantile|/", f"{uid}/{panel['title']}")
 
     def test_no_panel_turns_an_absent_series_into_zero(self) -> None:
         """`or vector(0)` shows 0 for a source that is not reporting. A panel keeps a zero only while its source exists:

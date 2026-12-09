@@ -9,6 +9,8 @@ A proxied hostname sends visitors to a CDNFoundry edge. The edge fetches content
 from your origin server, the machine that holds the real site. This page shows
 how to set an origin, add a backup, test both, and roll back.
 
+**Role:** domain owner or administrator.
+
 **You need:** an active domain with verified nameservers, and an `A`, `AAAA`, or
 `CNAME` record you want to proxy. Other record types cannot be proxied. A proxied
 record's DNS value is managed by the platform. Do not treat it as the origin.
@@ -105,6 +107,10 @@ destination before it saves, so an unsafe origin is refused at this step.
 | `failover.recovery_threshold` | 1 to 20 consecutive primary successes |
 | `failover.hold_down_seconds` | 5 to 3,600 seconds |
 | `failover.failback_delay_seconds` | 5 to 86,400 seconds |
+
+**Undo:** edit the record, turn proxying off, and enter the address that DNS should
+answer with. Visitors then reach that address directly. To return to an earlier
+origin instead, see [Deploy and roll back](#deploy-and-roll-back).
 
 ## 2. Test the origin
 

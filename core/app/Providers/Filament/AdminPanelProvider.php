@@ -8,13 +8,11 @@ use App\Filament\Shared\Pages\ApiTokens;
 use App\Filament\Shared\Pages\Assistant;
 use App\Filament\Shared\Pages\EditProfile;
 use App\Filament\Shared\Pages\NotificationChannels;
-use App\Support\GrafanaExploreUrl;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Widgets\AccountWidget;
@@ -39,15 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->readOnlyRelationManagersOnResourceViewPagesByDefault(false)
             ->databaseNotifications()
-            ->navigationGroups(['Observe', 'Operate', 'Infrastructure', 'Customers', 'Governance', 'Account'])
-            ->navigationItems([
-                NavigationItem::make('Live Logs')
-                    ->group('Observe')
-                    ->icon('phosphor-file-magnifying-glass')
-                    ->sort(100)
-                    ->url(fn (): ?string => app(GrafanaExploreUrl::class)->configuredOperationalLogs(), shouldOpenInNewTab: true)
-                    ->visible(fn (): bool => filled(app(GrafanaExploreUrl::class)->configuredOperationalLogs())),
-            ])
+            ->navigation(AdminNavigation::build(...))
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\\Filament\\Admin\\Resources')
             ->resources([DomainResource::class])
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\\Filament\\Admin\\Pages')

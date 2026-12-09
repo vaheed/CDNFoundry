@@ -316,6 +316,13 @@ class EdgeAgentController extends Controller
             'last_status' => ['required', 'integer', 'between:0,599'],
             'last_failed_at' => ['required', 'integer', 'min:0'],
         ], $advisoryDropped);
+        // Advisory too: a malformed scanner report counts as no report, which the scanner alert then shows.
+        $scanner = $this->advisoryEntries(is_array($request->input('upload_scanner')) ? [$request->input('upload_scanner')] : [], [
+            'ready' => ['required', 'boolean'],
+            'engine' => ['sometimes', 'string', 'max:20'],
+            'signatures' => ['sometimes', 'integer', 'min:0'],
+            'signatures_at' => ['sometimes', 'integer', 'between:0,4102444800'],
+        ], $advisoryDropped)[0] ?? null;
         // Heavy keys of long-window shared rules, by cell. Advisory like the lists above: a malformed entry is skipped.
         $longRate = is_array($request->input('long_rate')) ? array_slice(array_values($request->input('long_rate')), 0, 32 * LongWindowRateLimits::MAXIMUM_REPORTED_KEYS) : [];
         // Clients with the most escalating events, by cell, for domains that opted in. Advisory too; the control plane drops the rest.
@@ -384,6 +391,7 @@ class EdgeAgentController extends Controller
                 'cells' => $data['cells'], 'noisy_domains' => $data['noisy_domains'],
                 'advisory_entries_dropped' => $advisoryDropped,
                 'control_addresses_checksum' => $data['control_addresses_checksum'] ?? null,
+                'upload_scanner' => $scanner,
             ]),
             ...(isset($data['runtime_versions']) ? ['runtime_versions' => $data['runtime_versions'], 'runtime_versions_reported_at' => now()] : []),
         ]);

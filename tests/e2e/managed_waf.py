@@ -4,6 +4,7 @@
 import json
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 import time
@@ -107,6 +108,24 @@ def main() -> None:
                       "test -s /etc/cdnfoundry/crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf && "
                       "grep -q 'id:941100' /etc/cdnfoundry/crs/rules/REQUEST-941-APPLICATION-ATTACK-XSS.conf")
             assert crs.returncode == 0
+            # The rule catalog the panel tunes, and the ids a score carries back, must cover exactly the rules that add points.
+            rules = run("docker", "exec", CELL, "sh", "-c", "cat /etc/cdnfoundry/crs/rules/REQUEST-9*.conf").stdout.replace("\\\n", " ")
+            blocks: list[str] = []
+            for line in (line.strip() for line in rules.splitlines()):
+                if line.startswith(("SecRule ", "SecAction ")):
+                    if re.search(r"\bid:\d+", line) or not blocks:
+                        blocks.append(line)
+                    else:  # a link of the chain above
+                        blocks[-1] += " " + line
+            adding = {int(re.search(r"\bid:(\d+)", block).group(1)): block for block in blocks if re.search(r"setvar:'?tx\.inbound_anomaly_score_pl\d=\+", block)}
+            unnamed = [rule for rule, block in adding.items() if "tx.cdnf_matched=" not in block]
+            assert not unnamed, f"rules add points without naming themselves: {unnamed}"
+            catalog = {rule["id"] for rule in json.loads((ROOT / "core/resources/contracts/crs-rules.json").read_text())["rules"]}
+            # An update candidate may add rules (they are enforced, and listed for tuning from the next platform release) but never drop one.
+            if os.environ.get("CDNF_WAF_CANDIDATE") == "true":
+                assert catalog <= set(adding), f"the candidate drops rules a domain can tune: {sorted(catalog - set(adding))}"
+            else:
+                assert catalog == set(adding), f"catalog differs from the image: missing {sorted(set(adding) - catalog)}, unknown {sorted(catalog - set(adding))}"
             attack = "/?q=%3Cscript%3Ealert(1)%3C/script%3E"
             # The container was just started: wait for the cell to listen instead of racing its startup.
             deadline = time.monotonic() + 60
@@ -146,6 +165,9 @@ def main() -> None:
             passed = [row for row in balanced if row["status"] == 200]
             assert passed and all(row["waf_action"] == "pass" and row["waf_rule_id"] == 0 for row in passed), balanced[:3]
             assert not any(row["waf_action"] == "inspect" for row in balanced)
+            # Every inspected request names the rule set and engine that judged it; an uninspected one names none.
+            assert all(re.fullmatch(r"crs [0-9a-f]{12} modsecurity [0-9a-f]{12}", row["waf_engine"]) for row in blocks + passed), balanced[:3]
+            assert all(json.loads(line)["waf_engine"] == "" for line in logs.splitlines() if line.startswith("{") and '"waf_profile":"off"' in line)
             assert "---A--" in logs and "---H--" in logs and "---Z--" in logs
             assert '"waf_exclusion_id":0' in logs and '"waf_exclusion_id":7' not in logs and '"waf_body_limit":"exceeded"' in logs
             leaked = [line for line in logs.splitlines() if not line.startswith("{") and ("alert(1)" in line or '{"broken":' in line)]

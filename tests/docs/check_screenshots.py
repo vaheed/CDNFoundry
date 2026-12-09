@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def validate(docs: Path) -> tuple[list[str], int]:
     failures: list[str] = []
     names: set[str] = set()
+    declared_sizes: dict[str, tuple[int, int]] = {}
     for page in sorted(docs.rglob("*.md")):
         if {"node_modules", ".vitepress"}.intersection(page.relative_to(docs).parts):
             continue
@@ -26,6 +27,10 @@ def validate(docs: Path) -> tuple[list[str], int]:
                 failures.append(f"{page.relative_to(docs)}: invalid screenshot name")
                 continue
             names.add(name)
+            # The component defaults to 1440x900; a capture of another size must say so, so the page reserves the right box.
+            size = (int(attributes.get("width", 1440)), int(attributes.get("height", 900)))
+            if declared_sizes.setdefault(name, size) != size:
+                failures.append(f"{page.relative_to(docs)}: {name} is declared with two sizes")
             if not attributes.get("alt", "").strip():
                 failures.append(f"{page.relative_to(docs)}: {name} needs alternative text")
 
@@ -45,6 +50,9 @@ def validate(docs: Path) -> tuple[list[str], int]:
             dimensions.append(struct.unpack(">II", header[16:24]))
         if len(dimensions) == 2 and dimensions[0] != dimensions[1]:
             failures.append(f"theme dimensions differ: {name}")
+        declared = declared_sizes.get(name)
+        if dimensions and declared and declared != dimensions[0]:
+            failures.append(f"declared size {declared[0]}x{declared[1]} does not match {name}.png {dimensions[0][0]}x{dimensions[0][1]}")
 
     for theme in ("light", "dark"):
         for path in sorted((images / theme).glob("*.png")):

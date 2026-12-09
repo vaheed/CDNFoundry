@@ -210,6 +210,30 @@ Every alert links here. To find a runbook from an alert's name, look it up in th
 
 **First action:** Check the cell's CPU and restarts. Traffic is still inspected: each failed request is checked inline with the level's unadjusted rules, so tuning, log-only rules and scoped exclusions do not apply to it until scoring works again. Requests with bodies that cannot be read are refused, not passed.
 
+## Upload scanner unavailable {#upload-scanner-unavailable}
+
+**Open:** Admin → Edges → the edge. **Upload scanner** reads Unavailable or Not reported.
+
+**Likely causes:** The scanner is not turned on in Fleet for an edge whose pool offers upload scanning, it is still loading its signatures after a start, it ran out of memory, or the edge runs a release that does not report the scanner.
+
+**First action:** On the edge host, check `docker compose --env-file .env.prod --profile upload-scanner ps upload-scanner` and its log. Domains in Block mode refuse uploads with `503` until it answers; other traffic is not affected. If the pool should not offer scanning, move its domains off first, then turn **Offer upload scanning** off.
+
+## Upload signatures stale {#upload-signatures-stale}
+
+**Open:** Admin → Edges → the edge. **Virus signatures** shows when the database in use was published.
+
+**Likely causes:** The edge cannot reach the ClamAV update servers, the update servers are limiting the address, or the signature volume is full.
+
+**First action:** Read the scanner log for `freshclam` messages. Scanning continues with the old signatures, so recently published threats pass. Restore outbound HTTPS from the host, then restart the scanner to check at once.
+
+## Update failed or stalled {#update-failed}
+
+**Open:** Admin → Security updates, then the Fleet log on the operator's machine.
+
+**Likely causes:** A host failed its health check during the upgrade, Fleet was interrupted, or Fleet could not reach the control node to report the result.
+
+**First action:** Check the running release with `cdnfoundry-fleet status`. After fixing the cause, run `cdnfoundry-fleet upgrade --request REQUEST_ID --image REPOSITORY@sha256:DIGEST` again for a failed request. A request that shows **Canary on** a host is waiting for you to [promote or abandon it](security-updates.md#canary). A request stuck in **Deploying** after a finished upgrade can be closed on the control node with `php artisan cdnf:updates report REQUEST_ID --status=succeeded`. An administrator can dismiss a failed request.
+
 ## Cell rule set differs {#cell-ruleset-differs}
 
 **Open:** Fleet → Service pools, column **Rule set**, then Fleet → Edges → the edge → Cells, column **Rule set**.

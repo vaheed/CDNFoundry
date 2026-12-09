@@ -163,6 +163,34 @@ class PlatformAssistantTest extends TestCase
         $this->assertTrue(Schema::hasColumns('generated_reports', ['kind', 'period', 'format', 'created_at']));
     }
 
+    public function test_platform_health_adds_platform_wide_traffic_errors_and_average_origin_time(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $tool = new InspectAssistantPlatformHealth(AssistantScope::forPanelUser($admin));
+        Cache::put(SystemHealth::PUBLIC_CACHE_KEY, ['checked_at' => now()->toIso8601String(), 'groups' => [['key' => 'telemetry', 'status' => 'operational']]]);
+        $hour = fn (int $requests, int $failed, int $sum, int $samples): string => json_encode([
+            'requests' => $requests, 'requests_5xx' => $failed, 'origin_latency_sum_ms' => $sum, 'origin_latency_samples' => $samples,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([config('services.clickhouse.url').'*' => Http::sequence()
+            ->push($hour(100, 2, 900, 10)."\n".$hour(50, 1, 300, 10))
+            ->push('')
+            ->push('private-backend-error-fixture', 503)]);
+
+        $traffic = json_decode($tool->handle(new Request), true)['traffic'];
+        $this->assertSame('available', $traffic['availability']);
+        $this->assertSame(150, $traffic['last_24_hours']['requests']);
+        $this->assertSame(3, $traffic['last_24_hours']['responses_5xx']);
+        $this->assertEquals(60.0, $traffic['last_24_hours']['origin_response_average_ms']);
+        $this->assertSame(0, $traffic['previous_24_hours']['requests']);
+        $this->assertNull($traffic['previous_24_hours']['origin_response_average_ms']);
+        Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->body(), 'cdnf.edge_hourly') && ! str_contains($request->url(), 'param_domain_id'));
+
+        $response = $tool->handle(new Request);
+        $this->assertSame(['availability' => 'unavailable'], json_decode($response, true)['traffic']);
+        $this->assertStringNotContainsString('private-backend-error-fixture', $response);
+    }
+
     public function test_domain_traffic_uses_bounded_aggregate_queries_and_labels_outages(): void
     {
         $actor = User::factory()->create();

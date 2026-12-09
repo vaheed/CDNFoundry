@@ -317,13 +317,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "Needs 60 days of data"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "Needs 60 days of data",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -392,13 +392,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "Needs 60 days of data"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "Needs 60 days of data",
           "thresholds": {
             "mode": "absolute",
             "steps": [

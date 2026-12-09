@@ -60,6 +60,10 @@ from the collector's own settings and never reads them from the event.
 | `waf_processing_us` | bounded processing time in microseconds |
 | `waf_body_limit` | the body-inspection result: `inspected` (the whole body was scored), `no_body` (the request had no body or an empty one), `exceeded` (over the limit), `unreadable`, `unsupported_enc` (a compressed body), `scoring_failed` (the scoring step failed and the request was inspected inline), or `none` when the profile is off |
 | `waf_exclusion_id` | numeric audit reference; zero means none |
+| `waf_engine` | the rule set and rule engine that judged the request, as `crs <commit> modsecurity <commit>` shortened to 12 characters; empty when the profile is off |
+| `upload_verdict` | the upload inspection [verdict](security-verdicts.md#upload-scanning): `allowed`, `detected` (Observe let a finding through), `blocked`, `skipped` (no file), `unsupported`, `timed_out`, or `failed`. Empty means the request matched no upload endpoint, so nothing was inspected |
+| `upload_reason` | a reason code such as `clean`, `malware`, `no_file`, `split_upload`, `archive_limit`, or `scanner_unavailable`; never a file name or content |
+| `upload_engine` | `clamav <version>/<signature database number>`, or empty when the scanner did not answer |
 | `request_time_ms` | unsigned integer, 0 when the timing is missing or over 3,600 seconds |
 | `upstream_connect_ms`, `upstream_header_ms` | nullable unsigned integers, from the last upstream attempt |
 | `server_protocol` | `h2`, `h3`, `http/1.1`, or empty |
@@ -164,6 +168,12 @@ ClickHouse materialized views roll raw events into smaller tables as they arrive
 Edge counters include requests, bytes, latency sum and sample count, origin
 errors, TLS failures, and security blocks. The traffic rollups also keep p50,
 p95, and p99 latency estimates.
+
+The [response time](../guides/analytics.md#response-time) views count a total time
+only for rows with a `server_protocol`. A cell sends the protocol with every
+timing it records, while `request_time_ms` alone cannot tell a missing timing
+from a response under a millisecond. Grafana reads the same states without this
+filter.
 
 ### Assistant usage
 

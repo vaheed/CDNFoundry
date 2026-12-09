@@ -56,8 +56,10 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:api:openapi --c
 | --- | --- | --- |
 | `cdnf:operations:prune {--batch=5000}` | First closes a bounded batch of operations still pending or running after 3 days as failed with the code `operation_stale`. Then permanently deletes one bounded batch of finished operations older than `operation_retention_days`, and failed operations 14 days after they finished, acknowledged or not. | Daily at 03:30 |
 | `cdnf:history:prune {--batch=5000}` | Permanently deletes one bounded batch each of finished edge tasks, finished cache purges, finished certificate orders (never the newest of a domain), and domain-name holds 30 days past their reclaim date. | Daily at 03:35 |
+| `cdnf:log-exports:prune` | Deletes request log export files past their 24 hour retention and partial files left by an export that did not finish, and marks those exports as no longer available. | Hourly |
 | `cdnf:usage:compact {--periods=40}` | Sums hourly usage older than `usage_hourly_retention_days` into daily rows, and daily usage older than `usage_daily_retention_days` into monthly rows. Totals are unchanged and each period is one transaction. | Daily at 03:45 |
 | `cdnf:usage:copy {--verify} {--chunk=1000}` | Copies the usage tables from the control database to the dedicated usage database in chunks and verifies row counts and totals. With `--verify` it only compares both databases and changes nothing. Rerunning it is safe. | No |
+| `cdnf:updates {action} {id?} {--status=} {--release=} {--manifest=} {--detail=} {--ruleset=} {--image=} {--hosts=} {--data=}` | Used by Fleet. `list` prints the unfinished security update requests as JSON; `report` records what Fleet did with one; `available` records the newest upstream releases Fleet read. It never deploys anything. | No |
 | `cdnf:usage:migrate` | Migrates the dedicated usage database when `USAGE_DB_HOST` is set; with usage on the control database it reports that there is nothing to migrate. | No |
 | `cdnf:security-events:prune {--batch=5000}` | Permanently deletes one bounded batch of security events older than `security_event_retention_days`. | Daily at 03:20 |
 | `cdnf:audit:prune {--batch=1000}` | Permanently deletes one bounded batch of audit events beyond configured retention. Increase the batch cautiously because deletion load grows with it. | Daily at 03:10 |
@@ -125,6 +127,7 @@ runs them through `cdnfoundry-fleet control ...` (see
 | `cdnf:client-security:sync-scripts` | For each active domain with client-side security, reads the script and connection reports of the last 30 minutes from ClickHouse, records each page and origin once, approves what first appears inside the baseline window, and queues one `client_script.new` notification per domain for the rest. | Every minute |
 | `cdnf:notifications:security-mitigations` | For each active domain with a security alert, sums the blocked, challenged, and rate-limited requests the edges reported over the alert's period and queues one `security.mitigations_high` notification when the threshold is reached, then waits an hour for that domain. Reads stored security events only. | Every minute |
 | `cdnf:notifications:origin-errors` | Reads the one-minute traffic rollup and queues one `origin.errors_high` notification for each domain whose origin errors reach the platform threshold over five minutes, then waits an hour for that domain. Reads telemetry only; stores nothing. | Every five minutes |
+| `cdnf:notifications:traffic-jumps` | Reads the one-minute traffic rollup and queues one `server.errors_high` or `response_time.high` notification for each domain whose 5xx share or P95 response time over five minutes jumped against the hour before, above the platform minimums. It sends none again while the condition lasts. Reads telemetry only. | Every five minutes |
 | `cdnf:security:expire-incidents {--limit=200}` | Ends incident profiles whose time is up, in a bounded batch, and sends the end overlay. | Every minute |
 | `cdnf:log-push:dispatch` | Queues one bounded push on the `log-push` lane for each active destination that is due, while the administrator switch is on. Retrying destinations wait for their backoff. It stores nothing. | Every minute |
 | `cdnf:edge:prune-revisions {--limit=1000}` | Permanently removes expired derived edge revisions and artifacts while retaining active and rollback-protected state. Limit is clamped to 1–10,000. | Daily at 02:30 |
@@ -200,8 +203,10 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:client-security:sync-scripts` | Every minute | Record browser-reported scripts and notify on new ones |
 | `cdnf:notifications:security-mitigations` | Every minute | Notify when a domain's mitigated requests reach its alert |
 | `cdnf:notifications:origin-errors` | Every five minutes | Notify on origin error spikes |
+| `cdnf:notifications:traffic-jumps` | Every five minutes | Notify on server error and response time jumps |
 | `cdnf:security:expire-incidents` | Every minute | End finished incident profiles |
 | `cdnf:log-push:dispatch` | Every minute | Queue due log pushes |
+| `cdnf:log-exports:prune` | Hourly | Delete expired request log export files |
 | `cdnf:edge:prune-revisions` | Daily at 02:30 | Remove expired derived revision history |
 | `cdnf:health:publish` | Every minute | Refresh the sanitized public status page snapshot |
 | `cdnf:tls:dispatch-maintenance` | Hourly | Maintain managed certificates and alerts |

@@ -169,6 +169,14 @@ Run the origin health-check worker on every edge host.
 | --- | --- |
 | `--mode` `MODE` | enabled starts one worker container beside each edge agent; disabled removes it (one of `disabled`, `enabled`; required) |
 
+## configure-upload-scanner
+
+Run the upload scanner on every edge host.
+
+| Option | Meaning |
+| --- | --- |
+| `--mode` `MODE` | enabled starts one ClamAV container on each edge host (about 1 GiB of memory); disabled leaves it out of the next deploy (one of `disabled`, `enabled`; required) |
+
 ## control
 
 Optional two-node control plane: standby, promotion, rejoin.
@@ -441,6 +449,8 @@ Return nodes to the previous release and config.
 | Option | Meaning |
 | --- | --- |
 | `--node` `NODE` | repeatable; default is the whole fleet |
+| `--request` `REQUEST` | Update request to mark as rolled back; only with a whole-fleet rollback |
+| `--canary` | Abandon a held canary update: return only that host |
 
 ## rotate-secret
 
@@ -562,6 +572,14 @@ Change a host in the plan.
 | `--disabled` | Keep the node in the plan but deploy nothing to it |
 | `--draining` | Mark the node as draining so it receives no new traffic |
 
+## updates
+
+Update requests recorded in the Admin panel.
+
+| Option | Meaning |
+| --- | --- |
+| `--reason` `REASON` | why it is rejected; shown to administrators |
+
 ## upgrade
 
 Show, then apply, a rolling upgrade to a signed release manifest.
@@ -571,6 +589,11 @@ Show, then apply, a rolling upgrade to a signed release manifest.
 | `--manifest` `MANIFEST` | Signed release manifest file (default: Fleet builds it for the release your checkout is on) |
 | `--key-file` `KEY_FILE` | verify with this key instead of the trusted one |
 | `--plan-only` | Show the plan and change nothing |
+| `--request` `REQUEST` | Update request from the Admin panel that this upgrade answers; its outcome is reported back. Needs --image |
+| `--component` `COMPONENT` | Update only this component of the running release. Needs --image (one of `managed_waf`, `upload_scanner`) |
+| `--image` `IMAGE` | Digest-pinned image of the component to update (repository@sha256:...) |
+| `--canary` `CANARY` | Update only this edge host and stop; run the same command without --canary to promote the update |
+| `--image-archive` `IMAGE_ARCHIVE` | `docker save` archive to load on hosts that cannot reach a registry; repeatable |
 
 ## validate
 

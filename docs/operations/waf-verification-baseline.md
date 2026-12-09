@@ -1,6 +1,6 @@
 ---
 title: WAF verification baseline
-description: How the managed WAF's detection, false positives, evasion handling and cost are measured, the recorded baseline for the pinned rule set, and how later changes compare against it.
+description: How the managed WAF's detection, false positives, evasion handling, and cost are measured, the recorded baseline, and how later changes compare.
 ---
 
 # WAF verification baseline
@@ -158,6 +158,109 @@ What the matrix shows:
 - **Log-only rules double the cost.** Ten log-only CRS rules take a cached GET from 3,361 to 6,400 µs, because the cell scores the request twice to tell whether a log-only rule matched. The roadmap's inspection-cost phase evaluates removing that duplicate pass.
 - **Custom firewall rules are cheap**: 100 never-matching rules cost nothing measurable (3,061 µs, inside the noise of the control), and 1,000 cost about 200 µs. Twenty rate-limit rules that count every request cost about 110 µs with the WAF Off. The leaked-password check and the AI prompt signals cost under 100 µs over a plain POST. The sensitive-data scan of an uncached 10 KB page has no uncached control in this matrix, so its cost is not isolated.
 - Peak memory stayed under 105 MiB except while a 1 MiB body was being inspected.
+
+## Rerun on 8 December 2026 {#rerun-2026-12-08}
+
+Both harnesses ran again on the same development host after upload scanning was added to the runtime (no domain in the
+test has it on). The record is in [`evidence/waf-baseline-2026-12-08`](https://github.com/vaheed/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-12-08).
+
+**Detection and false positives:** `compare` against the 26 November record reports no regression.
+
+**Cost,** same method as [Latency and CPU](#latency-and-cpu):
+
+| Case | Requests per second | Latency p50 / p95 / p99 | CPU per request | CPU on 26 November | Peak memory | Errors |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Off, cached GET | 2,812 | 11 / 15 / 25 ms | 355 µs | 436 µs | 77 MiB | 0 |
+| Off, 4 KiB POST | 968 | 32 / 42 / 64 ms | 1,033 µs | 1,277 µs | 82 MiB | 0 |
+| Off, 64 KiB POST | 625 | 49 / 62 / 93 ms | 1,599 µs | 2,071 µs | 85 MiB | 0 |
+| Recommended, cached GET | 450 | 68 / 84 / 134 ms | 2,225 µs | 3,361 µs | 80 MiB | 0 |
+| Recommended, 4 KiB POST | 155 | 197 / 252 / 351 ms | 6,461 µs | 10,440 µs | 81 MiB | 0 |
+| Recommended, 64 KiB POST | 20 | 1,551 / 1,824 / 2,327 ms | 51,389 µs | 81,019 µs | 89 MiB | 0 |
+| Recommended, 10 log-only rules | 214 | 140 / 212 / 272 ms | 4,664 µs | 6,400 µs | 80 MiB | 0 |
+| High, cached GET | 325 | 89 / 138 / 212 ms | 3,073 µs | 4,006 µs | 79 MiB | 0 |
+
+CPU per request is lower than in November in every row, including with the WAF Off, so the difference comes from host
+conditions or the build and is not an improvement to claim. The host also ran the development stack, and a documentation
+build and a few test requests overlapped the latency runs. A 1 MiB body still completes no request on Observe or
+Recommended, and log-only rules still double the cost.
+
+## Cost at a fixed rate {#fixed-rate}
+
+Measured on 8 December 2026 with `waf_latency_matrix.py --rate`, which sends request `i` at `i / rate` seconds whatever the
+earlier ones did and counts latency from that moment. One cell with 1 CPU, bodies as above; `Miss` is the cached GET with
+the cache off. CPU per request and latency P95 / P99 at 100 requests per second:
+
+| Profile | Cached GET | Miss | 4 KiB POST |
+| --- | --- | --- | --- |
+| Off | 1.3 ms, 4 / 5 ms | 2.8 ms, 7 / 9 ms | 2.9 ms, 7 / 9 ms |
+| Observe | 7.5 ms, 33 / 59 ms | 8.2 ms, 73 / 131 ms | 9.8 ms, 195 / 245 ms |
+| Recommended | 7.1 ms, 30 / 54 ms | 8.3 ms, 84 / 142 ms | 9.7 ms, 159 / 185 ms |
+| High | 8.4 ms, 76 / 109 ms | 9.3 ms, 187 / 297 ms | 10.1 ms, 603 / 640 ms |
+
+With a 4 KiB body the inspecting profiles need almost the whole CPU at this rate, so their latency includes queueing. At
+40 requests per second the same 4 KiB case has a P95 / P99 of 117 / 257 ms (Observe), 80 / 171 ms (Recommended), and
+330 / 459 ms (High), with a CPU cost of 18 to 23 ms per request. CPU per request is therefore not the same at the two
+rates, and the difference is not explained.
+
+## Log-only rules after the single pass {#log-only-single-pass}
+
+The cell now runs the second scoring pass only when a log-only rule matched the request. Every rule that adds points names
+itself in the first pass, so when none of the log-only rules is named, leaving them out cannot change the score. Cached GET
+at saturation on Recommended, median of three runs:
+
+| Case | Before | After |
+| --- | --- | --- |
+| No log-only rules | 2.2 ms CPU, 450 requests per second | 2.3 ms, 427 |
+| Ten log-only rules | 4.7 ms CPU, 214 requests per second | 3.1 ms, 326 |
+
+Ten log-only rules still cost about a third more than none (runs from 2.7 to 3.2 ms); that remainder is not explained.
+
+## Large request bodies {#large-bodies}
+
+Measured on 8 December 2026 on Recommended with a 1 CPU cell, one request at a time, so latency has no queueing:
+
+| Body | CPU per request | Latency p50 / p99 |
+| ---: | ---: | --- |
+| 64 KiB | 99 ms | 88 / 208 ms |
+| 256 KiB | 319 ms | 290 / 595 ms |
+| 1 MiB | 1,266 ms | 1,249 / 1,758 ms |
+| 1 MiB, WAF Off | 19 ms | 21 / 29 ms |
+
+Cost grows in proportion to the body, about 1.2 to 1.5 µs of CPU per byte, and the cell's memory peaked at 102 MiB. A
+1 MiB body completes nothing in the saturation runs above because of queueing: 32 requests of 1.3 seconds each on one CPU
+wait about 40 seconds, past the load generator's 5-second timeout.
+
+The cell does not repeat the work: once the scoring pass has a result, the inline engine is off for the request, and the
+second scoring pass runs only [when a log-only rule matched](#log-only-single-pass). The rule engine already compiles its
+patterns with PCRE2 JIT. What remains is the rule set reading the body, so lowering it means inspecting less. Individual
+rules were not profiled. For endpoints that receive large bodies, add CPU or an exclusion for those paths.
+
+## Cost with the new features off {#disabled-features}
+
+Measured on 8 December 2026: the v2.4.1 cell against the current one, with the WAF Off and no domain using upload
+scanning, at 100 requests per second. Medians of nine 20-second runs each, alternating between the two images:
+
+| Case | CPU per request, v2.4.1 | CPU per request, current | Difference | Latency p99, v2.4.1 / current |
+| --- | ---: | ---: | ---: | --- |
+| Cached GET | 1,545 µs | 1,568 µs | +1.4% | 5.9 / 6.0 ms |
+| Cache miss | 3,442 µs | 3,330 µs | -3.3% | 10.8 / 10.3 ms |
+| 4 KiB POST | 3,340 µs | 3,335 µs | -0.1% | 10.1 / 10.8 ms |
+
+No request failed. No case costs more than the [threshold](security-acceptance-thresholds.md#cost) of 3% over the release
+before the features.
+
+## Build and decision audit {#audit}
+
+Read on 8 December 2026.
+
+| Area | Finding |
+| --- | --- |
+| Build | The base image is pinned by digest; ModSecurity, its Nginx connector, the rule set and Brotli by commit; the OpenResty source by checksum. Alpine packages are pinned by minimum version only. ModSecurity gets a one-line include fix. |
+| Pins | The image records the rule set and engine commits it was built from. A contract test ties them to the control plane's pins, cells report them, and `CellRulesetDiffers` fires on a difference. |
+| Rule catalog | All 286 rules that add anomaly points are in the catalog and name themselves in a score, with nothing extra. `managed_waf.py` now fails if either stops being true; before, nothing checked it. |
+| Scoring and fallback | A loopback listener with 200 ms connect and 2 s read timeouts. When it fails, the inline engine inspects with unadjusted rules and `WafScoringFailing` counts it. A body too large, unreadable or encoded is refused in a blocking profile. |
+| Configuration delivery | Each artifact's checksum, kind, domain and revision are signed with Ed25519, and the agent verifies them before activation. |
+| Pool capability | Placement requires a WAF-capable pool, and removing the capability is refused while domains depend on it. The capability is the operator's statement: the pool's release label is not compared with anything. Cell reports and the rule set alert are what check it. |
 
 ## Limits of this baseline
 

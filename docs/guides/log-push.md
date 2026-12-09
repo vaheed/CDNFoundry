@@ -26,7 +26,7 @@ and stops deliveries within a minute.
    | Log | Contains |
    | --- | --- |
    | HTTP requests | Each request served for the domain: time, request ID, host, method, path, query hash, status, bytes, cache status, timing, client address, country, ASN, user agent, referrer, protocol |
-   | Security events | The requests the platform blocked or flagged, with the action, reason, and rule |
+   | Security events | The requests the platform blocked or flagged, with the action, reason, rule, rule set, and upload verdict |
    | DNS queries | Questions answered for your zone: name, type, response code, client address, country, ASN |
 
 4. For HTTPS, give an `https://` URL and choose how the platform authenticates. **Bearer token** sends your token in the
@@ -42,7 +42,7 @@ Credentials are stored encrypted and are never shown again. The same actions are
 
 ## What you receive
 
-A delivery is a plain-text body of JSON lines (NDJSON, no compression), one row each, in time order. Each row has a `dataset`, an `event_id`, and
+A delivery is a plain-text body of JSON lines (NDJSON, `application/x-ndjson`, no compression), one row each, in time order. An HTTPS request also names the dataset in `X-CDNFoundry-Dataset`. Each row has a `dataset`, an `event_id`, and
 an `occurred_at` time (UTC) followed by that dataset's fields. Only rows of your own domain are ever read. Edge and cell names,
 internal addresses, platform hostnames, other domains' IDs, and raw query strings are never included; a request carries only
 its `query_hash`. Use `event_id` to drop a duplicate if a delivery is retried.

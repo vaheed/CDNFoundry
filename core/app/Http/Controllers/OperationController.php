@@ -33,8 +33,8 @@ class OperationController extends Controller
 {
     public function show(Request $request, Operation $operation): JsonResource
     {
-        // The account that asked for a channel test may read its result.
-        if ($operation->type === 'notification.test' && ($operation->input['user_id'] ?? null) === $request->user()->getKey()) {
+        // The account that asked for a channel test or a log export may read its result.
+        if (in_array($operation->type, ['notification.test', 'logs.export'], true) && ($operation->input['user_id'] ?? null) === $request->user()->getKey()) {
             return OperationResource::make($operation);
         }
         if (! $request->user()->isAdmin() || $request->user()->tokenDomainIds() !== null) {

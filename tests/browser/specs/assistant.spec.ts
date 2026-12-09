@@ -9,7 +9,8 @@ test('domain assistant opens scoped history and displays the queued and validate
     await settle(page);
     await expect(page.getByRole('heading', { name: 'Assistant', exact: true })).toBeVisible();
     await expect(page.getByRole('option', { name: 'Platform health' })).toHaveCount(0);
-    await page.getByRole('button', { name: /alpha-browser.example/ }).click();
+    await page.getByTestId('assistant-history-button').click();
+    await page.getByRole('menuitem', { name: /alpha-browser.example/ }).click();
     await expect(page.locator('strong').filter({ hasText: 'The selected domain is active.' })).toBeVisible();
     if (testInfo.project.name === 'light-desktop') {
         const ids = await page.getByText('The selected domain is active.').evaluate(answer => {
@@ -32,6 +33,11 @@ test('domain assistant opens scoped history and displays the queued and validate
     }
     await expect(page.getByText('Reply queued')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('domain');
+    // The status of the selected domain is on screen before the user asks anything.
+    await expect(page.getByTestId('assistant-context')).toContainText('Domain status');
+    await expect(page.getByTestId('assistant-context-fact').filter({ hasText: 'Certificate' })).toBeVisible();
+    // A reply is queued in this conversation, so the suggested questions stay hidden until it finishes.
+    await expect(page.getByTestId('assistant-suggestion')).toHaveCount(0);
     await expectAccessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     await expect(page).toHaveScreenshot('assistant-history.png', { fullPage: true });
@@ -62,9 +68,9 @@ test('administrator assistant offers platform health', async ({ page }, testInfo
     await settle(page);
     await page.getByRole('combobox', { name: 'Topic' }).selectOption('platform');
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('platform');
-    await page.getByRole('button', { name: 'Use example' }).click();
-    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('Which services are degraded?');
-    await expect(page.getByRole('textbox', { name: 'Question' })).toBeFocused();
+    await expect(page.getByTestId('assistant-suggestion').first()).toHaveText('Which services are degraded?');
+    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveAttribute('placeholder', 'Which services are degraded?');
+    await expect(page.getByTestId('assistant-context')).toContainText('Platform health');
     await expectAccessible(page);
     await page.goto('/admin/assistant-settings');
     await settle(page);
@@ -76,54 +82,12 @@ test('administrator assistant offers platform health', async ({ page }, testInfo
     await expect(page).toHaveScreenshot('assistant-usage.png', { fullPage: true });
 });
 
-test('domain assistant previews changes before the browser user confirms them', async ({ page }, testInfo) => {
-    await signIn(page, 'app', 'user@browser.test', userPassword);
-    await page.goto('/app/domains');
-    await page.getByText('gamma-browser.example', { exact: true }).first().click();
-    await expect(page.getByRole('link', { name: 'Ask assistant' })).toBeVisible();
-    const domainUrl = page.url();
-    await page.getByRole('link', { name: 'Ask assistant' }).click();
-    await expect(page.getByRole('heading', { name: 'gamma-browser.example' })).toBeVisible();
-    await expect(page.getByText('This domain is outside its normal security state.')).toBeVisible();
-    await page.getByRole('button', { name: 'Preview full cache purge' }).click();
-    await expect(page.getByText(/advances the cache epoch/)).toBeVisible();
-    await expect(page.getByText('Cache purge is awaiting delivery.')).toHaveCount(0);
-    await expectAccessible(page);
-    await page.getByRole('button', { name: 'Cancel purge preview' }).click();
-    await expect(page.getByRole('button', { name: 'Confirm full cache purge' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Preview full cache purge' }).click();
-    await page.getByRole('button', { name: 'Confirm full cache purge' }).click();
-    await expect(page.getByText('Cache purge is awaiting delivery.')).toBeVisible();
-
-    const prefix = `/qualification/${testInfo.project.name}/`;
-    await page.getByRole('textbox', { name: 'Path prefix' }).fill(prefix);
-    await page.getByRole('button', { name: 'Preview monitoring rule' }).click();
-    await expect(page.getByText(`Requests whose path starts with ${prefix}`, { exact: false })).toBeVisible();
-    await expect(page.getByText('Monitoring rule is awaiting deployment.')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Cancel rule preview' }).click();
-    await expect(page.getByRole('button', { name: 'Confirm monitoring rule' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Preview monitoring rule' }).click();
-    await page.getByRole('button', { name: 'Confirm monitoring rule' }).click();
-    await expect(page.getByText('Monitoring rule is awaiting deployment.')).toBeVisible();
-
-    await page.goto(domainUrl);
-    await page.getByRole('tab', { name: 'Firewall', exact: true }).click();
-    const rule = page.getByRole('row').filter({ hasText: prefix });
-    await expect(rule).toContainText('Monitor path traffic');
-    await rule.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.locator('.fi-modal-window:visible').getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(rule).toHaveCount(0);
-    await page.reload();
-    await page.getByRole('tab', { name: 'Firewall', exact: true }).click();
-    await expect(page.getByRole('row').filter({ hasText: 'Log requests from the navigation review networks' })).toBeVisible();
-    await expect(rule).toHaveCount(0);
-});
-
 test('administrator can cancel a queued reply and delete its history', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'light-desktop', 'The destructive flow uses one administrator conversation per isolated run.');
     await signIn(page, 'admin', 'admin@browser.test', adminPassword);
     await page.goto('/admin/assistant');
-    await page.getByRole('button', { name: /^General/ }).click();
+    await page.getByTestId('assistant-history-button').click();
+    await page.getByRole('menuitem', { name: /General · / }).click();
     await page.getByRole('button', { name: 'Cancel reply' }).click();
     await expect(page.getByText('Reply cancelled')).toBeVisible();
     await page.getByRole('button', { name: 'Edit and retry' }).click();
@@ -131,5 +95,5 @@ test('administrator can cancel a queued reply and delete its history', async ({ 
     await expect(page.getByRole('textbox', { name: 'Question' })).toBeFocused();
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Delete conversation' }).click();
-    await expect(page.getByRole('button', { name: /^General/ })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /General · / })).toHaveCount(0);
 });

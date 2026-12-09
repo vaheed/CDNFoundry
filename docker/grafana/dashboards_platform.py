@@ -95,7 +95,7 @@ def data_stores() -> dict:
     rows = [
         [stat("Control database size", "Size of the control database.", [pg("SELECT pg_database_size(current_database()) AS size")], "bytes", w=6),
          stat("Connections", "Sessions connected to the control database.", [pg("SELECT count(*) AS connections FROM pg_stat_activity WHERE datname = current_database()")], "short", w=6),
-         stat("Replication lag", "How far the standby is behind the active control database. Shown only with a standby.", [prom("max(cdnfoundry_control_replication_lag_seconds)", "lag", instant=True)], "s", "age_seconds", w=6),
+         stat("Replication lag", "How far the standby is behind the active control database. Shown only with a standby.", [prom("max(cdnfoundry_control_replication_lag_seconds)", "lag", instant=True)], "s", "age_seconds", w=6, idle="No standby"),
          stat("Parts per partition", "Most data parts in one ClickHouse partition. High numbers slow queries.", [prom("max(ClickHouseAsyncMetrics_MaxPartCountForPartition)", "parts", instant=True)], "short", "utilization", w=6)],
         [timeseries("ClickHouse insert rate", "Rows inserted per second.", [prom("rate(ClickHouseProfileEvents_InsertedRows[5m])", "rows")], "ops"),
          timeseries("ClickHouse merges and queries", "Background merges and running queries.", [prom("ClickHouseMetrics_BackgroundMergesAndMutationsPoolTask", "merges"), prom("ClickHouseMetrics_Query", "queries")], "short")],
@@ -116,8 +116,8 @@ def telemetry_pipeline() -> dict:
          stat("Slowest PoP delay", "Largest delay between an event and its arrival in ClickHouse, over PoPs. Looks back 1 day, whatever the dashboard range.", [ch("SELECT max(delay) AS delay FROM (SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop)", table=True)], "s", "age_seconds", w=6)],
         [timeseries("Events sent by collector", "Events per second each Vector component delivered.", [prom('sum by (instance, component_id) (rate(vector_component_sent_events_total{component_id=~"clickhouse_.*"}[5m]))', "{{instance}} {{component_id}}")], "ops"),
          timeseries("Buffer size", "Bytes waiting in each disk buffer.", [prom("sum by (instance, component_id) (vector_buffer_size_bytes)", "{{instance}} {{component_id}}")], "bytes")],
-        [timeseries("Dropped events", "Events dropped per second by component.", [prom('sum by (component_id) (rate(vector_component_discarded_events_total{intentional!="true"}[5m]))', "{{component_id}}")], "ops", threshold="zero_warn"),
-         timeseries("Sink errors", "Delivery errors per second by component.", [prom("sum by (component_id) (rate(vector_component_errors_total[5m]))", "{{component_id}}")], "ops", threshold="zero_warn")],
+        [quiet(timeseries("Dropped events", "Events dropped per second by component.", [prom('sum by (component_id) (rate(vector_component_discarded_events_total{intentional!="true"}[5m]))', "{{component_id}}")], "ops", threshold="zero_warn"), "No drops"),
+         quiet(timeseries("Sink errors", "Delivery errors per second by component.", [prom("sum by (component_id) (rate(vector_component_errors_total[5m]))", "{{component_id}}")], "ops", threshold="zero_warn"), "No errors")],
         [table("Ingest delay by PoP", "Seconds between now and the newest event each PoP delivered, looking back 1 day at most (not the dashboard range).", [ch("SELECT pop, dateDiff('second', max(occurred_at), now()) AS delay_seconds FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 DAY GROUP BY pop ORDER BY delay_seconds DESC", table=True)], w=24, h=6,
                overrides=[{"matcher": {"id": "byName", "options": "delay_seconds"}, "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}]}])],
     ]
@@ -278,7 +278,7 @@ def logs_explorer() -> dict:
         return {"name": name, "label": label, "type": "query", "datasource": LOKI, "query": {"label": name, "refId": name, "stream": "", "type": 1}, "definition": f"label_values({name})", "includeAll": True, "multi": True, "allValue": ".+",
                 "current": {"selected": True, "text": ["All"], "value": ["$__all"]}, "refresh": 2, "hide": 0, "options": [], "sort": 1}
 
-    filters = [label_var("environment", "Environment"), label_var("host", "Host"), *[textbox(variable, label) for variable, _, label in FIELDS], textbox("free_text", "Free text")]
+    filters = [label_var("host", "Host"), *[textbox(variable, label) for variable, _, label in FIELDS], textbox("free_text", "Free text")]
     templates = [logs(title, f"{what} Narrow it with the filters above; identifiers are read from the structured line, not from labels.", [loki(template_logql(key))], w=12, h=9) for key, title, what, _service, _filter in TEMPLATES]
     template_rows = [templates[i:i + 2] for i in range(0, len(templates), 2)]
     rows = [
@@ -288,7 +288,10 @@ def logs_explorer() -> dict:
         [timeseries("Log volume by level", "Lines per second by level.", [loki('sum by (level) (count_over_time({service=~"$service"} [$__auto]))', legend="{{level}}")], "short", stack=True, w=12),
          timeseries("Error lines by service", "Error and critical lines per interval, by service.", [loki('sum by (service) (count_over_time({service=~"$service", level=~"error|critical"} [$__auto]))', legend="{{service}}")], "short", threshold="zero_warn", w=12)],
     ]
-    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level, *filters])
+    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level, *filters],
+                     # Over twenty Loki queries run at once; a reload every 30 seconds restarts them before they finish, so the
+                     # page opens with auto-refresh off and the reader turns it on, or uses live tail, when they want it.
+                     refresh="")
 
 
 def request_trace() -> dict:
@@ -297,10 +300,10 @@ def request_trace() -> dict:
         [table("Edge log", "The edge log line for the request: PoP, edge, domain, status, timings, cache, and security result. Looks back 7 days.", [ch(
             "SELECT occurred_at AS time, pop, edge_id, hostname, method, path, status, cache_status, request_time_ms, upstream_header_ms, origin_latency_ms, origin_error, origin_role, security_action, security_class, server_protocol, ssl_protocol "
             "FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' AND occurred_at > now() - INTERVAL 7 DAY ORDER BY occurred_at LIMIT 20", table=True)], w=24, h=7)],
-        [stat("Edge time", "Time the edge took to serve the request.", [ch("SELECT request_time_ms AS ms FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "ms", "latency_ms", w=6),
-         stat("Origin time", "Time the origin took to answer.", [ch("SELECT origin_latency_ms AS ms FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "ms", "latency_ms", w=6),
-         stat("Status", "The response status the client received.", [ch("SELECT status FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "none", w=6),
-         stat("Cache", "The cache status of the request.", [ch("SELECT cache_status FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "none", w=6, text=True)],
+        [stat("Edge time", "Time the edge took to serve the request.", [ch("SELECT request_time_ms AS ms FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "ms", "latency_ms", w=6, idle="No request selected"),
+         stat("Origin time", "Time the origin took to answer.", [ch("SELECT origin_latency_ms AS ms FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "ms", "latency_ms", w=6, idle="No request selected"),
+         stat("Status", "The response status the client received.", [ch("SELECT status FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "none", w=6, idle="No request selected"),
+         stat("Cache", "The cache status of the request.", [ch("SELECT cache_status FROM cdnf.edge_events WHERE request_id = '${request_id}' AND request_id != '' LIMIT 1", table=True)], "none", w=6, text=True, idle="No request selected")],
         [logs("Operational logs for the request", "Operational log lines that mention the request ID.", [loki('{service=~".+"} |= "${request_id}" | json | request_id="${request_id}"')], h=10)],
     ]
     return dashboard("cdnf-request-trace", "Request trace", "cdnf-oncall", "One request ID from the edge log to the origin result to operational logs.", rows, runbook="operational-error-logs", extra_variables=[request])
@@ -359,8 +362,8 @@ def usage_billing() -> dict:
         [text("Reports", "Where the monthly usage report is.", "The monthly usage report (CSV and PDF) is built from these rollups and listed in the administration panel under **Operations → Usage reports**. Its totals equal the tables below for the same range.", w=24, h=3)],
         [stat("Bandwidth this month", "Bytes sent to clients this month, headers included.", [ch("SELECT sum(bytes_sent) AS bytes FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now())", table=True)], "bytes", w=6),
          stat("p95 bandwidth", "Bits per second at the 95th percentile of 5-minute intervals this month, all domains together.", [ch("SELECT quantile(0.95)(bps) AS p95 FROM (SELECT interval_start, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now()) GROUP BY interval_start)", table=True)], "bps", w=6, decimals=1),
-         stat("Requests this month", "Requests served this month.", [pg("SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6),
-         stat("DNS this month", "Authoritative DNS queries this month.", [pg("SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6)],
+         stat("Requests this month", "Requests served this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built.", [pg("SELECT sum(requests) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6, idle="No rollup yet"),
+         stat("DNS this month", "Authoritative DNS queries this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built.", [pg("SELECT sum(dns_queries) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6, idle="No rollup yet")],
         [table("Usage by domain", "Bandwidth, 95th-percentile bandwidth, and requests per domain for the selected range.", [ch(
             "SELECT domain_id, sum(sent) AS bytes, quantile(0.95)(bps) AS p95_bps, sum(reqs) AS request_count FROM "
             "(SELECT domain_id, interval_start, sum(bytes_sent) AS sent, sum(requests) AS reqs, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE $__timeFilter(interval_start) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id, interval_start) "
@@ -390,8 +393,8 @@ def growth() -> dict:
     rows = [
         [stat("Domains", "Domains that are not deleted.", [pg("SELECT count(*) AS domains FROM domains WHERE deleted_at IS NULL")], "short", w=6),
          stat("New domains (30d)", "Domains created in the last 30 days.", [pg("SELECT count(*) AS domains FROM domains WHERE deleted_at IS NULL AND created_at > now() - interval '30 days'")], "short", w=6),
-         stat("Traffic growth (30d)", "Requests in the last 30 days against the 30 days before.", [ch("SELECT 100 * (sumIf(requests, interval_start > now() - INTERVAL 30 DAY) / nullIf(sumIf(requests, interval_start <= now() - INTERVAL 30 DAY), 0) - 1) AS growth FROM cdnf.edge_traffic_daily WHERE interval_start > now() - INTERVAL 60 DAY AND " + SCOPE, table=True)], "percent", w=6, decimals=1),
-         stat("Bandwidth growth (30d)", "Bytes sent in the last 30 days against the 30 days before.", [ch("SELECT 100 * (sumIf(bytes_sent, interval_start > now() - INTERVAL 30 DAY) / nullIf(sumIf(bytes_sent, interval_start <= now() - INTERVAL 30 DAY), 0) - 1) AS growth FROM cdnf.edge_traffic_daily WHERE interval_start > now() - INTERVAL 60 DAY AND " + SCOPE, table=True)], "percent", w=6, decimals=1)],
+         stat("Traffic growth (30d)", "Requests in the last 30 days against the 30 days before.", [ch("SELECT 100 * (sumIf(requests, interval_start > now() - INTERVAL 30 DAY) / nullIf(sumIf(requests, interval_start <= now() - INTERVAL 30 DAY), 0) - 1) AS growth FROM cdnf.edge_traffic_daily WHERE interval_start > now() - INTERVAL 60 DAY AND " + SCOPE, table=True)], "percent", w=6, decimals=1, idle="Needs 60 days of data"),
+         stat("Bandwidth growth (30d)", "Bytes sent in the last 30 days against the 30 days before.", [ch("SELECT 100 * (sumIf(bytes_sent, interval_start > now() - INTERVAL 30 DAY) / nullIf(sumIf(bytes_sent, interval_start <= now() - INTERVAL 30 DAY), 0) - 1) AS growth FROM cdnf.edge_traffic_daily WHERE interval_start > now() - INTERVAL 60 DAY AND " + SCOPE, table=True)], "percent", w=6, decimals=1, idle="Needs 60 days of data")],
         [over(timeseries("Domains by month", "Domains created per month, over the last year.", [pg("SELECT date_trunc('month', created_at) AS time, count(*) AS domains FROM domains WHERE deleted_at IS NULL GROUP BY 1 ORDER BY 1", table=False)], "short"), "1y"),
          over(timeseries("Traffic by month", "Requests per month, over the last year.", [ch("SELECT toStartOfMonth(interval_start) AS time, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE " + SCOPE + " GROUP BY time ORDER BY time")], "short"), "1y")],
         [over(timeseries("Bandwidth by month", "Bytes sent per month, over the last year.", [ch("SELECT toStartOfMonth(interval_start) AS time, sum(bytes_sent) AS bytes FROM cdnf.edge_traffic_daily WHERE " + SCOPE + " GROUP BY time ORDER BY time")], "bytes"), "1y"),
@@ -427,7 +430,7 @@ def query_samples() -> dict:
         [bargauge("Top domains by egress", "Which domains sent the most bytes? SQL: SELECT hostname, sum(bytes_sent) FROM cdnf.edge_traffic_hourly WHERE $__timeFilter(interval_start) GROUP BY hostname ORDER BY 2 DESC LIMIT 10", [ch(top("hostname", CH_BYTES, "bytes", hostname=True), table=True)], "bytes", w=8),
          bargauge("Which PoP is slowest", "Which PoP has the highest 95th percentile edge time? PromQL: topk(5, 1000 * histogram_quantile(0.95, sum by (le, pop) (cdnf:edge_latency_bucket:rate5m)))", [prom(f"topk(5, 1000 * histogram_quantile(0.95, sum by (le, pop) (cdnf:edge_latency_bucket:rate5m{{{S}}})))", "{{pop}}", instant=True)], "ms", "latency_ms", w=8),
          bargauge("Who triggered a WAF rule", "Which client networks triggered the most WAF matches? SQL: group edge_events by masked client network where waf_rule_id != 0.", [ch(f"SELECT {'if(position(client_ip, \':\') > 0, toString(IPv6CIDRToRange(toIPv6OrZero(client_ip), 48).1) || \'/48\', toString(IPv4CIDRToRange(toIPv4OrZero(client_ip), 24).1) || \'/24\')'} AS network, count() AS matches FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 7 DAY AND waf_rule_id != 0 GROUP BY network ORDER BY matches DESC LIMIT 10", table=True)], "short", w=8)],
-        [timeseries("Error rate by status", "What is the rate of each 5xx status? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=\"5xx\"})", [prom('sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})', "{{status_class}}")], "reqps", w=8),
+        [timeseries("Error rate by status", "What is the rate of client errors (4xx) and server errors (5xx)? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~\"4xx|5xx\"})", [prom('sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})', "{{status_class}}")], "reqps", w=8),
          over(timeseries("Slowest origins over time", "Which hostnames have a slow origin? SQL: quantilesTDigestMerge over origin_latency_q by hostname.", [ch(split("hostname", CH_ORIGIN_P95, "origin_p95", hostname=True))], "ms", w=8), "24h"),
          logs("Recent errors", "What errors did services log? LogQL: {level=~\"error|critical\"}", [loki('{level=~"error|critical"}')], w=8, h=8)],
     ]

@@ -22,7 +22,7 @@ The event fields, redaction, retention, query bounds (range, rows, execution tim
 2. Use ClickHouse query parameters (`{name:Type}`) for every value. Only fixed column and table names may be interpolated.
 3. Bound everything: the range (90 days for analytics, 24 hours for raw logs), the `LIMIT`, the execution time, and the Vector buffers.
 4. Redact client data according to `docs/reference/telemetry-schema.md`.
-5. A ClickHouse outage must never stop serving. The API returns `AnalyticsUnavailableException` instead.
+5. A ClickHouse outage must never stop serving or take a panel down. A screen loads with an unavailable state in the part that needs ClickHouse; the API answers 503 `analytics_unavailable`. Catch `AnalyticsUnavailableException` in every panel reader (it is only turned into a response for the API) and run `AnalyticsOutageTest`, which finds screens by route and relation manager. Modal actions and Livewire interactions need their own outage test.
 
 ## Validation commands
 - Backend: `make dev-test`, or one class with `docker compose -f compose.dev.yml -f compose.test.yml run --rm --no-deps core php artisan test --compact --filter <Class>` (the test override forces in-memory SQLite; never run tests against PostgreSQL).

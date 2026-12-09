@@ -1,6 +1,7 @@
 <x-filament-widgets::widget>
     @if ($visible)
         <x-filament::section heading="Domains" description="Busiest first" data-testid="analytics-domains">
+            <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
             @if ($state === 'unavailable')
                 <x-ui.widget-state state="unavailable" description="The domain breakdown query failed. Serving is not affected." />
             @elseif ($state === 'no_data')

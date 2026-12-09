@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "CDNFoundry Control Plane API",
-        "version": "2.4.1"
+        "version": "2.5.0"
     },
     "servers": [
         {
@@ -37,6 +37,30 @@
         "/admin/analytics/dns": {
             "get": {
                 "operationId": "get.admin.analytics.dns",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/admin/analytics/response-time": {
+            "get": {
+                "operationId": "get.admin.analytics.response-time",
                 "tags": [
                     "Administrator"
                 ],
@@ -4012,6 +4036,9 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -4041,6 +4068,9 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -4052,6 +4082,94 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/admin/logs/requests": {
+            "get": {
+                "operationId": "get.admin.logs.requests",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/admin/logs/requests/exports": {
+            "post": {
+                "operationId": "post.admin.logs.requests.exports",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 100,
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "201": {
+                        "$ref": "#/components/responses/Created"
+                    },
+                    "202": {
+                        "$ref": "#/components/responses/Accepted"
+                    },
+                    "204": {
+                        "description": "The mutation completed with no response body."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -4070,6 +4188,9 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -5436,6 +5557,7 @@
                                 "dns_lifecycle",
                                 "revision_history",
                                 "notifications",
+                                "request_logs",
                                 "log_push",
                                 "rate_limits",
                                 "edge_runtime",
@@ -5485,6 +5607,7 @@
                                 "dns_lifecycle",
                                 "revision_history",
                                 "notifications",
+                                "request_logs",
                                 "log_push",
                                 "rate_limits",
                                 "edge_runtime",
@@ -5583,6 +5706,154 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/admin/updates": {
+            "get": {
+                "operationId": "get.admin.updates",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post.admin.updates",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 100,
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "201": {
+                        "$ref": "#/components/responses/Created"
+                    },
+                    "202": {
+                        "$ref": "#/components/responses/Accepted"
+                    },
+                    "204": {
+                        "description": "The mutation completed with no response body."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/admin/updates/{update}/cancel": {
+            "post": {
+                "operationId": "post.admin.updates.update.cancel",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "update",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 100,
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "201": {
+                        "$ref": "#/components/responses/Created"
+                    },
+                    "202": {
+                        "$ref": "#/components/responses/Accepted"
+                    },
+                    "204": {
+                        "description": "The mutation completed with no response body."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -6594,6 +6865,41 @@
                 }
             }
         },
+        "/domains/{domain}/analytics/diagnosis": {
+            "get": {
+                "operationId": "get.domains.domain.analytics.diagnosis",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
         "/domains/{domain}/analytics/dns": {
             "get": {
                 "operationId": "get.domains.domain.analytics.dns",
@@ -6702,6 +7008,41 @@
         "/domains/{domain}/analytics/origin": {
             "get": {
                 "operationId": "get.domains.domain.analytics.origin",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/domains/{domain}/analytics/response-time": {
+            "get": {
+                "operationId": "get.domains.domain.analytics.response-time",
                 "tags": [
                     "Account"
                 ],
@@ -7403,6 +7744,41 @@
                 }
             }
         },
+        "/domains/{domain}/cache/explain": {
+            "get": {
+                "operationId": "get.domains.domain.cache.explain",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
         "/domains/{domain}/cache/purge": {
             "post": {
                 "operationId": "post.domains.domain.cache.purge",
@@ -7534,6 +7910,41 @@
                         "schema": {
                             "type": "string",
                             "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/domains/{domain}/delivery-status": {
+            "get": {
+                "operationId": "get.domains.domain.delivery-status",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
                         }
                     }
                 ],
@@ -9159,6 +9570,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9197,6 +9611,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9235,6 +9652,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9246,6 +9666,71 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/domains/{domain}/logs/requests/exports": {
+            "post": {
+                "operationId": "post.domains.domain.logs.requests.exports",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 100,
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "201": {
+                        "$ref": "#/components/responses/Created"
+                    },
+                    "202": {
+                        "$ref": "#/components/responses/Accepted"
+                    },
+                    "204": {
+                        "description": "The mutation completed with no response body."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -9273,6 +9758,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9959,6 +10447,104 @@
         "/domains/{domain}/rollback": {
             "post": {
                 "operationId": "post.domains.domain.rollback",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/IdempotencyKey"
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "maxProperties": 100,
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "201": {
+                        "$ref": "#/components/responses/Created"
+                    },
+                    "202": {
+                        "$ref": "#/components/responses/Accepted"
+                    },
+                    "204": {
+                        "description": "The mutation completed with no response body."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/domains/{domain}/safe-upload": {
+            "get": {
+                "operationId": "get.domains.domain.safe-upload",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "domain",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patch.domains.domain.safe-upload",
                 "tags": [
                     "Account"
                 ],
@@ -13619,6 +14205,41 @@
                 }
             }
         },
+        "/log-exports/{operation}/download": {
+            "get": {
+                "operationId": "get.log-exports.operation.download",
+                "tags": [
+                    "Account"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
         "/me": {
             "get": {
                 "operationId": "get.me",
@@ -14233,6 +14854,92 @@
                 "schema": {
                     "type": "string",
                     "format": "uuid"
+                }
+            },
+            "LogFilters": {
+                "name": "filters",
+                "in": "query",
+                "required": false,
+                "style": "deepObject",
+                "explode": true,
+                "description": "Typed log filters, all of which must match, as filters[0][field], filters[0][operator] and filters[0][value]. Fields depend on the log stream and the account type.",
+                "schema": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "field",
+                            "operator",
+                            "value"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "field": {
+                                "type": "string",
+                                "enum": [
+                                    "hostname",
+                                    "path",
+                                    "method",
+                                    "request_id",
+                                    "scheme",
+                                    "protocol",
+                                    "tls_version",
+                                    "referrer",
+                                    "client_ip",
+                                    "country",
+                                    "continent",
+                                    "asn",
+                                    "ip_version",
+                                    "user_agent",
+                                    "client_key",
+                                    "status",
+                                    "outcome",
+                                    "response_time_ms",
+                                    "bytes_sent",
+                                    "compression",
+                                    "cache_status",
+                                    "origin_error",
+                                    "origin_time_ms",
+                                    "origin_role",
+                                    "security_action",
+                                    "security_reason",
+                                    "security_rule",
+                                    "waf_action",
+                                    "waf_rule_id",
+                                    "attack_score",
+                                    "upload_verdict",
+                                    "tls_error",
+                                    "domain_id",
+                                    "edge",
+                                    "cell",
+                                    "pop",
+                                    "region",
+                                    "qname",
+                                    "zone",
+                                    "qtype",
+                                    "rcode",
+                                    "dns_cluster"
+                                ]
+                            },
+                            "operator": {
+                                "type": "string",
+                                "enum": [
+                                    "equals",
+                                    "not_equals",
+                                    "contains",
+                                    "not_contains",
+                                    "starts_with",
+                                    "at_least",
+                                    "at_most"
+                                ]
+                            },
+                            "value": {
+                                "type": "string",
+                                "maxLength": 512
+                            }
+                        }
+                    }
                 }
             },
             "Cursor": {

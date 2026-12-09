@@ -16,8 +16,9 @@ add read-only evidence. If the page fails, DNS, edge runtime, TLS, cache, and se
 
 ## What the page shows
 
-The page has four blocks: a service status banner, KPI tiles, a list of active conditions, and an operations
-timeline. A filter bar at the top sets the time range, domain, and edge. The selection is stored in the page URL.
+From the top, the page shows a service status banner, KPI tiles, the platform inventory, the **Traffic and
+egress** and **Errors and origin latency** charts, a list of active conditions, the operations timeline, the
+**Edge health** table, and the data freshness, cache efficiency, DNS health, and queue health cards. A filter bar at the top sets the time range, domain, and edge. The selection is stored in the page URL.
 The server checks it, so a bad value falls back to the default.
 
 | Filter | Choices |
@@ -28,7 +29,9 @@ The server checks it, so a bad value falls back to the default.
 | **Compare previous period** | On by default |
 
 An active condition is read-only and is derived from component health, failed operations, stale heartbeats,
-deployment state, and telemetry freshness. The page does not keep an incident database. The **Telemetry** page
+deployment state, and telemetry freshness. Failed operations here means
+[unresolved failures](../concepts/revisions-and-operations.md#failed-operations):
+acknowledged, resolved, and deleted-domain failures are not counted. The page does not keep an incident database. The **Traffic analytics** page
 and the domain **Analytics** page stay the detailed drill-down destinations.
 
 ## Data and failure boundaries
@@ -51,10 +54,10 @@ storage, or active connections on any cell of that edge. It is not customer traf
 limiting resource. Its tooltip shows the cell, the used amount, and the configured limit. The badge warns at 80%
 and turns critical at 90%, so an idle edge can still report memory or storage pressure.
 
-Investigation links open the right place. Runtime failures open **Operations** filtered to failed operations.
-Edge-capacity conditions open **Edges**. Authoritative DNS conditions open **DNS clusters**.
+Investigation links open the right place. The **Failed operations** tile and runtime failures open **Operations** with the **Unresolved failures** filter on.
+Edge-capacity conditions open **Edges**. Authoritative DNS conditions open **DNS primary**.
 
-The **Telemetry** page shows the KPI summary for the selected range before its charts. Aggregate tables can
+The **Traffic analytics** page shows the KPI summary for the selected range before its charts. Aggregate tables can
 cover the whole range. Raw recent logs and compression previews use the selected duration, capped at the latest
 24 hours. This keeps a 7-day investigation useful without scanning unbounded raw events.
 

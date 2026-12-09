@@ -92,10 +92,10 @@ HEALTH_STATS = lambda: [
 TRAFFIC_STATS = lambda: [
     shared("cdnf-lib-traffic-requests", stat("Requests", "Requests per second across the selected PoPs.", [prom(RPS, "requests", instant=True)], "reqps", decimals=1, link="/d/cdnf-global-traffic")),
     shared("cdnf-lib-traffic-bandwidth", stat("Bandwidth", "Bits per second sent to clients, headers included.", [prom(BYTES, "bandwidth", instant=True)], "bps", decimals=1)),
-    shared("cdnf-lib-traffic-5xx-ratio", stat("5xx ratio", "Share of responses that are server errors.", [prom(ERR_PCT, "5xx", instant=True)], "percent", "error_percent", decimals=2)),
-    shared("cdnf-lib-traffic-cache-hit", stat("Cache hit", "Share of requests served from cache.", [prom(HIT_PCT, "hit", instant=True)], "percent", "hit_percent", decimals=1, link="/d/cdnf-cache")),
-    shared("cdnf-lib-traffic-edge-p95", stat("Edge p95", "95th percentile time to serve a request.", [prom(P95_MS, "p95", instant=True)], "ms", "latency_ms", decimals=0, link="/d/cdnf-edge-latency")),
-    shared("cdnf-lib-traffic-origin-p95", stat("Origin p95", "95th percentile time an origin takes to answer.", [prom(ORIGIN_P95_MS, "origin", instant=True)], "ms", "latency_ms", decimals=0, link="/d/cdnf-origin-health")),
+    shared("cdnf-lib-traffic-5xx-ratio", stat("5xx ratio", "Share of responses that are server errors over the selected range.", [over_range(CH_ERR_PCT)], "percent", "error_percent", decimals=2, idle="No requests")),
+    shared("cdnf-lib-traffic-cache-hit", stat("Cache hit", "Share of requests served from cache over the selected range.", [over_range(CH_HIT_PCT)], "percent", "hit_percent", decimals=1, idle="No requests", link="/d/cdnf-cache")),
+    shared("cdnf-lib-traffic-edge-p95", stat("Edge p95", "95th percentile time to serve a request over the selected range.", [over_range(CH_P95)], "ms", "latency_ms", decimals=0, idle="No requests", link="/d/cdnf-edge-latency")),
+    shared("cdnf-lib-traffic-origin-p95", stat("Origin p95", "95th percentile time an origin takes to answer over the selected range.", [over_range(CH_ORIGIN_P95)], "ms", "latency_ms", decimals=0, idle="No origin requests", link="/d/cdnf-origin-health")),
 ]
 
 
@@ -119,7 +119,7 @@ def now_dashboard() -> dict:
         row("PoPs"), [pops, timeseries("Requests by PoP", "Requests per second for each PoP.", [prom(f"sum by (pop) ({req()})", "{{pop}}")], "reqps", stack=True)],
         row("DNS"), [
             stat("DNS queries", "Authoritative queries per second.", [prom(DNS_QPS, "qps", instant=True)], "reqps", w=6, decimals=1, link="/d/cdnf-dns-authoritative"),
-            stat("SERVFAIL ratio", "Share of DNS answers that are SERVFAIL.", [prom(f'100 * sum(cdnf:dns_queries:rate5m{{{SP},rcode="SERVFAIL"}}) / sum(cdnf:dns_queries:rate5m{{{SP}}})', "servfail", instant=True)], "percent", "error_percent", w=6, decimals=2),
+            stat("SERVFAIL ratio", "Share of DNS answers that are SERVFAIL over the selected range, up to the last 48 hours.", [dns_share("SERVFAIL")], "percent", "error_percent", w=6, decimals=2, idle="No queries"),
             timeseries("DNS answers by code", "Queries per second by response code.", [prom(f"sum by (rcode) (cdnf:dns_queries:rate5m{{{SP}}})", "{{rcode}}")], "reqps", stack=True)],
         row("Telemetry pipeline"), [
             stat("Events dropped", "Telemetry events Vector dropped in the last 5 minutes.", [prom('sum(increase(vector_component_discarded_events_total{intentional!="true"}[5m])) or (0 * max(up{job=~`vector.*`}))', "dropped", instant=True)], "short", "zero_warn", w=6, link="/d/cdnf-telemetry-pipeline"),
@@ -135,12 +135,12 @@ def noc_wall() -> dict:
     stats = [
         wall(stat("Requests", "Requests per second across all PoPs.", [prom(RPS, "requests", instant=True)], "reqps", decimals=0, h=5)),
         wall(stat("Bandwidth", "Bits per second sent to clients.", [prom(BYTES, "bandwidth", instant=True)], "bps", decimals=1, h=5)),
-        wall(stat("5xx ratio", "Share of responses that are server errors.", [prom(ERR_PCT, "5xx", instant=True)], "percent", "error_percent", decimals=2, h=5)),
-        wall(stat("Cache hit", "Share of requests served from cache.", [prom(HIT_PCT, "hit", instant=True)], "percent", "hit_percent", decimals=1, h=5)),
-        wall(stat("Edge p95", "95th percentile time to serve a request.", [prom(P95_MS, "p95", instant=True)], "ms", "latency_ms", decimals=0, h=5)),
+        wall(stat("5xx ratio", "Share of responses that are server errors over the selected range.", [over_range(CH_ERR_PCT)], "percent", "error_percent", decimals=2, idle="No requests", h=5)),
+        wall(stat("Cache hit", "Share of requests served from cache over the selected range.", [over_range(CH_HIT_PCT)], "percent", "hit_percent", decimals=1, idle="No requests", h=5)),
+        wall(stat("Edge p95", "95th percentile time to serve a request over the selected range.", [over_range(CH_P95)], "ms", "latency_ms", decimals=0, idle="No requests", h=5)),
         wall(stat("Alerts", "Alerts firing now.", [prom(FIRING, "firing", instant=True)], "short", "zero_warn", h=5)),
     ]
-    rows = [stats, [pop_map, probe_table(8, 10), firing_alerts_compact(8, 10)], [requests_by_status(12, 8), timeseries("5xx and p95", "5xx ratio and edge p95 on one axis pair.", [prom(ERR_PCT, "5xx %"), prom(P95_MS, "p95 ms")], "short", w=12, h=8)]]
+    rows = [stats, [pop_map, probe_table(8, 10), firing_alerts_compact(8, 10)], [requests_by_status(12, 8), timeseries("5xx and p95", "5xx ratio and edge p95 on one axis pair.", [ch(traffic_sql(f"{CH_ERR_PCT} AS error_percent, {CH_P95} AS p95_ms", time=True))], "short", w=12, h=8)]]
     return dashboard("cdnf-noc-wall", "NOC wall", "cdnf-noc", "Built for a kiosk on a large screen: global traffic, a map of PoPs, probes, and alerts, with no scrolling.", rows,
                      runbook="edge-5xx-ratio-high", refresh="10s", time_from="now-1h", tags=["kiosk"])
 
@@ -218,9 +218,9 @@ def pop_detail() -> dict:
 
 def origin_health() -> dict:
     rows = [
-        [stat("Origin p95", "95th percentile origin response time.", [prom(ORIGIN_P95_MS, "p95", instant=True)], "ms", "latency_ms", w=6, decimals=0),
+        [stat("Origin p95", "95th percentile origin response time over the selected range.", [over_range(CH_ORIGIN_P95)], "ms", "latency_ms", w=6, decimals=0, idle="No origin requests"),
          stat("Origin failures", "Origin failures per second.", [prom(f"sum(cdnf:edge_origin_failures:rate5m{{{S}}})", "failures", instant=True)], "reqps", "zero_warn", w=6, decimals=3),
-         stat("Failure ratio", "Share of origin requests that failed.", [prom(f'100 * sum(cdnf:edge_origin_failures:rate5m{{{S}}}) / sum({req(",cache_status!~\"HIT|NONE\"")})', "ratio", instant=True)], "percent", "error_percent", w=6, decimals=2),
+         stat("Failure ratio", "Failed origin requests as a share of the requests sent to an origin, over the selected range.", [over_range(CH_ORIGIN_FAIL_PCT)], "percent", "error_percent", w=6, decimals=2, idle="No origin requests"),
          stat("Failover events (1h)", "Requests that moved to a backup origin in the last 1 hour (not the dashboard range).", [ch("SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND origin_transition != 'none'", table=True)], "short", "zero_warn", w=6)],
         [timeseries("Origin latency percentiles", "Median, 95th, and 99th percentile origin response time.", [ch("SELECT time, q[1] AS p50, q[2] AS p95, q[3] AS p99 FROM (" + traffic_sql("quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q", time=True) + ")")], "ms", w=12),
          timeseries("Origin failures", "Origin failures per second by PoP.", [prom(f"sum by (pop) (cdnf:edge_origin_failures:rate5m{{{S}}})", "{{pop}}")], "reqps", w=12)],
@@ -234,12 +234,12 @@ def origin_health() -> dict:
 
 def cache() -> dict:
     rows = [
-        [stat("Hit ratio (requests)", "Share of requests served from cache.", [prom(HIT_PCT, "hit", instant=True)], "percent", "hit_percent", w=6, decimals=1),
+        [stat("Hit ratio (requests)", "Share of requests served from cache over the selected range.", [over_range(CH_HIT_PCT)], "percent", "hit_percent", w=6, decimals=1, idle="No requests"),
          stat("Hit ratio (bytes)", "Share of bytes served from cache.", [ch(traffic_sql("100 * sumIf(bytes_sent, cache_status = 'HIT') / nullIf(sum(bytes_sent), 0) AS ratio"), table=True)], "percent", "hit_percent", w=6, decimals=1),
          stat("Egress saved", "Bytes sent from cache instead of fetched from an origin.", [ch(traffic_sql("sumIf(bytes_sent, cache_status = 'HIT') AS saved"), table=True)], "bytes", w=6),
          stat("Purge pending age", "Age of the oldest purge not yet applied on every PoP.", [prom("cdnfoundry_purge_pending_oldest_seconds", "age", instant=True)], "s", "age_seconds", w=6)],
         [timeseries("Cache status mix", "Requests per second by cache status.", [prom(f"sum by (cache_status) ({req()})", "{{cache_status}}")], "reqps", stack=True),
-         timeseries("Hit ratio over time", "Requests served from cache, as a share of all requests.", [prom(HIT_PCT, "hit %")], "percent", threshold="hit_percent", max_value=100)],
+         timeseries("Hit ratio over time", "Requests served from cache, as a share of all requests.", [ch(traffic_sql(f"{CH_HIT_PCT} AS hit_percent", time=True))], "percent", threshold="hit_percent", max_value=100)],
         [timeseries("Cache fill by PoP", "How full the cache volume of each cell is.", [prom('max by (pop) (cdnfoundry_cell_capacity_ratio{resource="cache",pop=~"$pop"})', "{{pop}}")], "percentunit", threshold="ratio_utilization", max_value=1),
          with_span(timeseries("Purge volume", "Cache purge requests per hour over the last 7 days, whatever range the dashboard shows.", [pg("SELECT t AS time, count(c.id) AS purges FROM generate_series(date_trunc('hour', $__timeFrom()::timestamptz), $__timeTo()::timestamptz, interval '1 hour') AS t LEFT JOIN grafana_cache_purges c ON c.created_at >= t AND c.created_at < t + interval '1 hour' GROUP BY t ORDER BY t", table=False)], "short"), "7d")],
         [timeseries("Purge propagation time", "Longest time a purge took to apply on every PoP, over the last hour.", [prom("cdnfoundry_purge_propagation_seconds_max", "slowest purge")], "s"),
@@ -250,9 +250,9 @@ def cache() -> dict:
 
 def edge_latency() -> dict:
     rows = [
-        [stat("Edge p50", "Median time to serve a request.", [prom(P50_MS, "p50", instant=True)], "ms", "latency_ms", w=6, decimals=0),
-         stat("Edge p95", "95th percentile time to serve a request.", [prom(P95_MS, "p95", instant=True)], "ms", "latency_ms", w=6, decimals=0),
-         stat("Origin p95 vs edge p95", "The origin p95 divided by the edge p95. Above 1 means the origins are slower than the edge answers, which is expected when most requests are cache hits.", [prom(f"({ORIGIN_P95_MS}) / ({P95_MS})", "ratio", instant=True)], "suffix: x", "neutral", w=6, decimals=1),
+        [stat("Edge p50", "Median time to serve a request over the selected range.", [over_range(CH_P50)], "ms", "latency_ms", w=6, decimals=0, idle="No requests"),
+         stat("Edge p95", "95th percentile time to serve a request over the selected range.", [over_range(CH_P95)], "ms", "latency_ms", w=6, decimals=0, idle="No requests"),
+         stat("Origin p95 vs edge p95", "The origin p95 divided by the edge p95. Above 1 means the origins are slower than the edge answers, which is expected when most requests are cache hits. Read over the selected range.", [over_range(CH_ORIGIN_RATIO)], "suffix: x", "neutral", w=6, decimals=1, idle="No origin requests"),
          stat("TTFB p95", "95th percentile time for an origin to send its first byte.", [ch(traffic_sql(f"{CH_TTFB_P95} AS ttfb"), table=True)], "ms", "latency_ms", w=6, decimals=0)],
         [timeseries("Edge latency by PoP", "95th percentile edge time per PoP.", [ch(split("pop", CH_P95, "p95"))], "ms"),
          timeseries("Edge latency by protocol", "95th percentile edge time per HTTP version.", [ch(split("protocol", CH_P95, "p95"))], "ms")],
@@ -265,7 +265,7 @@ def edge_latency() -> dict:
 def dns_authoritative() -> dict:
     rows = [
         [stat("Queries", "Authoritative queries per second.", [prom(DNS_QPS, "qps", instant=True)], "reqps", w=6, decimals=1),
-         stat("SERVFAIL ratio", "Share of answers that are SERVFAIL.", [prom(f'100 * sum(cdnf:dns_queries:rate5m{{{SP},rcode="SERVFAIL"}}) / sum(cdnf:dns_queries:rate5m{{{SP}}})', "servfail", instant=True)], "percent", "error_percent", w=6, decimals=2),
+         stat("SERVFAIL ratio", "Share of answers that are SERVFAIL over the selected range, up to the last 48 hours.", [dns_share("SERVFAIL")], "percent", "error_percent", w=6, decimals=2, idle="No queries"),
          stat("Backends up", "DNSdist backends marked up.", [prom("sum(dnsdist_server_status)", "up", instant=True)], "short", "neutral", w=6),
          stat("Serial pending age", "Age of the oldest DNS deployment that has not reached its desired serial.", [prom("cdnfoundry_dns_serial_pending_oldest_seconds", "age", instant=True)], "s", "age_seconds", w=6)],
         [timeseries("Queries by response code", "Queries per second by response code.", [prom(f"sum by (rcode) (cdnf:dns_queries:rate5m{{{SP}}})", "{{rcode}}")], "reqps", stack=True),
@@ -284,7 +284,7 @@ def synthetic_probes() -> dict:
         [stat("Probes up", "Probes that succeeded in their last run.", [prom('sum(probe_success{job=~"blackbox-.*"})', "up", instant=True)], "short", "neutral", w=6),
          stat("Probes down", "Probes that failed in their last run.", [prom('count(probe_success{job=~"blackbox-.*"} == 0) or (0 * max(probe_success{job=~"blackbox-.*"}))', "down", instant=True)], "short", "zero_good", w=6),
          stat("Slowest probe", "Longest probe duration.", [prom('max(probe_duration_seconds{job=~"blackbox-.*"})', "slowest", instant=True)], "s", "latency_s", w=6, decimals=2),
-         stat("Soonest certificate", "Days until the earliest certificate a probe saw expires.", [prom('min(probe_ssl_earliest_cert_expiry - time()) / 86400', "days", instant=True)], "d", "neutral", w=6, decimals=0)],
+         stat("Soonest certificate", "Days until the first active certificate expires. The probes use plain HTTP and TCP, so this reads the certificate inventory.", [pg("SELECT floor(extract(epoch FROM min(expires_at) - now()) / 86400) AS days FROM grafana_tls_certificates WHERE status = 'active'")], "d", "neutral", w=6, decimals=0, idle="No active certificate")],
         [probe_table(24, 8)],
         [timeseries("Probe success by PoP", "Share of probes that succeeded, per PoP and IP version.", [prom('avg by (pop, ip_version) (probe_success{job=~"blackbox-.*"})', "{{pop}} IPv{{ip_version}}")], "percentunit", threshold="health", min_value=0, max_value=1),
          timeseries("Probe duration by PoP", "Time a probe takes, per PoP and IP version.", [prom('max by (pop, ip_version) (probe_duration_seconds{job=~"blackbox-.*"})', "{{pop}} IPv{{ip_version}}")], "s", threshold="latency_s")],

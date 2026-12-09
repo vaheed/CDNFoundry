@@ -204,9 +204,13 @@ def stat(title: str, description: str, targets: list[dict[str, Any]], unit: str 
     }
     if link:
         panel["fieldConfig"]["defaults"]["links"] = [{"title": "Open details", "url": link}]
-    if idle:
-        panel["fieldConfig"]["defaults"]["noValue"] = idle
-        panel["fieldConfig"]["defaults"]["mappings"] = [{"type": "special", "options": {"match": "null+nan", "result": {"text": idle, "color": NEUTRAL}}}]
+    return quiet(panel, idle) if idle else panel
+
+
+def quiet(panel: dict[str, Any], text: str) -> dict[str, Any]:
+    """Name the healthy or expected reason a panel has nothing to show, in place of its source's default empty text."""
+    panel["fieldConfig"]["defaults"]["noValue"] = text
+    panel["fieldConfig"]["defaults"]["mappings"] = [{"type": "special", "options": {"match": "null+nan", "result": {"text": text, "color": NEUTRAL}}}]
     return panel
 
 

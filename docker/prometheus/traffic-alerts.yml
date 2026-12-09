@@ -20,7 +20,7 @@ groups:
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-ratio-high
           dashboard_url: /d/cdnf-pop-detail
       - alert: EdgeOriginFailureRatioHigh
-        expr: sum(rate(cdnf_edge_origin_failures_total[5m])) / sum(rate(cdnf_edge_requests_total{cache_status!~"HIT|NONE"}[5m])) > 0.1 and sum(rate(cdnf_edge_requests_total{cache_status!~"HIT|NONE"}[5m])) > 1
+        expr: sum(rate(cdnf_edge_origin_failures_total[5m])) / sum(rate(cdnf_edge_origin_duration_seconds_count[5m])) > 0.1 and sum(rate(cdnf_edge_origin_duration_seconds_count[5m])) > 1
         for: 5m
         labels: { team: noc, severity: warning, dashboard: cdnf-origin-health }
         annotations:

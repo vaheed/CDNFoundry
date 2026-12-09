@@ -21,6 +21,7 @@ use App\Http\Controllers\DetectionSettingsController;
 use App\Http\Controllers\DnsDeploymentController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\JwtValidationController;
+use App\Http\Controllers\SafeUploadController;
 use App\Http\Controllers\SecurityAlertController;
 use App\Http\Controllers\SensitiveDataController;
 use App\Http\Controllers\WafController;
@@ -39,6 +40,7 @@ use App\Models\EdgeRevision;
 use App\Models\Operation;
 use App\Support\ApiSchemaData;
 use App\Support\BindZone;
+use App\Support\CacheDecisionExplanation;
 use App\Support\CachePolicy;
 use App\Support\CredentialCheckData;
 use App\Support\DnsZoneImporter;
@@ -49,6 +51,7 @@ use App\Support\JwtValidationData;
 use App\Support\ManagedWafTuning;
 use App\Support\PlatformSettings;
 use App\Support\ProxyRevisionRollback;
+use App\Support\SafeUploadData;
 use App\Support\SecurityAlertData;
 use App\Support\SecurityConfig;
 use App\Support\SensitiveDataCheckData;
@@ -72,6 +75,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Width;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -105,6 +109,9 @@ class ViewDomain extends ViewRecord
 
         return $domain;
     }
+
+    /** The last prediction of the Explain caching action, shown in its result sheet. */
+    public array $cacheExplanation = [];
 
     /** Every action re-reads the domain and tells the header widgets and the open tab, so no change needs a reload. */
     public function callMountedAction(array $arguments = []): mixed
@@ -417,6 +424,42 @@ class ViewDomain extends ViewRecord
                 $purge = DispatchCachePurge::execute($this->record, $data['type'], $urls, auth()->user(), request()->ip());
                 Notification::make()->info()->title('Cache purge queued')->body("Purge {$purge->id} is visible in per-edge delivery state.")->send();
             }),
+            Action::make('explainCache')->label('Explain caching')->icon('phosphor-question')->extraAttributes(['data-testid' => 'cache-explain-action'])
+                ->modalDescription('Predicts what the cells do with one request, from the saved cache settings and rules. Nothing is sent to an edge or an origin.')
+                ->schema([
+                    TextInput::make('url')->label('URL')->placeholder('https://'.$this->domain()->name.'/styles/app.css')->maxLength(2048)->required(),
+                    Select::make('method')->label('Method')->options(array_combine(CacheDecisionExplanation::METHODS, CacheDecisionExplanation::METHODS))->default('GET')->native(false)->selectablePlaceholder(false)->required(),
+                    Section::make('Request details')->collapsed()->schema([
+                        TagsInput::make('cookie_names')->label(FilamentHelp::label('Cookie names', 'Cookies the visitor sends. Any cookie not on the ignored list bypasses the cache.'))->placeholder('session')->rules(['array', 'max:32']),
+                        Toggle::make('authorization')->label('Sends an Authorization header'),
+                        Toggle::make('range')->label('Sends a Range header'),
+                    ]),
+                    Section::make('Origin response')->collapsed()->description('Add what the origin sends to see whether the response would be stored.')->schema([
+                        TextInput::make('status')->label('Status')->numeric()->minValue(100)->maxValue(599)->placeholder('200'),
+                        TextInput::make('cache_control')->label('Cache-Control')->maxLength(512)->placeholder('public, max-age=300'),
+                        TextInput::make('vary')->label('Vary')->maxLength(512)->placeholder('Accept-Encoding'),
+                        Toggle::make('set_cookie')->label('Sets a cookie'),
+                        TextInput::make('content_length')->label('Size (bytes)')->numeric()->minValue(0)->placeholder('20480'),
+                    ]),
+                ])->modalSubmitActionLabel('Explain')
+                ->action(function (array $data): void {
+                    try {
+                        $this->cacheExplanation = CacheDecisionExplanation::explain(
+                            $this->domain(), (string) $data['method'], (string) $data['url'],
+                            ['cookie_names' => array_values($data['cookie_names'] ?? []), 'authorization' => (bool) ($data['authorization'] ?? false), 'range' => (bool) ($data['range'] ?? false)],
+                            filled($data['status'] ?? null) ? ['status' => (int) $data['status'], 'cache_control' => $data['cache_control'] ?? null, 'vary' => $data['vary'] ?? null,
+                                'set_cookie' => (bool) ($data['set_cookie'] ?? false), 'content_length' => filled($data['content_length'] ?? null) ? (int) $data['content_length'] : null] : null,
+                        );
+                    } catch (ValidationException $exception) {
+                        // The sheet stays open so the URL can be corrected.
+                        Notification::make()->danger()->title('This URL cannot be explained')->body($exception->errors()['url'][0] ?? 'The URL is not valid.')->send();
+                        throw new Halt;
+                    }
+                    $this->replaceMountedAction('cacheExplanation');
+                }),
+            Action::make('cacheExplanation')->label('Cache prediction')->modalWidth(Width::TwoExtraLarge)->slideOver()
+                ->modalContent(fn () => view('filament.domain.cache-explanation', ['explanation' => $this->cacheExplanation]))
+                ->modalSubmitAction(false)->modalCancelActionLabel('Close')->extraAttributes(['data-testid' => 'cache-explanation-action']),
             Action::make('proxyDefaults')->label('Proxy defaults')->icon('phosphor-sliders-horizontal')->schema([
                 Toggle::make('enabled')->label(FilamentHelp::label('Proxy enabled', 'Off makes the edge answer 503 for every proxied hostname of this domain. DNS-only records are not affected.'))->default(true)->required(),
                 Toggle::make('redirect_https')->label(FilamentHelp::label('Redirect HTTP to HTTPS', 'Plain HTTP requests get a 301 to the same address over HTTPS.'))->default(false)->required(),
@@ -538,6 +581,51 @@ class ViewDomain extends ViewRecord
                         'balanced' => 'Recommended protection will block common web attacks.',
                         'strict' => 'High-sensitivity protection will block more aggressively; watch for false positives.',
                     })->send();
+                }),
+            Action::make('safeUpload')->label('Upload scanning')->icon('phosphor-file-magnifying-glass')->extraAttributes(['data-testid' => 'safe-upload-action'])
+                ->modalHeading('Scan uploaded files')
+                ->modalDescription('Files sent to the paths you name are scanned on the edge before they reach your server. Files are not stored or logged.')
+                ->schema([
+                    Select::make('mode')->label(FilamentHelp::label('Mode', 'Observe records what would be refused and lets every upload through. Block refuses infected files, files this policy denies, and uploads that cannot be scanned.'))
+                        ->options(['off' => 'Off', 'observe' => 'Observe: record, allow every upload', 'block' => 'Block: refuse unsafe or unscanned uploads'])->required()->live(),
+                    Repeater::make('endpoints')->label('Upload paths')->addActionLabel('Add a path')->minItems(1)->maxItems(10)->reorderable(false)
+                        ->visible(fn (Get $get): bool => $get('mode') !== 'off')
+                        ->schema([
+                            TextInput::make('path_prefix')->label(FilamentHelp::label('Path starts with', 'Applies to this path and everything below it. Leave out the query string.'))
+                                ->required()->maxLength(200)->regex('#^/([A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*/?)?$#')->notRegex('#(^|/)\.\.?(/|$)#')->placeholder('/api/files'),
+                            Select::make('methods')->label('Methods')->multiple()->required()->options(array_combine(SafeUploadData::METHODS, SafeUploadData::METHODS))->default(['POST'])->placeholder('For example POST'),
+                            Toggle::make('raw')->label(FilamentHelp::label('Body is the file', 'Turn on when the request body is one file, as in a direct PUT. Leave it off for ordinary form uploads.')),
+                        ]),
+                    Section::make('Limits and file types')->collapsed()->compact()->visible(fn (Get $get): bool => $get('mode') !== 'off')->schema([
+                        TextInput::make('max_files')->label('Files in one request')->numeric()->integer()->required()->minValue(1)->maxValue(50)->placeholder('10'),
+                        TextInput::make('max_file_mib')->label('Largest file (MiB)')->numeric()->required()->minValue(0.001)->maxValue(8)->placeholder('8'),
+                        TextInput::make('max_total_mib')->label(FilamentHelp::label('Largest upload (MiB)', 'All files of one request together. The edge cannot inspect more than 8 MiB.'))->numeric()->required()->minValue(0.001)->maxValue(8)->placeholder('8'),
+                        TagsInput::make('denied_extensions')->label('Refused extensions')->placeholder('Type an extension and press Enter')->nestedRecursiveRules(['regex:/^[a-z0-9]{1,16}$/']),
+                        TagsInput::make('allowed_extensions')->label(FilamentHelp::label('Only these extensions', 'Leave empty to accept every extension that is not refused.'))->placeholder('For example pdf')->nestedRecursiveRules(['regex:/^[a-z0-9]{1,16}$/']),
+                        Toggle::make('deny_executables')->label(FilamentHelp::label('Refuse programs', 'Refuses files that begin like a Windows, Linux, or macOS program, or a script with a shebang line, whatever their name says.')),
+                    ]),
+                ])->fillForm(function (): array {
+                    $settings = SafeUploadData::forDomain($this->domain());
+
+                    return [...$settings, 'endpoints' => $settings['endpoints'] ?: [['path_prefix' => '', 'methods' => ['POST'], 'raw' => false]],
+                        'max_file_mib' => round($settings['max_file_bytes'] / 1048576, 6), 'max_total_mib' => round($settings['max_total_bytes'] / 1048576, 6)];
+                })
+                ->action(function (array $data): void {
+                    foreach (['max_file', 'max_total'] as $limit) {
+                        if (isset($data[$limit.'_mib'])) {
+                            $data[$limit.'_bytes'] = (int) round((float) $data[$limit.'_mib'] * 1048576);
+                            unset($data[$limit.'_mib']);
+                        }
+                    }
+                    // Hidden fields are not submitted when the mode is Off, so the saved paths and limits stay as they were.
+                    $response = app(SafeUploadController::class)->update(request()->merge([...SafeUploadData::forDomain($this->domain()), ...$data]), $this->domain());
+                    if ($response->getStatusCode() === 409) {
+                        Notification::make()->danger()->title('Upload scanning is unavailable')->body('No enabled pool offers upload scanning yet. Ask an administrator to enable it on a shared pool; nothing was changed.')->send();
+
+                        return;
+                    }
+                    $this->record->refresh();
+                    Notification::make()->success()->title('Upload scanning change queued')->send();
                 }),
             Action::make('securityAlert')->label('Security alert')->icon('phosphor-bell-ringing')->extraAttributes(['data-testid' => 'security-alert-action'])
                 ->modalHeading('Alert on mitigated requests')
@@ -869,12 +957,12 @@ class ViewDomain extends ViewRecord
             }),
         ];
         // Long forms open as a right-side sheet; a form of one or two fields opens as a small centered dialog.
-        $sheets = ['importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
+        $sheets = ['explainCache', 'importZone', 'proxyDefaults', 'cacheSettings', 'uploadCertificate', 'securitySettings', 'wafProfile', 'safeUpload', 'credentialCheck', 'sensitiveDataCheck', 'aiProtection', 'apiSchema', 'jwtValidation', 'clientSecurity'];
         $dialogs = ['moveEdgePool', 'developmentMode', 'purgeCache', 'tlsMode', 'securityAlert', 'reputationSharing', 'startIncident', 'startMaintenance', 'rollbackProxy'];
 
         // Every form names what its button does; a generic "Submit" never shows.
         $submit = ['importZone' => 'Import', 'uploadCertificate' => 'Upload', 'tlsMode' => 'Save', 'developmentMode' => 'Turn on', 'startMaintenance' => 'Start maintenance',
-            'moveEdgePool' => 'Move', 'rollbackProxy' => 'Roll back', 'proxyDefaults' => 'Save', 'cacheSettings' => 'Save', 'securitySettings' => 'Save', 'wafProfile' => 'Save',
+            'moveEdgePool' => 'Move', 'rollbackProxy' => 'Roll back', 'proxyDefaults' => 'Save', 'cacheSettings' => 'Save', 'securitySettings' => 'Save', 'wafProfile' => 'Save', 'safeUpload' => 'Save',
             'securityAlert' => 'Save', 'credentialCheck' => 'Save', 'sensitiveDataCheck' => 'Save', 'aiProtection' => 'Save', 'apiSchema' => 'Save', 'jwtValidation' => 'Save', 'clientSecurity' => 'Save', 'reputationSharing' => 'Save'];
 
         // Before the nameservers are verified only the delegation, the DNS records, and the domain itself can be changed.

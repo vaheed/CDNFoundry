@@ -82,7 +82,7 @@ class EdgePoolController extends Controller
             'maximum_domains_per_cell' => ['sometimes', 'integer', 'between:1,100000'],
             'cache_profile' => ['sometimes', 'in:small,standard,large,streaming'],
             'compression_profile' => ['sometimes', 'in:off,standard,maximum_savings'],
-            'waf_capable' => ['sometimes', 'boolean'], 'waf_runtime_version' => ['nullable', 'string', 'max:80'],
+            'waf_capable' => ['sometimes', 'boolean'], 'waf_runtime_version' => ['nullable', 'string', 'max:80'], 'upload_scan_capable' => ['sometimes', 'boolean'],
         ]);
         $data = [...$data, ...EdgePoolRoutingData::validate(array_merge(['routing_mode' => 'geo_unicast', 'anycast_ipv4' => null, 'anycast_ipv6' => null], $request->only(['routing_mode', 'anycast_ipv4', 'anycast_ipv6'])))];
         abort_if(($data['replicas_per_edge'] ?? 1) > 1 && ! in_array($data['kind'], ['reserved', 'dedicated'], true), 422, 'Replicated placement is limited to reserved and dedicated pools.');
@@ -108,6 +108,7 @@ class EdgePoolController extends Controller
             'cache_profile' => ['sometimes', 'in:small,standard,large,streaming'],
             'compression_profile' => ['sometimes', 'in:off,standard,maximum_savings'],
             'waf_capable' => ['sometimes', 'boolean'], 'waf_runtime_version' => ['nullable', 'string', 'max:80'],
+            'upload_scan_capable' => ['sometimes', 'boolean'],
         ]);
         $routing = EdgePoolRoutingData::validate($request->only(['routing_mode', 'anycast_ipv4', 'anycast_ipv6']), $pool, true);
         $data = [...$data, ...$routing];
@@ -118,7 +119,10 @@ class EdgePoolController extends Controller
         abort_unless(CompressionPolicy::allowedForKind($data['compression_profile'] ?? $pool->compression_profile, $pool->kind), 422, 'Maximum-savings compression is limited to reserved and dedicated pools.');
         abort_if(isset($data['name']) && $data['name'] !== $pool->name && $pool->cells()->exists(), 409, 'Pool runtime names are immutable after cells have been provisioned.');
         abort_if(($data['waf_capable'] ?? $pool->waf_capable) && blank($data['waf_runtime_version'] ?? $pool->waf_runtime_version), 422, 'A pinned WAF runtime version is required for a WAF-capable pool.');
-        $placementPolicyChanged = array_intersect(array_keys($data), ['minimum_ready_cells', 'replicas_per_edge', 'maximum_domains_per_cell', 'cache_profile', 'compression_profile', 'waf_capable', 'waf_runtime_version']) !== [];
+        $placementPolicyChanged = array_intersect(array_keys($data), ['minimum_ready_cells', 'replicas_per_edge', 'maximum_domains_per_cell', 'cache_profile', 'compression_profile', 'waf_capable', 'waf_runtime_version', 'upload_scan_capable']) !== [];
+        if (($refusal = $pool->capabilityRefusal($data)) !== null) {
+            return response()->json(['message' => $refusal['message'], 'code' => $refusal['code'], 'details' => ['domains' => $refusal['domains']]], 409);
+        }
         $operation = DB::transaction(function () use ($pool, $data, $placementPolicyChanged, $request): ?Operation {
             $pool->update([...$data, 'revision' => $pool->revision + 1]);
             if (array_intersect(array_keys($data), ['routing_mode', 'anycast_ipv4', 'anycast_ipv6']) !== []) {

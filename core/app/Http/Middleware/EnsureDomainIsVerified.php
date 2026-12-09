@@ -15,7 +15,7 @@ class EnsureDomainIsVerified
 {
     /** Routes under api/domains/{domain} that work before verification. */
     private const ALLOWED = [
-        '', '/status', '/verify-nameservers', '/activate', '/disable',
+        '', '/status', '/delivery-status', '/verify-nameservers', '/activate', '/disable',
         '/dns/records', '/dns/records/bulk', '/dns/records/{record}', '/dns/import', '/dns/export', '/dns/deployment', '/dns/reconcile',
     ];
 

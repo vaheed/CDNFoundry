@@ -79,12 +79,26 @@ Use the documentation components instead of plain Markdown where they fit. The a
 - Tabs: `<DocTabs :labels="['Admin panel', 'API', 'Fleet CLI']">` with one
   `<template #tab-1>` per label.
 - Callouts: `::: info`, `::: tip`, `::: warning`, `::: danger`.
-- Screenshots: `<Screenshot name="admin-edges" alt="..." />`. The browser suite
-  (`tests/browser/specs/docs-screenshots.spec.ts` and
-  `docs-domain-features.spec.ts`) generates the panel files for both themes
-  from the seeded demo stack. Fleet and Grafana have their own capture specs.
-  Refresh relevant captures when their documented screens change. Never add or edit one by
-  hand; `scripts/ci/check_no_screenshots.py` fails the build on any other image.
+- Screenshots: `<Screenshot name="admin-edges" alt="..." caption="..." />`.
+  The page shows every capture whole, with rounded corners, in the same 600 by
+  400 frame; selecting it opens the full-size image in a modal that closes with
+  **Close**, Escape, or a click outside it. `caption` is optional. A capture that
+  is not 1440 by 900 pixels declares its size with `:width` and `:height`, and
+  `tests/docs/check_screenshots.py` fails when the declared size and the file
+  differ. The browser suite generates the panel files for both themes from the
+  seeded demo stack: `tests/browser/specs/docs-handbook.spec.ts` takes every
+  handbook screen and writes what each screen offers (menu, headings, tabs,
+  buttons, columns, fields) to `tests/browser/review/documentation/inventory`,
+  to check the handbook against. Run it with `CDNF_BROWSER_ASSISTANT=true`
+  and `CDNF_BROWSER_UPDATE_DOCS=1`, both desktop projects on one stack
+  (`tests/browser/run.sh specs/docs-handbook.spec.ts --project=light-desktop
+  --project=dark-desktop`), so the assistant screens exist and the dark run
+  finds the demo domain the light run adds. Grafana captures come from
+  `tests/browser/grafana/docs-screenshots.spec.ts`, which reads the scenes that
+  `scripts/ci/generate_grafana_reference.py` lists; Fleet has its own spec.
+  Refresh relevant captures when their documented screens change. Never add or
+  edit one by hand; `scripts/ci/check_no_screenshots.py` fails the build on any
+  other image.
 - Diagrams: a `mermaid` fence.
 - Executable blocks: open a shell block with ```` ```sh test ```` and CI runs it
   from the repository root with `bash -euo pipefail`. The block must pass
@@ -103,7 +117,7 @@ When sources disagree, trust them in this order:
 
 Each page must have:
 
-- front matter with a unique `title` and a useful `description`;
+- front matter with a unique `title` and a unique `description`. Search results show about 60 characters of a title and 160 of a description, so the rendered title (the page title followed by the site name, CDNFoundry) stays within 60 characters and the description between 50 and 160. Quote a description that contains a colon followed by a space. The rendered-site validator fails a page outside these limits;
 - one H1 and meaningful headings;
 - relative internal links;
 - language-tagged code fences;
@@ -134,7 +148,9 @@ Use VitePress callouts deliberately:
 
 </div>
 
-`make docs-check` runs these checks in order: `tests/docs/check_tokens.py` (docs design tokens match the product theme), the Fleet CLI reference check, `tests/docs/check_links.py`, `tests/docs/run_test_blocks.py` (the `sh test` blocks), the markdown lint, the VitePress build, and `tests/docs/check_built_site.py`.
+For a release, add `docs/operations/releases/vX.Y.Z.md` and run `python3 scripts/ci/generate_release_index.py`. The sidebar and the version in the top menu follow the `VERSION` file.
+
+`make docs-check` runs these checks in order: `tests/docs/check_tokens.py` (docs design tokens match the product theme), the Fleet CLI, Grafana, alert and release-index generator checks, `tests/docs/check_links.py`, `tests/docs/run_test_blocks.py` (the `sh test` blocks), the markdown lint, the VitePress build, and `tests/docs/check_built_site.py`.
 
 The source validator rejects missing files and anchors, root-relative links, and extensionless Markdown links that would fail on GitHub. It also extracts Make targets, script and Compose command paths, and environment variables from the implementation. After VitePress builds, a second validator crawls every generated internal link and anchor. CI fails on a documented command that no longer exists, a new configuration key without reference coverage, or a source or rendered link that does not resolve.
 
@@ -150,7 +166,7 @@ Expected result: the command rewrites `docs/public/openapi.json` and `docs/refer
 
 ## SEO deployment
 
-VitePress generates clean URLs, local search, metadata chunks, and a sitemap. `transformHead` emits canonical and social metadata for each page. Set `DOCS_SITE_URL` and `DOCS_BASE` to the production location. Update `docs/public/robots.txt` if the canonical origin changes.
+VitePress generates clean URLs, local search, metadata chunks, and a sitemap. The sitemap gives each page's last change date and lists the page's screenshots as its images, with their alt text as the caption. `transformHead` emits canonical and social metadata for each page. Set `DOCS_SITE_URL` and `DOCS_BASE` to the production location. Update `docs/public/robots.txt` if the canonical origin changes.
 
 GitHub Pages project sites are published below a path such as `/CDNFoundry/`. Search crawlers read `robots.txt` only at the host root, so the project file cannot control `vaheed.github.io` or advertise the sitemap by itself. Submit the generated `sitemap.xml` through the matching Google Search Console URL-prefix property. A custom domain can serve a root-level `robots.txt`.
 
@@ -165,6 +181,8 @@ In the repository, set **Settings → Pages → Build and deployment → Source*
 
 The default VitePress theme provides keyboard-accessible local search, responsive navigation, and a light and dark appearance switch. The local diagram component renders the full diagram source on the server as a fallback. Mermaid then replaces it with an SVG in the browser and renders again when the color theme changes. Diagrams have a compact height limit by default. Readers open the full-size view with **View larger** and close it with the button or Escape. If client rendering fails, readers see a diagnostic fallback instead of an empty box.
 
-Before an artifact can deploy, the rendered-site validator requires navigation, search, the appearance control, a fallback for every diagram, rendered custom callouts, and the Google Search Console verification meta tag.
+Before an artifact can deploy, the rendered-site validator requires navigation, search, the appearance control, a fallback for every diagram, rendered custom callouts, the Google Search Console verification meta tag, title and description lengths, and a sitemap whose image entries all exist in the build.
+
+For AI assistants and agents, the build writes `llms.txt` (every page by section, with its description), `llms-full.txt` (every page in one file), and a Markdown copy of each page next to its HTML. Each page links its Markdown copy with `rel="alternate"`, and `robots.txt` points to `llms.txt`. A clear description and a task-first introduction help these readers as much as search engines.
 
 For pages with a specific search intent, say that intent in the visible title, heading, introduction, and body. The optional `keywords` front matter gives general metadata. It does not replace visible content and does not influence Google Search ranking. The generated head also contains `TechArticle` or `WebSite` and `BreadcrumbList` JSON-LD. Titles and descriptions must describe verified behavior and must not promise unsupported scale or security.

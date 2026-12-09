@@ -50,6 +50,13 @@ class ImageReferenceTests(unittest.TestCase):
         for reference in (PIN, '${CDNF_CORE_IMAGE:?required}'):
             policy.validate_compose_images({'services': {'probe': {'image': reference}}})
 
+    def test_a_component_default_image_must_itself_be_pinned(self):
+        pinned = 'clamav/clamav@sha256:' + 'a' * 64
+        policy.validate_compose_images({'services': {'scanner': {'image': f'${{CDNF_UPLOAD_SCANNER_IMAGE:-{pinned}}}'}}})
+        for reference in ['${CDNF_UPLOAD_SCANNER_IMAGE:-clamav/clamav:1.4}', f'${{CDNF_CORE_IMAGE:-{pinned}}}']:
+            with self.assertRaises(ValueError):
+                policy.validate_compose_images({'services': {'scanner': {'image': reference}}})
+
     def test_git_checkout_requires_a_full_commit(self):
         clone = 'RUN git clone https://example.test/source.git /tmp/source && git -C /tmp/source checkout "${COMMIT}"'
         for value in ('main', 'v1.0', 'abcdef', '${UNKNOWN}', ''):

@@ -228,8 +228,8 @@ confirmation and then applies the plan. Nodes whose images and configs do not ch
 
 <div class="steps">
 
-1. Order: DNS hosts, then PoPs, then control (a standby first, then a planned switchover, then the old active node),
-   then monitoring. The first node of the first changed role is the canary. Nodes go one at a time.
+1. Order: DNS hosts, then combined DNS and edge hosts, then PoPs, then the usage database host, then control (a standby
+   first, then a planned switchover, then the old active node), then monitoring. The first node of the first changed role is the canary. Nodes go one at a time.
 2. Pre-pull fetches every new image and verifies its digest before anything restarts.
 3. The new bundle is uploaded next to the active one and validated on the node. Validation refuses a host whose
    `/opt/cdnfoundry` holds files that belong to no release (a `compose.*.yml` overlay or a `hotfix` directory), because a
@@ -285,7 +285,7 @@ log line by line, and a step with no output for 30 seconds is reported with its 
 
 A rerun follows the same order. While any host still lacks its images, even one, no other host changes. A host that
 passed its health gate and was not rolled back stays finished, so a rerun after a later failure does not upgrade it
-again. If the release manifest or a rendered bundle changed since the failed run, every step runs again.
+again. If the plan (target release and steps) or any file of a rendered bundle changed since the failed run, every step runs again.
 
 `cdnfoundry-fleet management-networks [--networks "CIDR ..."]` shows or sets the networks allowed to reach the administrator panel, the
 administrator API, Horizon, and Grafana. Every other client gets a bare `403` there; the customer panel, the customer API, and the status page stay open. The fleet's own node addresses are added to

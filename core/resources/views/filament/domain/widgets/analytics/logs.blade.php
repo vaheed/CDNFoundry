@@ -1,5 +1,6 @@
 <x-filament-widgets::widget>
     <x-filament::section heading="Recent events" description="Last 24 hours of the range, client addresses masked" data-testid="analytics-logs">
+        <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
         <x-filament::tabs label="Event stream" class="cdn-widget-tabs">
             @foreach ($streams as $key => $label)
                 <x-filament::tabs.item :active="$active === $key" wire:click="selectStream('{{ $key }}')" data-testid="analytics-logs-{{ $key }}">{{ $label }}</x-filament::tabs.item>

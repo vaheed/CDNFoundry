@@ -20,23 +20,27 @@ to sign in. Grafana is read-only. It never changes your CDN.
 | Network operations | `noc` | **Now** | Overview, NOC, On-call and SLO, Samples |
 | Security operations | `soc` | **Security overview** | Overview, SOC, On-call and SLO, Samples |
 | Platform administrator | `platform-admin` | **Control plane** | Every folder. The only team that can edit |
-| Customer support | `support` | **Domain overview** | Overview, Domains |
-| Business and capacity | `business` | **Usage and billing** | Overview, Business and capacity |
+| Customer support | `support` | **Domain overview** | Overview, Domains, Samples |
+| Business and capacity | `business` | **Usage and billing** | Overview, Business and capacity, Samples |
 
 Every dashboard lists its panels and what they show in the
 [dashboards reference](../reference/grafana-dashboards.md).
 
 ## Read any dashboard
 
-<Screenshot name="grafana-now" alt="The Now dashboard in Grafana, with a status sentence, a table of firing alerts, and tiles for health and traffic." />
+The steps below are the short version. [Using Grafana](../handbook/grafana.md)
+explains each control with screenshots.
+
+<Screenshot name="grafana-now" alt="The top of the Now dashboard in Grafana, with its filters, a status sentence, and the first tiles." :width="1280" :height="800" />
 
 *The screenshot uses generated demo data, so it shows a degraded platform.*
 
 1. **Look at the top row.** Seven filters narrow every panel: environment,
    region, PoP, edge, pool, domain, and hostname. Each starts at **All**, which
    means all PoPs added together.
-2. **Pick a time range.** The default is the last hour. Most dashboards refresh
-   by themselves, every 10 or 30 seconds.
+2. **Pick a time range.** **Now** and **NOC wall** open on the last hour, every
+   other dashboard on the last 6 hours. Most dashboards refresh by themselves,
+   every 10 or 30 seconds.
 3. **Hover the small circle next to a panel title.** It explains what the panel
    shows.
 4. **Use the switches for annotations.** They draw a mark on the graphs for
@@ -76,7 +80,7 @@ explains it, opened at the time the alert started.
 **On a big screen:** open **NOC wall**. It shows global traffic, a map of PoPs,
 probes, and alerts on one screen with no scrolling.
 
-<Screenshot name="grafana-noc-wall" alt="The NOC wall dashboard, built for a large display." />
+<Screenshot name="grafana-noc-wall" alt="The top of the NOC wall dashboard, built for a large display." :width="1280" :height="800" />
 
 ## Security operations (SOC)
 

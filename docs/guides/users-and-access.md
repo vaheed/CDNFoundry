@@ -62,7 +62,7 @@ Create later administrators and users as follows.
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-Open **Customers → Users**, choose the create action, fill the name, email,
+Open **Security and access → Users**, choose the create action, fill the name, email,
 password, and type, and save.
 
 </template>
@@ -134,7 +134,7 @@ password get the same answer and take the same time.
 
 ### Two-step sign-in for administrators
 
-An administrator can enrol an authenticator app under **Account → Profile**
+An administrator can enrol an authenticator app under **Profile** (the user menu at the top right, then **Profile**)
 (scan the QR code, confirm a code, and save the recovery codes, which are shown
 once). Once enrolled, the panel asks for a code after the password, and
 `POST /api/auth/login` answers `401 otp_required` until the request carries
@@ -167,6 +167,8 @@ days for a token issued by `POST /api/auth/login`. Create a token with
 | `read` | `GET` and `HEAD` requests |
 | `dns` | The domain DNS routes (records, import, export, deployment), except origins |
 | `purge` | Cache purge requests and their status |
+
+The **API tokens** page issues a token with one of these choices: full access, read only, DNS records only or cache purge only. To combine abilities, such as `read` and `purge`, create the token with `POST /api/me/tokens`.
 
 Add `domain_ids` (up to 50 domains the user can already see) to limit a token to
 those domains. A domain-limited token sees only them in `GET /api/domains`,

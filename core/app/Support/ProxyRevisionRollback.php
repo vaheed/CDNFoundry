@@ -66,7 +66,7 @@ final class ProxyRevisionRollback
             }
             $locked->update([
                 'proxy_settings' => $plan['proxy_settings'], 'cache_settings' => $plan['cache_settings'],
-                'security_settings' => $plan['security_settings'], 'waf_profile' => $plan['waf_profile'], 'waf_tuning' => $plan['waf_tuning'],
+                'security_settings' => $plan['security_settings'], 'waf_profile' => $plan['waf_profile'], 'waf_tuning' => $plan['waf_tuning'], 'safe_upload' => $plan['safe_upload'],
                 'tls_mode' => $tlsMode, 'active_tls_certificate_id' => $certificateId,
                 'cache_epoch' => $locked->cache_epoch + 1, 'cache_development_mode_until' => $plan['development_until'],
                 'revision' => $locked->revision + 1,
@@ -143,12 +143,14 @@ final class ProxyRevisionRollback
         $wafTuning = is_array($snapshot['waf']['tuning'] ?? null) ? ManagedWafTuning::validate($snapshot['waf']['tuning']) : null;
         $waf = $snapshot['waf']['name'] ?? 'off';
         abort_unless(array_key_exists($waf, ManagedWaf::PROFILES), 422, 'The revision uses an unknown WAF profile.');
+        // A revision without the key had upload scanning off; the saved endpoints are not kept for an off domain.
+        $safeUpload = is_array($snapshot['safe_upload'] ?? null) ? SafeUploadData::validate($snapshot['safe_upload']) : null;
         $tlsMode = $snapshot['tls']['mode'] ?? 'managed';
         abort_unless(in_array($tlsMode, ['managed', 'custom', 'disabled'], true), 422, 'The revision uses an unknown TLS mode.');
 
         return [
             'records' => $records, 'proxy_settings' => $proxy, 'cache_settings' => $cacheSettings, 'security_settings' => $securitySettings,
-            'rules' => $rules, 'request_rules' => $requestRules, 'waf_profile' => $waf, 'waf_tuning' => $wafTuning, 'tls_mode' => $tlsMode, 'development_until' => $developmentUntil,
+            'rules' => $rules, 'request_rules' => $requestRules, 'waf_profile' => $waf, 'waf_tuning' => $wafTuning, 'safe_upload' => $safeUpload, 'tls_mode' => $tlsMode, 'development_until' => $developmentUntil,
         ];
     }
 

@@ -16,7 +16,9 @@ your first customer domain.
 - a domain you control for the platform itself, for example `cdn.example.net`,
   and access to its registrar.
 
-If an administrator has already prepared the platform, start at
+If an administrator has already prepared the platform, or you installed with
+[guided Fleet](../deployment/index.md#choose-a-path) (which registers the primary
+and seeds the identity), check both in the panel and start at
 [Add the customer domain](#add-the-customer-domain). Domain users can instead
 follow [Domains](../guides/domains.md) for the delegated account workflow.
 The DNS primary and platform identity are configured once, not per customer.
@@ -93,7 +95,7 @@ returns a `confirmation_token` that is valid for 15 minutes. Then
 `PATCH /api/admin/system/settings/dns` applies that exact payload with the token
 and returns `202 Accepted`.
 
-**Expected result:** an operation appears under **Operate → Operations**. Wait
+**Expected result:** an operation appears under **Operations**. Wait
 until it and every platform DNS deployment succeed.
 
 ## Delegate the platform zone

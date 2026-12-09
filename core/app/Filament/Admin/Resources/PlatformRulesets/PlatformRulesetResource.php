@@ -27,15 +27,11 @@ class PlatformRulesetResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-shield-checkered';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Operate';
-
     protected static ?string $navigationLabel = 'Platform rulesets';
 
     protected static ?string $modelLabel = 'platform ruleset';
 
     protected static ?string $pluralModelLabel = 'platform rulesets';
-
-    protected static ?int $navigationSort = 60;
 
     public static function form(Schema $schema): Schema
     {

@@ -34,4 +34,11 @@ class EdgeLogRowTest extends TestCase
         $this->assertSame('success', EdgeLogRow::status(['status' => 200])['tone']);
         $this->assertNull(EdgeLogRow::status([]));
     }
+
+    public function test_an_upload_finding_is_the_reason_and_a_clean_upload_is_not(): void
+    {
+        $this->assertSame('Upload malware', EdgeLogRow::reason(['upload_verdict' => 'blocked', 'upload_reason' => 'malware', 'security_reason' => 'upload']));
+        $this->assertSame('Upload timed out', EdgeLogRow::reason(['upload_verdict' => 'timed_out']));
+        $this->assertNull(EdgeLogRow::reason(['upload_verdict' => 'clean']));
+    }
 }

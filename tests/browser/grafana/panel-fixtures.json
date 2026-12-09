@@ -566,8 +566,8 @@
   "11": {
    "title": "5xx and p95",
    "rows": {
-    "min": 241,
-    "max": 725
+    "min": 30,
+    "max": 190
    }
   }
  },
@@ -639,7 +639,7 @@
    "title": "Failover events",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 64
    }
   }
  },
@@ -1173,14 +1173,14 @@
    "title": "Attack score bands",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 40
    }
   },
   "11": {
    "title": "Blocks and logs by reason",
    "rows": {
     "min": 1,
-    "max": 7
+    "max": 37
    }
   },
   "12": {
@@ -1201,7 +1201,7 @@
    "title": "Challenge outcomes",
    "rows": {
     "min": 0,
-    "max": 2
+    "max": 31
    }
   },
   "15": {
@@ -1453,6 +1453,13 @@
    "rows": {
     "min": 50,
     "max": 152
+   }
+  },
+  "10": {
+   "title": "Upload scanning",
+   "rows": {
+    "min": 2,
+    "max": 25
    }
   }
  },
@@ -1987,36 +1994,36 @@
   "3": {
    "title": "All errors and critical events",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "4": {
    "title": "Control plane",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "5": {
    "title": "Jobs and scheduler",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "6": {
    "title": "Edge agent",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "7": {
    "title": "Gateway and cells",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "8": {
@@ -2029,15 +2036,15 @@
   "9": {
    "title": "DNS and zone synchronization",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "10": {
    "title": "Certificate issuance and renewal",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "11": {
@@ -2057,43 +2064,43 @@
   "13": {
    "title": "Shared rate-limit and reputation",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "14": {
    "title": "Configuration deployment and revision mismatch",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "15": {
    "title": "Telemetry delivery",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "16": {
    "title": "Database and queue",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "17": {
    "title": "Backup, rollback and recovery",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "18": {
    "title": "Request and operation correlation",
    "rows": {
-    "min": 0,
-    "max": 10
+    "min": 1,
+    "max": 610
    }
   },
   "19": {
@@ -2563,6 +2570,27 @@
    "rows": {
     "min": 1621,
     "max": 4867
+   }
+  },
+  "4": {
+   "title": "Requests this month",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "5": {
+   "title": "DNS this month",
+   "rows": {
+    "min": 0,
+    "max": 13
+   }
+  },
+  "10": {
+   "title": "Billing rollups",
+   "rows": {
+    "min": 4,
+    "max": 37
    }
   }
  },

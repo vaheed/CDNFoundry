@@ -5,7 +5,7 @@ description: Install CDNFoundry on one control node and two combined DNS and edg
 
 # Production quick start: starter fleet
 
-This page installs the smallest practical production fleet. You use a JSON file that describes your hosts. Fleet, the infrastructure tool, turns it into one deployment bundle per host. You then start each bundle, configure DNS and edges in the admin panel (or the API), and prove that traffic works.
+This page installs the smallest practical production fleet by hand from Fleet bundles. You use a JSON file that describes your hosts. Fleet, the infrastructure tool, turns it into one deployment bundle per host. You then start each bundle, configure DNS and edges in the admin panel (or the API), and prove that traffic works.
 
 This is the explicit **setup, render, transfer, and start** workflow. For the
 guided SSH installation, start with [Fleet web](../operations/fleet-web.md#deploy)
@@ -138,7 +138,7 @@ python3 -m json.tool fleet.json >/dev/null
 
 ### 2.2 Publish the management DNS records
 
-Before you start the control bundle, create these records at the independent DNS provider that hosts `operator_domain`. In the starter topology the first four names point to the control node, because control, edge-control, telemetry, and Grafana share it. Each PoP management name points to its own host: its own host.
+Before you start the control bundle, create these records at the independent DNS provider that hosts `operator_domain`. In the starter topology the first four names point to the control node, because control, edge-control, telemetry, and Grafana share it. Each PoP management name points to its own host.
 
 | Name | Record | Value |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ Use a unique, monitored email and a password of at least 12 characters.
 
 **Check:** the command prints `Administrator admin@example.com created.` A duplicate or invalid email, a short password, or a confirmation mismatch creates no user. Do not use Tinker or insert the user into PostgreSQL. The command applies validation, password hashing, and audit logging.
 
-Create the bootstrap administrator only once. Add other administrators and domain users in **Customers → Users**, so normal authorization and auditing apply.
+Create the bootstrap administrator only once. Add other administrators and domain users in **Security and access → Users**, so normal authorization and auditing apply.
 
 ### Sign in at the right URL
 
@@ -364,7 +364,7 @@ Send the payload shown below to `POST /api/admin/system/settings/dns/validate`. 
 
 ### 7.3 Add a test customer zone and delegate it
 
-1. Open **Customers → Domains**, choose **Add domain**, and enter the test zone. Creating it queues the initial SOA and NS deployment, then nameserver verification (the automatic check that the registrar points at your nameservers). The API call is `POST /api/domains`.
+1. Open **Domains**, choose **Add domain**, and enter the test zone. Creating it queues the initial SOA and NS deployment, then nameserver verification (the automatic check that the registrar points at your nameservers). The API call is `POST /api/domains`.
 2. Wait for both cluster acknowledgements. Then query the SOA and NS answers over UDP and TCP directly at both PoPs.
 3. Only after those answers are correct, set the registrar delegation to the **exact assigned nameservers shown on that customer domain**, including their claim prefix. Create glue at the registrar if required. The base `ns1.example.net` and `ns2.example.net` alone do not prove the customer claim. Keep the platform glue pointing at the PoPs.
 4. Run **Verify nameservers** on the domain (`POST /api/domains/{id}/verify-nameservers`). The first automatic verification may show a failure, because you had not changed delegation yet. Wait for the new run to succeed.
@@ -438,8 +438,8 @@ Work in this order, in **Infrastructure → Service pools** or through the API:
 <DocTabs :labels="['Admin panel', 'API']">
 <template #tab-1>
 
-1. Open **Customers → Users**, choose **Create**, and enter **Name**, **Email**, a unique **Password**, and **Type = Domain user**. Save.
-2. Open **Customers → Domains** and select the test domain.
+1. Open **Security and access → Users**, choose **Create**, and enter **Name**, **Email**, a unique **Password**, and **Type = Domain user**. Save.
+2. Open **Domains** and select the test domain.
 3. Open its **Users** relation, choose **Attach**, pick the new account, and confirm **Attach**.
 
 </template>
@@ -540,7 +540,7 @@ Use the Host header your origin expects. `verify_tls` applies only when `scheme`
 | Cache state | `GET /domains/{domain}/cache` | Caching enabled, development mode off; repeated bounded GETs for a cacheable resource produce MISS then HIT after admission |
 | Exact URL purge | `POST /domains/{domain}/cache/purge` with `{"type":"urls","urls":["https://www.customer.test/resource.ico"]}` | Poll `GET /domains/{domain}/cache/purges/{id}` until all edge tasks succeed, then observe fresh fetch followed by HIT |
 | Full purge | Same purge endpoint with `{"type":"all"}` | Epoch advances, every edge acknowledges, and the next request fetches fresh content |
-| Controlled deny | `POST /domains/{domain}/security/rules` with `{"match_type":"ip","value":"PROBE_PUBLIC_IP","action":"block","priority":100,"enabled":true}` | Wait for deployment acknowledgement; probe client denied while an independent client still serves |
+| Controlled deny | `POST /domains/{domain}/security/rules` with `{"name":"Cutover probe deny","conditions":[{"field":"client_ip","operator":"equals","value":"PROBE_PUBLIC_IP"}],"action":"block","priority":100,"enabled":true}` | Wait for deployment acknowledgement; probe client denied while an independent client still serves |
 | Restore | `DELETE /domains/{domain}/security/rules/{rule}` | Wait for deployment acknowledgement and verify the blocked client recovers |
 
 Replace the sample hostnames and paths with your proxied hostname and a real resource. A new record or rule can return `201` before deployment, so check the desired and deployed revisions, not just HTTP acceptance. Purges expose their own task status instead of an operation ID. Keep the deny rule ID and remove it even if its traffic check fails. Use only your probe IP, never a broad range or a shared client address.
@@ -619,11 +619,13 @@ On every node, run `docker compose --env-file .env.prod ps`. Long-running servic
 
 Never run `docker compose down -v`. Never regenerate application or CA keys during an ordinary upgrade. Never copy one edge identity volume to another host.
 
+Then run [Verify and hand over](verify-and-handoff.md), which both installation methods share.
+
 Next, continue with [Production setup after quick start](production-setup-after-quick-start.md) and the [Production fleet operator guide](production-fleet-operator-guide.md). For separated roles across several regions, use the [multi-region quick start](production-quick-start-multi-region.md).
 
 ## Set the display timezone
 
-Panels show times in UTC until you choose a timezone. In the admin panel, open **Governance → Platform settings**, find **Display timezone** in the Display section, pick an IANA timezone such as `Asia/Tehran`, and save. The one setting applies to the admin and domain panels: charts, tables, domain details, analytics, tooltips, and date and time inputs. Reload any open page. Domain users cannot change it. Stored events, API values, and hourly query boundaries stay in UTC. External Grafana keeps its own dashboard timezone.
+Panels show times in UTC until you choose a timezone. In the admin panel, open **Settings → Platform settings**, find **Display timezone** in the Display section, pick an IANA timezone such as `Asia/Tehran`, and save. The one setting applies to the admin and domain panels: charts, tables, domain details, analytics, tooltips, and date and time inputs. Reload any open page. Domain users cannot change it. Stored events, API values, and hourly query boundaries stay in UTC. External Grafana keeps its own dashboard timezone.
 
 API alternative: `PATCH /api/admin/system/settings/display` with administrator authentication, a fresh `Idempotency-Key`, and `{"values":{"timezone":"Asia/Tehran"}}`. The reply holds the saved setting and starts no runtime operation. An invalid zone is rejected.
 

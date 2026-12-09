@@ -14,6 +14,7 @@ use App\Models\Domain;
 use App\Models\DomainEdgeCell;
 use App\Models\DomainEdgePlacement;
 use App\Models\Edge;
+use App\Models\EdgeArtifact;
 use App\Models\EdgePool;
 use App\Models\EdgeProbeResult;
 use App\Models\EdgeRevision;
@@ -25,6 +26,9 @@ use App\Models\SystemSetting;
 use App\Models\SecurityEvent;
 use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
+use App\Models\UpdateRequest;
+use App\Models\UpstreamRelease;
+use App\Support\RulesetPins;
 use App\Models\User;
 use App\Support\DnsRecordData;
 use App\Support\OriginHealth;
@@ -109,12 +113,19 @@ $clusters = [
 ];
 $shared = EdgePool::query()->where('kind', 'shared')->orderBy('id')->first()
     ?? EdgePool::query()->create(['name' => 'shared-default', 'kind' => 'shared', 'enabled' => true]);
+$shared->update(['upload_scan_capable' => true]);
 $reserved = EdgePool::query()->create(['name' => 'quarantine-pool-for-suspicious-traffic', 'kind' => 'reserved', 'enabled' => true]);
 $edges = [];
 foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
     $edge = Edge::query()->create([
         'name' => $edgeName, 'country_code' => $i < 2 ? 'IR' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
         'registered_at' => now(), 'last_heartbeat_at' => $i >= 2 ? now()->subDays(2) : now(),
+        // One working scanner, one that does not answer, and two edges that report none.
+        'capacity' => match ($i) {
+            0 => ['upload_scanner' => ['ready' => true, 'engine' => '1.4.7', 'signatures' => 28203, 'signatures_at' => now()->subDay()->timestamp]],
+            1 => ['upload_scanner' => ['ready' => false]],
+            default => [],
+        },
     ]);
     $edges[] = [$edge, $edge->cells()->create(['slot' => 1, 'edge_pool_id' => $shared->id, 'status' => 'assigned',
         'capacity' => $i === 2 ? [] : ['dataset_versions' => ['ip_lists' => str_repeat($i === 1 ? 'b' : 'a', 64)]],
@@ -126,6 +137,20 @@ foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-ver
 foreach ([0, 1] as $observer) {
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[3][0]->id, 'address' => '192.0.2.44', 'ok' => true, 'checked_at' => now()->addYear()]);
     EdgeProbeResult::query()->create(['observer_edge_id' => $edges[$observer][0]->id, 'target_edge_id' => $edges[2][0]->id, 'address' => '192.0.2.43', 'ok' => false, 'checked_at' => now()->addYear()]);
+}
+
+// A finished, a failed and a waiting request, so every row action and status is on screen.
+// All are dated in whole days: a "12 seconds ago" cell changes the column widths with the run time.
+foreach ([['managed_waf', 'succeeded', 'v2.4.1', null, 5], ['upload_scanner', 'failed', 'v2.5.0', 'edge-frankfurt-a did not pass its health check; the fleet was returned to the previous release', 2], ['managed_waf', 'requested', null, null, 1]] as [$component, $status, $release, $detail, $days]) {
+    UpdateRequest::query()->create(['component' => $component, 'status' => $status, 'release' => $release, 'detail' => $detail,
+        'note' => $status === 'requested' ? 'New protocol attack rules announced upstream' : null, 'created_at' => now()->subDays($days),
+        'image' => $status === 'failed' ? 'clamav/clamav@sha256:'.str_repeat('a1b2', 16) : null, 'manifest_sha256' => $status === 'failed' ? str_repeat('c3d4', 16) : null,
+        'hosts' => $status === 'failed' ? ['edge-frankfurt-a' => 'rolled_back', 'edge-singapore-with-a-long-name-b' => 'unchanged'] : null]);
+}
+foreach ([['crs', '4.31.0', str_repeat('c', 40), 'coreruleset/coreruleset', 'v4.31.0'], ['modsecurity', '3.0.17', RulesetPins::pinned()['modsecurity'], 'owasp-modsecurity/ModSecurity', 'v3.0.17'],
+    ['clamav', '1.5.1', 'sha256:'.str_repeat('b', 64), 'Cisco-Talos/clamav', 'clamav-1.5.1']] as [$name, $version, $reference, $repository, $tag]) {
+    UpstreamRelease::query()->create(['name' => $name, 'version' => $version, 'reference' => $reference, 'source_url' => "https://github.com/{$repository}/releases/tag/{$tag}",
+        'released_at' => '2026-11-20 09:00:00', 'checked_at' => now()->subHours(3)]);
 }
 
 $showcase = $domains['alpha-browser.example'];
@@ -199,6 +224,15 @@ foreach ($clusters as $i => $cluster) {
         'status' => $i === 0 ? 'succeeded' : 'failed', 'deployed_at' => now()->subHour(),
         'last_error' => $i === 0 ? null : 'PowerDNS API returned 502 Bad Gateway while patching the zone; the previous valid zone stays active and the job will retry with backoff.',
     ]);
+}
+// One edge has applied the latest configuration and two silent ones have not, so the delivery status shows work in progress.
+// Only edges without a live heartbeat wait, so the card reads the same however long the run has been going.
+foreach ([$edges[0], $edges[2], $edges[3]] as $i => [$edge]) {
+    $artifact = EdgeArtifact::query()->create(['edge_id' => $edge->id, 'domain_id' => $showcase->id, 'revision' => 100, 'kind' => 'domain',
+        'checksum' => hash('sha256', $edge->id), 'signature' => 'browser', 'payload' => []]);
+    if ($i === 0) {
+        $edge->forceFill(['active_sequence' => $artifact->sequence])->save();
+    }
 }
 foreach (['waf_block_sqli', 'rate_limit_client', 'origin_timeout', 'geo_block', 'bad_bot', 'rate_limit_domain', 'waf_block_xss', 'tls_handshake_fail', 'origin_5xx', 'ip_deny'] as $i => $reason) {
     SecurityEvent::query()->create(['domain_id' => $showcase->id, 'reason_code' => $reason, 'occurred_at' => now()->subMinutes($i * 7), 'details' => []]);

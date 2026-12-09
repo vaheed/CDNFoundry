@@ -906,6 +906,86 @@
       ],
       "title": "Requests for the selected rule",
       "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "Inspected uploads of the last 7 days (not the dashboard range) by verdict and reason, with the scanner that judged them. Uploads outside a configured endpoint are not inspected and are not counted. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "noValue": "\u2013",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(.*_id|rule|domain|asn|id)$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "id": 10,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT upload_verdict AS verdict, upload_reason AS reason, upload_engine AS scanner, count() AS uploads FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 7 DAY AND event_type != 'tls' AND upload_verdict != '' GROUP BY verdict, reason, scanner ORDER BY uploads DESC LIMIT 20",
+          "refId": "A"
+        }
+      ],
+      "title": "Upload scanning",
+      "type": "table"
     }
   ],
   "refresh": "30s",

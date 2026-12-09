@@ -3,27 +3,51 @@ Copyright 2026 CDNFoundry contributors
 
 This product is licensed under the Apache License, Version 2.0. See LICENSE.
 
-Third-party components
+Third-party software and data keep their own licenses, which this project does not change. The license declared on an image built here
+describes that image's first-party content only. Each release publishes an SBOM for every image it builds; that SBOM is the complete
+package list.
 
-Container images built from this repository bundle third-party software, and some of them are upstream projects compiled here. Each
-component remains under its own license, which is not changed by this project.
-The license declared on an image describes that image's first-party content.
+Compiled or copied from source into images built here (license texts are in /usr/share/licenses inside the image; the exact source commit
+or archive checksum is in the Dockerfile)
+
+- ModSecurity, Apache-2.0, with libinjection (BSD-3-Clause) and Mbed TLS (Apache-2.0)
+- ModSecurity-nginx connector, Apache-2.0
+- OWASP Core Rule Set, Apache-2.0 (rule files are adjusted at build time to report matched rule IDs)
+- ngx_brotli, BSD-2-Clause, with Brotli, MIT
+- libloc, LGPL-2.1-or-later
+- maxmind/mmdbwriter (Apache-2.0 or MIT), oschwald/maxminddb-golang (ISC), go4.org/netipx and golang.org/x/sys (BSD-3-Clause)
+- The Go runtime and standard library, BSD-3-Clause
+
+Base images and packages that images built here include
 
 - OpenResty (nginx distribution), BSD-2-Clause
-- ModSecurity, Apache-2.0
-- ModSecurity-nginx connector, Apache-2.0
-- ngx_brotli, MIT
-- OWASP Core Rule Set, Apache-2.0
-- Caddy, Apache-2.0 (upstream source and standard modules)
-- PostgreSQL, PostgreSQL License
-- Grafana, AGPL-3.0-only (built from upstream sources by this repository)
-- Loki, AGPL-3.0-only (built from upstream sources by this repository)
-- Prometheus, Alertmanager, node-exporter, Apache-2.0 (built from upstream sources)
-- Vector, MPL-2.0 (upstream image)
-- PowerDNS Authoritative Server, GPL-2.0-only (built from upstream sources)
-- DNSdist, GPL-2.0-only (built from upstream sources)
+- nginx, BSD-2-Clause
+- PHP, PHP License
+- Composer packages, mostly MIT and BSD-3-Clause (nette packages are used under their BSD-3-Clause option); each package's license file is
+  in the image's vendor directory
+- Alpine Linux packages, each under its own license, including GPL packages such as BusyBox; their sources are published by Alpine Linux
 
-The control panel theme ports design token values from the Kumo design system (kumo, MIT) into its own
-stylesheet, and renders icons from Phosphor Icons (MIT) through codeat3/blade-phosphor-icons (MIT).
+Upstream images the platform runs unchanged, pinned by digest and pulled from their publishers
+
+- Grafana and Loki, AGPL-3.0-only
+- PowerDNS Authoritative Server and DNSdist, GPL-2.0-only
+- ClamAV (optional upload scanner), GPL-2.0-only
+- Vector, MPL-2.0
+- Prometheus, Alertmanager, node-exporter, blackbox exporter, Apache-2.0
+- ClickHouse, Apache-2.0
+- Caddy, Apache-2.0
+- docker-socket-proxy, Apache-2.0
+- PostgreSQL, PostgreSQL License
+- Valkey, BSD-3-Clause
+
+Data downloaded at run time, not part of any image or release
+
+- IPFire Location database (default), CC BY-SA 4.0, https://www.ipfire.org/location/ ; databases derived from it keep that license
+- DB-IP Lite databases (optional provider), CC BY 4.0, https://db-ip.com
+- Other GeoIP sources and ClamAV signature databases are subject to their publishers' terms
+
+The control panel theme ports design token values from the Kumo design system (kumo, MIT) into its own stylesheet, uses the Inter
+typeface (SIL Open Font License 1.1) through Filament, and renders icons from Phosphor Icons (MIT) through
+codeat3/blade-phosphor-icons (MIT).
 
 Consult each upstream project for its complete license text and notices.

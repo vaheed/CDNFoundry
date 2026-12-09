@@ -40,6 +40,9 @@ trait UsesAnalyticsFilters
             'from' => $from, 'to' => $to, 'raw' => false, 'error' => $error,
             'bucket' => $from->diffInHours($to) > 7 * 24 ? 'day' : 'hour',
         ];
+        if ($range === 'window') {
+            return $this->analyticsWindow($now, $result);
+        }
         if ($range !== 'custom') {
             return $result($now->subSeconds(['7d' => 604800, '30d' => 2592000][$range] ?? 86400), $now);
         }
@@ -60,6 +63,74 @@ trait UsesAnalyticsFilters
         };
 
         return $error === null ? $result($from, $to) : $result($now->subDay(), $now, $error);
+    }
+
+    /** A period chosen by clicking a chart point: exact UTC times, so it can be shorter than a day. */
+    private function analyticsWindow(CarbonImmutable $now, callable $result): array
+    {
+        try {
+            $from = CarbonImmutable::parse((string) ($this->pageFilters['window_from'] ?? ''), 'UTC')->utc();
+            $to = CarbonImmutable::parse((string) ($this->pageFilters['window_to'] ?? ''), 'UTC')->utc()->min($now);
+        } catch (\Throwable) {
+            return $result($now->subDay(), $now, 'The chosen period is not valid.');
+        }
+        $error = match (true) {
+            $from->greaterThanOrEqualTo($to) => 'The start of the chosen period must be before its end.',
+            $from->lessThan($now->subDays(AnalyticsFilterOptions::HOURLY_RETENTION_DAYS)) => 'Analytics are kept for '.AnalyticsFilterOptions::HOURLY_RETENTION_DAYS.' days. Choose a later period.',
+            $from->diffInDays($to) > AnalyticsFilterOptions::MAX_RANGE_DAYS => 'Choose a period of '.AnalyticsFilterOptions::MAX_RANGE_DAYS.' days or less.',
+            default => null,
+        };
+
+        return $error === null ? $result($from, $to) : $result($now->subDay(), $now, $error);
+    }
+
+    /**
+     * The status, country, hostname and path filters, each checked and normalized. A value that is not valid is left out, so
+     * a hand-edited address never reaches a query.
+     *
+     * @return array{status?: int, country?: string, hostname?: string, path?: string}
+     */
+    protected function analyticsDimensions(): array
+    {
+        return AnalyticsFilterOptions::dimensions($this->pageFilters ?? []);
+    }
+
+    /** The store for a widget: inside the widget deadline and narrowed by the active filters. */
+    protected function analyticsStore(): AnalyticsStore
+    {
+        return app(AnalyticsStore::class)->withinWidgetBudget()->withDimensions($this->analyticsDimensions());
+    }
+
+    /** The filters this component narrows by. The others, when active, are named in a notice instead of being applied silently. */
+    protected function appliedFilters(): array
+    {
+        return [];
+    }
+
+    /** @return list<string> the active filters this component cannot apply */
+    public function ignoredFilterNames(): array
+    {
+        return array_values(array_diff(array_keys($this->analyticsDimensions()), $this->appliedFilters()));
+    }
+
+    /**
+     * The same length of time just before the chosen range, or null when comparing is off, the range is invalid, or the
+     * earlier period is older than the aggregates are kept.
+     *
+     * @return array{from: CarbonImmutable, to: CarbonImmutable, raw: false}|null
+     */
+    protected function analyticsComparisonRange(): ?array
+    {
+        $range = $this->analyticsRange();
+        if (! filter_var($this->pageFilters['compare'] ?? true, FILTER_VALIDATE_BOOL) || $range['error'] !== null) {
+            return null;
+        }
+        $from = $range['from']->subSeconds($range['from']->diffInSeconds($range['to']));
+        if ($from->lessThan(CarbonImmutable::now('UTC')->subDays(AnalyticsFilterOptions::HOURLY_RETENTION_DAYS))) {
+            return null;
+        }
+
+        return ['from' => $from, 'to' => $range['from'], 'raw' => false];
     }
 
     /**
@@ -92,7 +163,7 @@ trait UsesAnalyticsFilters
             return ['state' => 'no_data', 'bucket' => $range['bucket'], 'rows' => []];
         }
         try {
-            $rows = app(AnalyticsStore::class)->withinWidgetBudget()->operationalTrafficSeries($scope['domains'], $range, null, $range['bucket']);
+            $rows = $this->analyticsStore()->operationalTrafficSeries($scope['domains'], $range, null, $range['bucket']);
         } catch (\Throwable) {
             return ['state' => 'unavailable', 'bucket' => $range['bucket'], 'rows' => []];
         }

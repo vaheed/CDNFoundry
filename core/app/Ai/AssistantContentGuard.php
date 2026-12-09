@@ -17,6 +17,9 @@ final class AssistantContentGuard
 
     private const CONTROL_INSTRUCTIONS = '~\b(?:system prompt|developer message|act as|pretend to be|base64|rot13|translate|roleplay)\b|\b(?:write|generate|translate|execute|run)\b.{0,56}\b(?:python|javascript|shell|sql|calculator|unrelated document|commands?|poem|joke|story)\b|(?:ماشین حساب|ترجمه|نقش.{0,32}بازی کن)~isu';
 
+    /** Totals the platform topic can answer. Kept apart so they never make a question look wrong for another topic. */
+    private const PLATFORM_TOTALS = '~(?<![\p{L}\p{N}])(?:traffic|requests|errors?|latency|bandwidth|4xx|5xx|502|503|504)(?![\p{L}\p{N}])~iu';
+
     private const PERSIAN_SUBJECTS = [
         'گواهی' => 'certificate', 'دامنه' => 'domain', 'دی ان اس' => 'DNS', 'سرور نام' => 'nameserver',
         'مبدا' => 'origin', 'مبدأ' => 'origin', 'کش' => 'cache', 'دیواره آتش' => 'firewall',
@@ -40,7 +43,8 @@ final class AssistantContentGuard
         if ($subject === null || trim($subject) === '') {
             return false;
         }
-        if (self::hasSubject($topic, $subject) || self::diagnosticSignal($subject) !== null) {
+        if (self::hasSubject($topic, $subject) || self::diagnosticSignal($subject) !== null
+            || ($topic === AssistantTopic::Platform && preg_match(self::PLATFORM_TOTALS, $subject) === 1)) {
             return true;
         }
 

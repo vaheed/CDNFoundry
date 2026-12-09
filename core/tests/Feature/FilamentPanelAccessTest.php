@@ -204,7 +204,7 @@ class FilamentPanelAccessTest extends TestCase
         $this->assertSame(['from' => 'now-1h', 'to' => 'now'], $pane['range']);
 
         $this->actingAs($admin)->get('/admin')->assertOk()
-            ->assertSee('Live Logs')
+            ->assertSee('Live operational logs')
             ->assertSee('href="'.e($url).'"', false)
             ->assertSee('target="_blank"', false);
     }
@@ -241,7 +241,7 @@ class FilamentPanelAccessTest extends TestCase
         $user = User::factory()->create();
         config()->set('services.grafana.explore_url', 'https://grafana.example.test/explore?left=loki');
 
-        $this->actingAs($user)->get('/app')->assertOk()->assertDontSee('Live Logs');
+        $this->actingAs($user)->get('/app')->assertOk()->assertDontSee('Live operational logs');
     }
 
     public function test_platform_setting_overrides_the_optional_grafana_environment_default(): void
@@ -268,7 +268,7 @@ class FilamentPanelAccessTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         config()->set('services.grafana.explore_url', null);
-        $this->actingAs($admin)->get('/admin')->assertOk()->assertDontSee('Live Logs');
+        $this->actingAs($admin)->get('/admin')->assertOk()->assertDontSee('Live operational logs');
     }
 
     public function test_administrator_operational_pages_render_and_domain_users_cannot_open_them(): void

@@ -18,7 +18,7 @@ anyone who must keep traffic and data on their own network.
 | --- | --- |
 | **Admin panel** | Run the platform: pools, PoPs, DNS, users, settings, audit, and removal of retired edges |
 | **Domain panel** | Customers manage their domains: DNS, origins, TLS, cache, security, analytics |
-| **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates |
+| **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates; it keeps a session context and a history of past questions |
 | **API** | Automate domain and platform operations with policy-scoped tokens |
 | **Fleet CLI and Fleet web** | Install, upgrade, back up, and roll back hosts over SSH, from the command line or a local web page |
 | **Grafana** | Dashboards in role-based folders for operations, security, support, and business, with alerts and runbooks |
@@ -31,13 +31,16 @@ anyone who must keep traffic and data on their own network.
 - **Cache:** domain policies, development mode, URL and full purges, gzip and Brotli.
 - **Request rules:** redirects, URL rewrites, request and response header changes, and cache overrides with presets.
 - **Security:** typed firewall rules, managed ModSecurity/OWASP CRS WAF, connection limits, and incident controls. Rate limits count in sliding windows by address, cookie, query value, ASN, country, or a two-part key, can count only failed responses, and can be shared across the cells that serve a domain. Browser challenges use keys issued by the control plane, so a token solved on one cell is accepted on every cell that serves the domain; keys rotate and can be revoked. Difficulty adapts to the client's recent behavior within a cap, and under attack mode lets each domain choose the paths and methods that skip the challenge. Challenge verification works on GET-only domains.
+- **Upload scanning (optional, off by default):** a ClamAV scanner on each edge host checks files sent to the paths a domain names, in Observe or Block mode, before they reach the origin. Each body is limited to 8 MiB.
+- **Security updates:** an administrator asks for a newer managed WAF or scanner in the panel; an operator deploys it with Fleet, one canary host first if wanted. The panel never deploys.
 - **Geolocation:** signed IPFire country and ASN data refreshed daily, with custom MMDB sources supported.
-- **Visibility:** domain analytics, redacted logs, revision acknowledgements, and operation status.
+- **Visibility:** domain analytics with response time percentiles (P50, P95, P99), a previous-period comparison, click-to-filter, and a cache and origin diagnosis. A Request logs page searches individual requests with typed filters and exports them as CSV or NDJSON in a background job; an administrator can turn it off. Alerts fire on jumps in server errors and response time. Redacted logs, revision acknowledgements, and operation status complete the picture.
 - **Data placement:** usage history and the control database can each run in the fleet or on a PostgreSQL server you operate.
 
 Application controls have resource limits. Protect the uplink through your
 network provider when an attack exceeds its capacity. See the
-[security guide](https://vaheed.github.io/CDNFoundry/guides/security).
+[security guide](https://vaheed.github.io/CDNFoundry/guides/security) and what the
+[security features do not cover](docs/operations/security-limitations.md).
 
 ## See the product
 
@@ -45,9 +48,11 @@ Open a domain to review its DNS, origin, TLS, cache, and security settings.
 
 ![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png)
 
-Explore the [admin panel](https://vaheed.github.io/CDNFoundry/guides/admin-panel)
-and [domain panel](https://vaheed.github.io/CDNFoundry/guides/domain-panel) tours.
-The documentation site shows real captures in light and dark themes with generated test data.
+The [Domain User handbook](https://vaheed.github.io/CDNFoundry/handbook/domain-user/)
+and the [Admin handbook](https://vaheed.github.io/CDNFoundry/handbook/admin/) walk
+through every screen, and [Using Grafana](https://vaheed.github.io/CDNFoundry/handbook/grafana)
+leads into a page for each dashboard. The documentation site shows real captures
+in light and dark themes with generated test data.
 
 ## How it works
 
@@ -79,12 +84,37 @@ policy stay in the panels and API.
 Read [the four flows](https://vaheed.github.io/CDNFoundry/concepts/the-four-flows)
 for the DNS, HTTP, configuration, and telemetry paths.
 
+## How it compares
+
+| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
+| --- | --- | --- | --- | --- |
+| A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, caching components | A control plane; DNS and the rest vary |
+| Runs on your own servers | Yes | No | Yes | Yes |
+| Source code | Apache-2.0, all of it | Closed | Open source | Closed, or open core |
+| Traffic and logs stay on your network | Yes | No | Yes | Yes |
+| Free to use | Yes | Free plans with limits | Yes | Paid or paid features |
+| A global network of PoPs included | No, you build the PoPs | Yes | No | No |
+| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | Varies |
+
+Apache Traffic Control, the best-known open source CDN control plane, was discontinued in 2025. CDNFoundry gives you the
+control and the privacy, and you supply the servers. Read the
+[full comparison](https://vaheed.github.io/CDNFoundry/concepts/compared-with-other-cdns), including what it does not do and its sources.
+
+## Start here
+
+| I want to | Start here |
+| --- | --- |
+| **Try it locally** on one machine | [Try CDNFoundry locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| **Deploy to production** | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/), then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff) |
+| **Manage my domain** | [Domains](https://vaheed.github.io/CDNFoundry/guides/domains) |
+| **Troubleshoot an incident** | [Troubleshooting](https://vaheed.github.io/CDNFoundry/troubleshooting/) |
+
 ## Pick your setup
 
 | You want | Servers | Start here |
 | --- | --- | --- |
-| To try it | 1 machine with Docker | [Installation](https://vaheed.github.io/CDNFoundry/getting-started/installation) |
-| A first real CDN | 3: one control node and two PoPs | [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) |
+| To try it | 1 machine with Docker | [Try it locally](https://vaheed.github.io/CDNFoundry/getting-started/try-locally) |
+| A first real CDN | 3: one control node and two PoPs | [Choose an installation method](https://vaheed.github.io/CDNFoundry/deployment/) |
 | More regions and traffic | 3 to about 10, added one at a time | [Scaling](https://vaheed.github.io/CDNFoundry/operations/scaling) |
 | A control plane that survives a lost host | Any layout plus a standby | [High availability](https://vaheed.github.io/CDNFoundry/operations/control-plane-high-availability) |
 | A large or multi-region network | 15 or more | [Multi-region quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start-multi-region) |
@@ -101,7 +131,7 @@ as a starting point, then measure your own workload.
 
 Fleet web is a local page that installs and manages your hosts. It runs on your own
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
-(Python 3.12 or higher is recommended).
+(Python 3.10 to 3.13; 3.12 or 3.13 is recommended).
 
 ![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
 
@@ -125,8 +155,10 @@ and run `python3 scripts/cdnfoundry-fleet recover` with your existing vault. See
 Run the script from the repository root, or by its full path. Do not run files inside
 `scripts/cdnfoundry_fleet/` directly: they are a Python package, not scripts.
 
-Next: [Production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start)
-and the [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
+A guided install has already registered the DNS primary, seeded the platform DNS identity, and enrolled the edges. Create
+the first administrator, then [verify and hand over](https://vaheed.github.io/CDNFoundry/deployment/verify-and-handoff).
+The [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web) covers the rest. To install from bundles
+you copy and start yourself, use the [production quick start](https://vaheed.github.io/CDNFoundry/deployment/production-quick-start) instead.
 
 ## Read the docs
 
@@ -134,17 +166,20 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 
 - **New here?** [What is in CDNFoundry](https://vaheed.github.io/CDNFoundry/getting-started/whats-in-the-box) and [Your path through the docs](https://vaheed.github.io/CDNFoundry/getting-started/journeys).
 - **Installing?** [Production guide](https://vaheed.github.io/CDNFoundry/deployment/production-guide).
-- **Using a domain?** [Domain panel tour](https://vaheed.github.io/CDNFoundry/guides/domain-panel).
-- **Configuring the Assistant?** [Platform settings](https://vaheed.github.io/CDNFoundry/reference/platform-settings).
-- **Running the platform?** [Admin panel tour](https://vaheed.github.io/CDNFoundry/guides/admin-panel), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web), [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
+- **Using a domain?** [Domain User handbook](https://vaheed.github.io/CDNFoundry/handbook/domain-user/).
+- **Configuring the Assistant?** [Assistant guide](https://vaheed.github.io/CDNFoundry/guides/assistant).
+- **Running the platform?** [Admin handbook](https://vaheed.github.io/CDNFoundry/handbook/admin/), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
+- **Reading Grafana?** [Using Grafana](https://vaheed.github.io/CDNFoundry/handbook/grafana), the [dashboards reference](https://vaheed.github.io/CDNFoundry/reference/grafana-dashboards), and [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
 - **Something broke?** [Troubleshoot by symptom](https://vaheed.github.io/CDNFoundry/troubleshooting/by-symptom) and the [alert reference](https://vaheed.github.io/CDNFoundry/reference/alerts).
 
+- **Investigating traffic?** [Analytics](https://vaheed.github.io/CDNFoundry/guides/analytics) and [Request logs](https://vaheed.github.io/CDNFoundry/guides/logs).
+- **Scanning uploads or updating security components?** [Upload scanning](https://vaheed.github.io/CDNFoundry/guides/upload-scanning) and [Security updates](https://vaheed.github.io/CDNFoundry/operations/security-updates).
 - **Changing request behavior?** [Request rules](docs/guides/request-rules.md): redirects, rewrites, headers, and cache rules.
 - **Automating or developing?** [API reference](https://vaheed.github.io/CDNFoundry/reference/api/), [developer setup](https://vaheed.github.io/CDNFoundry/development/), and [testing](https://vaheed.github.io/CDNFoundry/development/testing).
 
 Version-specific compatibility belongs in the
 [upgrade guide](https://vaheed.github.io/CDNFoundry/deployment/upgrade) and
-[release notes](https://github.com/vaheed/CDNFoundry/releases).
+[release notes](https://vaheed.github.io/CDNFoundry/operations/releases/).
 
 ## Report a bug or contribute
 
@@ -153,10 +188,6 @@ Found a bug or have a question? [Open an issue](https://github.com/vaheed/CDNFou
 To change the code, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. Report
 security problems as described in [SECURITY.md](SECURITY.md). Follow the
 [code of conduct](CODE_OF_CONDUCT.md).
-
-## License
-
-CDNFoundry is licensed under [Apache-2.0](LICENSE).
 
 ## Support CDNFoundry
 
@@ -169,3 +200,7 @@ Help keep CDNFoundry independent, open source, and actively maintained.
 | **Sponsor a Feature** | Propose and fund a new feature. | [$1,000](https://nowpayments.io/payment/?iid=5697188206) |
 
 *Feature sponsorship is subject to technical review and roadmap alignment.*
+
+## License
+
+CDNFoundry is licensed under [Apache-2.0](LICENSE).

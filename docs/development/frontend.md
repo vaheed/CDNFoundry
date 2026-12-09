@@ -17,14 +17,14 @@ The frontend is Filament inside the Laravel monolith. It has no second SPA and n
 
 | Path | Audience | Navigation |
 | --- | --- | --- |
-| `/admin` | administrators | Observe, Operate, Infrastructure, Customers, Governance, Account |
+| `/admin` | administrators | Overview, Domains, Operations, and Assistant at the top, then the collapsible groups Monitoring, Infrastructure, Security and access, and Settings (built in `AdminNavigation`) |
 | `/app` | assigned domain users | Domains, Observe, Account |
 
-The administrator panel has these screens: dashboard, system DNS identity, platform settings, users, domains, DNS clusters, edge pools, edges and cells, operations, audit logs, telemetry, profile, and tokens.
+The administrator panel has these screens: overview, domains, operations, assistant, traffic analytics, request logs, edges and cells, service pools, DNS primary, system DNS identity, users, platform rulesets, security updates, API tokens, audit logs, platform settings, assistant settings, notifications, first-run setup, and profile. The [Admin handbook](../handbook/admin/index.md) describes each one.
 
 The `/admin` landing page is a full-width operations overview built from independent Filament widgets that poll on their own. Its compact investigation section spans the whole dashboard width. Filters persist in the URL, and charts use Filament's bundled Chart.js integration. See [Laravel operations dashboard](../operations/laravel-operations-dashboard.md) for data sources, cache keys, refresh intervals, failure behavior, and the performance budget.
 
-The domain panel has these screens: dashboard, domains, domain detail and actions, DNS records, security rules, analytics, profile, and tokens. Administrator domain views reuse the same policy-aware domain resource and add administrator actions.
+The domain panel has these screens: dashboard, domains, domain detail and actions, DNS records, security rules, analytics, request logs, profile, and tokens. Administrator domain views reuse the same policy-aware domain resource and add administrator actions.
 
 ## Build assets
 
@@ -82,7 +82,7 @@ The panels use the Kumo design language (the design system behind `kumo`, MIT), 
 
 ### Patterns
 
-- **Shell:** the canvas background, the sidebar on it, and the page in one base panel with a line ring. Global search opens with Ctrl+K or Cmd+K. Groups collapse. The sidebar footer shows the documentation link and the version. Both panels share this through `App\Providers\Filament\PanelDesign`.
+- **Shell:** the canvas background, the sidebar on it, and the page in one base panel with a line ring. Global search opens with Ctrl+K or Cmd+K. In the administrator panel four screens (Overview, Domains, Operations, Assistant) sit at the top level and four groups (Monitoring, Infrastructure, Security and access, Settings) collapse; the group holding the open page expands and the others fold. The sidebar footer shows the documentation link and the version. Both panels share this through `App\Providers\Filament\PanelDesign`.
 - **List page:** title, one description line, primary action top right, a search box, a table with status badges, and the empty state with one action. Example: `DomainResource::table()`.
 - **Detail page:** the title with a status badge and the action menus, a KPI strip, a "Needs attention" box that lists only problems and disappears when there are none, one row of quick-action buttons, and one tab row. The first tab, Overview, is two columns of compact cards (one column on phone) that leave out rows with nothing to say; the other tabs are the related tables with counts. Example: `ViewDomain`, `DomainDetailSections::overview()`, `DomainKpiStrip`, `DomainNeedsAttention`.
 - **Create, edit, and inspect:** a form longer than a few fields opens in a right-side sheet (`->slideOver()->modalWidth(Width::TwoExtraLarge)`), single column, grouped. A form of one or two fields (purge cache, development mode) opens as a small centered dialog (`->modalWidth(Width::Medium)`). The confirm button names the action ("Purge cache", never "Submit"). Example: `ViewDomain::getHeaderActions()`, the DNS record sheet.
@@ -93,6 +93,7 @@ The panels use the Kumo design language (the design system behind `kumo`, MIT), 
 - **Statuses:** green, amber, red, blue, or grey badges with a dot and a word, in sentence case ("Pending verification"). Counts and entered values are neutral chips without a dot. Menus list every item in ink with an icon; only destructive items are red.
 - **Settings:** one row per setting with the label on the left, the control on the right, its one-line description under the control, and a hairline between rows, the default value visible, a Reset link, and "Save changes" disabled until something changes. Example: `PlatformSettings`.
 - **Overview:** one status line with a "Polling active" indicator, a KPI strip of at most five values, "Needs attention" (at most four rows, then a link), and the five most recent operations. Detailed charts live on the telemetry page.
+- **Log explorer:** the window and domain in one card, active filters as removable chips, an outcome chart whose bars narrow the window, then the table. A row opens in place to its fields in labelled groups; phones keep time, request, and status. Filters come from one definition (`App\Support\LogFilters`) shared with the API. Example: `Shared\Pages\RequestLogsPage`.
 - **Live views:** poll every ten seconds or more; Livewire stops polling while the tab is hidden.
 - **Copy:** at most one description line per card; explanations go to the documentation. Run the `antislop` skill (`.agents/skills/antislop/SKILL.md`) on every screen and on UI copy.
 - **KPI strip:** one card with hairline dividers (`<x-ui.kpi-strip>`), at most five values, never separate boxes. A ratio adds a meter.
@@ -116,7 +117,8 @@ Expected result: Playwright lists every spec as passed in all four projects (lig
 
 1. It generates the admin and user passwords.
 2. It builds the assets and starts `browser-app` from `compose.browser.yml`. That service uses a disposable SQLite database on tmpfs, no PostgreSQL, and no named volumes.
-3. It runs the suite and removes the container.
+3. It runs each project against a freshly started container, so a spec in one project never inherits the seeded data that an earlier project changed. With `--project` it starts one container and runs only that project.
+4. It removes the container.
 
 The script refuses any base URL other than localhost. Never point it at production.
 
@@ -128,8 +130,9 @@ The specs in `tests/browser/specs`:
 | --- | --- |
 | `spike.spec.ts` | Key workflows, with snapshots |
 | `every-screen.spec.ts` | Loads every screen of both panels and runs axe on each |
-| `crawl.spec.ts` | Opens every sidebar link, list record, action, and tab, and fails on any server error or uncaught JavaScript error |
+| `zz-crawl.spec.ts` | Runs last. Opens every sidebar link, list record, action, and tab, and fails on any server error or uncaught JavaScript error |
 | `first-run-setup.spec.ts` | Hides the first-run wizard once the system has data |
+| `request-logs.spec.ts` | Request logs in both panels: filters, row detail, paging, the chart, and the ClickHouse outage state |
 | `screens-rich.spec.ts` | Review screenshots, only when requested |
 | `docs-screenshots.spec.ts` | Generates the documentation screenshots |
 

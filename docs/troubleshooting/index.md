@@ -14,6 +14,22 @@ with the saved request, then look at each later stage. This tells you whether th
 control plane or the running service failed.
 :::
 
+## During an incident {#incident}
+
+**Role:** administrator for most controls. A domain owner can act on their own
+domain.
+
+<div class="steps">
+
+1. An alert fired: look it up in the [alert reference](../reference/alerts.md) and
+   open its [runbook](../operations/runbooks.md).
+2. You only see a symptom: [troubleshoot by symptom](by-symptom.md).
+3. Traffic is abusive, or a site or PoP must stop serving:
+   [respond to an incident](../guides/incident-response.md). Each control there has
+   its check and its undo.
+
+</div>
+
 ## Steps
 
 <div class="steps">

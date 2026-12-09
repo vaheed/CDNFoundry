@@ -144,7 +144,7 @@ def decode_live(detail: str) -> list[tuple[str, str]]:
     return [(a, b) for a, _, b in (part.partition(":") for part in detail.split(",") if part)]
 
 
-PARALLEL_KINDS = ("pin", "prereq", "prepull")  # per-host work that touches nothing a host serves, so all hosts do it at once
+PARALLEL_KINDS = ("pin", "prereq", "import", "prepull")  # per-host work that touches nothing a host serves, so all hosts do it at once
 HOST_WORKERS = 6
 IMAGE_WORKERS = 4
 PULL_HEARTBEAT_SECONDS = 20
@@ -163,7 +163,7 @@ class Transport(Protocol):
 class Step:
     id: str
     node: str
-    kind: str  # pin | prereq | enroll | provision | prepull | upload | validate | activate | activate_firewall | activate_files | activate_live | gate | rollback | switchover
+    kind: str  # pin | prereq | enroll | provision | import | prepull | upload | validate | activate | activate_firewall | activate_files | activate_live | gate | rollback | switchover
     detail: str = ""
 
     def label(self) -> str:
@@ -202,14 +202,25 @@ def order_nodes(nodes: dict[str, dict[str, Any]], *, ha_standby: str | None = No
     return names
 
 
-def plan_upgrade(nodes: dict[str, dict[str, Any]], current: dict[str, Any] | None, target: dict[str, Any], *, ha_standby: str | None = None) -> Plan:
+def plan_upgrade(nodes: dict[str, dict[str, Any]], current: dict[str, Any] | None, target: dict[str, Any], *, ha_standby: str | None = None,
+                 canary: str | None = None, imports: bool = False) -> Plan:
     d = mf.diff(current, target)
     plan = Plan("upgrade", target["release"])
-    for name in order_nodes(nodes, ha_standby=ha_standby):
+    names = order_nodes(nodes, ha_standby=ha_standby)
+    if canary is not None:
+        if canary not in names or not mf.node_needs_restart(nodes[canary]["role"], d, target):
+            raise ActionError(f"{canary} is not a host this update changes")
+        # The chosen host goes first within its role; the order of the roles does not change.
+        first = next(i for i, name in enumerate(names) if nodes[name]["role"] == nodes[canary]["role"])
+        names.remove(canary)
+        names.insert(first, canary)
+    for name in names:
         role = nodes[name]["role"]
         if not mf.node_needs_restart(role, d, target):
             plan.skipped.append(name)
             continue
+        if imports:
+            plan.steps.append(Step(f"{name}:import", name, "import"))
         plan.steps.append(Step(f"{name}:prepull", name, "prepull"))
         if role in {"edge", "dns-edge"}:
             plan.steps.append(Step(f"{name}:provision", name, "provision"))
@@ -229,6 +240,7 @@ class Outcome:
     failed: str | None = None
     detail: str = ""
     rolled_back: list[str] = field(default_factory=list)
+    held: bool = False  # stopped on purpose after the canary; the same update continues from there
 
 
 class Journal:
@@ -263,7 +275,10 @@ class Engine:
         roots: dict[str, str] | None = None,
         progress: Tracker | None = None,
         verify: Callable[[str], tuple[bool, str]] | None = None,
+        preflight: Callable[[str, dict[str, Any]], tuple[bool, str]] | None = None,
+        archives: list[Path] | None = None,
     ) -> None:
+        self.preflight, self.archives = preflight, archives or []
         self.progress = progress
         self.verify = verify
         self.services = services or {}
@@ -290,7 +305,7 @@ class Engine:
                     digest.update(item.read_bytes())
         return digest.hexdigest()[:24]
 
-    def apply(self, plan: Plan, manifest: dict[str, Any], *, log: Callable[[str], None] = lambda _m: None) -> Outcome:
+    def apply(self, plan: Plan, manifest: dict[str, Any], *, log: Callable[[str], None] = lambda _m: None, hold_after: str | None = None) -> Outcome:
         state = self.journal.load(self.journal_key(plan))
         done: list[str] = list(state["done"])
         upgraded: list[str] = []
@@ -341,6 +356,8 @@ class Engine:
             self.journal.save(state)
             if step.kind == "gate":
                 upgraded.append(step.node)
+                if step.node == hold_after and any(s.kind == "gate" and s.node not in upgraded for s in plan.steps):
+                    return Outcome(False, done, None, f"{step.node} runs the update; the other hosts wait", held=True)
         return Outcome(True, done)
 
     def prepare(self, plan: Plan, manifest: dict[str, Any], *, log: Callable[[str], None] = lambda _m: None) -> Outcome | None:
@@ -458,6 +475,15 @@ class Engine:
         self._log(f"{node}: logs of failing containers:\n{logs}")
         return f"{detail}\n{logs}"
 
+    def _import_images(self, node: str, target: Target) -> tuple[bool, str]:
+        """Load the operator's image archives on a host that cannot reach a registry. The pull step still checks every digest."""
+        for archive in self.archives:
+            loaded = self.t.run(target, "docker load", stdin=archive.read_bytes(), timeout=LONG_STEP_SECONDS)
+            if not loaded.ok:
+                return False, f"could not load {archive.name}: {(loaded.stderr or loaded.stdout).strip()[-200:]}"
+            self._log(f"{node}: loaded {archive.name}")
+        return True, ""
+
     def _pull_images(self, node: str, target: Target, role: str, manifest: dict[str, Any]) -> tuple[bool, str]:
         """Pull and verify every image of the role, a few at a time, saying how far it is so the log never goes quiet."""
         names = list(manifest["roles"].get(role, {}).get("images", []))
@@ -471,7 +497,8 @@ class Engine:
             began = time.time()
             say(f"{node}: pulling {name}")
             pull_result = self.t.run(target, f"docker pull {image}", timeout=LONG_STEP_SECONDS)
-            if not pull_result.ok:
+            # With an imported archive, a host without registry access keeps going when it holds exactly this digest.
+            if not pull_result.ok and not (self.archives and _pulled_digest(self.t, target, image) == digest):
                 reason = (pull_result.stderr or pull_result.stdout).strip().splitlines()
                 return False, f"could not pull {image}" + (f": {reason[-1][-300:]}" if reason else "")
             pulled = _pulled_digest(self.t, target, image)
@@ -506,6 +533,8 @@ class Engine:
         target = self.targets[step.node]
         remote = self.root(step.node)
         role = self.nodes[step.node]["role"]
+        if step.kind == "import":
+            return self._import_images(step.node, target)
         if step.kind == "prepull":
             return self._pull_images(step.node, target, role, manifest)
         if step.kind == "upload":
@@ -531,7 +560,10 @@ class Engine:
                 names = ", ".join(leftovers.stdout.split())
                 return False, (f"{remote} holds files that are not part of any release ({names}). A swap or rollback would start the "
                                "services without them. Ship the change in a release, then remove them.")
-            return validate_node_config(self.t, target, role, remote + ".next", self.services.get(step.node, set()))
+            ok, detail = validate_node_config(self.t, target, role, remote + ".next", self.services.get(step.node, set()))
+            if ok and self.preflight and manifest.get("component") and role in {"edge", "dns-edge"}:
+                return self.preflight(step.node, manifest)
+            return ok, detail
         if step.kind == "switchover":
             if self.switchover:
                 self.switchover(step.node)

@@ -7,7 +7,7 @@ It drives ``edge_cell_benchmark.py`` over the Phase 1 matrix and writes one mach
 - Recommended with 10 log-only rules, with 100 and 1,000 custom firewall rules, and with 20 rate-limit rules;
 - each detection on its own (leaked-password check, sensitive-data scan, AI prompt signals) with the WAF off.
 
-A body of 0 is a cached GET of a 10 KB object; every other body is a POST that bypasses the cache so the WAF reads the body. A 1 MiB
+A body of 0 is a cached GET of a 10 KB object (``uncached-get`` sends the same GET to the origin); every other body is a POST that bypasses the cache so the WAF reads the body. A 1 MiB
 body is above the High inspection limit, so High refuses it by design; its status errors are recorded, not hidden.
 
     python3 tests/e2e/waf_latency_matrix.py --image cdnfoundry/edge-runtime:waf-qualification --output latency.json
@@ -36,6 +36,7 @@ def matrix() -> list[dict]:
     for waf in ("off", "monitor", "balanced", "strict"):
         for size in BODY_SIZES:
             cases.append({"name": f"{waf}-body-{size}", "waf": waf, "body": size, "group": "profile-by-body"})
+        cases.append({"name": f"{waf}-uncached-get", "waf": waf, "body": 0, "group": "cache-miss", "flags": ["--no-cache"]})
     cases += [
         {"name": "balanced-log-only-10", "waf": "balanced", "body": 0, "group": "rules", "flags": ["--log-only-rules", "10"]},
         {"name": "balanced-custom-rules-100", "waf": "balanced", "body": 0, "group": "rules", "flags": ["--security-rules", "100"]},
@@ -63,6 +64,8 @@ def command(case: dict, args: argparse.Namespace) -> list[str]:
         base += ["--no-cache", "--path", "/submit", "--method", "POST"]
     if body:
         base += ["--body-bytes", str(body if "detection" in case or "path" in case else max(1, body - FORM_PREFIX))]
+    if args.rate:
+        base += ["--rate", str(args.rate)]
     return base + case.get("flags", []) + (["--mmdb-volume", args.mmdb_volume] if args.mmdb_volume is not None else [])
 
 
@@ -91,6 +94,7 @@ def main() -> int:
     parser.add_argument("--duration", type=int, default=20)
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--rate", type=int, default=0, help="offer this many requests per second; the thresholds measure at 100")
     parser.add_argument("--only", nargs="*", help="case names to run")
     parser.add_argument("--mmdb-volume", default=None, help="Docker volume with GeoLite2-City.mmdb; empty for none (default: the benchmark's)")
     args = parser.parse_args()
@@ -100,7 +104,7 @@ def main() -> int:
                     "git": {"commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
                             "dirty": bool(subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip())},
                     "method": {"cell_cpus": args.cpus, "connections": args.connections, "duration_s": args.duration, "repeats": args.repeat,
-                               "warmup_s": args.warmup, "hostnames": 20, "object": "10 KB cached GET for body 0; POST with no cache otherwise",
+                               "warmup_s": args.warmup, "hostnames": 20, "offered_rps": args.rate or "saturation", "object": "10 KB cached GET for body 0; POST with no cache otherwise",
                                "note": "development host; wrk in its own container on the same host. Medians of the repeats."},
                     "cases": {}}
     failures = 0

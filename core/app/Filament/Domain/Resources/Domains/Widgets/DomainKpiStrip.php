@@ -63,8 +63,6 @@ class DomainKpiStrip extends Widget
         return ['pending' => $this->hasPendingWork(), 'items' => [
             ['label' => 'DNS records', 'value' => number_format((clone $records)->count())],
             ['label' => 'Proxied', 'value' => number_format((clone $records)->where('mode', 'proxied')->count())],
-            ['label' => 'Revision', 'value' => '#'.$domain->revision],
-            ['label' => 'Edge revision', 'value' => $domain->active_edge_revision === null ? 'None' : '#'.$domain->active_edge_revision],
             ['label' => 'Certificate', 'value' => $certificate?->expires_at === null ? 'None' : $certificate->expires_at->toDateString(), 'note' => $certificate?->expires_at === null ? null : 'expires '.$certificate->expires_at->diffForHumans(['parts' => 1])],
         ]];
     }

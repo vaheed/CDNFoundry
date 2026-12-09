@@ -26,10 +26,6 @@ class FirstRunSetup extends Page
 
     protected static ?string $navigationLabel = 'First-run setup';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Governance';
-
-    protected static ?int $navigationSort = 9;
-
     protected static ?string $title = 'First-run setup';
 
     protected static ?string $slug = 'first-run-setup';

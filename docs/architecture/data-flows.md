@@ -1,6 +1,6 @@
 ---
 title: Architecture data flows
-description: Follow a DNS query, an HTTP request, a configuration change, an edge enrollment, a certificate, and telemetry through CDNFoundry, and see which part touches Laravel.
+description: Follow a DNS query, an HTTP request, a config change, an edge enrollment, a certificate, and telemetry through CDNFoundry, and see what touches Laravel.
 ---
 
 # Architecture data flows
@@ -243,9 +243,10 @@ Domain events (for example an origin failure) use the same `notifier` lane, addr
 ```mermaid
 flowchart LR
     subgraph Collect["Collect"]
-      Vector["Traffic Vector"] --> ClickHouse[("ClickHouse")]
-      HostCollectors["Host collectors"] --> Loki[("Loki")]
-      Exporters["Exporters"] --> Prometheus["Prometheus"]
+      Vector["Traffic Vector"] -->|"local, or HTTPS through the telemetry gateway"| ClickHouse[("ClickHouse")]
+      HostCollectors["Host log collectors"] -->|"local, or HTTPS through the telemetry gateway"| Loki[("Loki")]
+      Prometheus["Prometheus"] -->|"scrapes"| Exporters["Exporters + /metrics"]
+      Prometheus --> Alertmanager["Alertmanager"] --> Notifier["Control receiver + notifier"]
     end
     subgraph Query["Read-only query layer"]
       Grafana["Grafana"] --> Prometheus

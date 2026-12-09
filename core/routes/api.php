@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\SecurityOperationsController;
 use App\Http\Controllers\Admin\SystemOperationsController;
 use App\Http\Controllers\Admin\SystemSettingsController;
 use App\Http\Controllers\Admin\TopologyController;
+use App\Http\Controllers\Admin\UpdateRequestController;
 use App\Http\Controllers\Admin\UsageController as AdminUsageController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AiProtectionController;
@@ -44,12 +45,14 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IncidentProfileController;
 use App\Http\Controllers\IpListController;
 use App\Http\Controllers\JwtValidationController;
+use App\Http\Controllers\LogExportController;
 use App\Http\Controllers\LogPushController;
 use App\Http\Controllers\NameserverController;
 use App\Http\Controllers\NotificationChannelController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\ProxyController;
 use App\Http\Controllers\RequestRuleController;
+use App\Http\Controllers\SafeUploadController;
 use App\Http\Controllers\SecurityAlertController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SecurityEpisodeController;
@@ -98,6 +101,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::post('/domains/{domain}/disable', [DomainController::class, 'disable'])->middleware('idempotent');
     Route::delete('/domains/{domain}', [DomainController::class, 'destroy'])->middleware('idempotent');
     Route::get('/domains/{domain}/status', [DomainLifecycleController::class, 'status']);
+    Route::get('/domains/{domain}/delivery-status', [DomainController::class, 'deliveryStatus']);
     Route::post('/domains/{domain}/verify-nameservers', [DomainLifecycleController::class, 'verify'])->middleware('idempotent');
     Route::post('/domains/{domain}/activate', [DomainLifecycleController::class, 'activate'])->middleware('idempotent');
     Route::get('/domains/{domain}/dns/records', [DnsRecordController::class, 'index']);
@@ -124,6 +128,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::post('/domains/{domain}/rollback', [ProxyController::class, 'rollback'])->middleware('idempotent');
     Route::get('/domains/{domain}/revisions', [ProxyController::class, 'revisions']);
     Route::get('/domains/{domain}/cache', [CacheController::class, 'show']);
+    Route::get('/domains/{domain}/cache/explain', [CacheController::class, 'explain']);
     Route::patch('/domains/{domain}/cache', [CacheController::class, 'update'])->middleware('idempotent');
     Route::post('/domains/{domain}/cache/development-mode', [CacheController::class, 'enableDevelopmentMode'])->middleware('idempotent');
     Route::delete('/domains/{domain}/cache/development-mode', [CacheController::class, 'disableDevelopmentMode'])->middleware('idempotent');
@@ -198,6 +203,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::get('/domains/{domain}/security/ddos/status', [SecurityController::class, 'status']);
     Route::get('/domains/{domain}/security/ddos/events', [SecurityController::class, 'events']);
     Route::get('/domains/{domain}/security/events', [SecurityController::class, 'events']);
+    Route::get('/domains/{domain}/safe-upload', [SafeUploadController::class, 'show']);
+    Route::patch('/domains/{domain}/safe-upload', [SafeUploadController::class, 'update'])->middleware('idempotent');
     Route::get('/domains/{domain}/waf', [WafController::class, 'show']);
     Route::patch('/domains/{domain}/waf', [WafController::class, 'update'])->middleware('idempotent');
     Route::get('/domains/{domain}/waf/rules', [WafController::class, 'rules']);
@@ -215,6 +222,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     }
     Route::get('/domains/{domain}/analytics/top-urls', [AnalyticsController::class, 'view'])->defaults('view', 'top-urls');
     Route::get('/domains/{domain}/analytics/origin', [AnalyticsController::class, 'view'])->defaults('view', 'origin');
+    Route::get('/domains/{domain}/analytics/response-time', [AnalyticsController::class, 'responseTime']);
+    Route::get('/domains/{domain}/analytics/diagnosis', [AnalyticsController::class, 'diagnosis']);
     Route::get('/domains/{domain}/analytics/edges', [AnalyticsController::class, 'view'])->defaults('view', 'edges');
     Route::get('/domains/{domain}/analytics/volume/edges', [AnalyticsController::class, 'view'])->defaults('view', 'volume-edges');
     Route::get('/domains/{domain}/analytics/volume/cells', [AnalyticsController::class, 'view'])->defaults('view', 'volume-cells');
@@ -225,6 +234,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::get('/domains/{domain}/logs/dns', [DomainLogController::class, 'index'])->defaults('stream', 'dns');
     Route::get('/domains/{domain}/logs/errors', [DomainLogController::class, 'index'])->defaults('stream', 'errors');
     Route::get('/domains/{domain}/logs/security', [DomainLogController::class, 'index'])->defaults('stream', 'security');
+    Route::post('/domains/{domain}/logs/requests/exports', [LogExportController::class, 'store'])->middleware('idempotent');
+    Route::get('/log-exports/{operation}/download', [LogExportController::class, 'download']);
     Route::get('/domains/{domain}/usage', [UsageController::class, 'index']);
     Route::get('/domains/{domain}/usage/export', [UsageController::class, 'export']);
 
@@ -255,6 +266,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::get('/analytics/volume/countries', [AdminAnalyticsController::class, 'view'])->defaults('view', 'volume-countries');
         Route::get('/analytics/compression', [AdminAnalyticsController::class, 'compression']);
         Route::get('/analytics/dns', [AdminAnalyticsController::class, 'view'])->defaults('view', 'dns');
+        Route::get('/analytics/response-time', [AdminAnalyticsController::class, 'responseTime']);
+        Route::get('/logs/requests', [AdminLogController::class, 'index'])->defaults('stream', 'requests');
+        Route::post('/logs/requests/exports', [LogExportController::class, 'storeForAdmin'])->middleware('idempotent');
         Route::get('/logs/errors', [AdminLogController::class, 'index'])->defaults('stream', 'errors');
         Route::get('/logs/security', [AdminLogController::class, 'index'])->defaults('stream', 'security');
         Route::get('/logs/edges', [AdminLogController::class, 'index'])->defaults('stream', 'edges');
@@ -320,6 +334,9 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::post('/edges/{edge}/disable', [EdgeController::class, 'disable'])->middleware('idempotent');
         Route::post('/edges/{edge}/drain', [EdgeController::class, 'drain'])->middleware('idempotent');
         Route::post('/edges/{edge}/undrain', [EdgeController::class, 'undrain'])->middleware('idempotent');
+        Route::get('/updates', [UpdateRequestController::class, 'index']);
+        Route::post('/updates', [UpdateRequestController::class, 'store'])->middleware('idempotent');
+        Route::post('/updates/{update}/cancel', [UpdateRequestController::class, 'cancel'])->middleware('idempotent');
         Route::get('/fleet/releases', [FleetRolloutController::class, 'releases']);
         Route::post('/fleet/releases', [FleetRolloutController::class, 'storeRelease'])->middleware('idempotent');
         Route::get('/fleet/rollouts', [FleetRolloutController::class, 'index']);

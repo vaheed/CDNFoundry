@@ -4,7 +4,9 @@ namespace Tests;
 
 use App\Models\SystemSetting;
 use App\Support\PlatformSettings;
+use Filament\Navigation\NavigationManager;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -12,6 +14,14 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         config(['edge.proxy_secret' => 'test-edge-proxy-secret-0123456789abcdef']);
+    }
+
+    /** A real request builds its own sidebar; the shared test container would carry the first panel's into the next request. */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null): TestResponse
+    {
+        app()->forgetInstance(NavigationManager::class);
+
+        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
     }
 
     /** Active origin monitoring is off for a new installation; tests that exercise checks turn it on the way an administrator would. */

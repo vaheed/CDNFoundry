@@ -49,11 +49,7 @@ class OperationResource extends Resource
 
     protected static ?string $model = Operation::class;
 
-    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-arrows-clockwise';
-
-    protected static string|\UnitEnum|null $navigationGroup = 'Operate';
-
-    protected static ?int $navigationSort = 10;
+    protected static string|\BackedEnum|null $navigationIcon = 'phosphor-clock';
 
     /** Mark failed operations as reviewed so they stop raising health alarms; the history stays. */
     public static function acknowledge(iterable $operations): int

@@ -46,7 +46,9 @@ Then set these values on the control node.
 
 ### With the Fleet `usage` role
 
-Add one node with the role `usage`. Fleet installs PostgreSQL on it and wires the control nodes to it; you set no `USAGE_DB_*` value.
+Add one node with the role `usage`, from the command line below or with the add-host form in Fleet web. Fleet installs
+PostgreSQL on it and wires the control nodes to it; you set no `USAGE_DB_*` value. Adding the node moves no existing
+history; see [Move existing history](#move-existing-history).
 
 ```text
 python3 scripts/cdnfoundry_fleet add-node --node usage-1 --role usage --region eu --location fra --hostname usage-1.example.net --public-ipv4 203.0.113.30 --bind-ipv4 203.0.113.30

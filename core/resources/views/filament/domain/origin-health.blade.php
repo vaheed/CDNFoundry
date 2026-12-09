@@ -1,7 +1,11 @@
 @php
     $labels = ['none' => 'No observation', 'unknown' => 'Unknown', 'disabled' => 'Disabled', 'pending' => 'Pending', 'stale' => 'Stale', 'degraded' => 'Degraded', 'healthy' => 'Healthy', 'unhealthy' => 'Unhealthy'];
     $tone = fn (string $state): string => match ($state) { 'healthy' => 'success', 'unhealthy' => 'danger', 'degraded', 'stale' => 'warning', default => 'neutral' };
-    $signals = ['active' => 'Scheduled probes', 'manual' => 'User tests', 'passive' => 'Live traffic'];
+    $signals = [
+        'active' => ['Scheduled probes', 'Timed check from the edges.'],
+        'manual' => ['User tests', 'Last Test origin click, kept 24 hours.'],
+        'passive' => ['Live traffic', 'Failures seen while serving, kept 15 minutes.'],
+    ];
 @endphp
 <div class="space-y-4" data-testid="origin-health-details">
     @foreach ($health['roles'] as $role => $detail)
@@ -10,13 +14,20 @@
                 <h3 class="cdn-panel-title">{{ ucfirst($role) }} origin</h3>
                 <x-ui.status-pill :tone="$tone($detail['state'])" appearance="dot">{{ $labels[$detail['state']] ?? 'Unknown' }}</x-ui.status-pill>
             </div>
+            @if ($detail['state'] === 'disabled')
+                <p class="cdn-dl-row cdn-dl-empty" data-testid="origin-health-disabled">Health check is off for this origin. Turn it on in the record's Health check section to see results.</p>
+                @continue
+            @endif
             <dl class="cdn-dl">
-                @foreach ($signals as $kind => $label)
+                @foreach ($signals as $kind => [$label, $explanation])
                     @php($signal = $detail['signals'][$kind])
                     <div class="cdn-dl-row">
-                        <dt>{{ $label }}</dt>
+                        <dt>{{ $label }}<span class="block cdn-dl-empty">{{ $explanation }}</span></dt>
                         <dd>
                             <x-ui.status-pill :tone="$tone($signal['state'])" appearance="dot">{{ $labels[$signal['state']] ?? 'Unknown' }}</x-ui.status-pill>
+                            @if ($signal['state'] === 'stale' && in_array($signal['last_result'] ?? null, ['healthy', 'unhealthy'], true))
+                                <span class="cdn-dl-empty">Last result: {{ $labels[$signal['last_result']] }}</span>
+                            @endif
                             @if (isset($signal['at']))
                                 <time datetime="{{ $signal['at'] }}" title="{{ \Carbon\CarbonImmutable::parse($signal['at'])->utc()->format('Y-m-d H:i:s').' UTC' }}">{{ \Carbon\CarbonImmutable::parse($signal['at'])->diffForHumans() }}</time>
                             @endif
@@ -50,7 +61,7 @@
                                             No observation
                                         @endif
                                         @if (isset($region['latency_ms']))
-                                            <span class="block tabular-nums">{{ $region['latency_ms'] }} ms</span>
+                                            <span class="block tabular-nums" title="Time to the first response bytes, including connection and TLS setup">{{ $region['latency_ms'] }} ms</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -59,5 +70,7 @@
             @endif
         </section>
     @endforeach
-    <p>Probe groups sample origin reachability. Live traffic can report a different result.</p>
+    @if (collect($health['roles'])->contains(fn ($detail) => ! empty($detail['signals']['active']['regions'])))
+    <p>Probe groups sample origin reachability. The time is a full request from the edge: connection, TLS setup, and the wait for the first response bytes from the health-check path, so it is longer than a ping. Live traffic can report a different result.</p>
+    @endif
 </div>

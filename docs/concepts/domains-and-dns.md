@@ -8,7 +8,7 @@ description: The domain lifecycle, how delegation works, the three record modes,
 ```mermaid
 stateDiagram-v2
     [*] --> PendingVerification: create
-    PendingVerification --> Active: verify then activate
+    PendingVerification --> Active: delegation verified
     Active --> Disabled: disable
     Disabled --> Active: re-enable before retirement
     Disabled --> Deprovisioning: delay expires

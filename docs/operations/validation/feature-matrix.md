@@ -44,6 +44,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `cdnf:challenge-keys:maintain` | `MaintainChallengeKeys.php` | **none** |
 | `cdnf:usage:migrate` | `MigrateUsageDatabase.php` | `remote_control_database.py`, `usage_backup_restore.py`, `usage_database_role.py` and 1 more |
 | `cdnf:notifications:origin-errors` | `NotifyOriginErrors.php` | **none** |
+| `cdnf:notifications:traffic-jumps` | `NotifyTrafficJumps.php` | `TrafficJumpAlertTest.php` |
 | `cdnf:notifications:security-mitigations` | `NotifySecurityMitigations.php` | `SecurityAlertTest.php`, `security_alert.py` |
 | `cdnf:control:observe` | `ObserveControlReplication.php` | **none** |
 | `cdnf:edge:promote-placements` | `PromoteEdgePlacements.php` | `PlacementResilienceTest.php` |
@@ -117,6 +118,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | --- | --- |
 | `accounting_counter_cost.py` | Measure accounting counter candidates before enabling a durable serving path. |
 | `analytics_availability.py` | Measure the real Laravel HTTP deadline, shared failure memory and recovery on an isolated network. |
+| `analytics_diagnosis.py` | The cache and origin diagnosis tables match seeded events on a disposable ClickHouse and never include a domain outside the scope. |
 | `analytics_investigation_views.py` | Every analytics focus view of the admin Telemetry page must answer on a real ClickHouse, with and without a status family. |
 | `anonymous_edge_pages.py` | Real-cell audit of the responses the edge writes itself: they are anonymous, correct and never cached. |
 | `application_protection.py` | Real OpenResty qualification of the API profile and client-side reporting. |
@@ -124,6 +126,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `backup_repository_init.py` | The control backup must create its restic repository on first use and must never touch an existing one it cannot open. |
 | `backup_restore.py` | Real operations, encrypted backup, and isolated restore qualification. |
 | `backup_retention.py` | Qualify Restic retention and integrity checks on a disposable S3-compatible store. |
+| `cache_admission.py` | Real-cell qualification of the cache admission limits: what spends the budget, which limit applies and what bypasses count toward. |
 | `caddy_ingress.py` | Qualify the released Caddy binary with production configs and real TLS/proxy I/O. |
 | `cell_generation_reload.py` | A cell decodes its runtime state only when the agent's stamp changes, and its workers follow the CPU limit. |
 | `cell_inventory.py` | Real-runtime qualification for the bounded eight-slot edge inventory. |
@@ -277,7 +280,7 @@ command or route prefix; that shows a test exists, not that it passes. Passing i
 | `analytics-security.spec.ts` | 4 |
 | `application-protection.spec.ts` | 5 |
 | `cache-rules.spec.ts` | 2 |
-| `crawl.spec.ts` | 0 |
+| `zz-crawl.spec.ts` | 0 |
 | `credential-check.spec.ts` | 2 |
 | `detections.spec.ts` | 2 |
 | `docs-domain-features.spec.ts` | 1 |

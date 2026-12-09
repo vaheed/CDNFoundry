@@ -114,7 +114,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $status = $exception->getStatusCode();
             $codes = [
-                401 => 'unauthenticated', 403 => 'forbidden', 404 => 'not_found', 405 => 'method_not_allowed', 409 => 'conflict',
+                401 => 'unauthenticated', 403 => 'forbidden', 404 => 'not_found', 405 => 'method_not_allowed', 409 => 'conflict', 410 => 'gone',
                 413 => 'payload_too_large', 422 => 'unprocessable', 429 => 'too_many_requests',
             ];
             // Framework messages for missing models name internal classes; clients get a fixed sentence.

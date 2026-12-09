@@ -14,6 +14,7 @@ use App\Models\Edge;
 use App\Support\FilamentHelp;
 use App\Support\GeoVocabulary;
 use App\Support\RuntimeVersions;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -35,8 +36,6 @@ class EdgeResource extends Resource
     protected static ?string $recordTitleAttribute = 'name';
 
     protected static string|\BackedEnum|null $navigationIcon = 'phosphor-globe-hemisphere-west';
-
-    protected static string|\UnitEnum|null $navigationGroup = 'Infrastructure';
 
     public static function form(Schema $schema): Schema
     {
@@ -106,6 +105,19 @@ class EdgeResource extends Resource
                     TextEntry::make('capacity.gateway.errors')->label(FilamentHelp::label('Gateway errors', 'Bounded gateway error counter reported by the running process.'))->placeholder('Gateway not reporting'),
                     TextEntry::make('capacity.gateway.candidate_rejections')->label(FilamentHelp::label('Gateway rejected candidates', 'Configuration candidates rejected before activation because validation failed.'))->placeholder('Gateway not reporting'),
                     TextEntry::make('identity_certificate_expires_at')->label(FilamentHelp::label('Identity expires', 'Expiry time of the certificate used to authenticate this edge to the control plane.'))->dateTime()->placeholder('Not enrolled'),
+                    TextEntry::make('upload_scanner')->label(FilamentHelp::label('Upload scanner', 'Shown for an edge whose service pool offers upload scanning. Unavailable means its cells get no answer from the scanner, so protected uploads are refused.'))->badge()
+                        ->state(fn (Edge $record): string => $record->uploadScannerLabel())
+                        ->color(fn (string $state): string => match ($state) {
+                            'Ready' => 'success',
+                            'Unavailable' => 'danger',
+                            default => 'gray',
+                        })
+                        ->visible(fn (Edge $record): bool => $record->expectsUploadScanner()),
+                    TextEntry::make('upload_signatures')->label(FilamentHelp::label('Virus signatures', 'When the signature database in use was published. The scanner checks for a new one once a day.'))
+                        ->state(fn (Edge $record): ?CarbonImmutable => $record->uploadScannerSignaturesAt())->since()->dateTimeTooltip()->placeholder('Not reported')
+                        ->visible(fn (Edge $record): bool => $record->expectsUploadScanner()),
+                    TextEntry::make('capacity.upload_scanner.engine')->label(FilamentHelp::label('Scanner version', 'ClamAV version reported by the scanner.'))->placeholder('Not reported')
+                        ->visible(fn (Edge $record): bool => $record->expectsUploadScanner()),
                     TextEntry::make('capacity.last_rejection.reason')->label(FilamentHelp::label('Latest deployment rejection', 'Most recent reason a runtime configuration could not be activated.'))->placeholder('None reported')])]);
     }
 

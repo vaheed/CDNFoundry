@@ -225,7 +225,7 @@ class DnsRecordsRelationManager extends RelationManager
             Section::make('Health check')->compact()->collapsed()->visible(fn ($get): bool => $get('mode') === 'proxied')->schema([
                 Toggle::make('origin.health_check.enabled')->label('Enable scheduled origin health check')->default(false)->visible(fn ($get): bool => $get('mode') === 'proxied'),
                 TextInput::make('origin.health_check.path')->label('Health-check path')->placeholder('/healthz')->default('/')->maxLength(1024)->visible(fn ($get): bool => $get('mode') === 'proxied' && $get('origin.health_check.enabled')),
-                TextInput::make('origin.health_check.interval_seconds')->label('Health-check interval (seconds)')->numeric()->default(300)->minValue(60)->maxValue(86400)->visible(fn ($get): bool => $get('mode') === 'proxied' && $get('origin.health_check.enabled')),
+                TextInput::make('origin.health_check.interval_seconds')->label('Health-check interval (seconds)')->numeric()->default(600)->minValue(60)->maxValue(86400)->visible(fn ($get): bool => $get('mode') === 'proxied' && $get('origin.health_check.enabled')),
             ]),
             Section::make('Backup origin')->compact()->collapsed()->visible(fn ($get): bool => $get('mode') === 'proxied')->schema([
                 Toggle::make('origin.backup_enabled')->label('Enable backup origin')->default(false)->live()->visible(fn ($get): bool => $get('mode') === 'proxied'),
@@ -543,6 +543,9 @@ class DnsRecordsRelationManager extends RelationManager
         }
         if (! (bool) data_get($input, 'origin.health_check.enabled', false)) {
             $input['origin']['health_check'] = null;
+        } else {
+            $input['origin']['health_check']['path'] = filled($input['origin']['health_check']['path'] ?? null) ? $input['origin']['health_check']['path'] : '/';
+            $input['origin']['health_check']['interval_seconds'] = filled($input['origin']['health_check']['interval_seconds'] ?? null) ? $input['origin']['health_check']['interval_seconds'] : 600;
         }
         if (! (bool) data_get($input, 'origin.backup_enabled', false)) {
             $input['origin']['backup'] = null;

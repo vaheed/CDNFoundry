@@ -683,6 +683,25 @@ def exercise_simple_anycast(token: str, edges: list[dict]) -> None:
     print("simple_anycast_e2e=passed pops=2 pair=dual-stack coexistence=geo-unicast pop_loss=isolated route_withdrawal=operator-recorded")
 
 
+def wait_delivery_live(token: str, domain_id: int) -> None:
+    """After the deployment the delivery status reports DNS live and an edge revision applied, with no failing step.
+
+    The whole change is not required to read live here: the test edges acknowledge one revision by hand, and a managed
+    certificate stays pending without an ACME server. The step states are what this checks against the real stack.
+    """
+    deadline = time.monotonic() + 60
+    status: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        _, current = call("GET", f"/api/domains/{domain_id}/delivery-status", token=token)
+        status = current["data"]
+        if status["dns"]["state"] == "live" and status["edge"]["applied_revision"] is not None:
+            assert status["failing_step"] is None and status["desired_revision"] >= status["edge"]["applied_revision"], status
+            assert status["edge"]["edges"] >= 1, status
+            return
+        time.sleep(1)
+    raise AssertionError(f"delivery status never reported DNS live and an edge revision applied: {status}")
+
+
 def main() -> None:
     artisan(
         "App\\Models\\User::query()->create(["
@@ -810,6 +829,11 @@ def main() -> None:
         # hash placement across unrelated persistent pools.
         call("POST", f"/api/admin/domains/{domain_id}/move", {"pool_id": shared["id"]}, token)
         call("POST", f"/api/domains/{domain_id}/deploy", {}, token)
+        # No edge has acknowledged the change yet, so it is not live and the edge step is the one pending.
+        _, before_ack = call("GET", f"/api/domains/{domain_id}/delivery-status", token=token)
+        waiting = before_ack["data"]
+        assert waiting["state"] == "pending" and waiting["edge"]["state"] == "pending", waiting
+        assert waiting["applied_revision"] is None or waiting["applied_revision"] < waiting["desired_revision"], waiting
 
         # Acknowledge the artifact at the placement's current desired revision.
         # The revision can still advance while the records above reconcile, and
@@ -828,6 +852,7 @@ def main() -> None:
         baseline_revision: int | None = max(baseline_revisions.values())
         wait_isolation(token, domain_id, "active")
         wait_deployment(token, domain_id)
+        wait_delivery_live(token, domain_id)
         assert wait_answers(f"www.{ZONE}", "CNAME", {f"pool-{shared['id']}.proxy.cdnf.test."}) == [f"pool-{shared['id']}.proxy.cdnf.test."]
         apex_ipv4 = set(dig(ZONE, "A"))
         apex_ipv6 = set(dig(ZONE, "AAAA"))

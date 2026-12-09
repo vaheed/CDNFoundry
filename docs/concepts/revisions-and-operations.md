@@ -35,23 +35,10 @@ shows you which work is pending and which state is the last valid one.
 A long change creates an operation and returns its UUID. Poll
 `GET /api/operations/{operation}` until the status is `succeeded` or `failed`.
 While it runs, the status is `pending` or `running`. In the admin panel, open
-**Operate → Operations**.
+**Operations**.
 
-- Administrators can list all operations, read failures, and retry supported types,
-  such as `usage.rebuild` (`POST /api/admin/operations/{operation}/retry`).
-- A failed operation counts as an active health problem until it is resolved. It
-  resolves by itself when a later operation of the same type succeeds for the same
-  domain (or, for a global operation, at all). A failure of a deleted domain does
-  not count, and its retry is refused with `409`. Deleting a domain closes its
-  unfinished operations as failed. An administrator can also
-  **acknowledge** it (`POST /api/admin/operations/{operation}/acknowledge`, or the
-  Acknowledge action on the Operations page). Acknowledging keeps the record and its
-  error, records who did it in the audit log, and stops the failure from raising
-  Degraded in the admin dashboard, Grafana, and alerts. Retrying clears the
-  acknowledgement, so a new failure alarms again.
-- The Operations list holds every failure, including resolved ones. Turn on the
-  **Unresolved failures** filter to see only the ones that count, or use
-  **Acknowledge all failures** to clear them together.
+- Administrators can list all operations, read failures, and retry supported types
+  (`POST /api/admin/operations/{operation}/retry`).
 - Every request that changes state or queues work writes an audit entry with the
   actor and the operation ID.
 - A domain user can read an operation only through its domain. Every user assigned
@@ -61,6 +48,45 @@ While it runs, the status is `pending` or `running`. In the admin panel, open
   administrators only.
 - The database allows only one unfinished `dns.zone_reconcile` and one unfinished
   `edge.domain_reconcile` per domain.
+
+### Unresolved, acknowledged, retried, resolved {#failed-operations}
+
+The Operations list holds every failed operation. Only an **unresolved failure**
+counts against platform health. Turn on the **Unresolved failures** filter to see
+those.
+
+| State | How it happens | What it does |
+| --- | --- | --- |
+| Unresolved | The operation failed and none of the rows below apply | Shows Degraded in the admin dashboard and counts toward Grafana and alerts |
+| Resolved | A later operation of the same type succeeds for the same domain, or at all for a global operation | Stops counting. The failed row stays in the list. |
+| Acknowledged | An administrator chooses **Acknowledge** on a row, **Acknowledge failures** for selected rows, or **Acknowledge all failures** (up to 1,000), or calls `POST /api/admin/operations/{operation}/acknowledge` | Stops counting. The record and error stay, and the audit log records who did it. Nothing is fixed. |
+| Retried | An administrator chooses **Retry** | The operation runs again and any acknowledgement is cleared, so a new failure counts again |
+
+- Retry is offered for supported types only. The panel offers fewer types than
+  the API: for example, `usage.rebuild` can be retried through the API. An
+  unsupported type returns `422`, and an operation that has not failed returns `409`.
+- Deleting a domain closes its unfinished operations as failed. Failures of a
+  deleted domain do not count, and their retry is refused with `409`.
+- A failed origin test (`edge.origin_test`) describes the customer's origin. It
+  does not change platform health.
+- The `CDNFoundryFailedOperations` alert counts unresolved failures from the last
+  60 minutes by default (`failed_operations_window_minutes`). It can clear while
+  the failure is still unresolved in the panel.
+
+### Cleanup {#operation-cleanup}
+
+A daily job (`cdnf:operations:prune`, 03:30) keeps the list bounded. These are
+scheduled, batched cleanups, so a row can outlive its age by a day or more when
+there is a backlog.
+
+- An operation still pending or running 3 days after it was created is closed as
+  failed with the result code `operation_stale`.
+- A failed operation is deleted 14 days after it finished, acknowledged or not.
+- Other finished operations are deleted after `operation_retention_days`
+  (90 by default).
+
+Export or copy anything you need for an incident record before then. The audit log
+has its own, longer retention.
 
 ### Retries and DNS outages
 

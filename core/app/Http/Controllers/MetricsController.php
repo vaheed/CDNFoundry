@@ -17,6 +17,7 @@ use App\Models\Operation;
 use App\Models\SecurityEvent;
 use App\Models\TlsCertificate;
 use App\Models\TlsOrder;
+use App\Models\UpdateRequest;
 use App\Models\UsageCounterProducer;
 use App\Models\UsageRollup;
 use App\Support\ClientNetwork;
@@ -207,6 +208,7 @@ class MetricsController extends Controller
                 $lines[] = sprintf('cdnfoundry_edge_identity_expires_seconds{edge="%s"} %d', $edge->id, $expires->timestamp - now()->timestamp);
             }
         });
+        array_push($lines, ...$this->uploadScannerLines());
         $lines[] = '# HELP cdnfoundry_emergency_modes_active Emergency modes switched on and not yet expired.';
         $lines[] = '# TYPE cdnfoundry_emergency_modes_active gauge';
         $lines[] = 'cdnfoundry_emergency_modes_active '.EmergencyMode::query()->where('active', true)->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count();
@@ -216,10 +218,45 @@ class MetricsController extends Controller
         $lines[] = '# HELP cdnfoundry_waf_scoring_failures_recent Requests the managed WAF could not score in the last 15 minutes, so inline inspection with unadjusted rules decided them.';
         $lines[] = '# TYPE cdnfoundry_waf_scoring_failures_recent gauge';
         $lines[] = 'cdnfoundry_waf_scoring_failures_recent '.$this->recentScoringFailures();
+        $lines[] = '# HELP cdnfoundry_update_requests_failed Update requests whose deployment Fleet reported as failed.';
+        $lines[] = '# TYPE cdnfoundry_update_requests_failed gauge';
+        $lines[] = 'cdnfoundry_update_requests_failed '.UpdateRequest::query()->where('status', 'failed')->count();
+        $lines[] = '# HELP cdnfoundry_update_requests_stalled Update requests that have been deploying for more than four hours without a result.';
+        $lines[] = '# TYPE cdnfoundry_update_requests_stalled gauge';
+        $lines[] = 'cdnfoundry_update_requests_stalled '.UpdateRequest::query()->where('status', 'deploying')->where('updated_at', '<', now()->subHours(4))->count();
         $lines[] = 'cdnfoundry_fleet_rollouts_paused '.FleetRollout::query()->where('status', 'paused')->count();
         $lines[] = 'cdnfoundry_tls_certificates_expiring '.TlsCertificate::query()->where('status', 'active')->where('expires_at', '<=', now()->addDays((int) config('services.acme.expiry_alert_days')))->count();
 
         return response(implode("\n", $lines)."\n", 200, ['Content-Type' => 'text/plain; version=0.0.4; charset=utf-8', 'Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Scanner health for the edges whose pools promise upload scanning. An edge that is not reporting at all is left to
+     * the heartbeat alert, so one outage does not raise two.
+     *
+     * @return list<string>
+     */
+    private function uploadScannerLines(): array
+    {
+        $lines = [
+            '# HELP cdnfoundry_upload_scanner_ready Whether the upload scanner of an edge that offers upload scanning answers its cells.',
+            '# TYPE cdnfoundry_upload_scanner_ready gauge',
+            '# HELP cdnfoundry_upload_scanner_signature_age_seconds Age of the virus signature database that edge scanner is using.',
+            '# TYPE cdnfoundry_upload_scanner_signature_age_seconds gauge',
+        ];
+        $fresh = now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'));
+        Edge::query()->where('enabled', true)->where('last_heartbeat_at', '>=', $fresh)
+            ->whereHas('cells.pool', fn ($pool) => $pool->where('upload_scan_capable', true))
+            ->orderBy('id')->limit(1000)->get()->each(function (Edge $edge) use (&$lines): void {
+                $labels = sprintf('{edge="%s",pop="%s"}', $edge->id, $this->label($edge->name));
+                $lines[] = 'cdnfoundry_upload_scanner_ready'.$labels.' '.($edge->uploadScannerLabel() === 'Ready' ? 1 : 0);
+                $built = $edge->uploadScannerSignaturesAt();
+                if ($built !== null) {
+                    $lines[] = 'cdnfoundry_upload_scanner_signature_age_seconds'.$labels.' '.max(0, now()->timestamp - $built->timestamp);
+                }
+            });
+
+        return $lines;
     }
 
     /**

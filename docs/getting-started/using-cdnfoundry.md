@@ -192,7 +192,7 @@ certificate stays in use until the new one is active.
 - Check the last backup result, and test a restore from time to time.
 
 Use [Monitoring](../operations/monitoring.md),
-[Grafana command centers](../operations/grafana.md), and
+[Grafana dashboards](../operations/grafana.md), and
 [Incident runbooks](../operations/runbooks.md).
 
 ## API automation tips

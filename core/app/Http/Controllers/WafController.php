@@ -35,7 +35,7 @@ class WafController extends Controller
         $profile = $data['profile'] ?? $domain->waf_profile;
         $tuningGiven = array_key_exists('tuning', $data);
         $tuning = $tuningGiven ? ManagedWafTuning::validate($data['tuning'] ?? []) : null;
-        if ($profile !== 'off' && ! $this->wafCapablePoolAvailable($domain)) {
+        if ($profile !== 'off' && ! EdgePool::canHost($domain, 'waf_capable')) {
             return response()->json([
                 'message' => 'No enabled WAF-capable pool can host this domain. An administrator must enable a WAF-capable shared pool first.',
                 'code' => 'waf_capable_pool_unavailable', 'details' => (object) [],
@@ -104,16 +104,6 @@ class WafController extends Controller
         });
 
         return $this->queue($request, $domain);
-    }
-
-    private function wafCapablePoolAvailable(Domain $domain): bool
-    {
-        $placement = $domain->edgePlacement ?? null;
-        $currentPoolId = $placement?->target_pool_id ?? $placement?->active_pool_id;
-
-        return EdgePool::query()->where('enabled', true)->where('withdrawn', false)->where('waf_capable', true)
-            ->where(fn ($query) => $query->where('kind', 'shared')->when($currentPoolId !== null, fn ($q) => $q->orWhere('id', $currentPoolId)))
-            ->exists();
     }
 
     private function queue(Request $request, Domain $domain): JsonResponse

@@ -238,7 +238,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Every error and critical line, from every service. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Every error and critical line, from every service. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -275,7 +275,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"error|critical\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"error|critical\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -289,7 +289,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Application, gateway and web logs of the control plane. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Application, gateway and web logs of the control plane. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -326,7 +326,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|web|caddy|migrate|telemetry-gateway\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|web|caddy|migrate|telemetry-gateway\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -340,7 +340,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Queue workers, the scheduler, notifications and log push. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Queue workers, the scheduler, notifications and log push. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -377,7 +377,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"horizon|scheduler|notifier|log-pusher\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"horizon|scheduler|notifier|log-pusher\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -391,7 +391,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "The agent's tasks, enrollment, heartbeats and artifact delivery. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "The agent's tasks, enrollment, heartbeats and artifact delivery. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -428,7 +428,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -442,7 +442,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "The PoP gateway, its control listener and every cell. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "The PoP gateway, its control listener and every cell. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -479,7 +479,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-gateway|edge-control|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-gateway|edge-control|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -493,7 +493,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Origin connection, timeout, destination and TLS verification lines. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Origin connection, timeout, destination and TLS verification lines. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -530,7 +530,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|edge-gateway|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)origin|upstream|tls|handshake|destination\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|edge-gateway|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)origin|upstream|tls|handshake|destination\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -544,7 +544,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "PowerDNS, DNSdist and zone reconciliation. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "PowerDNS, DNSdist and zone reconciliation. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -581,7 +581,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"pdns-auth|pdns-primary|pdns-migrate|dnsdist|core|horizon\", level=~\"$level\"} |~ \"(?i)zone|dns|pdns|serial|catalog\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"pdns-auth|pdns-primary|pdns-migrate|dnsdist|core|horizon\", level=~\"$level\"} |~ \"(?i)zone|dns|pdns|serial|catalog\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -595,7 +595,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "ACME orders, DNS-01 validation and renewal. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "ACME orders, DNS-01 validation and renewal. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -632,7 +632,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler\", level=~\"$level\"} |~ \"(?i)certificate|acme|dns-01|renewal|order\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler\", level=~\"$level\"} |~ \"(?i)certificate|acme|dns-01|renewal|order\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -646,7 +646,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "ModSecurity and managed ruleset lines from the cells. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "ModSecurity and managed ruleset lines from the cells. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -683,7 +683,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway\", level=~\"$level\"} |~ \"(?i)waf|modsecurity|crs|ruleset\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway\", level=~\"$level\"} |~ \"(?i)waf|modsecurity|crs|ruleset\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -697,7 +697,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Browser challenge refusals and verification failures. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Browser challenge refusals and verification failures. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -734,7 +734,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway|edge-agent\", level=~\"$level\"} |~ \"(?i)challenge\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"cell-0[1-8]|edge-gateway|edge-agent\", level=~\"$level\"} |~ \"(?i)challenge\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -748,7 +748,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Rate reports, reputation bands and their aggregation. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Rate reports, reputation bands and their aggregation. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -785,7 +785,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)rate.?limit|reputation|containment|report\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon|cell-0[1-8]\", level=~\"$level\"} |~ \"(?i)rate.?limit|reputation|containment|report\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -799,7 +799,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Snapshots, artifacts, revisions and acknowledgements. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Snapshots, artifacts, revisions and acknowledgements. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -836,7 +836,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon\", level=~\"$level\"} |~ \"(?i)revision|snapshot|artifact|mismatch|activation\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"edge-agent|core|horizon\", level=~\"$level\"} |~ \"(?i)revision|snapshot|artifact|mismatch|activation\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -850,7 +850,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Vector, the log collector, Loki and ClickHouse delivery, buffers and drops. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Vector, the log collector, Loki and ClickHouse delivery, buffers and drops. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -887,7 +887,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"vector|log-collector|loki|clickhouse|clickhouse-migrate\", level=~\"$level\"} |~ \"(?i)buffer|dropped|sink|insert|delivery|discard\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"vector|log-collector|loki|clickhouse|clickhouse-migrate\", level=~\"$level\"} |~ \"(?i)buffer|dropped|sink|insert|delivery|discard\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -901,7 +901,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "PostgreSQL, the cache, queues and connection errors. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "PostgreSQL, the cache, queues and connection errors. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -938,7 +938,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"control-db|pdns-db|cache|redis|horizon|core\", level=~\"$level\"} |~ \"(?i)database|postgres|queue|deadlock|connection|redis|migration\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"control-db|pdns-db|cache|redis|horizon|core\", level=~\"$level\"} |~ \"(?i)database|postgres|queue|deadlock|connection|redis|migration\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -952,7 +952,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Backups, restores and rollbacks the control plane records. Fleet runs on the operator host and does not log to Loki. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Backups, restores and rollbacks the control plane records. Fleet runs on the operator host and does not log to Loki. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -989,7 +989,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler|migrate\", level=~\"$level\"} |~ \"(?i)backup|restore|rollback|recovery\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\"core|horizon|scheduler|migrate\", level=~\"$level\"} |~ \"(?i)backup|restore|rollback|recovery\" |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -1003,7 +1003,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Every service's lines for one request, operation or task. Fill an identifier above. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Follows the edge, domain filters; does not follow region, pop, pool, hostname.",
+      "description": "Every service's lines for one request, operation or task. Fill an identifier above. Narrow it with the filters above; identifiers are read from the structured line, not from labels. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -1040,7 +1040,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$domain.*\" | edge_id=~\".*$edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
+          "expr": "{environment=~\"$environment\", host=~\"$host\", service=~\".+\", level=~\"$level\"} |~ \"(?i)$free_text\" | json | domain_id=~\".*$log_domain.*\" | edge_id=~\".*$log_edge.*\" | cell=~\".*$cell.*\" | request_id=~\".*$request_id.*\" | operation_id=~\".*$operation_id.*\" | task_id=~\".*$task_id.*\" | revision_id=~\".*$revision.*\" | event=~\".*$event_type.*\"",
           "maxLines": 200,
           "queryType": "range",
           "refId": "A"
@@ -1224,7 +1224,7 @@
       "type": "timeseries"
     }
   ],
-  "refresh": "30s",
+  "refresh": "",
   "schemaVersion": 42,
   "tags": [
     "cdnfoundry",
@@ -1560,38 +1560,6 @@
           "type": "loki",
           "uid": "loki"
         },
-        "definition": "label_values(environment)",
-        "hide": 0,
-        "includeAll": true,
-        "label": "Environment",
-        "multi": true,
-        "name": "environment",
-        "options": [],
-        "query": {
-          "label": "environment",
-          "refId": "environment",
-          "stream": "",
-          "type": 1
-        },
-        "refresh": 2,
-        "sort": 1,
-        "type": "query"
-      },
-      {
-        "allValue": ".+",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        },
-        "datasource": {
-          "type": "loki",
-          "uid": "loki"
-        },
         "definition": "label_values(host)",
         "hide": 0,
         "includeAll": true,
@@ -1616,7 +1584,7 @@
         },
         "hide": 0,
         "label": "Domain ID",
-        "name": "domain",
+        "name": "log_domain",
         "options": [
           {
             "selected": true,
@@ -1635,7 +1603,7 @@
         },
         "hide": 0,
         "label": "Edge ID",
-        "name": "edge",
+        "name": "log_edge",
         "options": [
           {
             "selected": true,

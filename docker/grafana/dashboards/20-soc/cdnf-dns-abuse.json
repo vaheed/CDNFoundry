@@ -153,10 +153,10 @@
   "panels": [
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
       },
-      "description": "Share of answers that are NXDOMAIN. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
+      "description": "Share of answers that are NXDOMAIN over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -169,13 +169,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No queries"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No queries",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -221,13 +221,13 @@
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
           },
-          "expr": "100 * sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\",rcode=\"NXDOMAIN\"}) / sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\"})",
-          "instant": true,
-          "legendFormat": "nxdomain",
-          "range": false,
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT 100 * sumIf(queries, rcode = 'NXDOMAIN') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)",
           "refId": "A"
         }
       ],
@@ -303,7 +303,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\",outcome=\"response_limit\"})",
+          "expr": "sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\",outcome=\"response_limit\"}) or (0 * max(up{job=~\"vector.*\"}))",
           "instant": true,
           "legendFormat": "limited",
           "range": false,
@@ -330,10 +330,10 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
       },
-      "description": "Share of answers that are REFUSED. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
+      "description": "Share of answers that are REFUSED over the selected range, up to the last 48 hours. Follows the region, pop filters; does not follow edge, pool, domain, hostname.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -346,13 +346,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No queries"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No queries",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -398,13 +398,13 @@
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
           },
-          "expr": "100 * sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\",rcode=\"REFUSED\"}) / sum(cdnf:dns_queries:rate5m{region=~\"$region\",pop=~\"$pop\"})",
-          "instant": true,
-          "legendFormat": "refused",
-          "range": false,
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT 100 * sumIf(queries, rcode = 'REFUSED') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)",
           "refId": "A"
         }
       ],
@@ -532,13 +532,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No traffic"
+                  "text": "No hits"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No traffic",
+          "noValue": "No hits",
           "thresholds": {
             "mode": "absolute",
             "steps": [

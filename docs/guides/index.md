@@ -7,6 +7,8 @@ description: "Find the guide for each CDNFoundry task: users, domains, DNS, prox
 
 These guides show how to do each task in the panel and, where it exists, through the API. They describe the product as it works today. Start with [Domains](domains.md) if you are new.
 
+Looking for a screen rather than a task? The [handbooks](../handbook/index.md) walk through every page of the [domain panel](../handbook/domain-user/index.md) and the [admin panel](../handbook/admin/index.md), with screenshots, and [Using Grafana](../handbook/grafana.md) covers the dashboards.
+
 | Area | Guide |
 | --- | --- |
 | Accounts, roles, assignments, tokens | [Users and access](users-and-access.md) |
@@ -24,3 +26,4 @@ These guides show how to do each task in the panel and, where it exists, through
 | Logs, analytics, privacy, usage exports | [Analytics and usage](analytics.md) |
 | Delivery and security notifications | [Notifications](notifications.md) |
 | Redacted HTTP and DNS event delivery | [Log push](log-push.md) |
+| The optional panel assistant | [Assistant](assistant.md) |

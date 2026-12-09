@@ -483,3 +483,71 @@ def test_a_failed_live_activation_restores_the_files_and_repeats_the_same_servic
     assert not out.ok and out.failed == "control-1:activate_live" and out.rolled_back == ["control-1"]
     rollback = [c for n, c in t.calls if n == "control-1" and "/opt/cdnfoundry.previous" in c and ".next" not in c][-1]
     assert "cp -a /opt/cdnfoundry.previous/. /opt/cdnfoundry/" in rollback and "kill -s USR1 caddy" in rollback and "start.sh" not in rollback
+
+
+class Offline(FakeTransport):
+    """A host that cannot reach any registry and holds only what an imported archive gave it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.loaded: set[str] = set()
+
+    def run(self, target, command, *, stdin=None, check=False, timeout=None):
+        if command == "docker load":
+            self.loaded.add(target.name)
+            self.calls.append((target.name, command))
+            return R()
+        if command.startswith("docker pull"):
+            return R(1, "", "no route to host")
+        if "docker image inspect" in command and target.name not in self.loaded:
+            return R(1, "", "No such image")
+        return super().run(target, command, stdin=stdin, check=check, timeout=timeout)
+
+
+def test_an_imported_archive_serves_a_host_without_registry_access(tmp_path: Path) -> None:
+    archive = tmp_path / "images.tar"
+    archive.write_bytes(b"archive")
+    new = manifest("2.0.1", D2)
+    plan = a.plan_upgrade(NODES, manifest("2.0.0", D1), new, imports=True)
+    t = Offline()
+    assert engine(tmp_path, t, archives=[archive]).apply(plan, new).ok and t.loaded
+
+    # Without the archive the same host cannot be updated, and nothing on it changes.
+    plan = a.plan_upgrade(NODES, manifest("2.0.0", D1), new)
+    t = Offline()
+    out = engine(tmp_path / "plain", t).apply(plan, new)
+    assert not out.ok and "could not pull" in out.detail and not any(c.startswith("upload") for _, c in t.calls)
+
+
+def test_an_imported_archive_with_the_wrong_content_is_refused(tmp_path: Path) -> None:
+    archive = tmp_path / "images.tar"
+    archive.write_bytes(b"archive")
+    new = manifest("2.0.1", D2)
+    t = Offline()
+    t.pulled_digest = {"pop-1": D1, "pop-2": D1}
+    out = engine(tmp_path, t, archives=[archive]).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new, imports=True), new)
+    assert not out.ok and not any(c.startswith("upload") for _, c in t.calls)
+
+
+def test_apply_holds_after_the_canary_and_continues_from_there(tmp_path: Path) -> None:
+    new = manifest("2.0.1", D2)
+    plan = a.plan_upgrade(NODES, manifest("2.0.0", D1), new, canary="pop-2")
+    t = FakeTransport()
+    held = engine(tmp_path, t).apply(plan, new, hold_after="pop-2")
+    assert held.held and not held.ok and "pop-2:gate" in held.done and "pop-1:activate" not in held.done
+    t.calls.clear()
+    assert engine(tmp_path, t).apply(plan, new).ok
+    assert [n for n, c in t.calls if c.startswith("upload")] == ["pop-1"]
+
+
+def test_an_edge_that_is_offline_before_the_rollout_stops_it_before_any_restart(tmp_path: Path) -> None:
+    class Offline(FakeTransport):
+        def run(self, target: Target, command: str, **kw) -> R:
+            if target.name == "pop-2":
+                raise SshError("no route to host")
+            return super().run(target, command, **kw)
+
+    new = manifest("2.0.1", D2)
+    out = engine(tmp_path, Offline()).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert not out.ok and out.failed is not None and out.failed.startswith("pop-2:")
+    assert out.rolled_back == []

@@ -1,0 +1,107 @@
+# Builds the managed WAF image of an existing release with newer rule set or rule engine commits, for `cdnfoundry-fleet upgrade
+# --component managed_waf`. It publishes only when the real-cell WAF tests, the detection comparison and the image scan pass.
+name: Component images
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag the running fleet is on (for example v2.4.1)
+        required: true
+      crs_commit:
+        description: OWASP CRS commit (40 hex characters), from cdnfoundry-fleet updates check
+        required: true
+      modsecurity_commit:
+        description: ModSecurity commit (40 hex characters), from cdnfoundry-fleet updates check
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  managed-waf:
+    name: Build, qualify and publish the managed WAF image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE: ${{ inputs.release }}
+      CRS_COMMIT: ${{ inputs.crs_commit }}
+      MODSECURITY_COMMIT: ${{ inputs.modsecurity_commit }}
+      IMAGE: ghcr.io/vaheed/cdnfoundry-edge-runtime
+    steps:
+      - name: Accept only a release tag and full commit ids
+        run: |
+          set -euo pipefail
+          [[ "${RELEASE}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "${CRS_COMMIT}" =~ ^[0-9a-f]{40}$ ]]
+          [[ "${MODSECURITY_COMMIT}" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.release }}
+      - name: Build the running release and the candidate
+        run: |
+          set -euo pipefail
+          labels=(--build-arg "SOURCE_REVISION=$(git rev-parse HEAD)" --build-arg "RELEASE_VERSION=${RELEASE}" --build-arg "BUILD_DATE=$(git show -s --format=%cI HEAD)")
+          docker build -f docker/openresty/Dockerfile "${labels[@]}" -t cdnfoundry/edge-runtime:pinned .
+          docker build -f docker/openresty/Dockerfile "${labels[@]}" \
+            --build-arg "OWASP_CRS_COMMIT=${CRS_COMMIT}" --build-arg "MODSECURITY_COMMIT=${MODSECURITY_COMMIT}" \
+            -t cdnfoundry/edge-runtime:candidate .
+      - name: Run the real-cell WAF tests against the candidate
+        env:
+          CDNF_WAF_IMAGE: cdnfoundry/edge-runtime:candidate
+          CDNF_WAF_CANDIDATE: 'true'
+          CDNF_EDGE_NETWORK: cdnf-component
+        run: |
+          set -euo pipefail
+          docker network create cdnf-component
+          python3 tests/e2e/managed_waf.py
+          python3 tests/e2e/waf_body_inspection.py
+      - name: Refuse a fall in detection or a rise in blocked clean requests
+        run: |
+          set -euo pipefail
+          for image in pinned candidate; do
+            python3 tests/e2e/waf_baseline.py run --image "cdnfoundry/edge-runtime:${image}" --only balanced-pl1 strict-pl2 --output "/tmp/waf-${image}.json"
+          done
+          python3 tests/e2e/waf_baseline.py compare /tmp/waf-pinned.json /tmp/waf-candidate.json
+      - name: Scan the candidate
+        run: |
+          set -euo pipefail
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro -v "${PWD}:/work:ro" \
+            aquasec/trivy:0.66.0@sha256:086971aaf400beebd94e8300fd8ea623774419597169156cec56eec5b00dfb1e \
+            image --image-src docker --config /work/supply-chain/trivy.yaml --ignorefile /work/supply-chain/trivy-classifications.yaml \
+            --exit-code 1 --exit-on-eol 1 --severity HIGH,CRITICAL cdnfoundry/edge-runtime:candidate
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish with an SBOM and signatures
+        run: |
+          set -euo pipefail
+          # Its own tag: a component build never moves a release tag or a channel.
+          tag="${IMAGE}:${RELEASE}-waf-${CRS_COMMIT:0:12}-${MODSECURITY_COMMIT:0:12}"
+          docker tag cdnfoundry/edge-runtime:candidate "${tag}"
+          docker push "${tag}"
+          digest="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "${tag}" | grep -m1 -F "${IMAGE}@")"
+          mkdir -p evidence
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "${PWD}/evidence:/out" \
+            anchore/syft:v1.33.0@sha256:f94e5d9fce1f2278491a8e3a63bd5f6ddb81fdfdbb8bf7a1637565c1d5344357 "${digest}" -o spdx-json=/out/edge-runtime.spdx.json
+          cosign() {
+            docker run --rm -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e ACTIONS_ID_TOKEN_REQUEST_URL -e DOCKER_CONFIG=/docker-config \
+              -v "${HOME}/.docker/config.json:/docker-config/config.json:ro" -v "${PWD}/evidence:/evidence:ro" \
+              gcr.io/projectsigstore/cosign:v3.0.2@sha256:b29487e48205d875c324c79583e2806d9d269c0fa299e0861bbec023d8430c8b "$@"
+          }
+          cosign sign --yes "${digest}"
+          cosign attest --yes --type spdxjson --predicate /evidence/edge-runtime.spdx.json "${digest}"
+          cp /tmp/waf-pinned.json /tmp/waf-candidate.json evidence/
+          echo "Image for Fleet: ${digest}" >> "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: component-evidence-${{ inputs.release }}
+          path: evidence/
+          retention-days: 90

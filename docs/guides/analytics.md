@@ -45,19 +45,122 @@ Vector sends events straight to ClickHouse. The control plane only queries
 bounded results. It does not receive raw traffic and does not store it in
 PostgreSQL.
 
+## When analytics are unavailable
+
+Both panels keep working without ClickHouse. Every page still opens, and each
+card or table that needs ClickHouse says its data is unavailable. Analytics and
+log API calls answer `503` with the code `analytics_unavailable`; try again
+later. DNS and HTTP serving, and the settings you manage, do not depend on it.
+
 ## Domain analytics
 
 Open **Analytics and logs** in the domain panel, or call the endpoints under `/api/domains/{domain}/analytics/`. They return:
 
 - summary and time series;
 - status codes and cache outcomes;
+- [response time](#response-time) percentiles;
+- [cache and origin diagnosis](#cache-and-origin);
 - countries, hostnames, and top URL paths;
 - origin health and edge distribution;
 - compression: encoding, delivered and identity bytes, savings ratio, profile, and fallback;
 - DNS query aggregates;
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
-**Expected result:** the page starts empty. Choose **Select domain** (it reads **Switch domain** afterwards), search, and pick a domain. Queries start only after you pick one, and the search lists only domains you may see.
+### Click to filter
+
+Choosing a row filters the whole page by it. In **Status codes**, **Countries**, **Hostnames** and **Paths** each value is a button; choosing it adds a chip above the summary, and every chip has a button that removes it. **Clear all** removes them together. The filters are kept in the address, so a filtered view can be bookmarked or shared with someone who can see the same domains. A value in the address that is not valid (a status outside 100 to 599, a country that is not two letters, a hostname or path with unexpected characters) is ignored.
+
+Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 92 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
+
+Not every number can be narrowed by every filter, and the page says so rather than showing unfiltered numbers as filtered:
+
+| Component | Status | Country | Hostname | Path |
+| --- | --- | --- | --- | --- |
+| Summary, charts, domains | yes | yes | yes | no |
+| Status codes, Countries, Hostnames | yes | yes | yes | no |
+| Paths (last 24 hours of the range) | yes | yes | yes | yes |
+| DNS queries, DNS breakdown | no | no | no | no |
+| Cache and origin, response time, security, recent events, finalized usage | no | no | no | no |
+
+A component that cannot apply an active filter shows a line naming it, such as **Not narrowed by the path filter**, and the DNS total in the summary reads **Not filtered**. Filters narrow only the domains you were already allowed to see.
+
+### Compare with the previous period
+
+**Compare previous period** is on by default. Each total in the summary (requests, bandwidth, cache hit ratio, origin errors and DNS queries) shows its change against the same length of time just before the chosen range, for example `+12.0% vs previous period`. A previous period with no requests shows `No comparable baseline` and never a made-up percentage. When the earlier period is older than the aggregates are kept, or a custom range is invalid, no comparison is shown. If only the earlier period cannot be read, the totals still appear with `Previous period unavailable`. Turn the switch off to skip the second query.
+
+### Alerts for server errors and response time
+
+Notification channels can subscribe to **Server errors jumped** and **Response time jumped**. Every five minutes the platform compares the last five minutes of each domain with the hour before. A server error alert needs the 5xx share to reach the platform threshold (10% by default) and at least double its share in the hour before, over a minimum number of requests. A response time alert needs the P95 to be at least 100% above the hour before and at least 500 ms, with enough timed requests in both periods. Each condition sends one notification and none again while it lasts; it ends after 15 minutes without it. Administrators set the thresholds in [Platform settings](../reference/platform-settings.md#notifications). If ClickHouse is down the check is skipped and serving is unaffected.
+
+**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 100 domains in **Domains** to narrow it; the search lists only domains you may see.
+
+### Response time
+
+The **Response time** card shows the P50, P95, and P99 of two timings, each with
+the number of requests it was measured on. P95 is the time that 95 of every 100
+measured requests stayed within.
+
+| Timing | What it covers |
+| --- | --- |
+| Total time | From the first byte of the request to the last byte of the response at the cell. It includes sending the response to the client, so a large download or a slow client network raises it. |
+| Origin time | The origin's response time on the last attempt. Requests answered from cache or refused by the edge have none. |
+
+Requests with no recorded timing are left out, not counted as zero. A response
+served in under a millisecond is recorded and counts as 0 ms.
+
+Below the two timings, choose a breakdown by hostname, path, or country, and
+whether it shows total or origin time. Groups with the most measured requests
+come first, at most 100. Paths are not in the rollups, so that breakdown reads
+the request events of at most the last 24 hours of the range, which are kept for
+7 days. It first picks the busiest paths with a bounded estimate, then measures
+those exactly, so paths with very few requests can differ between two readings.
+The other numbers come from the traffic rollups over the whole range.
+Percentiles are estimates, and rollup numbers start at a whole hour.
+
+Administrators have the same card on **Traffic analytics**, with a breakdown
+by edge and the page's domain and edge filters.
+
+The API serves the same numbers:
+
+- `GET /api/domains/{domain}/analytics/response-time`
+- `GET /api/admin/analytics/response-time`, across all domains
+
+Both take `from` and `to`, `by` (`hostname`, `path`, `country`, and for
+administrators `edge`), and `order` (`total` or `origin`, which ranks the groups
+and leaves out those without that timing). Without `by`, `data` holds one row for
+the whole range. Each row has `total_requests`, `total_p50_ms`, `total_p95_ms`,
+`total_p99_ms` and the matching `origin_` fields; a percentile is `null` when
+nothing was measured. With `by=path` the range is at most 24 hours.
+
+### Cache and origin
+
+The **Cache and origin** card answers why requests reach your origin and why
+they fail there. It follows the page's range and domain filters.
+
+| Tab | Table | Covers |
+| --- | --- | --- |
+| Cache | Cache outcomes, with each result's share and bandwidth. **Not looked up** means the request was answered without consulting the cache. | Whole range |
+| Cache | Hostnames with the most misses, bypasses, and expirations | Whole range |
+| Cache | Paths that miss or bypass the cache | Last 24 hours of the range |
+| Origin | Failures by hostname, with the most common recorded error | Last 24 hours of the range |
+| Origin | Error reasons. `502 Bad gateway, then 200` means the first attempt failed and the next one answered. | Last 24 hours of the range |
+| Origin | Slowest origins by average response time, with the requests measured | Last 24 hours of the range |
+| Origin | Paths with the most 5xx responses | Last 24 hours of the range |
+
+A failure here is a 5xx response or a recorded origin error, so a 5xx the edge
+produced itself is counted too and shows no error. Request details are kept for
+7 days; for an older range only the whole-range tables have rows. Each table
+shows its first 10 rows. Path tables first pick the busiest paths with a bounded
+estimate, then count those exactly.
+
+Administrators read the same tables on **Traffic analytics** by choosing
+**Cache** or **Origin health** under **Analytics focus**.
+
+The API serves them as
+`GET /api/domains/{domain}/analytics/diagnosis?focus=cache` or `focus=origin`,
+with optional `from` and `to`. `data` lists the tables, each with `key`, `title`,
+and at most 15 `rows`; `meta.events_from` is where the request-detail window
+starts.
 
 ### Security analytics
 
@@ -82,17 +185,27 @@ The API serves the same numbers at
 `GET /api/domains/{domain}/analytics/security/{bands|actions|countries|asns|paths|agents}`.
 It takes the usual `from` and `to`; paths and agents accept at most 24 hours.
 
+## Request logs
+
+To find single requests, use the [Request logs](./logs.md) page in either panel or the log APIs with typed filters.
+
 ## Administrator operations overview
 
 The `/admin` operations overview uses complete hourly ClickHouse aggregates for
 requests, transfer, status families, cache, origin errors, average origin
 latency, and DNS responses. The URL keeps the quick range, the comparison with
 the previous period, and the domain and edge filters. Each KPI opens
-**Traffic and telemetry** with the same range and identifiers.
+**Traffic analytics** with the same range and identifiers.
 
-The aggregate schema has no edge latency percentile, origin latency percentile,
-or DNS latency field, so the overview does not show those metrics, and it shows
-no estimated savings. It never calculates overview figures from raw event logs.
+The overview shows no latency percentiles; read them under
+[Response time](#response-time). The aggregate schema has no DNS latency field,
+and the overview shows no estimated savings. It never calculates overview figures
+from raw event logs.
+
+Lists that rank request paths (top paths, the path tables on **Traffic and
+telemetry**, security paths, and blocked paths) first pick the busiest paths with
+a bounded estimate and then count those exactly. With very many different paths,
+the rarely requested end of a list can differ between two readings.
 
 Aggregate queries accept at most 90 days. Raw request, DNS, error, and security
 logs and the unsampled compression view accept at most 24 hours. Logs use
@@ -272,9 +385,12 @@ endpoints return rows of any granularity, so read the `granularity` field.
 
 Use `GET /api/domains/{domain}/usage` for a cursor-paginated list and
 `GET /api/domains/{domain}/usage/export` for an export. Administrators have the same
-endpoints under `/api/admin/usage`. Exports hold at most 10,000 rows and
-include the contract version and range in their metadata. This is data for an external billing system.
-CDNFoundry does not do billing.
+endpoints under `/api/admin/usage`. Add `format=csv` for CSV; JSON is the
+default. A range is at most 400 days. A JSON export holds at most 10,000 rows,
+identifies the domain by `domain_id`, and puts the contract version and range in
+`meta`. A CSV export is streamed with no row limit, names the domain by hostname
+in the `domain` column, and carries the contract version in each row. This is
+data for an external billing system. CDNFoundry does not do billing.
 
 ## Find an attack: the reusable filters
 

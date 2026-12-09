@@ -37,6 +37,18 @@ runs in blocking mode at high sensitivity whatever level you chose here, togethe
 with tighter limits and a browser challenge. When it ends, your own level applies
 again. See [Incident response](incident-response.md).
 
+## Change a pool that is in use
+
+Saving a pool's WAF setting, capacity, cache profile, or compression profile reconciles only the domains that pool serves,
+plus domains still waiting for a placement it can give them. The work runs on the `bulk_maintenance` queue, so it does not
+queue ahead of a domain owner's own change.
+
+The operation stays **running** until the edges serve the new revision of every affected domain. It fails after 30 minutes
+if some do not; those domains keep their previous configuration. Check edge and cell health, then retry the operation.
+
+You cannot turn off **Offer managed WAF protection** while domains use the WAF and no other pool can host them. The API
+returns `409 waf_capability_in_use` with the number of domains. Turn their WAF off, or add a WAF-capable shared pool, first.
+
 ## 1. Offer the WAF on a pool
 
 <DocTabs :labels="['Admin panel']">
@@ -145,7 +157,7 @@ inside the image, and cells never download rules.
 
 Log only is exact about whether a rule matched, not about which one. The event
 says that a log-only rule matched on a request; the domain knows which rules it
-listed. A domain with log-only rules is scored twice per request.
+listed. A request that one of the log-only rules matches is scored twice; other requests are scored once.
 
 ::: warning What changed for inspection
 A request normally has one scoring pass with the domain's adjustments applied.

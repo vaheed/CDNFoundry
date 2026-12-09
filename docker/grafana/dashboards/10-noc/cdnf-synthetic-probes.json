@@ -388,10 +388,10 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "postgres",
+        "uid": "control-db"
       },
-      "description": "Days until the earliest certificate a probe saw expires. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "description": "Days until the first active certificate expires. The probes use plain HTTP and TCP, so this reads the certificate inventory. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -404,13 +404,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "Not reporting"
+                  "text": "No active certificate"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "Not reporting",
+          "noValue": "No active certificate",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -448,13 +448,13 @@
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "postgres",
+            "uid": "control-db"
           },
-          "expr": "min(probe_ssl_earliest_cert_expiry - time()) / 86400",
-          "instant": true,
-          "legendFormat": "days",
-          "range": false,
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT floor(extract(epoch FROM min(expires_at) - now()) / 86400) AS days FROM grafana_tls_certificates WHERE status = 'active'",
           "refId": "A"
         }
       ],

@@ -27,22 +27,28 @@ API clients sign in with Laravel Sanctum bearer tokens.
 
 See [What is in CDNFoundry](whats-in-the-box.md) for every tool and how to open it, and [Your path through the docs](journeys.md) for a reading order by role.
 
+## Start with what you want to do
+
+| I want to | Start here | You need | You finish with |
+| --- | --- | --- | --- |
+| **Try it locally** | [Try CDNFoundry locally](try-locally.md) | One machine with Docker | A test hostname served over DNS and HTTPS on your machine |
+| **Deploy to production** | [Choose an installation method](../deployment/index.md#choose-a-path) | Three or more Linux servers and two domains | A fleet that passes [verify and hand over](../deployment/verify-and-handoff.md) |
+| **Manage my domain** | [Domains](../guides/domains.md) | A domain-user account and registrar access | Your domain served through the CDN |
+| **Troubleshoot an incident** | [During an incident](../troubleshooting/index.md#incident) | Panel access | The failing stage found, or traffic contained |
+
 ## Choose your path
+
+If you are reading for a role rather than a task:
 
 | You are | Start here | Then read |
 | --- | --- | --- |
 | New to CDNs | [CDN fundamentals](../concepts/cdn-fundamentals.md) | [How CDNFoundry works](../concepts/how-cdnfoundry-works.md), then [Desired state](../concepts/desired-state.md) |
-| A developer or contributor | [Local installation](installation.md) | [Developer setup](../development/index.md) and [Testing](../development/testing.md) |
-| An administrator or domain user | [Using CDNFoundry](using-cdnfoundry.md) | [First domain](first-domain.md), then the [feature guides](../guides/index.md) |
+| A developer or contributor | [Development installation](installation.md) | [Developer setup](../development/index.md) and [Testing](../development/testing.md) |
 | A hosting provider or ISP architect | [Private CDN design](private-cdn-design.md) | [Production reference architectures](../architecture/production-reference-architectures.md) |
-| A production operator | [Production quick start](../deployment/production-quick-start.md) | [Production best practices](../operations/production-best-practices.md), then [Operations](../operations/index.md) |
+| An administrator | [Admin handbook](../handbook/admin/index.md) | [Using CDNFoundry](using-cdnfoundry.md), then [Operations](../operations/index.md) |
+| A domain owner | [Domain User handbook](../handbook/domain-user/index.md) | [Domains](../guides/domains.md), then [DNS](../guides/dns.md) |
+| An operator reading dashboards | [Using Grafana](../handbook/grafana.md) | [Grafana dashboards reference](../reference/grafana-dashboards.md) |
 | An API integrator | [API conventions](../reference/api/index.md) | [Endpoint catalog](../reference/api/endpoints.md) and [Errors](../reference/api/errors.md) |
-
-::: tip Suggested order for a first deployment
-Read the concepts, try the local installation, add a first domain, follow the
-production quick start, then read operations. The quick start owns the install
-order. Do not build a second procedure from the reference pages.
-:::
 
 ## What is not included
 

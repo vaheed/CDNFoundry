@@ -6,14 +6,17 @@ test.skip(process.env.CDNF_BROWSER_ASSISTANT_LIVE !== 'true', 'Requires an isola
 async function answer(page: Page, topic: string, question: string | null, expected: RegExp): Promise<string> {
     await page.getByRole('combobox', { name: 'Topic' }).selectOption(topic);
     const input = page.getByRole('textbox', { name: 'Question' });
+    let submitted: string;
     if (question === null) {
-        await page.getByRole('button', { name: 'Use example' }).click();
-        await expect(input).not.toHaveValue('');
+        // The first suggestion is the topic's example question, and choosing it sends it.
+        const suggestion = page.getByTestId('assistant-suggestion').first();
+        submitted = (await suggestion.innerText()).trim();
+        await suggestion.click();
     } else {
         await input.fill(question);
+        submitted = await input.inputValue();
+        await page.getByRole('button', { name: 'Send question' }).click();
     }
-    const submitted = await input.inputValue();
-    await page.getByRole('button', { name: 'Send question' }).click();
     const turn = page.getByRole('region', { name: 'Conversation transcript' }).locator(':scope > ol > li').last();
     await expect(turn).toContainText(submitted);
     const reply = turn.locator('[wire\\:stream]');
@@ -27,7 +30,8 @@ test('administrator receives different replies for status, priority, diagnosis a
     await page.goto('/admin/assistant');
 
     await test.step('Cancel the seeded reply before starting a new conversation', async () => {
-        await page.getByRole('button', { name: /^General/ }).click();
+        await page.getByTestId('assistant-history-button').click();
+        await page.getByRole('menuitem', { name: /General · / }).click();
         await page.getByRole('button', { name: 'Cancel reply' }).click();
         await expect(page.getByText('Reply cancelled')).toBeVisible();
         await page.getByRole('button', { name: 'New conversation' }).click();
@@ -61,7 +65,7 @@ test('domain user receives scoped replies for domain health and traffic', async 
     test.setTimeout(100_000);
     await signIn(page, 'app', 'user@browser.test', userPassword);
     await page.goto('/app/assistant');
-    await page.getByRole('button', { name: /alpha-browser.example/ }).click();
+    await page.getByRole('menuitem', { name: /alpha-browser.example/ }).click();
     await page.getByRole('button', { name: 'Cancel reply' }).click();
     await expect(page.getByText('Reply cancelled')).toBeVisible();
     await page.getByRole('button', { name: 'Change domain' }).click();

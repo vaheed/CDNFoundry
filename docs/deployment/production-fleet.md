@@ -1,6 +1,6 @@
 ---
 title: Production fleet reference
-description: How a CDNFoundry production fleet fits together, which service runs on which host, how certificates and secrets are shared, and how to start, roll back, and troubleshoot it.
+description: "How a CDNFoundry production fleet fits together: which service runs on which host, how certificates and secrets are shared, and how to start and roll back."
 ---
 
 # Production fleet reference
@@ -52,15 +52,18 @@ flowchart TD
       Q["DNS query"] --> ECS{"Valid ECS?"}
       ECS -->|Yes| C["Client subnet"]
       ECS -->|No| R["Resolver IP"]
-      C --> P["Geo + network policy"]
+      C --> P["Local MMDB: country and continent"]
       R --> P
     end
-    subgraph Filter["Filter candidates"]
-      P --> H["Remove unavailable edges"] --> F{"Preferred region healthy?"}
+    subgraph Filter["Published candidates"]
+      P --> H["Ready service addresses of the pool;<br/>if none is ready, the last published set stays"]
     end
     subgraph Answer["Choose answer"]
-      F -->|Yes| S["Preferred edge"] --> A["A or AAAA"]
-      F -->|No| RF["Regional fallback"] --> GF["Global fallback"] --> A
+      H --> CC{"Addresses for the country?"}
+      CC -->|Yes| A["A or AAAA"]
+      CC -->|No| CN{"Addresses for the continent?"}
+      CN -->|Yes| A
+      CN -->|No| GF["Global set"] --> A
     end
 ```
 
@@ -134,9 +137,8 @@ flowchart TB
       ICA --> EI["Edge-agent certificates"]
     end
     subgraph Servers["Server certificates"]
-      SCA --> CC["edge-control"]
-      SCA --> EC["Edge runtime"]
-      SCA --> MC["Monitoring"]
+      SCA --> NC["One node certificate per host<br/>(the control host's also names edge-control)"]
+      SCA --> EC["Edge runtime listener on each PoP"]
     end
 ```
 
@@ -152,10 +154,10 @@ Fleet reissues a node certificate when the node's hostname, public addresses, or
 ```mermaid
 flowchart TD
     subgraph Prepare["Prepare"]
-      V["Validate bundles"] --> M["Monitoring data services"]
+      V["Validate bundles"] --> M["Dedicated monitoring data services"] --> U["Dedicated usage database"]
     end
     subgraph Control["Control host"]
-      M --> CDB["PostgreSQL + Valkey"] --> CM["Migrations"] --> CS["Control services"]
+      U --> CDB["PostgreSQL + Valkey"] --> CM["Application, then PowerDNS migrations"] --> CS["Control services"]
     end
     subgraph Runtime["Traffic hosts"]
       CS --> DS["PowerDNS secondary + DNSdist"]
@@ -166,7 +168,7 @@ flowchart TD
     end
 ```
 
-Run `show-start-order` to list your own nodes in this order. Fleet also writes `STARTUP-ORDER.md` in the bundle directory. The control host starts `control-db` and Valkey, runs the application migration, starts `pdns-db`, then runs the PowerDNS migration. A DNS host has no database to migrate.
+Run `show-start-order` to list your own nodes in this order; a step with no host of its role is skipped. Fleet also writes `STARTUP-ORDER.md` in the bundle directory. The control host starts `control-db` and Valkey, runs the application migration, starts `pdns-db`, then runs the PowerDNS migration. A DNS host has no database to migrate.
 
 This is service order only. After DNS services are healthy, the one hidden
 primary must be registered, tested, and enabled before the platform DNS identity
@@ -182,12 +184,12 @@ A `dns-edge` host starts DNS first. Its edge services start only after you set i
 ```mermaid
 flowchart TD
     subgraph Deploy["Release deployment"]
-      R["Render bundle"] --> V["Validate on the node"] --> T["Upload next to active"] --> P["Swap and start"] --> H{"Healthy?"}
+      R["Render bundle"] --> T["Upload next to active"] --> V["Validate on the node"] --> P["Copy over active and start"] --> H{"Healthy?"}
       H -->|Yes| K["Keep previous bundle as rollback target"]
       H -->|No| B["Return node to previous bundle"] --> S["Restart without deleting volumes"]
     end
     subgraph Traffic["Independent traffic fallback"]
-      RF["Regional failure"] --> HF["Health filter"] --> RR["Regional fallback"] --> GF["Global fallback"]
+      RF["Regional failure"] --> HF["Its addresses leave DNS"] --> RR["Continent set answers"] --> GF["Global set answers"]
     end
 ```
 

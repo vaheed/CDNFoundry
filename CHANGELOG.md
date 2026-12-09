@@ -7,6 +7,75 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-09
+
+### Added
+
+- A **Request logs** page in both panels: typed filters, an outcome chart that narrows the time window, rows with every
+  field the viewer may see, a column picker and paging. The log APIs accept the same filters, and administrators gain
+  `GET /api/admin/logs/requests`.
+- Upload scanning (optional, off by default): ClamAV and native file checks per domain with Off, Observe and Block modes,
+  scanner health on the edge page, and alerts for an unhealthy scanner or old signatures.
+- Security updates: administrators request an update of the managed WAF or the upload scanner, and the operator deploys
+  it with Fleet, which reports the image, the signed manifest and how each host ended up.
+- `cdnfoundry-fleet updates check` records the newest OWASP CRS, ModSecurity and ClamAV releases for the Admin panel.
+- Component updates can stop after one canary host, can load an image archive on hosts without registry access, and are
+  checked on each host before they replace a serving container.
+- A manual workflow builds, tests, scans and signs a managed WAF image of a release with newer rules or engine.
+- The assistant can report platform-wide traffic, error and latency totals.
+- Response time percentiles (P50, P95, P99) on the Analytics and Telemetry pages and in the analytics APIs.
+- A Cache and origin diagnosis card and API on the domain panel's Analytics page.
+- Edge events record the rule set and engine that judged a request and the upload verdict, reason and scanner. Security
+  logs, log push and the WAF dashboard show them.
+- The Security updates page and API list what an update image has to satisfy and the commit or digest of each upstream
+  release.
+- Images that compile third-party code carry its license texts, and `NOTICE` lists the components.
+- Request logs can be exported as CSV or NDJSON in a background job, and administrators can turn request logs off from
+  platform settings.
+- Domain analytics: filter by status, country, hostname and path, click a row or chart point to narrow the page, and
+  compare totals with the previous period.
+- Alerts for jumps in server errors and response time.
+- The cache decision for a URL is explained as a labelled prediction, checked against a real cell on shared cases.
+- The domain page shows the latest change and whether it is live on the edges.
+- Origin health signals are explained in the record form, and details are hidden when the health check is off.
+- The assistant keeps its session context, shows history as a dropdown titled by the first question, and reveals
+  finished replies progressively.
+- The Admin sidebar is grouped into four collapsible sections, and the section holding the current page opens.
+
+### Removed
+
+- The assistant no longer offers the full cache purge and monitoring rule previews. It only answers questions; changes are
+  made on the domain page or through the API.
+
+### Changed
+
+- The roadmap is reset to an empty, admission-ready template. The closed security and analytics programme moved to
+  `docs/operations/security-and-analytics-programme-record.md`.
+- The domain log API no longer returns edge or DNS cluster names to domain users. Administrators still receive them.
+- A service pool WAF change re-reconciles only that pool's domains, reports success after edges acknowledge it, and is
+  refused when a domain would be left without a capable pool.
+- A request is scored a second time only when a log-only rule matched.
+- A new health check defaults to path `/` and a 600 second interval in the record form.
+- Edge refuses zip uploads that expand far beyond their size.
+
+### Fixed
+
+- Log push of security events delivered every request, not only blocked or flagged ones.
+- A request log export whose job dies is marked failed instead of waiting forever, so the next export can start.
+- The assistant session context keeps its select and status badges inside the card.
+- Pool, cell and edge names and raw placement errors are hidden from domain users.
+- Origin failures are divided by the requests sent to an origin, and the cache admission budget is spent only on objects
+  that will be stored.
+- Memory is bounded for every list that ranks request paths and for the response time path breakdown.
+- Single traffic shares and percentiles are read over the selected range; an idle Grafana panel says why it is empty, a
+  quiet PoP stays visible to Prometheus, and log lines show in the Grafana logs explorer templates.
+- Upload scanning keeps scanning while signatures reload, and scan slots are returned when a client abandons an upload.
+- Removing managed WAF from a pool that domains depend on is refused, and update request conflicts use the documented
+  error shape.
+- Stored codes show as words in an opened request, and the retention, assistant and token help text is corrected.
+- Layout fixes on a phone (diagnosis numbers, response time card, queue lane names, domain list) and on the sidebar
+  chevron and live logs label.
+
 ## [2.4.1] - 2026-12-08
 
 ### Fixed

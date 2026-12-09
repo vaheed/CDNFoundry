@@ -145,6 +145,7 @@ local ESCALATION_EXEMPT = {
     sensitive_data_private_key = true, sensitive_data_api_key = true, schema_unknown_path = true,
     schema_wrong_method = true, schema_missing_parameter = true, schema_invalid_parameter = true,
     schema_body_too_large = true, schema_invalid_body = true, schema_unknown_field = true, jwt_invalid = true,
+    upload_detected = true, upload_unsupported = true, upload_scan_unavailable = true,
 }
 
 -- One client that causes this many escalating events in a minute is blocked on this cell for CLIENT_BAN_SECONDS, whatever the
@@ -1386,6 +1387,18 @@ local function score_request(body_limit, off_list)
         rule_ids = rule_ids, total = tonumber(total) or 0, attack_score = points_to_score(total), attack_score_sqli = points_to_score(sqli),
         attack_score_xss = points_to_score(xss), attack_score_rce = points_to_score(rce),
     }
+end
+
+-- Whether a pass shows that none of these rules added points, so leaving them out cannot change its score. Every rule that
+-- adds points names itself; a full list may have been cut short, so it never counts.
+function M.none_matched(matched, rules)
+    if #matched >= MAX_MATCHED_RULES then return false end
+    local named = {}
+    for _, id in ipairs(matched) do named[id] = true end
+    for _, id in ipairs(rules) do
+        if named[tonumber(id)] then return false end
+    end
+    return true
 end
 
 -- Whether a field of the rules uses the leaked-password flag, so a request is only read when a rule can use the result.
@@ -2893,6 +2906,8 @@ function M.prepare_waf()
     end
     ngx.var.cdn_waf_profile = profile
     ngx.var.cdn_waf_action = mode == "monitor" and "monitor" or (mode == "block" and "inspect" or "off")
+    -- Which rule set and engine judged the request, so an event stays readable after an update.
+    if mode ~= "off" then ngx.var.cdn_waf_engine = M.WAF_ENGINE end
     -- These headers are overwritten before ModSecurity runs and removed again
     -- before proxying. A client therefore cannot select another tenant's mode.
     set_waf_mode(mode)
@@ -2975,6 +2990,115 @@ function M.receive_body_within_limit(limits)
     ngx.thread.kill(reader)
     ngx.thread.kill(clock)
     return finished == true
+end
+
+M.WAF_ENGINE = (function()
+    local crs, engine = ruleset_versions.crs, ruleset_versions.modsecurity
+    return (type(crs) == "string" and type(engine) == "string") and ("crs " .. crs:sub(1, 12) .. " modsecurity " .. engine:sub(1, 12)) or ""
+end)()
+
+-- Concurrent scans are bounded for the cell and for each domain, because every one holds a whole upload in memory. All of this
+-- sits on M: the file is at LuaJIT's limit of local variables.
+M.UPLOAD = {cell_scans = 8, domain_scans = 4, file_bytes = 8388608,
+    outcomes = {blocked = {403, "upload_blocked"}, unsupported = {415, "upload_unsupported"},
+        failed = {503, "upload_scan_unavailable"}, timed_out = {503, "upload_scan_unavailable"}}}
+
+function M.upload_endpoint(settings, method, uri)
+    for _, endpoint in ipairs(settings.endpoints or {}) do
+        local prefix = tostring(endpoint.path_prefix or "")
+        local under = prefix:sub(-1) == "/" and uri:sub(1, #prefix) == prefix or uri == prefix or uri:sub(1, #prefix + 1) == prefix .. "/"
+        if under then
+            for _, allowed in ipairs(endpoint.methods or {}) do
+                if allowed == method then return endpoint end
+            end
+        end
+    end
+end
+
+function M.upload_body()
+    local data = ngx.req.get_body_data()
+    if data then return data end
+    local path = ngx.req.get_body_file()
+    if not path then return "" end
+    local file = io.open(path, "rb")
+    if not file then return nil end
+    local body = file:read(M.UPLOAD.file_bytes + 1)
+    file:close()
+    if body and #body > M.UPLOAD.file_bytes then return nil end
+    return body or ""
+end
+
+function M.upload_scanner(timeout)
+    local socket = ngx.socket.tcp()
+    socket:settimeouts(1000, timeout or 5000, timeout or 15000)
+    local ok, err = socket:connect("unix:" .. (os.getenv("EDGE_SCANNER_SOCKET") or "/run/clamav/clamd.sock"))
+    if not ok then return nil, err end
+    return socket
+end
+
+-- Reported with the cell status, so the control plane can tell whether this host really has a working scanner. The answer
+-- is kept for a minute, and for fifteen seconds after a failure.
+function M.upload_scanner_report()
+    local cached = ngx.shared.runtime_limits:get("upload:scanner")
+    if cached then return cjson.decode(cached) end
+    local report
+    local socket = M.upload_scanner(1000)
+    if socket then
+        report = require("safe_upload").version(socket, ngx.parse_http_time)
+        socket:close()
+    end
+    local ready = report ~= nil
+    report = report or {}
+    report.ready = ready
+    ngx.shared.runtime_limits:set("upload:scanner", cjson.encode(report), ready and 60 or 15)
+    return report
+end
+
+function M.upload_verdict(settings, endpoint, domain_id)
+    local encoding = (ngx.var.http_content_encoding or ""):lower():gsub("%s+", "")
+    if encoding ~= "" and encoding ~= "identity" then return "unsupported", "content_encoding" end
+    -- Read before a slot is taken: when the client disconnects here Nginx ends the request without running anything after
+    -- this line, and a slot taken earlier would never be given back.
+    ngx.req.read_body()
+    local scans = ngx.shared.runtime_limits
+    local cell_key, domain_key = "upload:scans", "upload:scans:" .. tostring(domain_id)
+    -- The counters expire, so a worker that dies mid-scan cannot hold a slot for good.
+    local cell = scans:incr(cell_key, 1, 0, 60)
+    local domain = scans:incr(domain_key, 1, 0, 60)
+    local verdict, detail = "failed", "scanner_busy"
+    if cell and domain and cell <= M.UPLOAD.cell_scans and domain <= M.UPLOAD.domain_scans then
+        local body = M.upload_body()
+        if body then
+            local policy = setmetatable({raw = endpoint.raw == true}, {__index = settings})
+            local ok, first, second = pcall(require("safe_upload").inspect,
+                {headers = ngx.req.get_headers(100), args = ngx.req.get_uri_args(100), body = body}, policy, M.upload_scanner)
+            if ok then verdict, detail = first, second else verdict, detail = "failed", "scanner_error" end
+        else
+            verdict, detail = "failed", "body_unreadable"
+        end
+    end
+    -- Without an initial value, so a counter that has expired is not recreated below zero.
+    if cell then scans:incr(cell_key, -1) end
+    if domain then scans:incr(domain_key, -1) end
+    return verdict, detail
+end
+
+-- Runs before any byte of the request reaches the origin. In Block mode only "allowed" and "skipped" (no file) pass.
+function M.inspect_upload(config, method)
+    local settings = config.safe_upload
+    if type(settings) ~= "table" or (settings.mode ~= "block" and settings.mode ~= "observe") then return end
+    local endpoint = M.upload_endpoint(settings, method, ngx.var.uri or "/")
+    if not endpoint then return end
+    local verdict, detail = M.upload_verdict(settings, endpoint, config.domain_id)
+    -- Recorded as codes only, never a file name or content. A finding that Observe lets through is "detected".
+    ngx.var.cdn_upload_verdict = (verdict == "blocked" and settings.mode == "observe") and "detected" or verdict
+    ngx.var.cdn_upload_reason = detail or ""
+    local scanner = M.upload_scanner_report()
+    ngx.var.cdn_upload_engine = scanner.engine and ("clamav " .. scanner.engine .. (scanner.signatures and ("/" .. scanner.signatures) or "")) or ""
+    local outcome = M.UPLOAD.outcomes[verdict]
+    if not outcome then return end
+    if settings.mode == "block" then return security_reject(outcome[1], outcome[2]) end
+    record_security_event(verdict == "blocked" and "upload_detected" or outcome[2])
 end
 
 function M.access()
@@ -3091,16 +3215,21 @@ function M.access()
         if not scoring then ngx.req.set_header("X-CDNF-Internal-WAF-Paranoia", "1") end
         local limit = waf_body_limit(waf_settings)
         -- Categories and rules the domain switched off are removed from the scoring pass. Log-only rules are removed from the
-        -- score that decides, and a second pass without that removal shows whether one of them matched.
+        -- score that decides. A pass with them shows whether one matched; only then is a second pass needed to decide.
         local off = {}
         for _, prefix in ipairs(waf_settings.off_categories or {}) do off[#off + 1] = tostring(prefix) end
         for _, id in ipairs(waf_settings.off_rules or {}) do off[#off + 1] = tostring(id) end
         add_scoped_exclusions(off, waf_settings, method, ngx.var.uri or "/")
-        local detected
+        local detected, scores, failure_outcome
         local log_only = waf_settings.log_only_rules or {}
-        if #log_only > 0 and scoring then detected = score_request(limit, off) end
-        for _, id in ipairs(log_only) do off[#off + 1] = tostring(id) end
-        local scores, failure_outcome = score_request(limit, off)
+        if #log_only > 0 and scoring then
+            detected = score_request(limit, off)
+            if detected and M.none_matched(detected.rule_ids, log_only) then scores = detected end
+        end
+        if not scores then
+            for _, id in ipairs(log_only) do off[#off + 1] = tostring(id) end
+            scores, failure_outcome = score_request(limit, off)
+        end
         if scores and detected and detected.total > scores.total then record_security_event("waf_rule_logged") end
         if scores then
             request.scores = scores
@@ -3257,6 +3386,8 @@ function M.access()
     if config.settings and type(config.settings.maintenance) == "table" then
         ngx.status = 503; ngx.header["Content-Type"] = "text/plain"; ngx.say(config.settings.maintenance.body or "Service unavailable"); return ngx.exit(503)
     end
+    local upload_result = M.inspect_upload(config, method)
+    if upload_result then return upload_result end
     local request_rules = matched_request_rules(config.rules, request)
     local redirect_rule, location, redirect_status = request_redirect(request_rules, request, host)
     if redirect_rule then
@@ -3289,18 +3420,22 @@ function M.access()
         profile_name = "standard"
     end
     ngx.var.cdn_cache_zone = "cache_" .. profile_name
-    local admissions = dictionary:incr("security:cache:" .. tostring(config.domain) .. ":" .. second, 1, 0, 2)
-    local cache_dictionary = ngx.shared.cache_limits
-    local admission_hits = cache_dictionary:incr("cache:admit:" .. ngx.md5(cache_key), 1, 0, 60)
-    local admission_allowed = (not admissions or admissions <= (tonumber(profile.admissions_per_second) or tonumber(limits.cache_admissions_per_second) or 50))
-        and (not admission_hits or admission_hits >= (tonumber(cache.admission_requests) or 1))
-    local variant_resource = "cache:variants:" .. ngx.md5(cache_resource)
-    if cache_dictionary:add(variant_resource .. ":" .. ngx.md5(cache_key), true, 60) then
-        cache_dictionary:incr(variant_resource, 1, 0, 60)
+    -- A bypassed request can store nothing, so it counts toward neither the key's admission requests nor the resource's variants.
+    local admission_allowed = false
+    if cacheable then
+        local cache_dictionary = ngx.shared.cache_limits
+        local admission_hits = cache_dictionary:incr("cache:admit:" .. ngx.md5(cache_key), 1, 0, 60)
+        admission_allowed = admission_hits ~= nil and admission_hits >= (tonumber(cache.admission_requests) or 1)
+        local variant_resource = "cache:variants:" .. ngx.md5(cache_resource)
+        if cache_dictionary:add(variant_resource .. ":" .. ngx.md5(cache_key), true, 60) then
+            cache_dictionary:incr(variant_resource, 1, 0, 60)
+        end
+        local variants = tonumber(cache_dictionary:get(variant_resource)) or 0
+        if variants > (tonumber(cache.maximum_variants_per_resource) or 32) then admission_allowed = false end
+        -- The tighter of the pool's cache profile and the domain's security limit; the budget is spent in admit_cache_store.
+        local per_second = math.min(tonumber(profile.admissions_per_second) or math.huge, tonumber(limits.cache_admissions_per_second) or math.huge)
+        ngx.var.cdn_cache_admission_limit = tostring(per_second < math.huge and per_second or 50)
     end
-    local variants = tonumber(cache_dictionary:get(variant_resource)) or 0
-    if not admission_hits then admission_allowed = false end
-    if variants > (tonumber(cache.maximum_variants_per_resource) or 32) then admission_allowed = false end
     if #cache_key > (tonumber(limits.maximum_cache_key_length) or 4096) then ngx.var.cdn_security_reason = "cache_abuse_detected" end
     ngx.var.cdn_cache_key = cache_key
     ngx.var.cdn_cache_bypass = cacheable and "0" or "1"
@@ -3535,7 +3670,20 @@ function M.public_headers()
     if type(pop) == "string" and #pop <= 32 and pop:find("^[%w][%w%._%-]*$") then ngx.header[prefix .. "pop"] = pop end
 end
 
+-- The domain's per-second admission budget is spent here, once the response is known: only a miss that would be stored uses it.
+-- Nginx tests proxy_no_cache after the header filters, so a refusal here still keeps the object out of the cache.
+function M.admit_cache_store()
+    if ngx.var.cdn_cache_no_store ~= "0" or ngx.var.upstream_cache_status ~= "MISS" then return end
+    if ngx.var.upstream_http_x_cdnf_no_store == "1" or ngx.var.upstream_http_set_cookie
+        or (tonumber(ngx.var.upstream_http_x_accel_expires) or 0) <= 0 then return end
+    local config = state.hosts[(ngx.var.host or ""):lower():gsub("%.$", "")]
+    if not config then return end
+    local used = ngx.shared.runtime_limits:incr("security:cache:" .. tostring(config.domain) .. ":" .. ngx.time(), 1, 0, 2)
+    if used and used > (tonumber(ngx.var.cdn_cache_admission_limit) or 50) then ngx.var.cdn_cache_no_store = "1" end
+end
+
 function M.cache_status()
+    M.admit_cache_store()
     ngx.header["X-CDNF-Cache"] = M.cache_decision()
     if not diagnostic_headers_enabled() then
         -- The access log reads the upstream copies of these headers, so telemetry is unchanged.
@@ -3970,6 +4118,7 @@ function M.passive_failures()
             rate_mitigations_version = ngx.shared.runtime_limits:get("ratemit:version"),
             long_rate = RATE.long_report(),
             client_offenders = REP.report(),
+            upload_scanner = M.upload_scanner_report(),
 			-- What each counter dictionary holds, so exhaustion under a flood can be seen and recorded.
 			shared_memory = shared_memory_report(),
 			capacity = {

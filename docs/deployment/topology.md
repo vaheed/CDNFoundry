@@ -1,6 +1,6 @@
 ---
 title: Production topology and Compose roles
-description: Learn the CDNFoundry host roles (control, DNS, edge, telemetry), the Compose profile each one runs, the networks, and the public ports, with the manual command sequence for a first install.
+description: CDNFoundry host roles (control, DNS, edge, telemetry), the Compose profile each runs, the networks, the public ports, and the manual first-install order.
 ---
 
 # Production topology and Compose roles

@@ -13,6 +13,10 @@
     "waf_body_unreadable",
     "waf_body_encoding",
     "waf_inspection_failed",
+    "upload_blocked",
+    "upload_detected",
+    "upload_unsupported",
+    "upload_scan_unavailable",
     "rate_limit_state_full",
     "header_timeout",
     "body_timeout",
@@ -102,6 +106,9 @@
     "schema_invalid_body",
     "schema_unknown_field",
     "jwt_invalid",
+    "upload_detected",
+    "upload_unsupported",
+    "upload_scan_unavailable",
     "challenge_solved"
   ]
 }

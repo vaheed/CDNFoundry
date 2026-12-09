@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\ReconcileAllEdgeDomains;
 use App\Support\PlatformSettings;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -103,6 +104,28 @@ class Edge extends Model
             false => 'Not serving',
             null => 'Unknown',
         };
+    }
+
+    /** A pool on this edge promises upload scanning, so the host must run a working scanner. */
+    public function expectsUploadScanner(): bool
+    {
+        return $this->cells()->whereHas('pool', fn (Builder $pool) => $pool->where('upload_scan_capable', true))->exists();
+    }
+
+    public function uploadScannerLabel(): string
+    {
+        return match ($this->capacity['upload_scanner']['ready'] ?? null) {
+            true => 'Ready',
+            false => 'Unavailable',
+            default => 'Not reported',
+        };
+    }
+
+    public function uploadScannerSignaturesAt(): ?CarbonImmutable
+    {
+        $time = $this->capacity['upload_scanner']['signatures_at'] ?? null;
+
+        return is_numeric($time) ? CarbonImmutable::createFromTimestamp((int) $time) : null;
     }
 
     public function scopeReadyForTraffic(Builder $query): Builder

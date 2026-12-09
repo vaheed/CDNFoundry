@@ -150,6 +150,14 @@ def main() -> int:
         if marker not in home_markup:
             failures.append(f"index.html: missing {feature}")
 
+    release = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    current_release = f'href="{SITE_BASE}operations/releases/v{release}"'
+    if current_release not in home_markup:
+        failures.append(f"index.html: navigation does not link the v{release} release notes")
+    index_page = DIST / "operations" / "releases" / "index.html"
+    if not index_page.is_file() or current_release not in index_page.read_text(encoding="utf-8"):
+        failures.append(f"operations/releases/: index or sidebar does not link v{release}")
+
     llms = DIST / "llms.txt"
     if not llms.is_file() or "/getting-started/" not in llms.read_text(encoding="utf-8"):
         failures.append("llms.txt: missing or does not index the pages")
@@ -191,6 +199,21 @@ def main() -> int:
                     f"sitemap.xml: {len(sitemap_urls)} URLs but rendered site has "
                     f"{indexable_pages} indexable pages"
                 )
+            # Every documentation screenshot is listed as an image of its page.
+            images = root.findall(
+                "s:url/i:image/i:loc",
+                {**namespace, "i": "http://www.google.com/schemas/sitemap-image/1.1"},
+            )
+            missing_images = [
+                element.text
+                for element in images
+                if element.text
+                and not (DIST / element.text.removeprefix(f"{PUBLIC_SITE_URL}/")).is_file()
+            ]
+            if not images:
+                failures.append("sitemap.xml: lists no page images")
+            for url in missing_images[:10]:
+                failures.append(f"sitemap.xml: image {url} is not in the built site")
         except ET.ParseError as error:
             failures.append(f"sitemap.xml: invalid XML: {error}")
 
@@ -241,8 +264,10 @@ def main() -> int:
     rendered_diagrams = sum(
         markup.count('class="cdnf-diagram"') for markup in page_markup.values()
     )
+    # Collapsible details blocks (the query under each Grafana panel) are not callouts.
     rendered_callouts = sum(
-        markup.count(' custom-block"') for markup in page_markup.values()
+        len(re.findall(r'class="(?:info|tip|warning|danger) custom-block"', markup))
+        for markup in page_markup.values()
     )
     if rendered_diagrams != source_diagrams:
         failures.append(
@@ -276,6 +301,14 @@ def main() -> int:
                 )
             else:
                 title_owners[parser.title] = source
+            # Search results show about 60 characters of a title and 160 of a description; longer ones are cut.
+            if len(parser.title) > 60:
+                failures.append(f"{relative_source}: title is {len(parser.title)} characters; keep it to 60")
+            if len(parser.descriptions) == 1 and not 50 <= len(parser.descriptions[0]) <= 160:
+                failures.append(
+                    f"{relative_source}: description is {len(parser.descriptions[0])} characters; "
+                    "keep it between 50 and 160"
+                )
             if len(parser.descriptions) != 1:
                 failures.append(
                     f"{relative_source}: expected one non-empty description, "

@@ -47,13 +47,17 @@ def _mounted_files(service: dict[str, Any], root: Path) -> set[str]:
     return out
 
 
+# The parts that can be updated on their own, each by the image variable that holds it. The platform release stays the same.
+COMPONENT_IMAGES = {"managed_waf": "CDNF_EDGE_RUNTIME_IMAGE", "upload_scanner": "CDNF_UPLOAD_SCANNER_IMAGE"}
+
+
 def build(root: Path, *, release: str, env_images: dict[str, str], profile: str = "full", ci_passed: bool = True,
           irreversible_migration: bool = False, vulnerabilities: list[dict[str, Any]] | None = None, mixed_versions_ok: bool = True) -> dict[str, Any]:
     services = _services(root)
     images: dict[str, str] = {}
     by_service_image: dict[str, str] = {}
     for name, svc in services.items():
-        image = str(svc.get("image", ""))
+        image = mf.resolve_image(svc, env_images)
         if "@sha256:" in image:
             repo, digest = _repo(image)
             images[repo] = digest
@@ -84,6 +88,43 @@ def build(root: Path, *, release: str, env_images: dict[str, str], profile: str 
         "mixed_versions_ok": mixed_versions_ok, "images": dict(sorted(images.items())), "configs": dict(sorted(configs.items())),
         "env_images": dict(sorted(env_images.items())), "roles": roles, "vulnerabilities": vulnerabilities or [],
     }
+    mf.check_shape(manifest)
+    return manifest
+
+
+def component_manifest(root: Path, current: dict[str, Any], component: str, image: str) -> dict[str, Any]:
+    """The running release with one component's image replaced. Everything else, including every configuration file, is unchanged."""
+    variable = COMPONENT_IMAGES.get(component)
+    if variable is None:
+        raise ValidationError(f"Unknown component {component}; choose one of {', '.join(sorted(COMPONENT_IMAGES))}")
+    if "@" not in image:
+        raise ValidationError(f"{image} is not pinned by sha256 digest")
+    repository, _digest = _repo(image)
+    running = current.get("env_images", {}).get(variable)
+    if running is None:
+        running = next((default for svc in _services(root).values()
+                        if str(svc.get("image", "")).startswith("${" + variable + ":-") and (default := mf.resolve_image(svc, {}))), "")
+
+    def untagged(name: str) -> str:
+        head, _, last = name.rpartition("/")
+        return (head + "/" if head else "") + last.split(":", 1)[0]
+
+    # An update changes the version of a component, never where it comes from.
+    if untagged(repository) != untagged(running.split("@", 1)[0]):
+        raise ValidationError(f"{component} comes from {untagged(running.split('@', 1)[0])}; {untagged(repository)} is a different repository")
+    manifest = build(root, release=current["release"], env_images={**current.get("env_images", {}), variable: image},
+                     profile=current.get("profile", "full"), vulnerabilities=current.get("vulnerabilities", []))
+    if manifest["configs"] != current["configs"]:
+        raise ValidationError(f"The checkout is not the running release {current['release']}; check it out before updating a component")
+    # The scanner has its own Compose profile, so name its image for the edge roles that run it.
+    for role in ("edge", "dns-edge"):
+        if repository not in manifest["roles"][role]["images"]:
+            manifest["roles"][role]["images"] = sorted([*manifest["roles"][role]["images"], repository])
+    if all(current.get("images", {}).get(name) == digest for name, digest in manifest["images"].items()):
+        raise ValidationError(f"The fleet already runs this {component} image")
+    # Signed with the rest: which part this is, and what it replaces, so each host can check the new image before using it.
+    manifest["component"] = component
+    manifest["replaces"] = running
     mf.check_shape(manifest)
     return manifest
 

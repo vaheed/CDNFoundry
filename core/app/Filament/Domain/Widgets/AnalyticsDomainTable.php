@@ -28,6 +28,11 @@ class AnalyticsDomainTable extends Widget
         $this->limit = 10;
     }
 
+    protected function appliedFilters(): array
+    {
+        return ['status', 'country', 'hostname'];
+    }
+
     protected function getViewData(): array
     {
         $scope = $this->analyticsScope();
@@ -36,7 +41,7 @@ class AnalyticsDomainTable extends Widget
         }
         $domains = collect($scope['domains'])->keyBy('id');
         try {
-            $rows = app(AnalyticsStore::class)->withinWidgetBudget()->aggregate($scope['domains'], $this->analyticsRange(), 'domains');
+            $rows = $this->analyticsStore()->aggregate($scope['domains'], $this->analyticsRange(), 'domains');
         } catch (Throwable) {
             return ['visible' => true, 'state' => 'unavailable', 'rows' => [], 'hasMore' => false];
         }
