@@ -16,7 +16,7 @@ Saved LogQL for each service, with level and service filters and live tail.
 | Folder | 40 On-call & SLO |
 | Seen by | `platform-admin`, `noc`, `soc` |
 | Home dashboard of | none |
-| Opens with | the last 6h and refreshes every 30s |
+| Opens with | the last 6h and refreshes every never |
 | Links in the header | [Parent: Now](now.md), Siblings (the other dashboards of the folder), [Runbook](../../operations/runbooks.md#operational-error-logs) |
 | Panels | 20 |
 
@@ -26,7 +26,7 @@ The operational logs of every service, with saved queries per area and filters f
 
 **Who reads it:** On-call engineers and platform administrators.
 
-The screenshots on this page were taken with auto-refresh off. On the development stack they come from, the Loki panels take longer than the dashboard's 30-second refresh, so with it on they never all finish loading.
+The dashboard opens with auto-refresh off: its panels run over twenty Loki queries at once, and a reload every 30 seconds would restart them before they finish. Choose **Refresh** to load newer lines, or pick an interval in the list beside it.
 
 **Questions it answers:**
 

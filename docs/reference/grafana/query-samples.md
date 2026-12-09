@@ -129,7 +129,7 @@ SELECT if(position(client_ip, ':') > 0, toString(IPv6CIDRToRange(toIPv6OrZero(cl
 
 ### Error rate by status
 
-What is the rate of each 5xx status? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class="5xx"}) Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
+What is the rate of client errors (4xx) and server errors (5xx)? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx\|5xx"}) Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
 
 - **Shows:** Time series.
 - **Data:** Prometheus: `cdnf:edge_requests:rate5m`.
@@ -138,7 +138,7 @@ What is the rate of each 5xx status? PromQL: sum by (status_class) (cdnf:edge_re
 - **Filters:** none (fleet-wide).
 - **When empty:** **No traffic** when the query returns nothing. Lines are joined across missing points, so a short gap in the data does not show as a gap.
 
-Known defect: the panel description says it runs `sum by (status_class) (cdnf:edge_requests:rate5m{status_class="5xx"})` and answers "the rate of each 5xx status". The query it actually runs is `sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})`: one line for all 4xx responses and one for all 5xx responses, not one per status code. Read it as the rate of client errors and server errors.
+It runs `sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})`: one line for all 4xx responses (client errors) and one for all 5xx responses (server errors), not one line per status code.
 
 ::: details Query
 

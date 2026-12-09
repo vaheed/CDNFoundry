@@ -17,7 +17,7 @@ The business team. It is the home of the `business` team.
 
 ## Empty panels
 
-The month stats cover the calendar month so far, whatever range you choose. **Requests this month**, **DNS this month**, and **Billing rollups** read the usage database (the control database unless the fleet has a dedicated one), which the hourly usage rollup job fills. The two month stats add up with `COALESCE(..., 0)`, so they show `0`, not an empty panel, before the first rollup: a `0` there does not prove the platform served nothing. Compare it with **Bandwidth this month**, which reads ClickHouse directly. The download and upload panels count bytes the edge sent and received; origin-side traffic is not measured.
+The month stats cover the calendar month so far, whatever range you choose. **Requests this month**, **DNS this month**, and **Billing rollups** read the usage database (the control database unless the fleet has a dedicated one), which the hourly usage rollup job fills. Until the job has built the first hour of the month, the two month stats show **No rollup yet**, not `0`. **Bandwidth this month** reads ClickHouse directly, so it has figures before the first rollup. The download and upload panels count bytes the edge sent and received; origin-side traffic is not measured.
 
 ## Investigate
 

@@ -78,7 +78,7 @@ Seen by `platform-admin`, `noc`, `soc`.
 | Dashboard | What it answers | UID | Panels | Refresh |
 | --- | --- | --- | --- | --- |
 | [Incident view](grafana/incident.md) | One alert or time range with its metrics, related logs, annotations, and affected domains and PoPs. | `cdnf-incident` | 6 | 30s |
-| [Logs explorer](grafana/logs-explorer.md) | Saved LogQL for each service, with level and service filters and live tail. | `cdnf-logs-explorer` | 20 | 30s |
+| [Logs explorer](grafana/logs-explorer.md) | Saved LogQL for each service, with level and service filters and live tail. | `cdnf-logs-explorer` | 20 | never |
 | [Request trace](grafana/request-trace.md) | One request ID from the edge log to the origin result to operational logs. | `cdnf-request-trace` | 6 | 30s |
 | [SLOs](grafana/slos.md) | Each SLO with its target, current value, remaining error budget, and burn rate. | `cdnf-slos` | 4 | 30s |
 

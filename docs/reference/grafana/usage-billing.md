@@ -113,38 +113,38 @@ SELECT quantile(0.95)(bps) AS p95 FROM (SELECT interval_start, 8 * sum(bytes_sen
 
 #### Requests this month
 
-Requests served this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
+Requests served this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
 
 - **Shows:** One number.
 - **Data:** Usage database (read-only): `grafana_usage_rollups`.
 - **Unit:** a plain number.
 - **Window:** the calendar month so far, whatever the dashboard range.
 - **Filters:** none (fleet-wide).
-- **When empty:** **No matching records** when the query returns nothing.
+- **When empty:** **No rollup yet** when the query returns nothing.
 
 ::: details Query
 
 ```sql
-SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())
+SELECT sum(requests) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())
 ```
 
 :::
 
 #### DNS this month
 
-Authoritative DNS queries this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
+Authoritative DNS queries this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.
 
 - **Shows:** One number.
 - **Data:** Usage database (read-only): `grafana_usage_rollups`.
 - **Unit:** a plain number.
 - **Window:** the calendar month so far, whatever the dashboard range.
 - **Filters:** none (fleet-wide).
-- **When empty:** **No matching records** when the query returns nothing.
+- **When empty:** **No rollup yet** when the query returns nothing.
 
 ::: details Query
 
 ```sql
-SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())
+SELECT sum(dns_queries) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())
 ```
 
 :::
@@ -429,7 +429,7 @@ Bits per second each edge host sent (download) and received (upload), live from 
 
 ## Zero, missing series, and No data
 
-The month stats cover the calendar month so far, whatever range you choose. **Requests this month**, **DNS this month**, and **Billing rollups** read the usage database (the control database unless the fleet has a dedicated one), which the hourly usage rollup job fills. The two month stats add up with `COALESCE(..., 0)`, so they show `0`, not an empty panel, before the first rollup: a `0` there does not prove the platform served nothing. Compare it with **Bandwidth this month**, which reads ClickHouse directly. The download and upload panels count bytes the edge sent and received; origin-side traffic is not measured.
+The month stats cover the calendar month so far, whatever range you choose. **Requests this month**, **DNS this month**, and **Billing rollups** read the usage database (the control database unless the fleet has a dedicated one), which the hourly usage rollup job fills. Until the job has built the first hour of the month, the two month stats show **No rollup yet**, not `0`. **Bandwidth this month** reads ClickHouse directly, so it has figures before the first rollup. The download and upload panels count bytes the edge sent and received; origin-side traffic is not measured.
 
 ## Investigate with this dashboard
 

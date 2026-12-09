@@ -27,4 +27,4 @@ Each sample behaves like the dashboard panel it imitates. **Who triggered a WAF 
 
 ## Panel: Error rate by status
 
-Known defect: the panel description says it runs `sum by (status_class) (cdnf:edge_requests:rate5m{status_class="5xx"})` and answers "the rate of each 5xx status". The query it actually runs is `sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})`: one line for all 4xx responses and one for all 5xx responses, not one per status code. Read it as the rate of client errors and server errors.
+It runs `sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})`: one line for all 4xx responses (client errors) and one for all 5xx responses (server errors), not one line per status code.

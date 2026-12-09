@@ -110,6 +110,7 @@ same view for a colleague.
 
 The **Refresh** button reloads every panel. The list beside it sets automatic
 refresh; each dashboard starts with its own interval, 10 or 30 seconds for most.
+**Logs explorer** starts with automatic refresh off.
 
 The switches under the variables turn annotations on or off. An annotation marks
 an event on every graph:

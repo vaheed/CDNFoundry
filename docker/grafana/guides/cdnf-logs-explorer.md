@@ -8,7 +8,7 @@ The operational logs of every service, with saved queries per area and filters f
 
 On-call engineers and platform administrators.
 
-The screenshots on this page were taken with auto-refresh off. On the development stack they come from, the Loki panels take longer than the dashboard's 30-second refresh, so with it on they never all finish loading.
+The dashboard opens with auto-refresh off: its panels run over twenty Loki queries at once, and a reload every 30 seconds would restart them before they finish. Choose **Refresh** to load newer lines, or pick an interval in the list beside it.
 
 ## Questions
 
