@@ -278,6 +278,9 @@ data, never against production.
   containers** shows host figures.
 - Caddy's admin API is off by design, so Caddy has no metrics. Requests are
   counted at the application as `cdnfoundry_http_requests_total`.
+- `cdnfoundry_sweep_cycle_seconds`, how long the DNS drift check, the scheduled
+  origin checks, and revision pruning take to cover all of their items, is
+  scraped but has no panel yet.
 - DNS events carry no ASN, because DNSdist's dnstap does not include one. Edge
   events do.
 - The usage report is delivered through the API. There is no screen in the
