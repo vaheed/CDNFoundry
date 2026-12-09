@@ -2,6 +2,7 @@
 
 namespace App\Filament\Domain\Pages;
 
+use App\Filament\Domain\Widgets\AnalyticsActiveFilters;
 use App\Filament\Domain\Widgets\AnalyticsBreakdowns;
 use App\Filament\Domain\Widgets\AnalyticsDiagnosis;
 use App\Filament\Domain\Widgets\AnalyticsDomainTable;
@@ -14,7 +15,6 @@ use App\Filament\Domain\Widgets\AnalyticsTrafficChart;
 use App\Filament\Domain\Widgets\AnalyticsUsage;
 use App\Filament\Domain\Widgets\Concerns\AnalyticsFilterOptions;
 use App\Support\AnalyticsStore;
-use App\Filament\Domain\Widgets\AnalyticsActiveFilters;
 use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;

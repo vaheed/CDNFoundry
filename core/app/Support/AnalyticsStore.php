@@ -676,8 +676,8 @@ final class AnalyticsStore
      */
     public function trafficJumpsByDomain(CarbonImmutable $from, CarbonImmutable $split, CarbonImmutable $to, int $minimumRequests): array
     {
-        $rows = $this->query("SELECT domain_id, sumIf(requests, interval_start >= {split:DateTime}) AS window_requests, sumIf(requests, interval_start >= {split:DateTime} AND status >= 500 AND status < 600) AS window_errors_5xx, "
-            ."sumIf(requests, interval_start < {split:DateTime}) AS base_requests, sumIf(requests, interval_start < {split:DateTime} AND status >= 500 AND status < 600) AS base_errors_5xx, "
+        $rows = $this->query('SELECT domain_id, sumIf(requests, interval_start >= {split:DateTime}) AS window_requests, sumIf(requests, interval_start >= {split:DateTime} AND status >= 500 AND status < 600) AS window_errors_5xx, '
+            .'sumIf(requests, interval_start < {split:DateTime}) AS base_requests, sumIf(requests, interval_start < {split:DateTime} AND status >= 500 AND status < 600) AS base_errors_5xx, '
             ."sumIf(requests, interval_start >= {split:DateTime} AND protocol != '') AS window_timed_requests, sumIf(requests, interval_start < {split:DateTime} AND protocol != '') AS base_timed_requests, "
             ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start >= {split:DateTime} AND protocol != '') AS window_quantiles, "
             ."quantilesTDigestMergeIf(0.5, 0.95, 0.99)(edge_latency_q, interval_start < {split:DateTime} AND protocol != '') AS base_quantiles "

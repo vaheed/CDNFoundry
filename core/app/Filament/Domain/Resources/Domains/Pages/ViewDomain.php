@@ -75,6 +75,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Width;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -452,7 +453,7 @@ class ViewDomain extends ViewRecord
                     } catch (ValidationException $exception) {
                         // The sheet stays open so the URL can be corrected.
                         Notification::make()->danger()->title('This URL cannot be explained')->body($exception->errors()['url'][0] ?? 'The URL is not valid.')->send();
-                        throw new \Filament\Support\Exceptions\Halt;
+                        throw new Halt;
                     }
                     $this->replaceMountedAction('cacheExplanation');
                 }),

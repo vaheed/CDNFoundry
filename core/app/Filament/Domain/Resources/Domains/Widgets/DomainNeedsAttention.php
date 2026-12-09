@@ -3,8 +3,8 @@
 namespace App\Filament\Domain\Resources\Domains\Widgets;
 
 use App\Enums\DomainLifecycleState;
-use App\Models\DnsRecord;
 use App\Filament\Domain\Resources\Domains\DomainDetailSections;
+use App\Models\DnsRecord;
 use App\Models\Domain;
 use App\Support\OriginHealth;
 use Filament\Widgets\Widget;

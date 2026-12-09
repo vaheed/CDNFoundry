@@ -6,6 +6,7 @@ use App\Models\SystemSetting;
 use App\Support\PlatformSettings;
 use Filament\Navigation\NavigationManager;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -16,7 +17,7 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** A real request builds its own sidebar; the shared test container would carry the first panel's into the next request. */
-    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null): \Illuminate\Testing\TestResponse
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null): TestResponse
     {
         app()->forgetInstance(NavigationManager::class);
 

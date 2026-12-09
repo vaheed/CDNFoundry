@@ -3,11 +3,11 @@
 namespace App\Filament\Domain\Resources\Domains;
 
 use App\Enums\DomainLifecycleState;
-use App\Http\Controllers\CacheController;
 use App\Models\Domain;
 use App\Models\EdgeRevision;
 use App\Models\Operation;
 use App\Models\PlatformDnsSetting;
+use App\Support\CachePolicy;
 use App\Support\DomainDeliveryStatus;
 use App\Support\EdgeRoutingCompiler;
 use App\Support\IncidentProfile;
@@ -181,7 +181,7 @@ class DomainDetailSections
 
     private static function cache(Domain $domain): array
     {
-        $settings = \App\Support\CachePolicy::normalize($domain->cache_settings);
+        $settings = CachePolicy::normalize($domain->cache_settings);
 
         return ['title' => 'Cache', 'actions' => [
             self::action('cacheSettings', 'Settings'), self::action('explainCache', 'Explain'), self::action('purgeCache', 'Purge'),

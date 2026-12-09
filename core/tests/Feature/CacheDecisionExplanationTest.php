@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Models\Domain;
 use App\Models\RequestRule;
 use App\Models\User;
 use App\Support\CacheDecisionExplanation;
 use App\Support\CacheKey;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class CacheDecisionExplanationTest extends TestCase
@@ -27,7 +31,7 @@ class CacheDecisionExplanationTest extends TestCase
         $this->domain->users()->attach($this->user, ['created_at' => now()]);
     }
 
-    private function explain(array $query): \Illuminate\Testing\TestResponse
+    private function explain(array $query): TestResponse
     {
         return $this->actingAs($this->user)->getJson("/api/domains/{$this->domain->id}/cache/explain?".http_build_query(['url' => 'https://explain.example.test/a/b.css?v=2&utm_source=x', ...$query]));
     }
@@ -98,16 +102,16 @@ class CacheDecisionExplanationTest extends TestCase
 
     public function test_the_domain_page_explains_a_url_in_a_result_sheet_and_rejects_a_foreign_one(): void
     {
-        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('app'));
+        Filament::setCurrentPanel(Filament::getPanel('app'));
         $this->actingAs($this->user);
 
-        \Livewire\Livewire::test(\App\Filament\Domain\Resources\Domains\Pages\ViewDomain::class, ['record' => $this->domain->id])
+        Livewire::test(ViewDomain::class, ['record' => $this->domain->id])
             ->callAction('explainCache', ['url' => 'https://explain.example.test/a/b.css?v=2', 'method' => 'GET', 'status' => 200, 'cache_control' => 'private'])
             ->assertSet('cacheExplanation.outcome', 'not_stored')->assertSet('cacheExplanation.key.target', '/a/b.css?v=2');
-        $html = view('filament.domain.cache-explanation', ['explanation' => \App\Support\CacheDecisionExplanation::explain($this->domain, 'GET', 'https://explain.example.test/a/b.css?v=2', [], ['status' => 200, 'cache_control' => 'private'])])->render();
+        $html = view('filament.domain.cache-explanation', ['explanation' => CacheDecisionExplanation::explain($this->domain, 'GET', 'https://explain.example.test/a/b.css?v=2', [], ['status' => 200, 'cache_control' => 'private'])])->render();
         $this->assertStringContainsString('Would not be stored', $html);
         $this->assertStringContainsString('Cache-Control: private', $html);
-        \Livewire\Livewire::test(\App\Filament\Domain\Resources\Domains\Pages\ViewDomain::class, ['record' => $this->domain->id])
+        Livewire::test(ViewDomain::class, ['record' => $this->domain->id])
             ->callAction('explainCache', ['url' => 'https://elsewhere.example.net/', 'method' => 'GET'])
             ->assertNotified('This URL cannot be explained');
     }
