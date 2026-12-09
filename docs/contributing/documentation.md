@@ -117,7 +117,7 @@ When sources disagree, trust them in this order:
 
 Each page must have:
 
-- front matter with a unique `title` and a useful `description`;
+- front matter with a unique `title` and a unique `description`. Search results show about 60 characters of a title and 160 of a description, so the rendered title (the page title followed by the site name, CDNFoundry) stays within 60 characters and the description between 50 and 160. Quote a description that contains a colon followed by a space. The rendered-site validator fails a page outside these limits;
 - one H1 and meaningful headings;
 - relative internal links;
 - language-tagged code fences;
@@ -166,7 +166,7 @@ Expected result: the command rewrites `docs/public/openapi.json` and `docs/refer
 
 ## SEO deployment
 
-VitePress generates clean URLs, local search, metadata chunks, and a sitemap. `transformHead` emits canonical and social metadata for each page. Set `DOCS_SITE_URL` and `DOCS_BASE` to the production location. Update `docs/public/robots.txt` if the canonical origin changes.
+VitePress generates clean URLs, local search, metadata chunks, and a sitemap. The sitemap gives each page's last change date and lists the page's screenshots as its images, with their alt text as the caption. `transformHead` emits canonical and social metadata for each page. Set `DOCS_SITE_URL` and `DOCS_BASE` to the production location. Update `docs/public/robots.txt` if the canonical origin changes.
 
 GitHub Pages project sites are published below a path such as `/CDNFoundry/`. Search crawlers read `robots.txt` only at the host root, so the project file cannot control `vaheed.github.io` or advertise the sitemap by itself. Submit the generated `sitemap.xml` through the matching Google Search Console URL-prefix property. A custom domain can serve a root-level `robots.txt`.
 
@@ -181,6 +181,8 @@ In the repository, set **Settings → Pages → Build and deployment → Source*
 
 The default VitePress theme provides keyboard-accessible local search, responsive navigation, and a light and dark appearance switch. The local diagram component renders the full diagram source on the server as a fallback. Mermaid then replaces it with an SVG in the browser and renders again when the color theme changes. Diagrams have a compact height limit by default. Readers open the full-size view with **View larger** and close it with the button or Escape. If client rendering fails, readers see a diagnostic fallback instead of an empty box.
 
-Before an artifact can deploy, the rendered-site validator requires navigation, search, the appearance control, a fallback for every diagram, rendered custom callouts, and the Google Search Console verification meta tag.
+Before an artifact can deploy, the rendered-site validator requires navigation, search, the appearance control, a fallback for every diagram, rendered custom callouts, the Google Search Console verification meta tag, title and description lengths, and a sitemap whose image entries all exist in the build.
+
+For AI assistants and agents, the build writes `llms.txt` (every page by section, with its description), `llms-full.txt` (every page in one file), and a Markdown copy of each page next to its HTML. Each page links its Markdown copy with `rel="alternate"`, and `robots.txt` points to `llms.txt`. A clear description and a task-first introduction help these readers as much as search engines.
 
 For pages with a specific search intent, say that intent in the visible title, heading, introduction, and body. The optional `keywords` front matter gives general metadata. It does not replace visible content and does not influence Google Search ranking. The generated head also contains `TechArticle` or `WebSite` and `BreadcrumbList` JSON-LD. Titles and descriptions must describe verified behavior and must not promise unsupported scale or security.

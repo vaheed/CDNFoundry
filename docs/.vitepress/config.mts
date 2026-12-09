@@ -397,7 +397,19 @@ export default defineConfig({
   lastUpdated: true,
   metaChunk: true,
   sitemap: {
-    hostname: `${siteUrl}/`
+    hostname: `${siteUrl}/`,
+    // List each page's screenshots in the sitemap, so search engines index them as that page's images.
+    transformItems(items) {
+      return items.map((item) => {
+        const path = item.url.replace(/^\//, '')
+        const candidates = path === '' || path.endsWith('/') ? [`${path}index.md`] : [`${path}.md`, `${path}/index.md`]
+        const source = candidates.map((candidate) => new URL(`../${candidate}`, import.meta.url)).find((file) => existsSync(file))
+        if (source === undefined) return item
+        const images = [...readFileSync(source, 'utf8').matchAll(/<Screenshot\s+name="([^"]+)"\s+alt="([^"]*)"/g)]
+          .map(([, name, alt]) => ({ url: `${siteUrl}/screenshots/light/${name}.png`, caption: alt }))
+        return images.length > 0 ? { ...item, img: images } : item
+      })
+    }
   },
   markdown: {
     config(markdown) {
