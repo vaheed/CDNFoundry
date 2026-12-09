@@ -3,6 +3,7 @@
 namespace App\Filament\Shared\Pages;
 
 use App\Exceptions\AnalyticsUnavailableException;
+use App\Jobs\ExportRequestLogs;
 use App\Models\Domain;
 use App\Support\AnalyticsStore;
 use App\Support\EdgeLogRow;
@@ -15,6 +16,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -26,6 +28,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Session;
 use Livewire\Attributes\Url;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 /**
@@ -93,6 +96,11 @@ abstract class RequestLogsPage extends Page
     /** The end of a relative window, fixed until the query changes so that pages and the chart describe the same events. */
     #[Locked]
     public ?string $anchor = null;
+
+    public static function canAccess(): bool
+    {
+        return parent::canAccess() && app(PlatformSettings::class)->requestLogsEnabled();
+    }
 
     /** Whether the account may see edge, cell and other platform names. */
     abstract protected function internal(): bool;
@@ -215,8 +223,55 @@ abstract class RequestLogsPage extends Page
         return [
             Action::make('refreshLogs')->label('Refresh')->icon('phosphor-arrows-clockwise')->color('gray')
                 ->extraAttributes(['data-testid' => 'logs-refresh'])->action(fn () => $this->refreshLogs()),
+            $this->exportAction(),
             $this->addFilterAction(),
         ];
+    }
+
+    private function exportAction(): Action
+    {
+        return Action::make('exportLogs')->label('Export')->icon('phosphor-download-simple')->color('gray')
+            ->extraAttributes(['data-testid' => 'logs-export'])
+            ->modalHeading('Export request logs')->modalWidth(Width::Medium)->modalSubmitActionLabel('Start export')
+            ->modalDescription('Exports the window and filters on this page, up to '.number_format(ExportRequestLogs::MAX_ROWS).' requests. Client addresses stay masked.')
+            ->schema([
+                Select::make('format')->label(FilamentHelp::label('Format', 'CSV opens in a spreadsheet. NDJSON holds one JSON object per line.'))
+                    ->options(['csv' => 'CSV', 'ndjson' => 'NDJSON'])->default('csv')->selectablePlaceholder(false)->required(),
+            ])
+            ->action(function (array $data): void {
+                $fail = fn (string $problem) => Notification::make()->danger()->title('The export did not start')->body($problem)->send();
+                $window = $this->window();
+                if (is_string($window)) {
+                    $fail($window);
+
+                    return;
+                }
+                $scope = $this->logScope();
+                if ($scope === []) {
+                    $fail('No domains are assigned to your account yet.');
+
+                    return;
+                }
+                try {
+                    $filters = LogFilters::parse(array_values($this->filters), 'requests', $this->internal());
+                    ExportRequestLogs::request(
+                        auth()->user(),
+                        $scope === null ? null : array_map(fn (Domain $domain): int => $domain->id, is_array($scope) ? $scope : [$scope]),
+                        $scope instanceof Domain ? $scope->id : null,
+                        $window, $filters, $data['format'], $this->internal(), request()->ip(),
+                    );
+                } catch (ValidationException $exception) {
+                    $fail(collect($exception->errors())->flatten()->first());
+
+                    return;
+                } catch (HttpException $exception) {
+                    $fail($exception->getMessage());
+
+                    return;
+                }
+                $this->dispatch('log-export-requested');
+                Notification::make()->success()->title('Export started')->body('It appears under Exports when it is ready.')->send();
+            });
     }
 
     private function addFilterAction(): Action

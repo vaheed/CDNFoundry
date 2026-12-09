@@ -45,6 +45,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IncidentProfileController;
 use App\Http\Controllers\IpListController;
 use App\Http\Controllers\JwtValidationController;
+use App\Http\Controllers\LogExportController;
 use App\Http\Controllers\LogPushController;
 use App\Http\Controllers\NameserverController;
 use App\Http\Controllers\NotificationChannelController;
@@ -233,6 +234,8 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
     Route::get('/domains/{domain}/logs/dns', [DomainLogController::class, 'index'])->defaults('stream', 'dns');
     Route::get('/domains/{domain}/logs/errors', [DomainLogController::class, 'index'])->defaults('stream', 'errors');
     Route::get('/domains/{domain}/logs/security', [DomainLogController::class, 'index'])->defaults('stream', 'security');
+    Route::post('/domains/{domain}/logs/requests/exports', [LogExportController::class, 'store'])->middleware('idempotent');
+    Route::get('/log-exports/{operation}/download', [LogExportController::class, 'download']);
     Route::get('/domains/{domain}/usage', [UsageController::class, 'index']);
     Route::get('/domains/{domain}/usage/export', [UsageController::class, 'export']);
 
@@ -265,6 +268,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::get('/analytics/dns', [AdminAnalyticsController::class, 'view'])->defaults('view', 'dns');
         Route::get('/analytics/response-time', [AdminAnalyticsController::class, 'responseTime']);
         Route::get('/logs/requests', [AdminLogController::class, 'index'])->defaults('stream', 'requests');
+        Route::post('/logs/requests/exports', [LogExportController::class, 'storeForAdmin'])->middleware('idempotent');
         Route::get('/logs/errors', [AdminLogController::class, 'index'])->defaults('stream', 'errors');
         Route::get('/logs/security', [AdminLogController::class, 'index'])->defaults('stream', 'security');
         Route::get('/logs/edges', [AdminLogController::class, 'index'])->defaults('stream', 'edges');

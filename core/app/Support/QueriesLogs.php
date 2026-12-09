@@ -32,15 +32,15 @@ trait QueriesLogs
      * @param  Domain|array<int, Domain>|null  $domain
      * @return array{items: list<array<string, mixed>>, next_cursor: ?string}
      */
-    public function logEvents(Domain|array|null $domain, array $range, LogFilters $filters, ?string $cursor, bool $internal): array
+    public function logEvents(Domain|array|null $domain, array $range, LogFilters $filters, ?string $cursor, bool $internal, int $limit = self::LOG_PAGE): array
     {
         $decoded = $this->decodeCursor($cursor);
-        $parameters = [...$this->parameters($range, $domain), ...$filters->parameters(), 'limit' => self::LOG_PAGE + 1,
+        $parameters = [...$this->parameters($range, $domain), ...$filters->parameters(), 'limit' => $limit + 1,
             'cursor_time' => $decoded['occurred_at'] ?? '9999-12-31 23:59:59.999', 'cursor_id' => $decoded['event_id'] ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
         $columns = implode(', ', $internal ? [...self::LOG_COLUMNS, ...self::INTERNAL_LOG_COLUMNS] : self::LOG_COLUMNS);
         $rows = $this->query("SELECT {$columns} FROM cdnf.edge_events WHERE {$this->logWhere($domain, $filters)} AND (occurred_at, event_id) < ({cursor_time:DateTime64}, {cursor_id:UUID}) ORDER BY occurred_at DESC, event_id DESC LIMIT {limit:UInt32}", $parameters);
-        $hasMore = count($rows) > self::LOG_PAGE;
-        $rows = array_slice($rows, 0, self::LOG_PAGE);
+        $hasMore = count($rows) > $limit;
+        $rows = array_slice($rows, 0, $limit);
         foreach ($rows as &$row) {
             $row['client_ip'] = $this->maskAddress((string) ($row['client_ip'] ?? ''));
         }

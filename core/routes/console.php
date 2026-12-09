@@ -40,6 +40,7 @@ Schedule::command('cdnf:notifications:origin-errors')->everyFiveMinutes()->witho
 Schedule::command('cdnf:notifications:traffic-jumps')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('cdnf:client-security:sync-scripts')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:notifications:security-mitigations')->everyMinute()->withoutOverlapping();
+Schedule::command('cdnf:log-exports:prune')->hourly()->withoutOverlapping();
 Schedule::command('cdnf:log-push:dispatch')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:health:publish')->everyMinute()->withoutOverlapping();
 Schedule::command('cdnf:waf:expire-exclusions')->everyMinute()->withoutOverlapping();

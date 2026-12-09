@@ -5,6 +5,7 @@ use App\Http\Controllers\AlertmanagerReceiverController;
 use App\Http\Controllers\EdgeAgentController;
 use App\Http\Controllers\EdgeUsageReportController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\LogExportController;
 use App\Http\Controllers\MetricsController;
 use App\Http\Controllers\UsageController;
 use App\Support\Impersonation;
@@ -57,6 +58,7 @@ Route::get('/control-state', [HealthController::class, 'controlState'])->without
 ]);
 
 Route::middleware(['auth', 'account.active'])->group(function (): void {
+    Route::get('/log-exports/{operation}/download', [LogExportController::class, 'download'])->name('log-exports.download');
     Route::get('/app/analytics/domains/{domain}/usage.csv', [UsageController::class, 'csv'])
         ->name('app.analytics.usage.csv');
     Route::get('/admin/telemetry/usage.csv', [AdminUsageController::class, 'csv'])

@@ -173,5 +173,6 @@
                 @endif
             </x-filament::section>
         @endif
+        @livewire(\App\Filament\Shared\Widgets\RequestLogExports::class)
     </div>
 </x-filament-panels::page>
