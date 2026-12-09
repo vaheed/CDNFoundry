@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "CDNFoundry Control Plane API",
-        "version": "2.4.1"
+        "version": "2.5.0"
     },
     "servers": [
         {
@@ -5557,6 +5557,7 @@
                                 "dns_lifecycle",
                                 "revision_history",
                                 "notifications",
+                                "request_logs",
                                 "log_push",
                                 "rate_limits",
                                 "edge_runtime",
@@ -5606,6 +5607,7 @@
                                 "dns_lifecycle",
                                 "revision_history",
                                 "notifications",
+                                "request_logs",
                                 "log_push",
                                 "rate_limits",
                                 "edge_runtime",
