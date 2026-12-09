@@ -349,13 +349,17 @@ Administrators already have these views on Telemetry.
 
 ### Logs page
 
-- [ ] One Logs page in each panel with typed filters (field, operator, value) grouped by request, client, response, cache,
+- [x] One Logs page in each panel with typed filters (field, operator, value) grouped by request, client, response, cache,
   origin and security.
-- [ ] A chart of outcomes (blocked, served from cache, served by origin) that narrows the range.
-- [ ] Rows that expand to every stored field the viewer may see, a column picker, and cursor paging.
-- [ ] The log APIs accept the same typed filters.
+- [x] A chart of outcomes (blocked, served from cache, served by origin) that narrows the range.
+- [x] Rows that expand to every stored field the viewer may see, a column picker, and cursor paging.
+- [x] The log APIs accept the same typed filters.
 
 The page has no live mode (owner, 9 December 2026). Anyone who needs a live stream uses log push.
+
+Done on 9 December 2026: the page is **Request logs** in both panels, and the chart also counts requests the edge answered
+itself so that its totals add up. The feature tests, the filter check against seeded events on ClickHouse and the
+Playwright visual and accessibility checks passed. See [Request logs](guides/logs.md).
 
 ### Comparison and alerts
 
