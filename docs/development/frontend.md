@@ -20,11 +20,11 @@ The frontend is Filament inside the Laravel monolith. It has no second SPA and n
 | `/admin` | administrators | Observe, Operate, Infrastructure, Customers, Governance, Account |
 | `/app` | assigned domain users | Domains, Observe, Account |
 
-The administrator panel has these screens: dashboard, system DNS identity, platform settings, users, domains, DNS clusters, edge pools, edges and cells, operations, audit logs, telemetry, profile, and tokens.
+The administrator panel has these screens: dashboard, system DNS identity, platform settings, users, domains, DNS clusters, edge pools, edges and cells, operations, audit logs, telemetry, request logs, profile, and tokens.
 
 The `/admin` landing page is a full-width operations overview built from independent Filament widgets that poll on their own. Its compact investigation section spans the whole dashboard width. Filters persist in the URL, and charts use Filament's bundled Chart.js integration. See [Laravel operations dashboard](../operations/laravel-operations-dashboard.md) for data sources, cache keys, refresh intervals, failure behavior, and the performance budget.
 
-The domain panel has these screens: dashboard, domains, domain detail and actions, DNS records, security rules, analytics, profile, and tokens. Administrator domain views reuse the same policy-aware domain resource and add administrator actions.
+The domain panel has these screens: dashboard, domains, domain detail and actions, DNS records, security rules, analytics, request logs, profile, and tokens. Administrator domain views reuse the same policy-aware domain resource and add administrator actions.
 
 ## Build assets
 
@@ -93,6 +93,7 @@ The panels use the Kumo design language (the design system behind `kumo`, MIT), 
 - **Statuses:** green, amber, red, blue, or grey badges with a dot and a word, in sentence case ("Pending verification"). Counts and entered values are neutral chips without a dot. Menus list every item in ink with an icon; only destructive items are red.
 - **Settings:** one row per setting with the label on the left, the control on the right, its one-line description under the control, and a hairline between rows, the default value visible, a Reset link, and "Save changes" disabled until something changes. Example: `PlatformSettings`.
 - **Overview:** one status line with a "Polling active" indicator, a KPI strip of at most five values, "Needs attention" (at most four rows, then a link), and the five most recent operations. Detailed charts live on the telemetry page.
+- **Log explorer:** the window and domain in one card, active filters as removable chips, an outcome chart whose bars narrow the window, then the table. A row opens in place to its fields in labelled groups; phones keep time, request, and status. Filters come from one definition (`App\Support\LogFilters`) shared with the API. Example: `Shared\Pages\RequestLogsPage`.
 - **Live views:** poll every ten seconds or more; Livewire stops polling while the tab is hidden.
 - **Copy:** at most one description line per card; explanations go to the documentation. Run the `antislop` skill (`.agents/skills/antislop/SKILL.md`) on every screen and on UI copy.
 - **KPI strip:** one card with hairline dividers (`<x-ui.kpi-strip>`), at most five values, never separate boxes. A ratio adds a meter.
@@ -130,6 +131,7 @@ The specs in `tests/browser/specs`:
 | `every-screen.spec.ts` | Loads every screen of both panels and runs axe on each |
 | `crawl.spec.ts` | Opens every sidebar link, list record, action, and tab, and fails on any server error or uncaught JavaScript error |
 | `first-run-setup.spec.ts` | Hides the first-run wizard once the system has data |
+| `request-logs.spec.ts` | Request logs in both panels: filters, row detail, paging, the chart, and the ClickHouse outage state |
 | `screens-rich.spec.ts` | Review screenshots, only when requested |
 | `docs-screenshots.spec.ts` | Generates the documentation screenshots |
 

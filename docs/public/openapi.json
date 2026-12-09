@@ -4036,6 +4036,9 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -4065,6 +4068,41 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Success"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/StableError"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/StableError"
+                    }
+                }
+            }
+        },
+        "/admin/logs/requests": {
+            "get": {
+                "operationId": "get.admin.logs.requests",
+                "tags": [
+                    "Administrator"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -4094,6 +4132,9 @@
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9436,6 +9477,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9474,6 +9518,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9512,6 +9559,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -9550,6 +9600,9 @@
                     },
                     {
                         "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/LogFilters"
                     }
                 ],
                 "responses": {
@@ -14608,6 +14661,92 @@
                 "schema": {
                     "type": "string",
                     "format": "uuid"
+                }
+            },
+            "LogFilters": {
+                "name": "filters",
+                "in": "query",
+                "required": false,
+                "style": "deepObject",
+                "explode": true,
+                "description": "Typed log filters, all of which must match, as filters[0][field], filters[0][operator] and filters[0][value]. Fields depend on the log stream and the account type.",
+                "schema": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "field",
+                            "operator",
+                            "value"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                            "field": {
+                                "type": "string",
+                                "enum": [
+                                    "hostname",
+                                    "path",
+                                    "method",
+                                    "request_id",
+                                    "scheme",
+                                    "protocol",
+                                    "tls_version",
+                                    "referrer",
+                                    "client_ip",
+                                    "country",
+                                    "continent",
+                                    "asn",
+                                    "ip_version",
+                                    "user_agent",
+                                    "client_key",
+                                    "status",
+                                    "outcome",
+                                    "response_time_ms",
+                                    "bytes_sent",
+                                    "compression",
+                                    "cache_status",
+                                    "origin_error",
+                                    "origin_time_ms",
+                                    "origin_role",
+                                    "security_action",
+                                    "security_reason",
+                                    "security_rule",
+                                    "waf_action",
+                                    "waf_rule_id",
+                                    "attack_score",
+                                    "upload_verdict",
+                                    "tls_error",
+                                    "domain_id",
+                                    "edge",
+                                    "cell",
+                                    "pop",
+                                    "region",
+                                    "qname",
+                                    "zone",
+                                    "qtype",
+                                    "rcode",
+                                    "dns_cluster"
+                                ]
+                            },
+                            "operator": {
+                                "type": "string",
+                                "enum": [
+                                    "equals",
+                                    "not_equals",
+                                    "contains",
+                                    "not_contains",
+                                    "starts_with",
+                                    "at_least",
+                                    "at_most"
+                                ]
+                            },
+                            "value": {
+                                "type": "string",
+                                "maxLength": 512
+                            }
+                        }
+                    }
                 }
             },
             "Cursor": {

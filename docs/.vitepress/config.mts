@@ -131,6 +131,7 @@ const guides = [
       { text: 'Managed WAF', link: '/guides/managed-waf' },
       { text: 'Upload scanning', link: '/guides/upload-scanning' },
       { text: 'Analytics and usage', link: '/guides/analytics' },
+      { text: 'Request logs', link: '/guides/logs' },
       { text: 'Notifications', link: '/guides/notifications' },
       { text: 'Log push', link: '/guides/log-push' },
       { text: 'Assistant', link: '/guides/assistant' }

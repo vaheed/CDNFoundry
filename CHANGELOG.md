@@ -9,6 +9,9 @@ single source of truth; `make version-check` enforces it.
 
 ### Added
 
+- A **Request logs** page in both panels: typed filters, an outcome chart that narrows the time window, rows with every
+  field the viewer may see, a column picker and paging. The log APIs accept the same filters, and administrators gain
+  `GET /api/admin/logs/requests`.
 - Upload scanning (optional, off by default): ClamAV and native file checks per domain with Off, Observe and Block modes,
   scanner health on the edge page, and alerts for an unhealthy scanner or old signatures.
 - Security updates: administrators request an update of the managed WAF or the upload scanner, and the operator deploys
@@ -28,6 +31,7 @@ single source of truth; `make version-check` enforces it.
 
 ### Changed
 
+- The domain log API no longer returns edge or DNS cluster names to domain users. Administrators still receive them.
 - A service pool WAF change re-reconciles only that pool's domains, reports success after edges acknowledge it, and is
   refused when a domain would be left without a capable pool.
 - A request is scored a second time only when a log-only rule matched.

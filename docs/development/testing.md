@@ -189,6 +189,8 @@ development database. Allow 4 GiB of tmpfs storage and 2 GiB of database memory.
 
 ### Origin probes
 
+`python3 tests/e2e/request_log_queries.py` runs the request log filters, paging, masking and outcome chart as the read-only ClickHouse account on a disposable ClickHouse, compares every filter result with the seeded values, and times the queries on two million events.
+
 `python3 tests/e2e/origin_probes.py` requires real origin-probe DNS, HTTP/TLS, and IPv6 checks.
 
 - It creates a disposable Docker network with a unique private IPv6 subnet, runs the pinned Go image with 768 MiB and two CPUs, and removes only its own container and network. It uses no persistent database.

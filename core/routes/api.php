@@ -263,6 +263,7 @@ Route::middleware(['auth:sanctum', 'account.active', 'token.scope', 'throttle:ac
         Route::get('/analytics/compression', [AdminAnalyticsController::class, 'compression']);
         Route::get('/analytics/dns', [AdminAnalyticsController::class, 'view'])->defaults('view', 'dns');
         Route::get('/analytics/response-time', [AdminAnalyticsController::class, 'responseTime']);
+        Route::get('/logs/requests', [AdminLogController::class, 'index'])->defaults('stream', 'requests');
         Route::get('/logs/errors', [AdminLogController::class, 'index'])->defaults('stream', 'errors');
         Route::get('/logs/security', [AdminLogController::class, 'index'])->defaults('stream', 'security');
         Route::get('/logs/edges', [AdminLogController::class, 'index'])->defaults('stream', 'edges');
