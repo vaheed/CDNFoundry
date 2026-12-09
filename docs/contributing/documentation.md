@@ -79,12 +79,26 @@ Use the documentation components instead of plain Markdown where they fit. The a
 - Tabs: `<DocTabs :labels="['Admin panel', 'API', 'Fleet CLI']">` with one
   `<template #tab-1>` per label.
 - Callouts: `::: info`, `::: tip`, `::: warning`, `::: danger`.
-- Screenshots: `<Screenshot name="admin-edges" alt="..." />`. The browser suite
-  (`tests/browser/specs/docs-screenshots.spec.ts` and
-  `docs-domain-features.spec.ts`) generates the panel files for both themes
-  from the seeded demo stack. Fleet and Grafana have their own capture specs.
-  Refresh relevant captures when their documented screens change. Never add or edit one by
-  hand; `scripts/ci/check_no_screenshots.py` fails the build on any other image.
+- Screenshots: `<Screenshot name="admin-edges" alt="..." caption="..." />`.
+  The page shows every capture whole, with rounded corners, in the same 600 by
+  400 frame; selecting it opens the full-size image in a modal that closes with
+  **Close**, Escape, or a click outside it. `caption` is optional. A capture that
+  is not 1440 by 900 pixels declares its size with `:width` and `:height`, and
+  `tests/docs/check_screenshots.py` fails when the declared size and the file
+  differ. The browser suite generates the panel files for both themes from the
+  seeded demo stack: `tests/browser/specs/docs-handbook.spec.ts` takes every
+  handbook screen and writes what each screen offers (menu, headings, tabs,
+  buttons, columns, fields) to `tests/browser/review/documentation/inventory`,
+  to check the handbook against. Run it with `CDNF_BROWSER_ASSISTANT=true`
+  and `CDNF_BROWSER_UPDATE_DOCS=1`, both desktop projects on one stack
+  (`tests/browser/run.sh specs/docs-handbook.spec.ts --project=light-desktop
+  --project=dark-desktop`), so the assistant screens exist and the dark run
+  finds the demo domain the light run adds. Grafana captures come from
+  `tests/browser/grafana/docs-screenshots.spec.ts`, which reads the scenes that
+  `scripts/ci/generate_grafana_reference.py` lists; Fleet has its own spec.
+  Refresh relevant captures when their documented screens change. Never add or
+  edit one by hand; `scripts/ci/check_no_screenshots.py` fails the build on any
+  other image.
 - Diagrams: a `mermaid` fence.
 - Executable blocks: open a shell block with ```` ```sh test ```` and CI runs it
   from the repository root with `bash -euo pipefail`. The block must pass
