@@ -51,7 +51,7 @@ test('pending and disabled checks keep their empty evidence explicit', async ({ 
         const row = page.locator('table tbody tr').filter({ has: page.getByText(record, { exact: true }) });
         await row.getByText(state, { exact: true }).click();
         const sheet = page.locator('.fi-modal-window:visible');
-        await expect(sheet.getByTestId('origin-health-details')).toContainText(record === 'pending' ? 'No observation' : 'Disabled');
+        await expect(sheet.getByTestId('origin-health-details')).toContainText(record === 'pending' ? 'No observation' : 'Health check is off');
         await expect(sheet.getByTestId('origin-health-groups-primary')).toHaveCount(0);
         await expectAccessible(page);
         await sheet.getByRole('button', { name: 'Close', exact: true }).last().click();
