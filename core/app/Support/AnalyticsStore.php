@@ -29,6 +29,49 @@ final class AnalyticsStore
 
     private ?int $widgetDeadline = null;
 
+    /** @var array{status?: int, country?: string, hostname?: string, path?: string} */
+    private array $dimensions = [];
+
+    /**
+     * Narrows the hourly and raw-event queries that carry these columns. Rollups without a column are not narrowed by it, so
+     * the caller says which numbers are unfiltered. The values are bound as typed parameters, never joined into SQL.
+     *
+     * @param  array<string, mixed>  $dimensions  status, country, hostname and path
+     */
+    public function withDimensions(array $dimensions): self
+    {
+        $store = clone $this;
+        $store->dimensions = array_filter(array_intersect_key($dimensions, array_flip(['status', 'country', 'hostname', 'path'])), fn (mixed $value): bool => $value !== null && $value !== '');
+
+        return $store;
+    }
+
+    /** The extra WHERE terms for one source: the hourly rollup has no path, raw events have all four. */
+    private function dimensionSql(string $source): string
+    {
+        $sql = '';
+        foreach (['status' => 'UInt16', 'country' => 'String', 'hostname' => 'String', 'path' => 'String'] as $name => $type) {
+            if (isset($this->dimensions[$name]) && ($name !== 'path' || $source === 'raw')) {
+                $sql .= " AND {$name} = {dim_{$name}:{$type}}";
+            }
+        }
+
+        return $sql;
+    }
+
+    /** @return array<string, int|string> the parameters dimensionSql() names for this source, and no others */
+    private function dimensionParameters(string $source): array
+    {
+        $parameters = [];
+        foreach ($this->dimensions as $name => $value) {
+            if ($name !== 'path' || $source === 'raw') {
+                $parameters["dim_{$name}"] = $value;
+            }
+        }
+
+        return $parameters;
+    }
+
     public function withinWidgetBudget(): self
     {
         $store = clone $this;
@@ -60,7 +103,7 @@ final class AnalyticsStore
         $diagnostics = $includeDiagnostics
             ? ", sumIf(requests, status = 502) AS responses_502, sumIf(requests, cache_status = 'MISS') AS cache_misses, sumIf(requests, cache_status = 'EXPIRED') AS cache_expirations, sumIf(requests, cache_status = 'BYPASS') AS cache_bypasses"
             : '';
-        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks{$diagnostics} FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
+        $edge = $this->query("SELECT sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, sum(origin_errors) AS origin_errors, sum(tls_failures) AS tls_failures, sum(security_blocks) AS security_blocks{$diagnostics} FROM cdnf.edge_hourly WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}".$this->dimensionSql('hourly'), [...$parameters, ...$this->dimensionParameters('hourly')])[0] ?? [];
         $dnsScope = $this->dnsScopeFor($domain, 'interval_start', true);
         $dns = $this->query("SELECT sum(queries) AS dns_queries FROM cdnf.dns_hourly WHERE {$dnsScope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}", $parameters)[0] ?? [];
         $requests = (int) ($edge['requests'] ?? 0);
@@ -106,6 +149,13 @@ final class AnalyticsStore
         }
 
         $source = "cdnf.{$table} WHERE {$scope} AND {$timeColumn} >= {from:DateTime64} AND {$timeColumn} < {to:DateTime64}";
+        $narrowing = match ($table) {
+            'edge_hourly' => $this->dimensionSql('hourly'), 'edge_events' => $this->dimensionSql('raw'), default => '',
+        };
+        if ($narrowing !== '') {
+            $source .= $narrowing;
+            $parameters = [...$parameters, ...$this->dimensionParameters($table === 'edge_events' ? 'raw' : 'hourly')];
+        }
         $settings = [];
         if ($view === 'security-paths') {
             // Ranked by mitigated requests first, so the candidates are the most mitigated paths and the busiest ones.
@@ -146,9 +196,9 @@ final class AnalyticsStore
                 sum(origin_latency_sum) AS origin_latency_sum_ms,
                 sum(origin_latency_samples) AS origin_latency_samples
             FROM cdnf.edge_hourly
-            WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}
+            WHERE {$scope} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64}{$this->dimensionSql('hourly')}
             GROUP BY bucket ORDER BY bucket LIMIT {$limit}",
-            array_filter([...$this->parameters($range, $domain), 'edge_id' => $edgeId], fn ($value): bool => $value !== null),
+            array_filter([...$this->parameters($range, $domain), ...$this->dimensionParameters('hourly'), 'edge_id' => $edgeId], fn ($value): bool => $value !== null),
         );
     }
 
@@ -357,9 +407,9 @@ final class AnalyticsStore
 
     public function topUrls(Domain|array $domain, array $range): array
     {
-        $events = 'cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}';
+        $events = 'cdnf.edge_events WHERE '.$this->edgeScope($domain).' AND occurred_at >= {from:DateTime64} AND occurred_at < {to:DateTime64}'.$this->dimensionSql('raw');
 
-        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM '.$this->amongBusiest($events, 'path', ['topK(100, 10)(path)']).' GROUP BY path ORDER BY requests DESC, path LIMIT 100', $this->parameters($range, $domain), $this->twoReads());
+        return $this->query('SELECT path, count() AS requests, sum(bytes_out) AS bytes_out FROM '.$this->amongBusiest($events, 'path', ['topK(100, 10)(path)']).' GROUP BY path ORDER BY requests DESC, path LIMIT 100', [...$this->parameters($range, $domain), ...$this->dimensionParameters('raw')], $this->twoReads());
     }
 
     /**
