@@ -26,6 +26,12 @@ APP_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 AGENT_VERSION = re.compile(r'^\s*(?:const|var)\s+version\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
+
+def docs_context(checkout: pathlib.Path) -> list[str]:
+    """The production core image copies the guides through a named build context, when that release has one."""
+    dockerfile = (checkout / "core" / "Dockerfile").read_text(encoding="utf-8")
+    return ["--build-context", f"assistant-docs={checkout / 'docs'}"] if "--from=assistant-docs" in dockerfile else []
+
 def run(*args: str, cwd: pathlib.Path = ROOT, timeout: int = 900,
         check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=timeout, check=False)
@@ -107,8 +113,8 @@ def main() -> None:
         if prior_version != expected_prior_version:
             raise AssertionError((prior_version, expected_prior_version))
 
-        run("docker", "build", "--target", "production", "-t", PRIOR_CORE, str(prior / "core"))
-        run("docker", "build", "--target", "production", "-t", CURRENT_CORE, str(ROOT / "core"))
+        run("docker", "build", "--target", "production", *docs_context(prior), "-t", PRIOR_CORE, str(prior / "core"))
+        run("docker", "build", "--target", "production", *docs_context(ROOT), "-t", CURRENT_CORE, str(ROOT / "core"))
         # Both Dockerfiles run their complete Go suite, including signed artifact compatibility.
         run("docker", "build", "-t", PRIOR_AGENT, str(prior / "edge-agent"))
         run("docker", "build", "-t", CURRENT_AGENT, str(ROOT / "edge-agent"))
