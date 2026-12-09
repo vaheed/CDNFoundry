@@ -168,6 +168,8 @@ days for a token issued by `POST /api/auth/login`. Create a token with
 | `dns` | The domain DNS routes (records, import, export, deployment), except origins |
 | `purge` | Cache purge requests and their status |
 
+The **API tokens** page issues a token with one of these choices: full access, read only, DNS records only or cache purge only. To combine abilities, such as `read` and `purge`, create the token with `POST /api/me/tokens`.
+
 Add `domain_ids` (up to 50 domains the user can already see) to limit a token to
 those domains. A domain-limited token sees only them in `GET /api/domains`,
 gets `404` for any other domain, and cannot call `/api/admin`, even for an

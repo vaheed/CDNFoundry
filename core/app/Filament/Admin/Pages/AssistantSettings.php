@@ -66,10 +66,10 @@ class AssistantSettings extends Page
                 Toggle::make('domain_enabled')->label(FilamentHelp::label(__('Allow domain users'), __('Domain users can ask only about their assigned domains.'))),
             ]),
             Section::make(__('Limits'))->compact()->columns(2)->schema([
-                TextInput::make('timeout_seconds')->label(FilamentHelp::label(__('Request timeout (seconds)'), __('How long one reply may take, from 3 to 30 seconds.')))->placeholder('20')->required()->integer()->minValue(3)->maxValue(30),
-                TextInput::make('daily_requests')->label(FilamentHelp::label(__('Daily requests'), __('Most replies for the whole platform in one UTC day.')))->placeholder('500')->required()->integer()->minValue(1)->maxValue(10000),
-                TextInput::make('daily_user_requests')->label(FilamentHelp::label(__('Daily requests per user'), __('Most replies one person can ask for in one UTC day.')))->placeholder('50')->required()->integer()->minValue(1)->maxValue(10000),
-                TextInput::make('daily_tokens')->label(FilamentHelp::label(__('Daily token budget'), __('Most model tokens reserved for the whole platform in one UTC day.')))->placeholder('200000')->required()->integer()->minValue(1024)->maxValue(10000000),
+                TextInput::make('timeout_seconds')->label(FilamentHelp::label(__('Request timeout (seconds)'), __('How long one reply may take, from 3 to 30 seconds.')))->placeholder('15')->required()->integer()->minValue(3)->maxValue(30),
+                TextInput::make('daily_requests')->label(FilamentHelp::label(__('Daily requests'), __('Most replies for the whole platform in one UTC day.')))->placeholder('100')->required()->integer()->minValue(1)->maxValue(10000),
+                TextInput::make('daily_user_requests')->label(FilamentHelp::label(__('Daily requests per user'), __('Most replies one person can ask for in one UTC day. It cannot exceed the platform limit.')))->placeholder('10')->required()->integer()->minValue(1),
+                TextInput::make('daily_tokens')->label(FilamentHelp::label(__('Daily token budget'), __('Most model tokens reserved for the whole platform in one UTC day.')))->placeholder('100000')->required()->integer()->minValue(1024)->maxValue(10000000),
             ]),
         ]);
     }

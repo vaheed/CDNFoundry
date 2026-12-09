@@ -416,6 +416,7 @@ this fixture at a staging or production cell. These are not deployment settings.
 | `LOG_PUSH_TEST_CA_FILE` | development only | A CA file that lets the log pusher trust a fake receiver's private certificate in qualification. It is ignored in production |
 | `EDGE_NETWORK_SUBNET` | edge | Subnet of the private edge network. Compose requires it |
 | `EDGE_PROXY_PROTOCOL_TRUSTED_CIDRS` | cells | Networks whose PROXY protocol headers a cell honors. Production Compose sets it from `EDGE_NETWORK_SUBNET` |
+| `EDGE_USAGE_COUNTERS_DISABLED` | cells | `true` stops a cell counting usage. The cell keeps serving and reports no generation. Production Compose passes it to every cell and defaults it to `false` |
 | `EDGE_CELL_CPUS` | cells | CPU limit of each cell in production Compose. Default `0.5`. Each started CPU adds one nginx worker, up to eight. See [Hardware requirements](../operations/hardware-requirements.md) |
 | `EDGE_CELL_MEMORY` | cells | Memory limit of each cell in production Compose. Default `512m` |
 | `UPLOAD_SCANNER_MEMORY` | `upload-scanner` | Memory limit of the upload scanner. Default `3g`; the signature database alone needs about 1 GiB |
