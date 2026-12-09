@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { adminPassword, expectAccessible, settle, signIn, userPassword } from './helpers';
 
+// The 00- prefix makes this spec run first: it reads the seeded delivery state of alpha-browser.example, and later specs
+// that save domain settings change it.
+
 async function openDomain(page: Page, panel: 'admin' | 'app', name: string) {
     await page.goto(`/${panel}/domains`);
     await settle(page);
