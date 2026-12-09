@@ -417,7 +417,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "What is the rate of each 5xx status? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=\"5xx\"}) Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "description": "What is the rate of client errors (4xx) and server errors (5xx)? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~\"4xx|5xx\"}) Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {

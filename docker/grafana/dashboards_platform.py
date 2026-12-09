@@ -288,7 +288,10 @@ def logs_explorer() -> dict:
         [timeseries("Log volume by level", "Lines per second by level.", [loki('sum by (level) (count_over_time({service=~"$service"} [$__auto]))', legend="{{level}}")], "short", stack=True, w=12),
          timeseries("Error lines by service", "Error and critical lines per interval, by service.", [loki('sum by (service) (count_over_time({service=~"$service", level=~"error|critical"} [$__auto]))', legend="{{service}}")], "short", threshold="zero_warn", w=12)],
     ]
-    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level, *filters])
+    return dashboard("cdnf-logs-explorer", "Logs explorer", "cdnf-oncall", "Saved LogQL for each service, with level and service filters and live tail.", rows, runbook="operational-error-logs", extra_variables=[service, level, *filters],
+                     # Over twenty Loki queries run at once; a reload every 30 seconds restarts them before they finish, so the
+                     # page opens with auto-refresh off and the reader turns it on, or uses live tail, when they want it.
+                     refresh="")
 
 
 def request_trace() -> dict:
@@ -359,8 +362,8 @@ def usage_billing() -> dict:
         [text("Reports", "Where the monthly usage report is.", "The monthly usage report (CSV and PDF) is built from these rollups and listed in the administration panel under **Operations → Usage reports**. Its totals equal the tables below for the same range.", w=24, h=3)],
         [stat("Bandwidth this month", "Bytes sent to clients this month, headers included.", [ch("SELECT sum(bytes_sent) AS bytes FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now())", table=True)], "bytes", w=6),
          stat("p95 bandwidth", "Bits per second at the 95th percentile of 5-minute intervals this month, all domains together.", [ch("SELECT quantile(0.95)(bps) AS p95 FROM (SELECT interval_start, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE interval_start >= toStartOfMonth(now()) GROUP BY interval_start)", table=True)], "bps", w=6, decimals=1),
-         stat("Requests this month", "Requests served this month.", [pg("SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6),
-         stat("DNS this month", "Authoritative DNS queries this month.", [pg("SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6)],
+         stat("Requests this month", "Requests served this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built.", [pg("SELECT sum(requests) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6, idle="No rollup yet"),
+         stat("DNS this month", "Authoritative DNS queries this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built.", [pg("SELECT sum(dns_queries) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())", usage=True)], "short", w=6, idle="No rollup yet")],
         [table("Usage by domain", "Bandwidth, 95th-percentile bandwidth, and requests per domain for the selected range.", [ch(
             "SELECT domain_id, sum(sent) AS bytes, quantile(0.95)(bps) AS p95_bps, sum(reqs) AS request_count FROM "
             "(SELECT domain_id, interval_start, sum(bytes_sent) AS sent, sum(requests) AS reqs, 8 * sum(bytes_sent) / 300 AS bps FROM cdnf.edge_usage_5m WHERE $__timeFilter(interval_start) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id, interval_start) "
@@ -427,7 +430,7 @@ def query_samples() -> dict:
         [bargauge("Top domains by egress", "Which domains sent the most bytes? SQL: SELECT hostname, sum(bytes_sent) FROM cdnf.edge_traffic_hourly WHERE $__timeFilter(interval_start) GROUP BY hostname ORDER BY 2 DESC LIMIT 10", [ch(top("hostname", CH_BYTES, "bytes", hostname=True), table=True)], "bytes", w=8),
          bargauge("Which PoP is slowest", "Which PoP has the highest 95th percentile edge time? PromQL: topk(5, 1000 * histogram_quantile(0.95, sum by (le, pop) (cdnf:edge_latency_bucket:rate5m)))", [prom(f"topk(5, 1000 * histogram_quantile(0.95, sum by (le, pop) (cdnf:edge_latency_bucket:rate5m{{{S}}})))", "{{pop}}", instant=True)], "ms", "latency_ms", w=8),
          bargauge("Who triggered a WAF rule", "Which client networks triggered the most WAF matches? SQL: group edge_events by masked client network where waf_rule_id != 0.", [ch(f"SELECT {'if(position(client_ip, \':\') > 0, toString(IPv6CIDRToRange(toIPv6OrZero(client_ip), 48).1) || \'/48\', toString(IPv4CIDRToRange(toIPv4OrZero(client_ip), 24).1) || \'/24\')'} AS network, count() AS matches FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 7 DAY AND waf_rule_id != 0 GROUP BY network ORDER BY matches DESC LIMIT 10", table=True)], "short", w=8)],
-        [timeseries("Error rate by status", "What is the rate of each 5xx status? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=\"5xx\"})", [prom('sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})', "{{status_class}}")], "reqps", w=8),
+        [timeseries("Error rate by status", "What is the rate of client errors (4xx) and server errors (5xx)? PromQL: sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~\"4xx|5xx\"})", [prom('sum by (status_class) (cdnf:edge_requests:rate5m{status_class=~"4xx|5xx"})', "{{status_class}}")], "reqps", w=8),
          over(timeseries("Slowest origins over time", "Which hostnames have a slow origin? SQL: quantilesTDigestMerge over origin_latency_q by hostname.", [ch(split("hostname", CH_ORIGIN_P95, "origin_p95", hostname=True))], "ms", w=8), "24h"),
          logs("Recent errors", "What errors did services log? LogQL: {level=~\"error|critical\"}", [loki('{level=~"error|critical"}')], w=8, h=8)],
     ]

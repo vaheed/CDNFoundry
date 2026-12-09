@@ -336,7 +336,7 @@
         "type": "postgres",
         "uid": "usage-db"
       },
-      "description": "Requests served this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "description": "Requests served this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -348,13 +348,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No rollup yet"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No rollup yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -398,7 +398,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COALESCE(sum(requests), 0) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())",
+          "rawSql": "SELECT sum(requests) AS requests FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())",
           "refId": "A"
         }
       ],
@@ -410,7 +410,7 @@
         "type": "postgres",
         "uid": "usage-db"
       },
-      "description": "Authoritative DNS queries this month. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
+      "description": "Authoritative DNS queries this month, from the hourly usage rollups. Shows No rollup yet until the first hour of the month is built. Fleet-wide: it does not follow the region, PoP, edge, pool, domain or hostname filters.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -422,13 +422,13 @@
                 "match": "null+nan",
                 "result": {
                   "color": "text",
-                  "text": "No matching records"
+                  "text": "No rollup yet"
                 }
               },
               "type": "special"
             }
           ],
-          "noValue": "No matching records",
+          "noValue": "No rollup yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -472,7 +472,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COALESCE(sum(dns_queries), 0) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())",
+          "rawSql": "SELECT sum(dns_queries) AS queries FROM grafana_usage_rollups WHERE interval_start >= date_trunc('month', now())",
           "refId": "A"
         }
       ],
