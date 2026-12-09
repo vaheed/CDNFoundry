@@ -59,7 +59,21 @@ Choose a row to see every stored field you may see. Fields without a value are l
 
 If ClickHouse is down or a query exceeds its limits, the chart and the table say that analytics is unavailable. Serving is not affected. Choose a shorter window or one domain and try again. Over **All domains**, a very large 24-hour window can reach the query row limit.
 
+## Export requests
+
+Choose **Export** to save the requests of the current window and filters as a file. Choose **CSV** to open it in a spreadsheet, or **NDJSON** for one JSON object per line. The export runs in the background, so you can keep working: it appears under **Exports** at the bottom of the page, and **Download** is shown when it is ready.
+
+- A file holds at most 100,000 requests and 64 MiB. If the window holds more, the file stops there and the list says so; choose a shorter window or add a filter.
+- Files hold the fields you see when you open a row, with client addresses masked. Administrators also get edge, cell, point of presence and region names.
+- A file is deleted 24 hours after it is ready. You can have one unfinished export at a time.
+- A cell that a spreadsheet would read as a formula starts with an apostrophe, so opening a file never runs a request's path or user agent.
+- If ClickHouse is down, the export fails and says so. Ask again later.
+
+Administrators can turn Request logs off, with the page, the API and exports, in **Platform settings** under **Request logs**. It is on by default.
+
 ## Use the API
+
+Export through the API with `POST /api/domains/{domain}/logs/requests/exports`, or `POST /api/admin/logs/requests/exports` for every domain (add `domain_id` for one). Send `from`, `to`, `format` (`csv` or `ndjson`) and the same `filters`. The answer is `202` with an operation ID. Read the operation until it is `succeeded`, then fetch `GET /api/log-exports/{operation_id}/download`. Only the account that asked can download; an expired file answers `410`.
 
 The log endpoints accept the same filters:
 
