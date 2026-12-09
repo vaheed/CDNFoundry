@@ -1444,7 +1444,7 @@ docker compose --env-file .env.prod ps
             {"label": "Dedicated monitoring data services", "nodes": [n["name"] for n in enabled if n["role"] == "monitoring"]},
             {"label": "Dedicated usage database", "nodes": [n["name"] for n in enabled if n["role"] == "usage"]},
             {"label": "Control-plane database, Valkey, migrations, and control services", "nodes": [n["name"] for n in enabled if n["role"] == "control"]},
-            {"label": "Local PostgreSQL, PowerDNS migrations, and authoritative DNS", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
+            {"label": "Authoritative DNS: PowerDNS secondary and DNSdist", "nodes": [n["name"] for n in enabled if n["role"] in {"dns", "dns-edge"}]},
             {"label": "Edge runtime and gateways", "nodes": [n["name"] for n in enabled if n["role"] in {"edge", "dns-edge"}]},
             {"label": "Monitoring exporters and centralized log collectors", "nodes": [n["name"] for n in enabled]},
         ]
