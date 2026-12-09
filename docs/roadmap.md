@@ -167,7 +167,8 @@ not need them.
 
 Each item names its files, the current cost, the cause, the change, the evidence, the expected effect, the risk and
 the acceptance test. Items PERF-1 to PERF-20 were written for the first target of 100,000 domains and are revised
-here; PERF-21 onwards are new. Ids are kept stable.
+here; PERF-21 onwards are new, and PERF-38 to PERF-44 were added to Foundations after a review of the analytics,
+export, Log Push and benchmark code. Ids are kept stable.
 
 #### Stage: state delivery that scales with change
 
@@ -540,6 +541,251 @@ handbook page under 1 s p95 at 1,000,000 domains.
 - **Acceptance:** losing the control region leaves regional alerting working; central Prometheus below 2 million
   active series.
 
+#### Stage: analytics, exports and Log Push you can trust
+
+Items PERF-38 to PERF-44 come from a review of the analytics, request log export, Log Push and benchmark code against
+the source, the dev stack and a read-only look at the staging ClickHouse on 2026-12-10. They belong to Foundations.
+None changes `AGENTS.md`. Each is a fix to something that exists today, and none depends on a later milestone. All
+numbers are marked as on the rest of this page. Measurements on the dev stack used a 7-day dev ClickHouse (2.8 million
+raw rows, 2.6 million hourly rows, 20,148 domains) and a throwaway PostgreSQL container with 1,000,000 synthetic
+domain rows, removed afterwards.
+
+##### PERF-38: one range rule for analytics
+
+- **Files:** `core/app/Support/AnalyticsStore.php` (`range`, `summary`, `aggregate`, `operationalTrafficSeries`,
+  `metadata`), `core/app/Filament/Domain/Widgets/Concerns/UsesAnalyticsFilters.php`,
+  `core/app/Filament/Domain/Widgets/Concerns/AnalyticsFilterOptions.php`, `core/app/Ops/Data/OpsDashboardContext.php`,
+  `docker/grafana/dashboard_lib.py` (`traffic_sql`), [Analytics guide](guides/analytics.md), API reference.
+- **Now:** three surfaces read the same rollups with three boundary rules. The panel and the API count an hourly
+  bucket only when it starts inside the range (`interval_start >= from AND interval_start < to`), so the first partial
+  hour is dropped. Grafana counts the whole first bucket and also a bucket that starts exactly at the end
+  (`interval_start >= toStartOfHour(from) AND interval_start <= to`). Request logs and path tables use exact times.
+- **Cause:** there is no single definition of what a range covers. The panel's custom dates also use whole local days
+  in the display timezone, and the API and the panel disagree on the longest range (90 and 92 days).
+- **Evidence (measured on the dev ClickHouse):** the rollups are right. For whole hours 12:00 to 20:00 the raw events,
+  `edge_hourly`, `edge_traffic_hourly`, `edge_volume_hourly`, `edge_traffic_1m` and `edge_usage_5m` all give 48,805
+  requests and equal bytes. Only the boundaries differ. A window of 22:37 to 22:20 the next day: exact 105,387
+  requests; panel and API rule 104,247 (1.1 % low); Grafana hourly rollup 107,847 (2.3 % high); Grafana one-minute
+  rollup 105,507. A window of 20:10 to 20:50 inside one hour: 2,400 raw requests, **0** by the panel and API rule.
+  Calculated: with a display timezone at +05:30 or +05:45 every custom range starts off an hour boundary, so the
+  panel always drops its first partial hour.
+- **Change:** one rule for every rollup read: a range covers the whole buckets that overlap it (`from` rounded down,
+  `to` rounded up to the bucket, never past the current bucket). The API returns `effective_from`, `effective_to` and
+  the resolution in `meta`; the panel says "whole hours, UTC" beside the range. Grafana uses the same overlap rule
+  and `<` at the end. The comparison period is built from the effective range so both periods have the same length.
+  Raw-event views keep exact times and say so. One constant sets the longest range for the panel and the API (90 days,
+  as documented).
+- **Impact:** totals for unaligned ranges move by up to one bucket at each end, which is the correction; the release
+  notes say so. No query gets more expensive.
+- **Complexity and risk:** low. The risk is a visible change in numbers, covered by the note and the notes.
+- **Acceptance:** for 200 generated windows (aligned, unaligned, in a +05:30 and a +05:45 display timezone), the panel
+  summary, the API summary, the Grafana rollup query and the sum of the hourly rollup over the effective range are
+  equal, and for windows that end in the past they equal the raw request count over the effective range.
+- **Tests:** `AnalyticsApiTest` and `AnalyticsComparisonTest` (effective range, equal-length comparison, one maximum
+  range); a Grafana contract test on the generated SQL boundaries (`tests/observability`); a new
+  `tests/e2e/analytics_parity.py` that seeds ClickHouse and compares the API with Grafana's data source query;
+  `analytics-click-filters.spec.ts` for the note on the page; `AnalyticsOutageTest` unchanged.
+
+##### PERF-39: analytics for portfolios of thousands of domains
+
+- **Files:** `core/app/Support/AnalyticsStore.php` (`MAX_SCOPE_DOMAINS`, `edgeScope`, `dnsScope`, `dnsScopeFor`,
+  `parameters`, `setParameters`), `UsesAnalyticsFilters::analyticsScope`, a PostgreSQL migration for `domains`,
+  [Analytics guide](guides/analytics.md), [limits](reference/limits.md).
+- **Now:** a user sees at most the first 100 domains by name ("The first 100 of N domains by name"), and every total
+  and ranking covers those 100. Every store call also runs `Domain::withTrashed()->where('name', 'like', '%.<name>')`
+  once per domain to find nested domains, and the DNS scope is one OR clause per domain.
+- **Cause:** the scope was sized for a handful of domains. The nested-domain lookup has a leading wildcard, so it
+  cannot use the index, and the DNS scope matches zone names instead of the domain id that `dns_hourly` already
+  carries (the rollup is keyed by the served zone and its domain id at ingest).
+- **Evidence (measured):** ClickHouse edge scope `domain_id IN (...)` over 30 days of `edge_hourly`: 22 ms and 1 MiB
+  at 100 ids, 42 ms and 4.7 MiB at 1,000, 147 ms and 27 MiB at 5,000, against a 3 s and 128 MiB limit per query. The
+  DNS scope for 100 zones: 484 ms, 15.7 MiB and 24 KB of SQL; it grows by one clause per domain, so 1,000 zones is
+  about 4.8 s (calculated) and fails the 3 s limit. PostgreSQL, 1,000,000 synthetic domains, 1 GiB container: one
+  `LIKE '%.name'` takes 330 to 470 ms; a scope of 100 names takes 5.4 to 14.5 s; an index on `reverse(name)` answers
+  one name in 1.3 ms. On the dev stack each store call issues exactly one such query (5 calls, 5 queries). On staging
+  (read-only, three queries) 21,986 of 30,677 `dns_hourly` rows since 2026-11-09 carry a domain id (72 %).
+- **Change:** raise the scope to 5,000 domains and keep the bound explicit (the panel names it and asks for a
+  filter above it). Scope the DNS card by `domain_id` for single domains and sets alike, after a check on dev and
+  staging that the rows within retention carry the right id; if some do not, add one documented backfill from the
+  served-zone table before the switch. With that, the nested-domain lookup is no longer needed and is removed. If
+  any name-based scope stays, add `CREATE INDEX CONCURRENTLY ... ON domains (reverse(name) text_pattern_ops)`.
+- **Impact:** one query shape and one scope for any portfolio; the PostgreSQL scan disappears from the page.
+- **Complexity and risk:** medium. A zone's first minutes after it is published can land with domain id 0 until the
+  zone dictionary refreshes (30 to 90 s plus the one-minute publish; calculated), so the DNS card must say what it
+  counts. The change needs the parity test below before it ships.
+- **Acceptance:** a user with 5,000 domains opens Analytics and the totals equal the sum of the 5,000 single-domain
+  totals (parity test on seeded data, including nested, deleted and re-registered domains); every ClickHouse query of
+  the page finishes in under 500 ms and under 64 MiB on the 20,000-domain dev set; the query log shows no
+  `LIKE '%` on `domains`.
+- **Tests:** new `AnalyticsScopeTest` (more than 100 domains, nested domains, a deleted and re-registered domain, DNS
+  by domain id), `AnalyticsApiTest`, `AnalyticsOutageTest` unchanged; `tests/e2e/analytics_scale.py` on a generated
+  20,000-domain set with timing and memory limits; a `clickhouse_migrations.py` case if a backfill is needed; the
+  browser spec for the bound message.
+
+##### PERF-40: request log export you can trust
+
+- **Files:** `core/app/Jobs/ExportRequestLogs.php`, `core/app/Http/Controllers/LogExportController.php`,
+  `core/app/Support/QueriesLogs.php` (`logEvents`), `core/app/Console/Commands/PruneLogExports.php`,
+  `core/app/Console/Commands/PruneOperations.php`, `core/config/horizon.php`,
+  `core/app/Filament/Shared/Widgets/RequestLogExports.php`, [Logs guide](guides/logs.md), [limits](reference/limits.md).
+- **Now:** a file of up to 100,000 rows and 64 MiB for a window of at most 24 hours, written to the node's `local`
+  disk, kept 24 hours, with a SHA-256 header. These limits stay.
+- **Cause (each from the code):**
+  1. The `local` disk has `throw => false`. The job does not check `fwrite`, `fclose` or `move`, and the hash is
+     taken from the lines, not from what reached the disk. A full disk gives a short file with a hash for the full
+     one, and the operation still says `succeeded`.
+  2. One failed page (3 s query limit, or the 10 s outage memory) fails the whole export. There is no retry and no
+     resume.
+  3. Pages for all domains or a set of domains do not follow the table's key order, so each page re-reads the window.
+     Measured on dev, 24 h window of 106,226 request rows: one page of 1,001 rows read 127,408 rows for all domains,
+     57,506 for three domains and 41,101 for one domain, in 60 to 400 ms. Calculated: 100 pages take 6 to 40 s, and a
+     window of more than 10,000,000 rows (`max_rows_to_read`) makes every page fail.
+  4. Exports run on `bulk_maintenance`, which has one process in production, for up to 270 s each, so an export
+     delays reports, full reconciles and compaction, and one user's export delays another's.
+  5. A worker killed for memory leaves the operation `running`; the user's next export answers 409 until
+     `PruneOperations` closes it after 3 days.
+  6. "One unfinished export per user" is a check and then a create, not one atomic step.
+  7. Nothing bounds the total size of stored exports: users times 64 MiB for 24 hours (calculated: 1,000 users is
+     64 GB).
+  8. A truncated file holds the newest rows and the result records no covered window; the panel says "stopped at the
+     size limit" even when the row limit stopped it.
+- **Change:** check every write, `fclose` and the final size against the counted bytes and `fsync` before the
+  rename, and fail with a stable code (`export_storage_failed`); check free space before starting and keep a total
+  size limit for stored exports, refusing new ones with `export_storage_full` (503) instead of filling the disk;
+  retry a page twice with a short delay and keep the cursor; for all-domain and set scopes export one domain after
+  another in key order so each page reads about its own rows; give exports their own Horizon lane with one process
+  so they no longer share `bulk_maintenance`; close a `running` export after 10 minutes without progress and let the
+  user start another; make the one-export rule a database constraint; record `covered_from`, `covered_to` and
+  which limit stopped the file. Object storage for exports is not proposed: it needs the private object store of
+  [Contract changes this needs](#contract-changes-this-needs).
+- **Impact:** calculated, a 100,000-row export reads up to 12.7 million rows today (100 pages of up to 127,000);
+  the target is three times the rows exported, about 300,000 (assumption until measured). A killed worker blocks the
+  user for 10 minutes, not 3 days.
+- **Complexity and risk:** medium. Exports from a set of domains are ordered by domain and then time instead of one
+  global time order; the guide says so.
+- **Acceptance:** with a full disk, a failed `move` and a killed worker, the operation ends `failed` with a stable
+  code, no partial file stays, and the next export can start; every `succeeded` file has the size and hash in its
+  result; exports for all domains of a 20,000-domain dev set read at most three times the exported rows in
+  total; the stored exports never exceed the total limit.
+- **Tests:** `RequestLogExportTest` (short write, failed move, retry then success, two concurrent requests, stale
+  `running`, covered window, which limit); `PruneLogExportsTest`; a Horizon configuration test for the lane;
+  `request_log_queries.py` for rows read per page; browser `request-logs.spec.ts` for the corrected messages.
+
+##### PERF-41: no repeated work on the Analytics pages
+
+- **Files:** `core/app/Filament/Domain/Widgets/Concerns/UsesAnalyticsFilters.php`, the `Analytics*` widgets,
+  `core/app/Ops/Services/OpsDashboardService.php`, `core/app/Console/Commands/SyncClientScriptSightings.php`,
+  `core/app/Jobs/ReconcileEdgeDomain.php`.
+- **Now and cause (counted from the code unless marked):** every Analytics widget calls `analyticsScope()` itself,
+  so one render runs the scope query pair (a count and a list) ten times; every store call adds the nested-domain
+  query of PERF-39 (at least 19 per render); the traffic series chart and the responses chart each run the same
+  ClickHouse query. A render is about 20 to 30 ClickHouse queries, and the dev query log shows bursts of 17 in 3 s.
+  The administrator overview caches `traffic` for 15 s with `Cache::remember`, which takes no lock, so widgets that
+  miss together all run the query: 21 queries of that shape in one minute on dev (measured, during a browser run).
+  `SyncClientScriptSightings` re-reads 30 minutes of events every minute for every domain with client security and
+  selects each sighting one by one. `ReconcileEdgeDomain` loads `dns_records` and `tls_certificates` twice for one
+  domain (24 queries on a domain with no edge, measured on dev, rolled back).
+- **Change:** resolve the scope and the effective range once per render in the page and hand them to the widgets;
+  share the series result between the two charts; use `Cache::lock` around the overview's cache fill; give the
+  sighting sync a high-water mark with a 2-minute overlap and one lookup for all keys of a chunk; load each relation
+  of a reconcile once. No new cache layer and no new service.
+- **Impact (calculated):** PostgreSQL queries per render fall from about 40 to 4 or fewer; ClickHouse queries per
+  render fall by one (the duplicate series) and the overview's burst to one per key per 15 s.
+- **Complexity and risk:** low. Widgets must not share state across users: the shared values live in the Livewire page
+  for one request.
+- **Acceptance:** one render of the domain-user Analytics page with 1,000 domains issues at most 6 PostgreSQL queries
+  for scope and parameters and no identical ClickHouse query twice; ten overview widgets that miss the cache at once
+  run one ClickHouse query; the sync's ClickHouse read per minute covers 2 minutes, not 30.
+- **Tests:** a query-budget test in the style of `EdgeAgentPollCostTest` and `SchedulerIdleCostTest`
+  (`AnalyticsPageCostTest`); `AnalyticsOutageTest` unchanged; a concurrency test for the overview lock; the existing
+  `analytics-*.spec.ts` browser specs.
+- **Not proposed:** a sweep of every controller for N+1 queries. The measurement attempted for the API lists did not
+  run, so there is no evidence to act on; `EdgeAgentPollCostTest` and `SchedulerIdleCostTest` already cover the hot
+  agent and scheduler paths.
+
+##### PERF-42: Log Push keeps late rows and sends DNS queries
+
+- **Files:** `core/app/Jobs/PushDomainLogs.php`, `core/app/Support/AnalyticsStore.php` (`rowsAfter`),
+  `core/app/Support/LogPush/LogRowReader.php`, `docker/clickhouse/init.sql` and a new migration,
+  `core/app/Models/LogPushDestination.php`, [Log Push guide](guides/log-push.md).
+- **Now:** a destination reads each dataset after a cursor of (`occurred_at`, `event_id`) and holds back rows newer
+  than 30 seconds. A row that reaches ClickHouse after the cursor has passed its `occurred_at` is never read. The
+  `dns_queries` dataset reads `cdnf.dns_events WHERE domain_id = <domain>`.
+- **Cause 1, late rows:** `occurred_at` is the time on the edge, not the time the row became readable, and the cursor
+  assumes the two are within 30 s. They are not when ClickHouse is down or restarted: Vector keeps events in a disk
+  buffer of up to 1 GiB (`clickhouse_edge`) and resumes with the original timestamps. The panel and the API show those
+  rows; Log Push drops them and nothing records it. The edge clock alert allows 5 s of offset. Calculated from the
+  configuration and code; not simulated here, because stopping the dev ClickHouse would disturb other work. The first
+  test below does it on a throwaway stack.
+- **Cause 2, DNS rows have no domain id:** the Vector DNS pipeline sets `domain_id` only when the event already has
+  one, and DNSdist's events do not. Measured: **0 of 106,634** `dns_events` rows on staging (read-only count) and 1
+  of 1,012,722 on dev carry a domain id, so the `dns_queries` dataset selects nothing for real traffic. The existing
+  `tests/e2e/log_push.py` passes because it inserts its DNS row with the domain id by hand. The DNS rollup does not
+  have this gap: `dns_hourly_mv` finds the domain from the served-zone dictionary.
+- **Change:** for DNS, derive the domain id at insert with the dictionary expression the rollup already uses (a
+  materialized column on `dns_events` and a projection or sort key that lets one domain's rows be read without
+  scanning the window; the choice is made with a measurement on the dev set), and read the dataset through it. For late
+  rows, add `ingested_at DateTime64(3) DEFAULT now64(3)` to `edge_events` and `dns_events` (an expand-only migration;
+  a default column costs nothing for existing rows). Each run also reads rows whose `occurred_at` is
+  inside a lookback of 15 minutes behind the cursor and whose `ingested_at` falls between the previous run's
+  start and this run's start less the margin, so each late row is sent in exactly one run. Rows later than the
+  lookback are counted, set `last_gap_at`, and show as a warning on the destination with the number missed. The
+  lookback and the margin become Log Push settings with the current 30 s as default.
+- **Impact:** completeness holds through a ClickHouse restart of up to the lookback; longer outages are reported
+  instead of silent. The extra read stays inside the primary key range of one domain.
+- **Complexity and risk:** medium. Deliveries stay at least once, and `event_id` stays the key for the receiver.
+- **Acceptance:** real DNS queries sent through DNSdist for a domain reach its destination; a row inserted 10
+  minutes behind the cursor after the cursor passed is delivered once; a row 2 hours behind is not delivered and is
+  counted and shown; a ClickHouse restart of 2 minutes under 200 requests per
+  second loses no row; for 24 hours of the telemetry test, the pushed row count equals the ClickHouse count for the
+  dataset.
+- **Tests:** `LogPushTest` (late row inside and outside the lookback, no duplicate on a retry);
+  `tests/e2e/log_push.py` (late insert, gap, and DNS rows that come from a real query, not a hand insert); `clickhouse_migrations.py` and `mixed_version_upgrade.py` for the new
+  column; `log-push.spec.ts` for the warning.
+
+##### PERF-43: telemetry count parity guard
+
+- **Files:** a new `tests/e2e/telemetry_count_parity.py` built on the harness of `traffic_volume_accuracy.py`,
+  `Makefile`, the CI workflow.
+- **Now:** `traffic_volume_accuracy.py` proves bytes by edge, cell, domain and country. Nothing proves that one known
+  set of requests gives the same count in the raw table, every rollup, the panel API, a request log export, Log
+  Push and Grafana. PERF-5 and PERF-8 change the request path now, and PERF-6, PERF-27 and PERF-28 will change what is
+  a raw row.
+- **Change:** one harness sends N tagged requests (cache hits, misses, blocked, 4xx, 5xx, IPv4 and IPv6, TLS
+  failures) through a real cell and Vector into a throwaway ClickHouse, and real DNS queries through DNSdist and its dnstap
+  path, then reads the count from `edge_events`,
+  `edge_hourly`, `edge_traffic_1m`, `edge_usage_5m`, the analytics API, a request log export, a Log Push file and a
+  Grafana data source query, in one run, with a ClickHouse stop and start in the middle. It runs for every change
+  under `docker/openresty`, `docker/nginx`, `docker/vector`, `docker/clickhouse`, `docker/grafana` and
+  `core/app/Support/LogPush`. A later change that makes raw rows selective (PERF-28) must keep it green or change
+  the Log Push and export promises first, as an owner decision.
+- **Acceptance:** all counts equal N for the surfaces that promise exactness; the one documented exception (sampling,
+  if the owner ever admits it) is a named case, not a tolerance.
+- **Tests:** the harness is the test; it is listed in `make dev-analytics-e2e`.
+
+##### PERF-44: benchmarks that can fail a change
+
+- **Files:** `tests/e2e/edge_cell_benchmark.py` and the harnesses listed under [Regression prevention](#regression-prevention),
+  a shared result writer, `tests/benchmarks/` (baselines), `Makefile`, `.github/workflows/ci.yml`.
+- **Now:** the cell benchmark prints one JSON line. The rule "fail when a harness regresses more than 10 %" has no
+  noise rule, no stored baseline and no place to run.
+- **Cause (calculated from the audit's tables):** with two runs per case on an idle host, the spread between runs is
+  15 % to 18 % in 2 of the 10 cases (2 CPUs: 14.6 % in requests per second; 1 MB object: 17.7 %), so a fixed 10 %
+  gate fails by chance. CI runs on shared hosted runners (`ubuntu-latest`), where CPU per request is not stable
+  either. The raw results were taken partly on staging, so they cannot be committed as they are.
+- **Change:** every harness writes the same result: harness name and version, commit, image digest, CPU model, cores,
+  kernel, Docker version, parameters and every run's value. A gate runs the baseline commit and the candidate
+  interleaved, at least 5 runs each, compares medians and fails only when the candidate is worse than the
+  baseline by more than the larger of 10 % and twice the baseline's own spread. A sanitizer removes host names,
+  addresses and paths, and the docs check refuses a result file that fails the existing real-infrastructure check.
+  Sanitized baselines live in `tests/benchmarks/baselines/`; raw output stays outside git. The gate runs as
+  `make bench-check` on one named benchmark host of the audit's profile before a release that changes the edge; hosted
+  CI runs only what is deterministic: the result schema, the sanitizer, the query-budget and parity tests.
+- **Acceptance:** ten repeated gate runs of an unchanged commit pass 10 out of 10; a candidate with 15 % more CPU per
+  request fails; a result file with a host name or an address is refused.
+- **Tests:** unit tests for the result writer, the sanitizer and the gate arithmetic (`tests/contract`); a self-test
+  that feeds the gate synthetic runs.
+
 #### Stage: operating 150 PoPs
 
 ##### PERF-33: health-gated anycast
@@ -580,7 +826,7 @@ before the next starts.
 
 | Milestone | Scale proven | Items | Exit condition |
 | --- | --- | --- | --- |
-| Foundations | 10,000 domains, 20 PoPs, current architecture | PERF-1, PERF-5, PERF-7, PERF-8 (keep-alive), PERF-13, PERF-14, PERF-19, the harnesses below | Cached CPU per request below 250 µs; no throttling; benchmarks in CI |
+| Foundations | 10,000 domains, 20 PoPs, current architecture | PERF-1, PERF-5, PERF-7, PERF-8 (keep-alive), PERF-13, PERF-14, PERF-19, PERF-38 to PERF-44, the harnesses below | Cached CPU per request below 250 µs; no throttling; the benchmark gate (PERF-44) passes on the benchmark host; analytics totals equal across panel, API and Grafana (PERF-38); exports and Log Push lose no row and report every gap (PERF-40, PERF-42, PERF-43) |
 | State at scale | 100,000 domains, 50 PoPs | PERF-21, PERF-22, PERF-2, PERF-3, PERF-4, PERF-23, PERF-26, PERF-30, PERF-31, PERF-37, PERF-6/27, PERF-28, PERF-29 | One-domain change and purge within 5 s at p95; new host serves everything within 15 minutes; hub and control-region failover proven |
 | Global | 1,000,000 domains, 150 PoPs | PERF-12, PERF-15, PERF-24, PERF-25, PERF-32, PERF-33, PERF-34, PERF-35, PERF-36, PERF-9 to PERF-11, PERF-18 | The final acceptance below |
 
@@ -603,6 +849,11 @@ before the next starts.
 | DNS node, 4 cores, loss-free | about 12,000 queries per second | 50,000 |
 | ClickHouse inserts per second into the events tables | hundreds at the target | about 3 |
 | Raw rows per request | 1 | about 0.1 (owner decision) |
+| Analytics total for an unaligned range against the exact count | 1.1 % low in the panel and API, 2.3 % high in Grafana; 0 for a window inside one hour | equal on every surface over the effective range (PERF-38) |
+| Domains in one Analytics view | 100 | 5,000 (PERF-39) |
+| PostgreSQL queries for scope and parameters, one Analytics render | about 40 (counted) | 6 or fewer (PERF-41) |
+| Log export rows read per 100,000 exported | up to 12.7 million (calculated) | about 300,000 (PERF-40) |
+| Rows Log Push never delivers | late rows and all DNS rows (measured: 0 of 106,634 DNS rows selectable on staging) | none, and every gap counted (PERF-42) |
 
 ### Capacity formulas
 
@@ -771,6 +1022,9 @@ PoPs are sized by uplink and disk throughput, not CPU. DNS-intensive workloads a
 | DNS per node | `MaxQPSRule(50000)`, about 12,000 loss-free | | PERF-14, PERF-15, PERF-35 |
 | Zone onboarding | hidden primary | about 1.6 zones per second | PERF-15 |
 | Sweeps | `routes/console.php` | fixed per run | PERF-19 |
+| Domains in one Analytics view | `AnalyticsStore::MAX_SCOPE_DOMAINS` | 100 | PERF-39 |
+| Log export | `ExportRequestLogs` | one process shared with bulk work, no total size bound | PERF-40 |
+| Log Push late-row margin | `PushDomainLogs::INGEST_MARGIN_SECONDS` | 30 s, no gap count | PERF-42 |
 
 ### Regression prevention
 
@@ -778,8 +1032,11 @@ PoPs are sized by uplink and disk throughput, not CPU. DNS-intensive workloads a
   and apply probe, the agent apply probe at 1,000,000 synthetic domains, the log publisher at 200 changes per second,
   the relay or host-network throughput probe, and a ClickHouse probe on a generated table.
 - Keep a baseline per harness with the reference CPU named; a change under `docker/openresty`, `docker/nginx`,
-  `edge-agent`, `edge-gateway`, `docker/vector` or the compile jobs fails when its harness regresses more than 10 %
-  on the same host.
+  `edge-agent`, `edge-gateway`, `docker/vector` or the compile jobs fails when its harness regresses more than the
+  larger of 10 % and twice its own measured spread on the same host. PERF-44 sets the method, the sanitized results
+  and where the gate runs.
+- Prove one set of known requests gives the same count in the raw table, the rollups, the analytics API, an export, Log
+  Push and Grafana (PERF-43), and keep query-count budgets for the Analytics pages (PERF-41).
 - Export and alert on the new bounds: store sequence lag per host, segment apply time, LRU hit ratio, purge lag,
   compile queue age, hub buffer size, ClickHouse parts per partition, and certificates closer than 20 days to expiry.
 - A synthetic fleet test (330 simulated agents, 1,000,000 synthetic domains) runs before each release that changes
