@@ -7,7 +7,7 @@ use App\Ai\AssistantConversations;
 use App\Ai\AssistantDomainChanges;
 use App\Ai\AssistantQuestionIntent;
 use App\Ai\AssistantScope;
-use App\Ai\PlatformAssistant;
+use App\Ai\AssistantSessionContext;
 use App\Enums\AssistantTopic;
 use App\Enums\DomainLifecycleState;
 use App\Models\AssistantConversation;
@@ -22,7 +22,6 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use Laravel\Ai\Tools\Request as ToolRequest;
 use Livewire\Attributes\Locked;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -185,14 +184,13 @@ final class Assistant extends Page
         $this->dispatch('assistant-scroll-to-latest');
     }
 
-    public function useExample(): void
+    public function askSuggestion(int $index, AssistantConversations $conversations): void
     {
-        $topic = AssistantTopic::tryFrom($this->topic);
-        abort_unless($topic !== null && array_key_exists($this->topic, $this->topicChoices()), 403);
+        $suggestions = AssistantTopic::tryFrom($this->topic)?->suggestions() ?? [];
+        abort_unless(array_key_exists($index, $suggestions) && array_key_exists($this->topic, $this->topicChoices()), 403);
 
-        $this->question = $topic->exampleQuestion();
-        $this->resetValidation('question');
-        $this->dispatch('assistant-focus-question');
+        $this->question = $suggestions[$index];
+        $this->send($conversations);
     }
 
     public function editFailedQuestion(string $id): void
@@ -314,7 +312,7 @@ final class Assistant extends Page
 
         return [
             'domain' => $domain,
-            'advisories' => $this->advisories($actor, $domain),
+            'context' => AssistantSessionContext::for($actor, $domain),
             'canPreviewChanges' => $domain?->isVerified() && $domain->lifecycle_state === DomainLifecycleState::Active,
             'purge' => $purge,
             'ruleOperation' => $ruleOperation,
@@ -326,6 +324,7 @@ final class Assistant extends Page
                 ->when(! $actor->isAdmin(), fn ($query) => $query->whereHas('users', fn ($users) => $users->whereKey($actor->id)))
                 ->orderBy('name')->limit(25)->get(['id', 'name']) : collect(),
             'questionExample' => AssistantTopic::tryFrom($this->topic)?->exampleQuestion(),
+            'suggestions' => AssistantTopic::tryFrom($this->topic)?->suggestions() ?? [],
         ];
     }
 
@@ -335,43 +334,6 @@ final class Assistant extends Page
         abort_unless($actor instanceof User && self::canAccess(), 403);
 
         return $actor;
-    }
-
-    /** @return list<string> */
-    private function advisories(User $actor, ?Domain $domain): array
-    {
-        $topic = $domain === null ? AssistantTopic::Platform : AssistantTopic::Domain;
-        $tool = PlatformAssistant::forPanelUser($actor, $domain)->toolFor($topic);
-        $data = json_decode($tool?->handle(new ToolRequest) ?? '{}', true);
-        if (($data['availability'] ?? null) !== 'available') {
-            return [];
-        }
-
-        if ($topic === AssistantTopic::Platform) {
-            $groups = array_keys(array_filter($data['groups'], fn (string $status): bool => in_array($status, ['degraded', 'outage'], true)));
-
-            $messages = $groups === [] ? [] : [__('Published platform health reports a problem with :groups.', ['groups' => implode(', ', $groups)])];
-            $pressuredCells = $data['operational_details']['counts']['edge_capacity']['pressured_cells'] ?? 0;
-            if ($pressuredCells > 0) {
-                $messages[] = trans_choice('Capacity pressure was reported in :count edge cell.|Capacity pressure was reported in :count edge cells.', $pressuredCells);
-            }
-            $reportPeriod = $data['latest_operations_report']['period'] ?? null;
-            if ($reportPeriod !== null) {
-                $messages[] = __('An operations report is available for :period.', ['period' => $reportPeriod]);
-            }
-
-            return $messages;
-        }
-
-        $messages = [
-            'origin_needs_attention' => __('Recent origin health signals show a problem.'),
-            'active_certificate_expired' => __('The active TLS certificate has expired.'),
-            'active_certificate_expiring' => __('The active TLS certificate is approaching expiry.'),
-            'cache_policy_review' => __('Caching is disabled. Review whether eligible proxied routes could benefit from caching.'),
-            'security_state_active' => __('This domain is outside its normal security state.'),
-        ];
-
-        return array_values(array_intersect_key($messages, array_flip($data['conditions'])));
     }
 
     private function namedDomain(User $actor, ?Domain $selected, string $name): ?Domain

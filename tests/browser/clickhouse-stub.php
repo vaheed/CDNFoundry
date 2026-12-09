@@ -118,6 +118,40 @@ if ($diagnosis !== null) {
     return;
 }
 
+if (str_contains($sql, 'AS dns_queries')) {
+    echo json_encode(['dns_queries' => 77])."\n";
+
+    return;
+}
+// Click to filter: the hourly rollup answers only while a hostname filter is set, so every other screen keeps its
+// unavailable state. The status filter changes the numbers, so a click is visible in them.
+if (($_GET['param_dim_hostname'] ?? '') === 'alpha-browser.example' && str_contains($sql, 'FROM cdnf.edge_hourly')) {
+    $status = isset($_GET['param_dim_status']) ? (int) $_GET['param_dim_status'] : null;
+    $factor = $status === null ? 1.0 : ($status === 404 ? 0.03 : 0.02);
+    if (str_contains($sql, 'GROUP BY bucket')) {
+        for ($hour = 24; $hour >= 1; $hour--) {
+            echo json_encode(['bucket' => gmdate('Y-m-d H:00:00', time() - $hour * 3600), 'requests' => (int) (round(400 + 120 * sin($hour / 3)) * $factor), 'bytes_in' => 1000, 'bytes_out' => 900000,
+                'cache_hits' => (int) (300 * $factor), 'cache_misses' => 40, 'cache_bypass' => 0, 'cache_stale' => 0, 'cache_bytes_out' => 600000,
+                'requests_4xx' => (int) (30 * $factor), 'requests_5xx' => (int) (6 * $factor), 'origin_errors' => 1, 'origin_latency_sum_ms' => 0, 'origin_latency_samples' => 0])."\n";
+        }
+
+        return;
+    }
+    if (str_contains($sql, 'GROUP BY status')) {
+        foreach ([200 => 4000, 404 => 120, 502 => 80] as $code => $requests) {
+            if ($status === null || $status === $code) {
+                echo json_encode(['status' => $code, 'requests' => $requests])."\n";
+            }
+        }
+
+        return;
+    }
+    if (str_contains($sql, 'AS tls_failures')) {
+        echo json_encode(['requests' => (int) (4200 * $factor), 'bytes_in' => 1000000, 'bytes_out' => 900000000, 'cache_hits' => (int) (3000 * $factor), 'origin_errors' => 3, 'tls_failures' => 0, 'security_blocks' => 0])."\n";
+
+        return;
+    }
+}
 if (str_contains($sql, 'FROM cdnf.dns_hourly WHERE 1 AND') && str_contains($sql, 'GROUP BY qtype, rcode')) {
     echo json_encode(['qtype' => 'AAAA', 'rcode' => 'NOERROR', 'queries' => 27])."\n";
 

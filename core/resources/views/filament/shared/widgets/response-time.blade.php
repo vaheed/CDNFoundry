@@ -3,6 +3,9 @@
         @if ($filtered)
             <p class="cdn-row-meta mb-2" data-testid="response-time-filtered">{{ $filtered }}</p>
         @endif
+        @if (method_exists($this, 'ignoredFilterNames'))
+            <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
+        @endif
         @if ($state === 'unavailable')
             <x-ui.widget-state state="unavailable" description="Response times could not be loaded. Serving is not affected." />
         @elseif ($state === 'no_data')

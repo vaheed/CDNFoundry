@@ -6,6 +6,7 @@
             @endforeach
         </x-filament::tabs>
         <div class="mt-3" wire:loading.class="opacity-60" wire:target="selectTab,showMore,showFewer">
+            <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
             @if ($note)
                 <p class="cdn-row-meta mb-2">{{ $note }}</p>
             @endif
@@ -19,7 +20,13 @@
                     @foreach ($rows as $row)
                         <tr>@foreach ($columns as $key => $label)
                             @if ($key === 'label')
-                                <td class="px-3 py-2 font-medium" @if (mb_strlen($row[$key]) > 40) title="{{ $row[$key] }}" @endif><span @class(['cdn-code' => in_array($active, ['paths', 'agents'], true)])>{{ $row[$key] }}</span></td>
+                                <td class="px-3 py-2 font-medium" @if (mb_strlen($row[$key]) > 40) title="{{ $row[$key] }}" @endif>@php($field = method_exists($this, 'filterFieldFor') ? $this->filterFieldFor($active) : null)
+                                @if ($field && filled($row['filter'] ?? null))
+                                    <button type="button" class="cdn-filter-link" wire:click="$dispatch('analytics-filter', { field: '{{ $field }}', value: @js($row['filter']) })" data-testid="analytics-filter-{{ $field }}" aria-label="Filter by {{ $field }} {{ $row['filter'] }}"><span @class(['cdn-code' => $active === 'paths'])>{{ $row[$key] }}</span></button>
+                                @else
+                                    <span @class(['cdn-code' => in_array($active, ['paths', 'agents'], true)])>{{ $row[$key] }}</span>
+                                @endif
+                            </td>
                             @elseif ($key === 'secondary')
                                 <td class="hidden px-3 py-2 md:table-cell">{{ $row[$key] }}</td>
                             @else

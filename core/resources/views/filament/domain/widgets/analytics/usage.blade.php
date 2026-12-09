@@ -1,5 +1,6 @@
 <x-filament-widgets::widget>
     <x-filament::section heading="Finalized usage" description="Stored totals, newest first" data-testid="analytics-usage">
+        <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
         @if ($csvDomain)
             <x-slot:afterHeader>
                 <x-filament::button size="sm" color="gray" tag="a" icon="phosphor-download-simple" :href="route('app.analytics.usage.csv', $csvDomain)" data-testid="analytics-usage-csv">Usage CSV</x-filament::button>

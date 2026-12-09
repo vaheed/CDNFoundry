@@ -14,7 +14,10 @@ use App\Filament\Domain\Widgets\AnalyticsTrafficChart;
 use App\Filament\Domain\Widgets\AnalyticsUsage;
 use App\Filament\Domain\Widgets\Concerns\AnalyticsFilterOptions;
 use App\Support\AnalyticsStore;
+use App\Filament\Domain\Widgets\AnalyticsActiveFilters;
+use Carbon\CarbonImmutable;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Dashboard;
@@ -22,6 +25,7 @@ use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Livewire\Attributes\On;
 
 /** Analytics across every domain assigned to the user, narrowed by date range and domains. */
 class Analytics extends Dashboard
@@ -67,7 +71,8 @@ class Analytics extends Dashboard
                 ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
                 ->extraAttributes(['data-testid' => 'analytics-filters'])
                 ->schema([
-                    Select::make('range')->label('Time range')->options(AnalyticsFilterOptions::RANGES)
+                    Select::make('range')->label('Time range')
+                        ->options(fn (Get $get): array => $get('range') === 'window' ? [...AnalyticsFilterOptions::RANGES, 'window' => AnalyticsFilterOptions::WINDOW_LABEL] : AnalyticsFilterOptions::RANGES)
                         ->default('24h')->selectablePlaceholder(false)->native(false),
                     DatePicker::make('from')->label('From')->native(false)->displayFormat('Y-m-d')
                         ->minDate(now()->subDays(AnalyticsFilterOptions::HOURLY_RETENTION_DAYS))->maxDate(now())
@@ -83,13 +88,74 @@ class Analytics extends Dashboard
                         ->columnSpan(fn (Get $get): int => $get('range') === 'custom' ? 1 : 3),
                     Toggle::make('compare')->label('Compare previous period')->default(true)->inline(false)
                         ->helperText('Shows each total beside the same length of time just before the chosen range.')->columnSpanFull(),
+                    Hidden::make('window_from'), Hidden::make('window_to'),
+                    Hidden::make('status'), Hidden::make('country'), Hidden::make('hostname'), Hidden::make('path'),
                 ]),
         ]);
+    }
+
+    /** A click on a status, country, hostname or path row filters the whole page by it. */
+    #[On('analytics-filter')]
+    public function applyFilter(string $field, string $value): void
+    {
+        abort_unless(array_key_exists($field, AnalyticsFilterOptions::DIMENSIONS), 404);
+        $valid = AnalyticsFilterOptions::dimensions([$field => $value]);
+        if ($valid !== []) {
+            $this->setFilters([...$this->filters ?? [], $field => (string) $valid[$field]]);
+        }
+    }
+
+    #[On('analytics-filter-remove')]
+    public function removeFilter(string $field): void
+    {
+        abort_unless(array_key_exists($field, AnalyticsFilterOptions::DIMENSIONS), 404);
+        $this->setFilters([...$this->filters ?? [], $field => null]);
+    }
+
+    #[On('analytics-filters-clear')]
+    public function clearFilters(): void
+    {
+        $this->setFilters([...$this->filters ?? [], 'status' => null, 'country' => null, 'hostname' => null, 'path' => null, ...$this->windowCleared()]);
+    }
+
+    #[On('analytics-window-clear')]
+    public function clearWindow(): void
+    {
+        $this->setFilters([...$this->filters ?? [], ...$this->windowCleared()]);
+    }
+
+    /** @return array<string, mixed> */
+    private function windowCleared(): array
+    {
+        return ($this->filters['range'] ?? null) === 'window' ? ['range' => '24h', 'window_from' => null, 'window_to' => null] : [];
+    }
+
+    /** A click on a chart point narrows the range to that bucket: one hour on an hourly chart, one day on a daily chart. */
+    #[On('analytics-window')]
+    public function applyWindow(string $start, string $bucket): void
+    {
+        abort_unless(in_array($bucket, ['hour', 'day'], true), 404);
+        try {
+            $from = CarbonImmutable::parse($start, 'UTC')->utc();
+        } catch (\Throwable) {
+            return;
+        }
+        $from = $bucket === 'day' ? $from->startOfDay() : $from->startOfHour();
+        $to = $bucket === 'day' ? $from->addDay() : $from->addHour();
+        $this->setFilters([...$this->filters ?? [], 'range' => 'window', 'window_from' => $from->toIso8601String(), 'window_to' => $to->toIso8601String()]);
+    }
+
+    /** @param  array<string, mixed>  $filters */
+    private function setFilters(array $filters): void
+    {
+        $this->filters = array_filter($filters, fn (mixed $value): bool => $value !== null && $value !== '');
+        $this->getFiltersForm()->fill($this->filters);
     }
 
     public function getWidgets(): array
     {
         return [
+            AnalyticsActiveFilters::class,
             AnalyticsSummary::class,
             AnalyticsTrafficChart::class,
             AnalyticsResponsesChart::class,

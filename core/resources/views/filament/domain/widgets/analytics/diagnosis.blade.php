@@ -1,5 +1,6 @@
 <x-filament-widgets::widget>
     <x-filament::section heading="Cache and origin" data-testid="analytics-diagnosis">
+        <x-ui.filter-notice :names="$this->ignoredFilterNames()" />
         <x-filament::tabs label="Cache and origin" class="cdn-widget-tabs">
             @foreach ($tabs as $key => $label)
                 <x-filament::tabs.item :active="$active === $key" wire:click="selectTab('{{ $key }}')" data-testid="analytics-diagnosis-tab-{{ $key }}">{{ $label }}</x-filament::tabs.item>

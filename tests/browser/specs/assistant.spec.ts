@@ -32,6 +32,10 @@ test('domain assistant opens scoped history and displays the queued and validate
     }
     await expect(page.getByText('Reply queued')).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('domain');
+    // The status of the selected domain is on screen before the user asks anything.
+    await expect(page.getByTestId('assistant-context')).toContainText('Domain status');
+    await expect(page.getByTestId('assistant-context-fact').filter({ hasText: 'Certificate' })).toBeVisible();
+    await expect(page.getByTestId('assistant-suggestion')).toHaveCount(3);
     await expectAccessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     await expect(page).toHaveScreenshot('assistant-history.png', { fullPage: true });
@@ -62,9 +66,9 @@ test('administrator assistant offers platform health', async ({ page }, testInfo
     await settle(page);
     await page.getByRole('combobox', { name: 'Topic' }).selectOption('platform');
     await expect(page.getByRole('combobox', { name: 'Topic' })).toHaveValue('platform');
-    await page.getByRole('button', { name: 'Use example' }).click();
-    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveValue('Which services are degraded?');
-    await expect(page.getByRole('textbox', { name: 'Question' })).toBeFocused();
+    await expect(page.getByTestId('assistant-suggestion').first()).toHaveText('Which services are degraded?');
+    await expect(page.getByRole('textbox', { name: 'Question' })).toHaveAttribute('placeholder', 'Which services are degraded?');
+    await expect(page.getByTestId('assistant-context')).toContainText('Platform health');
     await expectAccessible(page);
     await page.goto('/admin/assistant-settings');
     await settle(page);
