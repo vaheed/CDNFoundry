@@ -110,7 +110,7 @@ Domain count does set two limits today, measured on 2026-12-10:
 - A cell loads its whole runtime file in every worker. At 10,000 hostnames the file is about 59 MB and one worker spends about 1.2 CPU-seconds and 112 MiB loading it; the 64 MiB file limit holds about 10,900 TLS hostnames per cell.
 - The full snapshot an edge loads at enrollment has a 64 MiB limit, about 8,900 domains per edge. The edge agent needs about 9 CPU-seconds per activation at 10,000 domains, so give it at least 1 CPU and 1 GiB at that size instead of the default 0.25 CPU and 256 MiB.
 
-50,000 domains on one edge do not fit today. The [roadmap](../roadmap.md#performance-and-scalability-programme) lists the proposed changes and the full measurements.
+50,000 domains on one edge do not fit today. The measurements are in the [performance audit, 2026-12-10](performance-audit-2026-12-10.md), and the [roadmap](../roadmap.md#performance-and-scalability-programme) lists the proposed changes.
 
 ## Monitoring host
 
