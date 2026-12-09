@@ -18,9 +18,9 @@ use Throwable;
 
 final class AssistantConversations
 {
-    private const CONVERSATION_LIMIT = 20;
+    public const CONVERSATION_LIMIT = 20;
 
-    private const TURN_LIMIT = 12;
+    public const TURN_LIMIT = 12;
 
     public function start(User $actor, ?Domain $domain = null): AssistantConversation
     {
@@ -43,7 +43,7 @@ final class AssistantConversations
         $scope = AssistantScope::forPanelUser($actor);
         abort_unless($scope->actor() !== null, 403);
 
-        return AssistantConversation::query()->with('domain:id,name')->where('actor_id', $actor->id)->where('administrator', $scope->administrator)
+        $conversations = AssistantConversation::query()->with('domain:id,name')->where('actor_id', $actor->id)->where('administrator', $scope->administrator)
             ->where(function ($query) use ($scope): void {
                 $query->whereNull('domain_id')->orWhereHas('domain', function ($domain) use ($scope): void {
                     if (! $scope->administrator) {
@@ -51,6 +51,15 @@ final class AssistantConversations
                     }
                 });
             })->orderByDesc('updated_at')->orderByDesc('id')->limit(self::CONVERSATION_LIMIT)->get()->all();
+
+        // The first question names a conversation in the history list. One bounded query, no per-row lookups.
+        $first = AssistantTurn::query()->whereIn('assistant_conversation_id', collect($conversations)->pluck('id')->all())
+            ->orderBy('created_at')->orderBy('id')->get(['id', 'assistant_conversation_id', 'question'])->unique('assistant_conversation_id');
+        foreach ($conversations as $conversation) {
+            $conversation->setRelation('firstTurn', $first->firstWhere('assistant_conversation_id', $conversation->id));
+        }
+
+        return $conversations;
     }
 
     public function send(User $actor, AssistantConversation $conversation, AssistantTopic $topic, string $question, string $requestId): AssistantTurn

@@ -58,6 +58,10 @@ final class Assistant extends Page
     #[Locked]
     public ?string $ruleOperationId = null;
 
+    /** The reply that just finished in this browser session; its text is revealed progressively once. */
+    #[Locked]
+    public ?string $revealTurnId = null;
+
     public string $prefix = '';
 
     public string $topic = 'documentation';
@@ -172,9 +176,13 @@ final class Assistant extends Page
             if (! in_array($exception->getStatusCode(), [409, 429], true)) {
                 throw $exception;
             }
-            $this->addError('question', $exception->getStatusCode() === 429
-                ? __('The assistant is at capacity. Try again later.')
-                : __('Wait for your current reply or delete a conversation to make room.'));
+            $atLimit = $this->conversationId === null && count($conversations->recent($actor)) >= AssistantConversations::CONVERSATION_LIMIT;
+            $this->addError('question', match (true) {
+                $exception->getStatusCode() === 429 => __('The assistant is at capacity. Try again later.'),
+                $atLimit => __('You have :count conversations. Open History, choose one, and delete it to start another.', ['count' => AssistantConversations::CONVERSATION_LIMIT]),
+                $this->conversationId !== null && $this->conversation($this->conversationId)->turns()->count() >= AssistantConversations::TURN_LIMIT => __('This conversation has reached :count questions. Start a new conversation.', ['count' => AssistantConversations::TURN_LIMIT]),
+                default => __('Wait for your current reply to finish before asking again.'),
+            });
 
             return;
         }
@@ -205,7 +213,8 @@ final class Assistant extends Page
         $this->dispatch('assistant-focus-question');
     }
 
-    public function streamReply(string $id): void
+    /** $reveal is true only for the poll of a reply that was still pending, so replies already on screen never replay. */
+    public function streamReply(string $id, bool $reveal = false): void
     {
         abort_if($this->conversationId === null || ! Str::isUuid($id), 404);
         $turn = $this->conversation($this->conversationId)->turns()->findOrFail($id, ['status', 'answer']);
@@ -213,6 +222,7 @@ final class Assistant extends Page
             return;
         }
 
+        $this->revealTurnId = $reveal ? $id : null;
         $this->stream(to: 'assistant-reply-'.$id, content: AssistantReplyMarkup::render($turn->answer)->toHtml(), replace: true);
     }
 
@@ -378,6 +388,7 @@ final class Assistant extends Page
         $this->conversationId = $conversationId;
         $this->topic = $domainId === null ? AssistantTopic::Documentation->value : AssistantTopic::Domain->value;
         $this->requestId = (string) Str::uuid();
+        $this->revealTurnId = null;
         $this->purgePreview = null;
         $this->purgeId = null;
         $this->rulePreview = null;
