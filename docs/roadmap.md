@@ -357,9 +357,11 @@ Playwright visual and accessibility checks passed. See [Request logs](guides/log
 
 ### Comparison and alerts
 
-- [ ] Compare the domain Analytics numbers with the previous period, as the administrator overview does.
-- [ ] Alert on a jump in server errors or in response time through the existing notifications, with a minimum request
+- [x] Compare the domain Analytics numbers with the previous period, as the administrator overview does.
+- [x] Alert on a jump in server errors or in response time through the existing notifications, with a minimum request
   count and no repeat while the condition lasts. Origin error and security mitigation alerts already exist.
+
+Done on 9 December 2026 on the development stack: the summary on the domain Analytics page compares each total with the previous period, and `cdnf:notifications:traffic-jumps` notifies on server error and response time jumps. `TrafficJumpAlertTest` passes. The query on a seeded ClickHouse and the browser checks are still to run, so the completion gate stays open.
 
 ### Completion gate {#analytics-completion-gate}
 
