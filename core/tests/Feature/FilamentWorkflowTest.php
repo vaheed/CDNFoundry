@@ -22,6 +22,7 @@ use App\Filament\Domain\Resources\Domains\Pages\ViewDomain;
 use App\Filament\Domain\Resources\Domains\RelationManagers\DnsRecordsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\IpListsRelationManager;
 use App\Filament\Domain\Resources\Domains\RelationManagers\UsersRelationManager;
+use App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention;
 use App\Filament\Shared\Pages\ApiTokens;
 use App\Jobs\AllocateNameserverPair;
 use App\Jobs\BuildUsageRollups;
@@ -448,6 +449,13 @@ class FilamentWorkflowTest extends TestCase
         $this->assertFalse($origin['verify_tls']);
         $this->assertNull($origin['sni']);
 
+        $blank = $input;
+        $blank['name'] = 'checked';
+        $blank['origin']['health_check'] = ['enabled' => true, 'path' => '', 'interval_seconds' => null];
+        $component()->callTableAction('create', null, $blank)->assertHasNoFormErrors();
+        $this->assertSame(['enabled' => true, 'path' => '/', 'interval_seconds' => 600],
+            $domain->dnsRecords()->where('name', 'checked.proxy-ui.example.test')->firstOrFail()->origin['health_check']);
+
         $invalid = $input;
         $invalid['name'] = 'blocked';
         $invalid['origin']['host'] = '127.0.0.1';
@@ -777,7 +785,7 @@ class FilamentWorkflowTest extends TestCase
             ->assertDontSee('rejected the bundle')
             ->assertDontSee($source->name)
             ->assertSee('has not reached every edge yet');
-        Livewire::test(\App\Filament\Domain\Resources\Domains\Widgets\DomainNeedsAttention::class, ['record' => $domain])
+        Livewire::test(DomainNeedsAttention::class, ['record' => $domain])
             ->assertDontSee('rejected the bundle')
             ->assertSee('has not reached every edge yet');
     }
