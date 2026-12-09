@@ -52,6 +52,8 @@ class Telemetry extends Page
 
     protected static ?string $navigationLabel = 'Traffic analytics';
 
+    protected static ?string $title = 'Traffic analytics';
+
     protected string $view = 'filament.admin.pages.telemetry';
 
     /** @return array{domains: array<int, string>, edges: array<string, string>} */
