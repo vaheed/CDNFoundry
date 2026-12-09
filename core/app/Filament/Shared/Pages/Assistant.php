@@ -4,7 +4,6 @@ namespace App\Filament\Shared\Pages;
 
 use App\Ai\AssistantContentGuard;
 use App\Ai\AssistantConversations;
-use App\Ai\AssistantDomainChanges;
 use App\Ai\AssistantQuestionIntent;
 use App\Ai\AssistantScope;
 use App\Ai\AssistantSessionContext;
@@ -12,9 +11,7 @@ use App\Enums\AssistantTopic;
 use App\Enums\DomainLifecycleState;
 use App\Models\AssistantConversation;
 use App\Models\AssistantSetting;
-use App\Models\CachePurge;
 use App\Models\Domain;
-use App\Models\Operation;
 use App\Models\User;
 use App\Support\AssistantReplyMarkup;
 use App\Support\Impersonation;
@@ -44,25 +41,9 @@ final class Assistant extends Page
     #[Locked]
     public string $requestId;
 
-    /** @var array{token: string, from: int, to: int}|null */
-    #[Locked]
-    public ?array $purgePreview = null;
-
-    #[Locked]
-    public ?string $purgeId = null;
-
-    /** @var array{token: string, prefix: string, position: int}|null */
-    #[Locked]
-    public ?array $rulePreview = null;
-
-    #[Locked]
-    public ?string $ruleOperationId = null;
-
     /** The reply that just finished in this browser session; its text is revealed progressively once. */
     #[Locked]
     public ?string $revealTurnId = null;
-
-    public string $prefix = '';
 
     public string $topic = 'documentation';
 
@@ -239,93 +220,16 @@ final class Assistant extends Page
         $this->continueWith($this->domainId);
     }
 
-    public function previewPurge(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null, 404);
-        $this->purgePreview = $changes->previewPurge($this->actor(), $domain);
-        $this->resetValidation('purge');
-    }
-
-    public function dismissPurge(): void
-    {
-        $this->purgePreview = null;
-        $this->resetValidation('purge');
-    }
-
-    public function confirmPurge(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null || $this->purgePreview === null, 404);
-        try {
-            $purge = $changes->confirmPurge($this->actor(), $domain, $this->purgePreview['token'], request()->ip());
-        } catch (HttpExceptionInterface $exception) {
-            if ($exception->getStatusCode() !== 409) {
-                throw $exception;
-            }
-            $this->dismissPurge();
-            $this->addError('purge', __('The domain changed or the preview expired. Preview the purge again.'));
-
-            return;
-        }
-
-        $this->purgeId = $purge->id;
-        $this->dismissPurge();
-    }
-
-    public function previewMonitorRule(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null, 404);
-        $this->rulePreview = null;
-        $this->rulePreview = $changes->previewMonitorRule($this->actor(), $domain, trim($this->prefix));
-        $this->resetValidation('prefix');
-    }
-
-    public function dismissRule(): void
-    {
-        $this->rulePreview = null;
-        $this->resetValidation('prefix');
-    }
-
-    public function confirmMonitorRule(AssistantDomainChanges $changes): void
-    {
-        $domain = $this->domain();
-        abort_if($domain === null || $this->rulePreview === null, 404);
-        try {
-            $operation = $changes->confirmMonitorRule($this->actor(), $domain, $this->rulePreview['token'], request()->ip());
-        } catch (HttpExceptionInterface $exception) {
-            if ($exception->getStatusCode() !== 409) {
-                throw $exception;
-            }
-            $this->dismissRule();
-            $this->addError('prefix', __('The domain changed, the rule limit was reached, or the preview expired.'));
-
-            return;
-        }
-
-        $this->ruleOperationId = $operation->id;
-        $this->reset('prefix');
-        $this->dismissRule();
-    }
-
     protected function getViewData(): array
     {
         $actor = $this->actor();
         $service = app(AssistantConversations::class);
         $history = $this->conversationId === null ? [] : $service->history($actor, $this->conversation($this->conversationId));
         $domain = $this->domain();
-        $purge = $this->purgeId === null || $domain === null ? null : CachePurge::query()
-            ->where('domain_id', $domain->id)->where('requested_by', $actor->id)->find($this->purgeId);
-        $ruleOperation = $this->ruleOperationId === null || $domain === null ? null : Operation::query()
-            ->where('domain_id', $domain->id)->where('type', 'edge.domain_reconcile')->find($this->ruleOperationId);
 
         return [
             'domain' => $domain,
             'context' => AssistantSessionContext::for($actor, $domain),
-            'canPreviewChanges' => $domain?->isVerified() && $domain->lifecycle_state === DomainLifecycleState::Active,
-            'purge' => $purge,
-            'ruleOperation' => $ruleOperation,
             'conversations' => $service->recent($actor),
             'history' => $history,
             'pending' => collect($history)->contains(fn ($turn): bool => in_array($turn->status, ['pending', 'running'], true)),
@@ -389,11 +293,7 @@ final class Assistant extends Page
         $this->topic = $domainId === null ? AssistantTopic::Documentation->value : AssistantTopic::Domain->value;
         $this->requestId = (string) Str::uuid();
         $this->revealTurnId = null;
-        $this->purgePreview = null;
-        $this->purgeId = null;
-        $this->rulePreview = null;
-        $this->ruleOperationId = null;
-        $this->reset('question', 'prefix');
+        $this->reset('question');
         $this->resetValidation();
     }
 

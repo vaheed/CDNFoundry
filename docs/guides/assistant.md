@@ -96,21 +96,10 @@ The assistant works from totals. It cannot trace one request or name the root
 cause of a failure. Check a suggested cause with the
 [incident guide](incident-response.md) or the [logs](analytics.md).
 
-## Changes it can make {#changes}
+## It does not change anything {#changes}
 
-On a verified, **Active** domain that you may update, the page offers two
-changes. Neither runs from a typed question. Each one needs a preview and then
-a confirmation.
-
-| Change | Steps | Undo |
-| --- | --- | --- |
-| Purge the whole cache | **Preview full cache purge**, then **Confirm full cache purge** | None. The cache refills from your origin. |
-| Add a rule that logs requests under a path | **Preview monitoring rule**, then **Confirm monitoring rule** | Delete the rule on the domain's **Firewall** tab. |
-
-A preview expires after five minutes, and also when the domain, its cache, or the
-assistant settings change. Make a new preview. The page shows whether the change
-has reached the edges. A saved rule whose delivery is unconfirmed is not yet
-serving.
+The assistant only answers questions. It cannot purge a cache, add a rule, or change a setting. To make a change, use the
+domain page or the [API](../reference/api/index.md).
 
 ## What leaves the platform {#data}
 

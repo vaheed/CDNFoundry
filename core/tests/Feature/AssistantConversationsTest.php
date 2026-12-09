@@ -5,16 +5,12 @@ namespace Tests\Feature;
 use App\Ai\AssistantBudget;
 use App\Ai\AssistantContentGuard;
 use App\Ai\AssistantConversations;
-use App\Ai\AssistantDomainChanges;
 use App\Ai\AssistantProviderEndpoint;
 use App\Enums\AssistantTopic;
 use App\Filament\Shared\Pages\Assistant;
 use App\Jobs\GenerateAssistantReply;
-use App\Jobs\ReconcileEdgeDomain;
 use App\Models\AssistantSetting;
 use App\Models\AssistantTurn;
-use App\Models\AuditLog;
-use App\Models\CachePurge;
 use App\Models\Domain;
 use App\Models\Operation;
 use App\Models\User;
@@ -206,84 +202,6 @@ class AssistantConversationsTest extends TestCase
             && ! str_contains($request->body(), '192.0.2.1'));
     }
 
-    public function test_purge_proposals_are_bound_to_actor_domain_revision_and_expiry(): void
-    {
-        $actor = User::factory()->create();
-        $colleague = User::factory()->create();
-        $domain = Domain::query()->create([
-            'name' => 'purge.example.test', 'display_name' => 'Purge', 'lifecycle_state' => 'active', 'nameservers_verified_at' => now(),
-        ]);
-        $domain->refresh()->users()->attach([$actor->id, $colleague->id]);
-        $service = app(AssistantDomainChanges::class);
-        $preview = $service->previewPurge($actor, $domain);
-        $this->assertSame(1, $preview['from']);
-        $this->assertSame(2, $preview['to']);
-        $this->assertSame(0, CachePurge::query()->count());
-
-        $denied = function (User $requester, string $token, int $status) use ($service, $domain): void {
-            try {
-                $service->confirmPurge($requester, $domain, $token, null);
-                $this->fail('A cache purge was accepted from an invalid proposal.');
-            } catch (HttpException $exception) {
-                $this->assertSame($status, $exception->getStatusCode());
-            }
-        };
-        $denied($colleague, $preview['token'], 409);
-        $denied($actor, 'tampered', 422);
-        $this->withSession(['impersonator_id' => $colleague->id]);
-        $denied($actor, $preview['token'], 403);
-        session()->forget('impersonator_id');
-        $domain->increment('revision');
-        $denied($actor, $preview['token'], 409);
-        $preview = $service->previewPurge($actor, $domain->refresh());
-        $this->travel(6)->minutes();
-        $denied($actor, $preview['token'], 409);
-        $preview = $service->previewPurge($actor, $domain);
-        $domain->users()->detach($actor);
-        $denied($actor, $preview['token'], 404);
-        $this->assertSame(0, CachePurge::query()->count());
-
-        $domain->users()->attach($actor);
-        $purge = $service->confirmPurge($actor, $domain, $preview['token'], null);
-        $denied($actor, $preview['token'], 409);
-        $this->assertSame(2, $domain->refresh()->cache_epoch);
-        $this->assertSame(1, CachePurge::query()->count());
-        $this->assertSame('cache.purge', Operation::query()->findOrFail($purge->operation_id)->type);
-        $this->assertSame(1, AuditLog::query()->where('action', 'cache.purge_requested')->count());
-        Queue::assertPushed(ReconcileEdgeDomain::class, 1);
-    }
-
-    public function test_monitoring_preview_adds_only_the_confirmed_rule_through_reconciliation(): void
-    {
-        $actor = User::factory()->create();
-        $domain = Domain::query()->create([
-            'name' => 'monitor.example.test', 'display_name' => 'Monitor', 'lifecycle_state' => 'active', 'nameservers_verified_at' => now(),
-        ]);
-        $domain->refresh()->users()->attach($actor);
-        $service = app(AssistantDomainChanges::class);
-        $preview = $service->previewMonitorRule($actor, $domain, '/account/');
-        $this->assertSame('/account/', $preview['prefix']);
-        $this->assertSame(1, $preview['position']);
-        $this->assertSame(0, $domain->securityRules()->count());
-        Queue::assertNothingPushed();
-
-        try {
-            $service->confirmPurge($actor, $domain, $preview['token'], null);
-            $this->fail('A monitoring proposal was accepted as a cache purge.');
-        } catch (HttpException $exception) {
-            $this->assertSame(422, $exception->getStatusCode());
-        }
-
-        $operation = $service->confirmMonitorRule($actor, $domain, $preview['token'], null);
-        $rule = $domain->securityRules()->sole();
-        $this->assertSame('log', $rule->action);
-        $this->assertSame([['field' => 'path', 'operator' => 'starts_with', 'value' => '/account/']], $rule->conditions);
-        $this->assertSame('edge.domain_reconcile', $operation->type);
-        $this->assertSame(2, $domain->refresh()->revision);
-        Queue::assertPushed(ReconcileEdgeDomain::class, 1);
-        $this->assertSame(1, AuditLog::query()->where('action', 'security.rule_created')->count());
-    }
-
     public function test_a_deployed_platform_leaves_visibility_to_the_assistant_settings(): void
     {
         $original = $_SERVER['APP_ENV'] ?? null;
@@ -293,32 +211,6 @@ class AssistantConversationsTest extends TestCase
         } finally {
             $_SERVER['APP_ENV'] = $original;
         }
-    }
-
-    public function test_monitoring_rule_status_distinguishes_saving_from_an_acknowledged_deployment(): void
-    {
-        config(['assistant.panel_conversations' => true]);
-        Filament::setCurrentPanel(Filament::getPanel('app'));
-        $actor = User::factory()->create();
-        $domain = Domain::query()->create([
-            'name' => 'delivery.example.test', 'display_name' => 'Delivery', 'lifecycle_state' => 'active', 'nameservers_verified_at' => now(),
-        ]);
-        $domain->users()->attach($actor);
-
-        $this->actingAs($actor);
-        $panel = Livewire::withQueryParams(['domain' => (string) $domain->id])->test(Assistant::class)
-            ->set('prefix', '/account/')->call('previewMonitorRule')->call('confirmMonitorRule')
-            ->assertSee('Monitoring rule is awaiting deployment.');
-
-        $operation = Operation::query()->where('type', 'edge.domain_reconcile')->sole();
-        $operation->update([
-            'status' => 'succeeded',
-            'result' => ['revision' => 2, 'edges' => 0, 'awaiting_acknowledgements' => true],
-        ]);
-        $panel->call('$refresh')->assertSee('Monitoring rule saved. Edge deployment is unconfirmed.');
-
-        $operation->update(['result' => ['revision' => 2, 'awaiting_acknowledgements' => false]]);
-        $panel->call('$refresh')->assertSee('Monitoring rule deployed.');
     }
 
     public function test_it_denies_history_to_other_users_and_stops_queued_work_after_membership_revocation(): void

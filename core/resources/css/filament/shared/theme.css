@@ -3031,19 +3031,6 @@ button.cdn-outcome-bar:focus-visible {
     gap: var(--cdn-space-3);
 }
 
-.cdn-assistant-changes {
-    display: grid;
-    gap: var(--cdn-space-3);
-    border-top: 1px solid var(--cdn-hairline);
-    padding: var(--cdn-space-3) var(--cdn-space-4) var(--cdn-space-4);
-}
-
-.cdn-assistant-change {
-    display: grid;
-    gap: var(--cdn-space-2);
-    font-size: 0.875rem;
-}
-
 .cdn-assistant-subtitle {
     color: var(--cdn-text-strong);
     font-size: 0.875rem;

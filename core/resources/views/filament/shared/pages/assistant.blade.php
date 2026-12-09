@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="cdn-assistant" @if (in_array($purge?->status, ['pending', 'running'], true) || in_array($ruleOperation?->status, ['pending', 'running'], true)) wire:poll.3s.visible @endif>
+    <div class="cdn-assistant">
         <section class="cdn-panel cdn-assistant-chat" aria-label="{{ __('Conversation') }}">
             <div class="cdn-panel-head">
                 <h2 class="cdn-panel-title">{{ $domain?->name ?? __('General conversation') }}</h2>
@@ -178,76 +178,6 @@
                     </x-filament::button>
                 </div>
             </form>
-
-            @if ($canPreviewChanges)
-                <div class="cdn-assistant-changes">
-                    <h3 class="cdn-assistant-subtitle">{{ __('Changes to preview') }}</h3>
-                    <div class="cdn-assistant-change">
-                        @if ($this->purgePreview === null)
-                            <x-filament::button color="gray" outlined wire:click="previewPurge">
-                                {{ __('Preview full cache purge') }}
-                            </x-filament::button>
-                        @else
-                            <p>{{ __('Purging :domain advances the cache epoch from :before to :after. Requests will repopulate the cache from the origin. This purge cannot be undone.', ['domain' => $domain->name, 'before' => $this->purgePreview['from'], 'after' => $this->purgePreview['to']]) }}</p>
-                            <div class="flex flex-wrap gap-2">
-                                <x-filament::button color="danger" wire:click="confirmPurge" wire:loading.attr="disabled" wire:target="confirmPurge">
-                                    {{ __('Confirm full cache purge') }}
-                                </x-filament::button>
-                                <x-filament::button color="gray" outlined wire:click="dismissPurge">
-                                    {{ __('Cancel purge preview') }}
-                                </x-filament::button>
-                            </div>
-                        @endif
-                        <div role="status">
-                            @error('purge') <p>{{ $message }}</p> @enderror
-                            @if ($purge !== null)
-                                <p>{{ match ($purge->status) {
-                                    'succeeded' => __('Cache purge completed.'),
-                                    'failed' => __('Cache purge failed.'),
-                                    default => __('Cache purge is awaiting delivery.'),
-                                } }}</p>
-                                <p class="break-all font-mono">{{ __('Operation :id', ['id' => $purge->operation_id]) }}</p>
-                            @endif
-                        </div>
-                    </div>
-
-                    <div class="cdn-assistant-change">
-                        <h4 class="cdn-assistant-subtitle">{{ __('Monitor requests by path') }}</h4>
-                        @if ($this->rulePreview === null)
-                            <form wire:submit="previewMonitorRule" class="space-y-2">
-                                <label for="assistant-prefix" class="cdn-assistant-label">{{ __('Path prefix') }}</label>
-                                <x-filament::input.wrapper :valid="! $errors->has('prefix')">
-                                    <x-filament::input id="assistant-prefix" wire:model="prefix" maxlength="120" placeholder="/account/" required aria-describedby="assistant-prefix-error" :aria-invalid="$errors->has('prefix') ? 'true' : 'false'" />
-                                </x-filament::input.wrapper>
-                                <x-filament::button type="submit" color="gray" outlined>{{ __('Preview monitoring rule') }}</x-filament::button>
-                            </form>
-                        @else
-                            <p class="break-words">{{ __('Add a firewall rule for :domain at position :position. Requests whose path starts with :prefix will be logged without blocking them. You can remove the rule from domain security settings.', ['domain' => $domain->name, 'prefix' => $this->rulePreview['prefix'], 'position' => $this->rulePreview['position']]) }}</p>
-                            <div class="flex flex-wrap gap-2">
-                                <x-filament::button wire:click="confirmMonitorRule" wire:loading.attr="disabled" wire:target="confirmMonitorRule">
-                                    {{ __('Confirm monitoring rule') }}
-                                </x-filament::button>
-                                <x-filament::button color="gray" outlined wire:click="dismissRule">
-                                    {{ __('Cancel rule preview') }}
-                                </x-filament::button>
-                            </div>
-                        @endif
-                        <p id="assistant-prefix-error" role="status">@error('prefix'){{ $message }}@enderror</p>
-                        @if ($ruleOperation !== null)
-                            <div role="status">
-                                <p>{{ match ($ruleOperation->status) {
-                                    'succeeded' => ($ruleOperation->result['awaiting_acknowledgements'] ?? false)
-                                        ? __('Monitoring rule saved. Edge deployment is unconfirmed.')
-                                        : __('Monitoring rule deployed.'),
-                                    'failed' => __('Monitoring rule deployment failed.'),
-                                    default => __('Monitoring rule is awaiting deployment.'),
-                                } }}</p>
-                                <p class="break-all font-mono">{{ __('Operation :id', ['id' => $ruleOperation->id]) }}</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            @endif
         </section>
 
         <aside class="cdn-panel cdn-assistant-side" aria-label="{{ __('Session context') }}">
