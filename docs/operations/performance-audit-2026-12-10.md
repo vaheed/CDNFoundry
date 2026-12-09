@@ -42,7 +42,7 @@ Raw results stay outside git, because some were taken against the staging fleet.
 | --- | ---: | ---: | ---: | ---: |
 | Cache HIT, HTTP, WAF off, 1 CPU, 32 connections | 2,315 to 2,539 | 393 to 432 µs | 12 ms | 30 ms |
 | Cache HIT, HTTPS (keep-alive), WAF off, 1 CPU | 1,914 to 1,997 | 499 to 522 µs | 15 ms | 35 ms |
-| Cache MISS, local origin by hostname, 1 CPU, 16 connections | 789 to 804 | 1,240 to 1,266 µs | 18 ms | 41 to 45 ms |
+| Cache MISS, local origin by hostname, 1 CPU, 16 connections, origin access log off (see the correction below) | 1,019 to 1,055 | 947 to 981 µs | 14 to 15 ms | 32 to 34 ms |
 | Cache HIT, WAF balanced, 1 CPU | 274 to 288 | 3,467 to 3,645 µs | 104 to 109 ms | 216 to 222 ms |
 | Cache HIT, WAF off, 2 CPU, 64 connections | 4,120 to 4,723 | 422 to 485 µs | 13 ms | 37 to 44 ms |
 | Cache HIT, WAF off, 4 CPU, 128 connections | 7,354 to 7,508 | 496 to 531 µs | 16 to 17 ms | 39 to 46 ms |
@@ -57,9 +57,13 @@ What this shows (calculated from the table):
   JSON access log sent as one syslog datagram per request, and about **223 µs** (54 %) is the CDNFoundry Lua logic.
 - CPU per request **rises with workers**: 412 µs at one worker, 453 µs at two and 513 µs at four, a 25 % loss at four
   workers. Every worker updates the same shared dictionaries under one lock each.
-- During the MISS runs `dockerd` used **1.26 to 1.48 cores**. The cell resolves the origin hostname through Docker's
-  embedded DNS (`127.0.0.11`) on every miss, twice (A and AAAA). That is about 1.7 ms of `dockerd` CPU per miss,
-  more than the cell's own cost.
+- A cache miss costs about **2.3 times** a cached request at the cell. It is proxied twice: once to the cell's own
+  origin server on loopback, then to the origin.
+- **Correction.** The first MISS runs showed `dockerd` at 1.26 to 1.48 cores, and this page first put that down to
+  the cell resolving the origin name through Docker's embedded DNS on every miss. That was wrong. The benchmark's
+  origin wrote its own access log to Docker's log driver. With that log turned off, the same image shows `dockerd`
+  at 0.12 cores and the cell at 947 to 981 µs per miss instead of 1,240 to 1,266 µs. Docker's embedded DNS answers a
+  container name with a 600-second TTL and costs little. The earlier MISS figures included that harness cost.
 - The WAF costs 8.6 times a cached request.
 - A 1 MB object costs about 2.7 ms per request at the cell: about **3.1 Gbit/s per cell core**, before the gateway.
 

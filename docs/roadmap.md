@@ -413,15 +413,18 @@ counters flush per worker into the per-minute aggregates of PERF-27 instead.
 
 ##### PERF-7: cache origin name resolution
 
-Unchanged: a per-worker cache of resolved and validated origin addresses with TTL floor and ceiling, parallel A and
-AAAA, stale-while-refresh, the destination checks run on every use, and a local caching resolver instead of
-Docker's. Measured today: `dockerd` used 1.3 to 1.5 cores at 800 misses per second. Acceptance: no `dockerd` cost on
-misses, and `origin_destinations` passes with a rebinding case.
+A per-worker cache of resolved origin addresses for the answer's own TTL, at most 300 seconds, never for a TTL of 0,
+with the destination checks run on every use. The first audit figure that put about 1.3 cores of `dockerd` CPU on
+origin lookups was a benchmark artefact (see the audit's correction): on a local Docker network the lookup is cheap.
+The gain is for origins resolved through an upstream resolver, where every miss today waits for two sequential DNS
+round trips. Parallel A and AAAA queries were not adopted: the documented lookup deadline covers both queries in
+sequence. Acceptance: `origin_destinations` passes with a cached-answer case, a stricter-origin reuse case and the
+TTL 0 rebinding case.
 
 ##### PERF-8: one proxy hop for a miss
 
 Unchanged: keep-alive on the loopback upstream first, then evaluate folding `origin_access` into the cache location.
-Measured today: a miss costs 1,253 µs against 412 µs for a hit. Acceptance: miss CPU below 500 µs.
+Measured today: a miss costs about 960 µs against 412 µs for a hit. Acceptance: miss CPU below 500 µs.
 
 ##### PERF-9: parsed certificates in a bounded cache
 
@@ -592,7 +595,7 @@ before the next starts.
 | Worker stall per change | 1.2 s per 10,000 hostnames | below 5 ms |
 | Cached HTTPS request, CPU, 2.3 GHz core | 511 µs | 200 µs |
 | Cached request, CPU growth from 1 worker to many | 25 % at 4 workers | below 10 % at 32 |
-| Cache miss, CPU | 1,253 µs plus 1.7 ms in `dockerd` | 500 µs |
+| Cache miss, CPU | 947 to 981 µs | 500 µs |
 | WAF balanced, CPU | 3,556 µs | 1,500 µs |
 | Bytes in the relay | every byte, about 2.2 Gbit/s per core | none |
 | Origin fetches per new object | up to 150 PoPs × hosts | at most 6, or 1 with a pinned shield |
@@ -617,7 +620,7 @@ edge cores     = R · (µs per request) / 10^6 / k / u
 | --- | --- | --- |
 | `C_hit` | 511 µs | 200 µs |
 | `C_waf` | 3,556 µs | 1,500 µs |
-| `C_miss` | 1,253 µs | 500 µs |
+| `C_miss` | 960 µs (the sizing tables below used the first, uncorrected 1,253 µs; the difference in their results is under 2 %) | 500 µs |
 | `C_tls` | 300 µs (assumption) | 250 µs |
 | `C_kb`, per KB above 10 KB | 2.67 µs | 1.0 µs (assumption) |
 | `relay(S)` | `S·8 / 2.2` µs (1 Gbit/s = 1 kbit/µs) | 0 (PERF-12) |
