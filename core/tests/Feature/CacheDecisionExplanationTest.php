@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Domain;
 use App\Models\RequestRule;
 use App\Models\User;
+use App\Support\CacheDecisionExplanation;
 use App\Support\CacheKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,5 +110,27 @@ class CacheDecisionExplanationTest extends TestCase
         \Livewire\Livewire::test(\App\Filament\Domain\Resources\Domains\Pages\ViewDomain::class, ['record' => $this->domain->id])
             ->callAction('explainCache', ['url' => 'https://elsewhere.example.net/', 'method' => 'GET'])
             ->assertNotified('This URL cannot be explained');
+    }
+
+    /** The cases in this file are also run against a real cell by tests/e2e/cache_decision_parity.py. */
+    public function test_the_prediction_matches_the_outcomes_recorded_for_a_real_cell(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__.'/../Fixtures/cache_decision_cases.json'), true, 512, JSON_THROW_ON_ERROR);
+        $domain = Domain::query()->create(['name' => 'parity.example.test', 'display_name' => 'Parity', 'revision' => 1, 'lifecycle_state' => 'active', 'nameservers_verified_at' => now(), 'cache_settings' => $fixture['settings']]);
+        foreach ($fixture['rules'] as $rule) {
+            RequestRule::query()->create(['domain_id' => $domain->id, 'type' => 'cache', 'name' => 'Rule '.$rule['id'], 'enabled' => true, 'priority' => $rule['id'],
+                'conditions' => $rule['conditions'], 'action' => $rule['action'], 'fingerprint' => md5(json_encode($rule))]);
+        }
+        foreach ($fixture['cases'] as $case) {
+            $path = strtok($case['path'], '?');
+            $origin = $fixture['origin_paths'][$path] ?? [];
+            $request = array_filter(['cookie_names' => $case['cookies'] ?? null, 'authorization' => $case['authorization'] ?? null, 'range' => $case['range'] ?? null]);
+            $result = CacheDecisionExplanation::explain($domain, $case['method'] ?? 'GET', 'https://parity.example.test'.$case['path'], $request, ['status' => 200, ...$origin]);
+            $this->assertSame($case['expect'], $result['outcome'], $case['name']);
+        }
+        foreach ($fixture['same_key'] as $pair) {
+            $key = fn (string $path): string => CacheDecisionExplanation::explain($domain, 'GET', 'https://parity.example.test'.$path)['key']['canonical'];
+            $this->assertSame($pair['same'], $key($pair['first']) === $key($pair['second']), $pair['first'].' and '.$pair['second']);
+        }
     }
 }
