@@ -98,6 +98,8 @@ def render(now: float) -> str:
 COUNTRIES = [("DE", "EU"), ("US", "NA"), ("SG", "AS"), ("FR", "EU"), ("GB", "EU"), ("BR", "SA"), ("IN", "AS"), ("JP", "AS"), ("NL", "EU"), ("CA", "NA")]
 AGENTS = ["Mozilla/5.0 (X11; Linux x86_64)", "curl/8.5.0", "Googlebot/2.1", "Mozilla/5.0 (iPhone; CPU iPhone OS 17)"]
 CIPHERS = {"TLSv1.3": "TLS_AES_256_GCM_SHA384", "TLSv1.2": "ECDHE-RSA-AES128-GCM-SHA256"}
+# Client addresses come only from the IPv4 ranges reserved for documentation (RFC 5737).
+DOCUMENTATION_NETWORKS = ("192.0.2", "198.51.100", "203.0.113")
 
 
 def digest(*parts: object) -> int:
@@ -143,7 +145,7 @@ def event_rows(minute: int, pop: dict, scenarios: model.Scenarios, per_minute: i
             "upstream_header_ms": None if origin is None else int(origin * 0.6), "upstream_connect_ms": None if origin is None else 3,
             "origin_error": "502" if status >= 500 and origin is not None else "", "origin_role": "primary", "origin_transition": "failover" if down and domain == 9001 and h(18) % 5 == 0 else "none",
             "security_action": action, "security_reason": reason, "security_class": klass, "edge_id": pop["edge"], "pop": pop["pop"], "region": pop["region"],
-            "client_ip": f"2001:db8:{h(19) % 8:x}::{1 + h(20) % 1000}" if v6 else f"198.51.{100 + h(19) % 4}.{1 + h(20) % 250}", "ip_version": "6" if v6 else "4",
+            "client_ip": f"2001:db8:{h(19) % 8:x}::{1 + h(20) % 1000}" if v6 else f"{DOCUMENTATION_NETWORKS[h(19) % 3]}.{1 + h(20) % 250}", "ip_version": "6" if v6 else "4",
             "country": country[0], "continent": country[1], "asn": 64500 + h(21) % 12, "user_agent": AGENTS[h(22) % len(AGENTS)], "event_type": "request",
             "request_time_ms": int(5 + ((h(23) % 1000) / 1000) ** 4 * 900) + (900 if flood else 0), "server_protocol": "h2" if h(24) % 100 < 60 else "http/1.1" if h(24) % 100 < 95 else "h3",
             "ssl_protocol": protocol, "ssl_cipher": CIPHERS[protocol], "scheme": "https", "request_id": f"{h(25):016x}{h(26):016x}",
@@ -172,7 +174,7 @@ def dns_rows(minute: int, pop: dict, scenarios: model.Scenarios) -> list[dict]:
         qname = f"{h(2):x}.seed.test" if nxdomain else f"www.site{1 + h(3) % 8}.seed.test"
         limited = h(4) % 2000 == 0 or (flood and h(4) % 100 == 0)
         rows.append({"occurred_at": timestamp(moment + (h(5) % 60000) / 1000), "domain_id": 0, "zone": qname.split(".", 1)[1] if nxdomain else qname[4:], "qname": qname, "qtype": ["A", "AAAA", "TXT", "ANY"][h(6) % 4] if h(6) % 10 else "A",
-                     "rcode": "NXDOMAIN" if nxdomain else "NOERROR", "client_ip": f"198.51.{100 + h(7) % 4}.{1 + h(8) % 250}", "dns_cluster": "seed-dnsdist", "country": "ZZ", "continent": "ZZ",
+                     "rcode": "NXDOMAIN" if nxdomain else "NOERROR", "client_ip": f"{DOCUMENTATION_NETWORKS[h(7) % 3]}.{1 + h(8) % 250}", "dns_cluster": "seed-dnsdist", "country": "ZZ", "continent": "ZZ",
                      "outcome": "response_limit" if limited else "answered", "asn": 64500 + h(9) % 12, "pop": pop["pop"], "region": pop["region"], "security_class": "dns_response_limit" if limited else ""})
     return rows
 

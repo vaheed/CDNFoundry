@@ -65,7 +65,7 @@ SELECT
     multiIf(cityHash64(n, 10) % 1000 < 3, 'waf_rule_matched', cityHash64(n, 10) % 1000 < 5, 'cache_abuse_detected', cityHash64(n, 10) % 1000 < 8, 'domain_rate_exceeded', ''),
     multiIf(cityHash64(n, 10) % 1000 < 3, 'waf', cityHash64(n, 10) % 1000 < 5, 'cache_abuse_detected', cityHash64(n, 10) % 1000 < 8, 'block', ''),
     pop_row.3, pop_row.1, pop_row.2,
-    if(cityHash64(n, 11) % 100 < 70, concat('198.51.', toString(100 + cityHash64(n, 12) % 4), '.', toString(1 + cityHash64(n, 13) % 250)), concat('2001:db8:', hex(cityHash64(n, 12) % 8), '::', toString(1 + cityHash64(n, 13) % 1000))) AS ip,
+    if(cityHash64(n, 11) % 100 < 70, concat(arrayElement(['192.0.2', '198.51.100', '203.0.113'], 1 + cityHash64(n, 12) % 3), '.', toString(1 + cityHash64(n, 13) % 250)), concat('2001:db8:', hex(cityHash64(n, 12) % 8), '::', toString(1 + cityHash64(n, 13) % 1000))) AS ip,
     if(position(ip, ':') > 0, '6', '4'),
     arrayElement(['DE','US','SG','FR','GB','BR','IN','JP','NL','CA'], 1 + cityHash64(n, 14) % 10) AS country,
     arrayElement(['EU','NA','AS','EU','EU','SA','AS','AS','EU','NA'], 1 + cityHash64(n, 14) % 10),
@@ -103,7 +103,7 @@ FROM (SELECT number, arrayElement([('allowed', ''), ('allowed', ''), ('allowed',
 INSERT INTO cdnf.dns_events (occurred_at, domain_id, zone, qname, qtype, rcode, client_ip, dns_cluster, country, continent, outcome, asn, pop, region)
 SELECT now() - toIntervalSecond(cityHash64(number, 1) % (86400 * 28)), 0, 'seed.test', concat('www.site', toString(1 + cityHash64(number, 2) % 8), '.seed.test'),
        arrayElement(['A','AAAA','TXT','ANY'], 1 + cityHash64(number, 3) % 4), if(cityHash64(number, 4) % 100 < 12, 'NXDOMAIN', 'NOERROR'),
-       concat('198.51.', toString(100 + cityHash64(number, 5) % 4), '.', toString(1 + cityHash64(number, 6) % 250)), 'seed-dnsdist', 'ZZ', 'ZZ', 'answered',
+       concat(arrayElement(['192.0.2', '198.51.100', '203.0.113'], 1 + cityHash64(number, 5) % 3), '.', toString(1 + cityHash64(number, 6) % 250)), 'seed-dnsdist', 'ZZ', 'ZZ', 'answered',
        64500 + cityHash64(number, 7) % 12, 'seed-fra', 'eu'
 FROM numbers(120000);
 """)
