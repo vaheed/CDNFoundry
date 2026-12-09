@@ -110,6 +110,14 @@ class ExportRequestLogs implements ShouldQueue
         }
     }
 
+    /** A job that dies outside the writer, or runs past its timeout, must not leave the export waiting and block the next one. */
+    public function failed(Throwable $exception): void
+    {
+        Operation::query()->whereKey($this->operationId)->whereIn('status', ['pending', 'running'])
+            ->update(['status' => 'failed', 'finished_at' => now(), 'error' => 'export_failed: The export could not be written.']);
+        Storage::disk('local')->delete(self::path(Operation::query()->findOrFail($this->operationId)).'.part');
+    }
+
     /** @return array{format: string, rows: int, bytes: int, sha256: string, truncated: bool} */
     private function write(AnalyticsStore $store, Operation $operation, string $file): array
     {

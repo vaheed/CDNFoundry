@@ -105,6 +105,18 @@ class RequestLogExportTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'edge_id') && ! str_contains($request->body(), 'domain_id IN'));
     }
 
+    public function test_a_job_that_dies_marks_the_export_failed_so_the_next_one_can_start(): void
+    {
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        $id = $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->assertStatus(202)->json('data.operation_id');
+
+        (new ExportRequestLogs($id))->failed(new \RuntimeException('worker died'));
+
+        $this->assertSame('failed', Operation::query()->findOrFail($id)->status);
+        $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->assertStatus(202);
+    }
+
     public function test_an_outage_fails_the_export_and_leaves_no_file(): void
     {
         Storage::fake('local');
