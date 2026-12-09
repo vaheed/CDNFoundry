@@ -249,8 +249,10 @@ def main() -> int:
     rendered_diagrams = sum(
         markup.count('class="cdnf-diagram"') for markup in page_markup.values()
     )
+    # Collapsible details blocks (the query under each Grafana panel) are not callouts.
     rendered_callouts = sum(
-        markup.count(' custom-block"') for markup in page_markup.values()
+        len(re.findall(r'class="(?:info|tip|warning|danger) custom-block"', markup))
+        for markup in page_markup.values()
     )
     if rendered_diagrams != source_diagrams:
         failures.append(
