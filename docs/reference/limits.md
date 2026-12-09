@@ -116,7 +116,7 @@ tens of milliseconds of added latency. The gateway's memory covers its default o
 8,192 connections: each relayed connection holds two 32 KiB buffers.
 
 Each cell caches on its own volume. Four cache areas bound the disk use of one
-cell:
+cell. These are the defaults:
 
 | Cache area | Maximum size | Key index memory |
 | --- | ---: | ---: |
@@ -124,6 +124,13 @@ cell:
 | `standard` | 1 GiB | 16 MiB |
 | `large` | 4 GiB | 32 MiB |
 | `streaming` | 8 GiB | 32 MiB |
+
+Set `EDGE_CACHE_MAX_SIZE` (from `1g` to `64t`) to give the four areas of every cell
+that much disk together, in the same 1 : 4 : 16 : 32 proportions. Key index memory
+grows with each area up to 32, 128, 64 and 64 MiB, which is shared memory inside
+the cell's memory limit: raise `EDGE_CELL_MEMORY` to at least `1g` when the cache is
+larger than about 50 GiB. Minimum free space and the inactive times stay as in the
+cache guide.
 
 The OpenResty runtime also reserves shared memory for limit state:
 

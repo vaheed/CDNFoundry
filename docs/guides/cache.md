@@ -137,7 +137,8 @@ An administrator selects one profile on each service pool (a group of cells that
 Each cell has its own persistent cache volume. Request temporary storage is a
 separate bounded filesystem. The cache keeps the minimum free space and evicts
 inactive or least recently used objects. The operator must set the volume quota to the
-profile size or lower. Changing a profile never creates a directory, process, or timer per domain.
+profile size or lower. On hosts with larger disks, `EDGE_CACHE_MAX_SIZE` sizes all
+four areas of every cell together; see [Limits](../reference/limits.md#standard-cell-resources). Changing a profile never creates a directory, process, or timer per domain.
 
 Cache-only and stale-only modes still serve cache hits. A miss that would go to the origin is rejected with the reason `cache_mode_origin_disabled`. Use these modes to isolate a failing origin. The request path never calls the control plane.
 
