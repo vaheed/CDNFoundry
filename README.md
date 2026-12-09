@@ -48,9 +48,11 @@ Open a domain to review its DNS, origin, TLS, cache, and security settings.
 
 ![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png)
 
-Explore the [admin panel](https://vaheed.github.io/CDNFoundry/guides/admin-panel)
-and [domain panel](https://vaheed.github.io/CDNFoundry/guides/domain-panel) tours.
-The documentation site shows real captures in light and dark themes with generated test data.
+The [Domain User handbook](https://vaheed.github.io/CDNFoundry/handbook/domain-user/)
+and the [Admin handbook](https://vaheed.github.io/CDNFoundry/handbook/admin/) walk
+through every screen, and [Using Grafana](https://vaheed.github.io/CDNFoundry/handbook/grafana)
+leads into a page for each dashboard. The documentation site shows real captures
+in light and dark themes with generated test data.
 
 ## How it works
 
@@ -164,9 +166,10 @@ The [documentation](https://vaheed.github.io/CDNFoundry/) is organized by what y
 
 - **New here?** [What is in CDNFoundry](https://vaheed.github.io/CDNFoundry/getting-started/whats-in-the-box) and [Your path through the docs](https://vaheed.github.io/CDNFoundry/getting-started/journeys).
 - **Installing?** [Production guide](https://vaheed.github.io/CDNFoundry/deployment/production-guide).
-- **Using a domain?** [Domain panel tour](https://vaheed.github.io/CDNFoundry/guides/domain-panel).
+- **Using a domain?** [Domain User handbook](https://vaheed.github.io/CDNFoundry/handbook/domain-user/).
 - **Configuring the Assistant?** [Assistant guide](https://vaheed.github.io/CDNFoundry/guides/assistant).
-- **Running the platform?** [Admin panel tour](https://vaheed.github.io/CDNFoundry/guides/admin-panel), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web), [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
+- **Running the platform?** [Admin handbook](https://vaheed.github.io/CDNFoundry/handbook/admin/), [Fleet web guide](https://vaheed.github.io/CDNFoundry/operations/fleet-web).
+- **Reading Grafana?** [Using Grafana](https://vaheed.github.io/CDNFoundry/handbook/grafana), the [dashboards reference](https://vaheed.github.io/CDNFoundry/reference/grafana-dashboards), and [Grafana by team](https://vaheed.github.io/CDNFoundry/operations/grafana-by-team).
 - **Something broke?** [Troubleshoot by symptom](https://vaheed.github.io/CDNFoundry/troubleshooting/by-symptom) and the [alert reference](https://vaheed.github.io/CDNFoundry/reference/alerts).
 
 - **Investigating traffic?** [Analytics](https://vaheed.github.io/CDNFoundry/guides/analytics) and [Request logs](https://vaheed.github.io/CDNFoundry/guides/logs).
@@ -186,10 +189,6 @@ To change the code, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTI
 security problems as described in [SECURITY.md](SECURITY.md). Follow the
 [code of conduct](CODE_OF_CONDUCT.md).
 
-## License
-
-CDNFoundry is licensed under [Apache-2.0](LICENSE).
-
 ## Support CDNFoundry
 
 Help keep CDNFoundry independent, open source, and actively maintained.
@@ -201,3 +200,7 @@ Help keep CDNFoundry independent, open source, and actively maintained.
 | **Sponsor a Feature** | Propose and fund a new feature. | [$1,000](https://nowpayments.io/payment/?iid=5697188206) |
 
 *Feature sponsorship is subject to technical review and roadmap alignment.*
+
+## License
+
+CDNFoundry is licensed under [Apache-2.0](LICENSE).
