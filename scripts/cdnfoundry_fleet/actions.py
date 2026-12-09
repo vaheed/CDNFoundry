@@ -29,7 +29,8 @@ ROLE_ORDER = ["dns", "dns-edge", "edge", "usage", "control", "monitoring"]
 REMOTE_ROOT = "/opt/cdnfoundry"
 # First starts pull images and run migrations, so activation and pre-pull get long, explicit bounds.
 LONG_STEP_SECONDS = 1800
-PREREQUISITES = Path(__file__).with_name('host-bootstrap.sh').read_bytes()
+# Network settings first: the bootstrap can end early when the host is already ready.
+PREREQUISITES = Path(__file__).with_name('host-tuning.sh').read_bytes() + Path(__file__).with_name('host-bootstrap.sh').read_bytes()
 
 
 COMPOSE = "docker compose --env-file .env.prod --profile '*'"
