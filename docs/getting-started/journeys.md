@@ -1,6 +1,6 @@
 ---
 title: Your path through the docs
-description: Follow an ordered reading path for your role, from first look to daily work, for evaluators, platform administrators, domain owners, on-call operators, and contributors.
+description: "An ordered reading path for each role, from first look to daily work: evaluators, platform administrators, domain owners, on-call operators, contributors."
 ---
 
 # Your path through the docs

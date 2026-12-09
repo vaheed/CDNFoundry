@@ -1,6 +1,6 @@
 ---
 title: Independent security review scope
-description: What the external review in roadmap item 10.1 covers, where each area lives in the code, the tests that already exercise it, and the questions the reviewer answers.
+description: What the external security review covers, where each area lives in the code, the tests that already exercise it, and the questions the reviewer answers.
 ---
 
 # Independent security review scope, 2026-11-13

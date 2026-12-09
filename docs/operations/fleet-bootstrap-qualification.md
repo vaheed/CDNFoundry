@@ -1,5 +1,5 @@
 ---
-title: Fleet backup history and host preparation qualification
+title: Fleet backup and host preparation qualification
 description: Executed checks and remaining host qualification for Fleet backup receipts and Linux bootstrap.
 ---
 

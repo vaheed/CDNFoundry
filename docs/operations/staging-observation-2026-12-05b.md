@@ -1,6 +1,6 @@
 ---
-title: Staging observation, read-only, 5 December 2026 (evening)
-description: What a read-only look at the three-host staging fleet on release 2.2.2 showed about the Docker socket proxy, usage reconciliation and storage, and why the rows that need new code could not run.
+title: Staging observation, 5 December 2026 (evening)
+description: "A read-only look at the three-host staging fleet on 2.2.2: the Docker socket proxy, usage reconciliation, storage, and the rows that need new code."
 ---
 
 # Staging observation, read-only, 5 December 2026 (evening)

@@ -1,5 +1,5 @@
 ---
-title: Remote PostgreSQL for the control or usage database
+title: Remote PostgreSQL databases
 description: Run the control database, the usage database, or both on a PostgreSQL server you operate, choose it with one Fleet command, and what stays your responsibility.
 ---
 

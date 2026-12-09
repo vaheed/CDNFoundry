@@ -1,6 +1,6 @@
 ---
 title: Staging qualification, 4 December 2026
-description: Verified the 2.2.0 fleet upgrade on the three-host staging fleet, found and fixed three Fleet/platform-health bugs, and under an owner-granted maintenance window ran five continuity drills (control outage, node restart, cell kill, agent kill, ClickHouse outage) with serving continuity recorded through each. Roadmap items A1, A2 and A7 are partially evidenced; A3, A4, A6 and A8 to A12 remain open.
+description: "The 2.2.0 upgrade on the three-host staging fleet: three Fleet and platform-health fixes and five continuity drills, with serving recorded through each."
 ---
 
 # Staging qualification, 4 December 2026

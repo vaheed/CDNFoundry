@@ -1,6 +1,6 @@
 ---
 title: Managed WAF reference
-description: Every managed WAF setting (protection level, paranoia level, anomaly threshold, categories, single rules, log only) with what it does, when to use it, and examples.
+description: "Every managed WAF setting (protection level, paranoia, anomaly threshold, categories, single rules, log only): what it does, when to use it, examples."
 ---
 
 # Managed WAF reference

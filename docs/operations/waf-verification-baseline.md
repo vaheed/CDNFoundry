@@ -1,6 +1,6 @@
 ---
 title: WAF verification baseline
-description: How the managed WAF's detection, false positives, evasion handling and cost are measured, the recorded baseline for the pinned rule set, and how later changes compare against it.
+description: How the managed WAF's detection, false positives, evasion handling, and cost are measured, the recorded baseline, and how later changes compare.
 ---
 
 # WAF verification baseline

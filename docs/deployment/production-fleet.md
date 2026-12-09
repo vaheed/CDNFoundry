@@ -1,6 +1,6 @@
 ---
 title: Production fleet reference
-description: How a CDNFoundry production fleet fits together, which service runs on which host, how certificates and secrets are shared, and how to start, roll back, and troubleshoot it.
+description: "How a CDNFoundry production fleet fits together: which service runs on which host, how certificates and secrets are shared, and how to start and roll back."
 ---
 
 # Production fleet reference

@@ -1,6 +1,6 @@
 ---
 title: Architecture data flows
-description: Follow a DNS query, an HTTP request, a configuration change, an edge enrollment, a certificate, and telemetry through CDNFoundry, and see which part touches Laravel.
+description: Follow a DNS query, an HTTP request, a config change, an edge enrollment, a certificate, and telemetry through CDNFoundry, and see what touches Laravel.
 ---
 
 # Architecture data flows

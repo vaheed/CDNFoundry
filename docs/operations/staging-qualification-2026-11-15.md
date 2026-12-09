@@ -1,5 +1,5 @@
 ---
-title: Staging qualification and stress test, 2026-11-15
+title: Staging stress test, 15 November 2026
 description: Partial staging qualification of the two-edge staging fleet. DNS ramp and single-domain HTTP results, what was not tested, and the findings that need follow-up.
 ---
 

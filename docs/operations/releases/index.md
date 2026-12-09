@@ -20,20 +20,20 @@ Release notes record what was qualified at the time. They are not instructions f
 | [v2.4.1](v2.4.1.md) | 2026-12-08 | A patch on top of 2.4.0 that shows the panel assistant on deployed platforms and fixes Fleet reruns. |
 | [v2.4.0](v2.4.0.md) | 2026-12-07 | An optional panel assistant for scoped diagnostics, plus more accurate operations failure reporting. |
 | [v2.3.2](v2.3.2.md) | 2026-12-06 | A test-only patch release that repairs the isolated-PostgreSQL qualification stubs after the 2.3.1 nameserver allocation change. No product behaviour changes. |
-| [v2.3.1](v2.3.1.md) | 2026-12-06 | Five defects found by a platform audit against the staging fleet, each reproduced and covered by a regression test, plus documentation corrections to the DNS architecture, API pagination and the WAF ruleset version. |
-| [v2.3.0](v2.3.0.md) | 2026-12-05 | A dedicated usage database, remote PostgreSQL for the control and usage databases, a stale-operation rule and a set of runtime and observability fixes, qualified locally and not yet qualified on the staging fleet. |
-| [v2.2.2](v2.2.2.md) | 2026-12-04 | A GET-only Docker socket proxy, a cell Lua error on origins without a backup, Alertmanager delivery, the PostgreSQL health fix, and reconciled attack episode columns. |
-| [v2.2.1](v2.2.1.md) | 2026-12-04 | A platform-health classification fix for scheduled origin tests, two Fleet checker fixes found live on staging, and the roadmap update from the 4 December staging session. |
-| [v2.2.0](v2.2.0.md) | 2026-12-03 | Edge security (rate limits, challenges, IP lists, JWT, shadow rules, signed datasets), investigation, a dedicated origin probe worker, counter-backed usage, and the migrations and upgrade order. |
+| [v2.3.1](v2.3.1.md) | 2026-12-06 | Five defects found by a platform audit against the staging fleet, each with a regression test, plus DNS, API pagination, and WAF documentation fixes. |
+| [v2.3.0](v2.3.0.md) | 2026-12-05 | A dedicated usage database, remote PostgreSQL for the control and usage databases, a stale-operation rule, and runtime and observability fixes. |
+| [v2.2.2](v2.2.2.md) | 2026-12-04 | A GET-only Docker socket proxy, a cell Lua error on origins without a backup, Alertmanager delivery, a PostgreSQL health fix, and attack episode columns. |
+| [v2.2.1](v2.2.1.md) | 2026-12-04 | A platform-health fix for scheduled origin tests, two Fleet checker fixes found live on staging, and the roadmap update from the 4 December session. |
+| [v2.2.0](v2.2.0.md) | 2026-12-03 | Edge security (rate limits, challenges, IP lists, JWT, shadow rules), investigation, an origin probe worker, counter-backed usage, and the upgrade order. |
 | [v2.1.5](v2.1.5.md) | 2026-11-25 | Browser challenge verification on GET-only domains, signed IPFire location updates, live GeoIP refreshes, and removal of retired edges. |
 | [v2.1.4](v2.1.4.md) | 2026-11-22 | Request and response rules, Fleet host preparation and backup verification, runtime resource changes, and upgrade requirements for v2.1.4. |
-| [v2.1.3](v2.1.3.md) | 2026-11-15 | What changed in v2.1.3, edge security fixes for WAF body scoring, per-domain rate-limit budgets, IPv6 prefix counting and escalation, plus fair security reporting and challenge binding. |
+| [v2.1.3](v2.1.3.md) | 2026-11-15 | What changed in v2.1.3: edge security fixes for WAF body scoring, per-domain rate-limit budgets, IPv6 prefix counting, and challenge binding. |
 | [v2.1.2](v2.1.2.md) | 2026-11-14 | What changed in v2.1.2, unverified domains limited to DNS records, usage compaction and history pruning, and several panel and analytics fixes. |
-| [v2.1.1](v2.1.1.md) | 2026-11-14 | What changed in v2.1.1, a ClickHouse migration order fix that let upgrades from v2.0.8 stop, and what to check when the administrator panel answers Forbidden after an upgrade. |
-| [v2.1.0](v2.1.0.md) | 2026-11-14 | What changed in v2.1.0, notifications, log push, the incident profile, typed security rules with rate limits and managed-WAF tuning, application protections, and a domain traffic dashboard. |
+| [v2.1.1](v2.1.1.md) | 2026-11-14 | What changed in v2.1.1: a ClickHouse migration order fix for upgrades from v2.0.8, and what to check when the admin panel answers Forbidden after an upgrade. |
+| [v2.1.0](v2.1.0.md) | 2026-11-14 | What changed in v2.1.0: notifications, log push, the incident profile, typed security rules with rate limits, WAF tuning, and a domain traffic dashboard. |
 | [v2.0.8](v2.0.8.md) | 2026-11-12 | What changed in v2.0.8, default-deny firewall and management networks, security overlays, download and upload volume, domain history, and edge liveness detail. |
-| [v2.0.7](v2.0.7.md) | 2026-11-10 | What changed in v2.0.7, hidden edge diagnostic headers, acknowledging failed operations, managed WAF on service pools, a fuller admin overview, and telemetry drill-down tables. |
-| [v2.0.6](v2.0.6.md) | 2026-11-10 | What changed in v2.0.6, working Geo-DNS on a fresh install, populated Grafana dashboards, automatic nameserver checks, registration expiry, and a delete action for domains. |
+| [v2.0.7](v2.0.7.md) | 2026-11-10 | What changed in v2.0.7: hidden edge diagnostic headers, acknowledging failed operations, managed WAF on service pools, and telemetry drill-down tables. |
+| [v2.0.6](v2.0.6.md) | 2026-11-10 | What changed in v2.0.6: Geo-DNS on a fresh install, populated Grafana dashboards, nameserver checks, registration expiry, and deleting domains. |
 | [v2.0.5](v2.0.5.md) | 2026-11-09 | What changed in v2.0.5, a fix for PowerDNS zone transfers, pair names with capitals, and missing central logs, plus automatic DNS setup in Fleet. |
 | [v2.0.4](v2.0.4.md) | 2026-11-09 | What changed in v2.0.4, a fix for edge enrolment with a CA that has no subject key identifier and for silent host start failures in Fleet. |
 | [v2.0.3](v2.0.3.md) | 2026-11-09 | What changed in v2.0.3, a Fleet release found by running every Fleet command and page against real hosts, with a step-by-step HA guide. |

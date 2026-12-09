@@ -1,5 +1,5 @@
 ---
-title: Manual production deployment with Docker Compose
+title: Manual production deployment with Compose
 description: Build and operate a CDNFoundry installation step by step with the checked-in production Compose file, without Fleet, Make, or repository scripts.
 ---
 
