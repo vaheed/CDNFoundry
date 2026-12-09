@@ -16,6 +16,7 @@ use App\Filament\Domain\Widgets\Concerns\AnalyticsFilterOptions;
 use App\Support\AnalyticsStore;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
 use Filament\Pages\Dashboard;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Filament\Schemas\Components\Section;
@@ -80,6 +81,8 @@ class Analytics extends Dashboard
                         ->getSearchResultsUsing(fn (string $search): array => AnalyticsFilterOptions::assignedDomains()->where('name', 'like', '%'.$search.'%')->orderBy('name')->limit(50)->pluck('name', 'domains.id')->all())
                         ->getOptionLabelsUsing(fn (array $values): array => AnalyticsFilterOptions::assignedDomains()->whereKey($values)->pluck('name', 'domains.id')->all())
                         ->columnSpan(fn (Get $get): int => $get('range') === 'custom' ? 1 : 3),
+                    Toggle::make('compare')->label('Compare previous period')->default(true)->inline(false)
+                        ->helperText('Shows each total beside the same length of time just before the chosen range.')->columnSpanFull(),
                 ]),
         ]);
     }

@@ -66,6 +66,14 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - DNS query aggregates;
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
+### Compare with the previous period
+
+**Compare previous period** is on by default. Each total in the summary (requests, bandwidth, cache hit ratio, origin errors and DNS queries) shows its change against the same length of time just before the chosen range, for example `+12.0% vs previous period`. A previous period with no requests shows `No comparable baseline` and never a made-up percentage. When the earlier period is older than the aggregates are kept, or a custom range is invalid, no comparison is shown. If only the earlier period cannot be read, the totals still appear with `Previous period unavailable`. Turn the switch off to skip the second query.
+
+### Alerts for server errors and response time
+
+Notification channels can subscribe to **Server errors jumped** and **Response time jumped**. Every five minutes the platform compares the last five minutes of each domain with the hour before. A server error alert needs the 5xx share to reach the platform threshold (10% by default) and at least double its share in the hour before, over a minimum number of requests. A response time alert needs the P95 to be at least 100% above the hour before and at least 500 ms, with enough timed requests in both periods. Each condition sends one notification and none again while it lasts; it ends after 15 minutes without it. Administrators set the thresholds in [Platform settings](../reference/platform-settings.md#notifications). If ClickHouse is down the check is skipped and serving is unaffected.
+
 **Expected result:** the page starts empty. Choose **Select domain** (it reads **Switch domain** afterwards), search, and pick a domain. Queries start only after you pick one, and the search lists only domains you may see.
 
 ### Response time

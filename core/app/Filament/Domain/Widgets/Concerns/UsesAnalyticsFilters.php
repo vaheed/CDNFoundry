@@ -63,6 +63,26 @@ trait UsesAnalyticsFilters
     }
 
     /**
+     * The same length of time just before the chosen range, or null when comparing is off, the range is invalid, or the
+     * earlier period is older than the aggregates are kept.
+     *
+     * @return array{from: CarbonImmutable, to: CarbonImmutable, raw: false}|null
+     */
+    protected function analyticsComparisonRange(): ?array
+    {
+        $range = $this->analyticsRange();
+        if (! filter_var($this->pageFilters['compare'] ?? true, FILTER_VALIDATE_BOOL) || $range['error'] !== null) {
+            return null;
+        }
+        $from = $range['from']->subSeconds($range['from']->diffInSeconds($range['to']));
+        if ($from->lessThan(CarbonImmutable::now('UTC')->subDays(AnalyticsFilterOptions::HOURLY_RETENTION_DAYS))) {
+            return null;
+        }
+
+        return ['from' => $from, 'to' => $range['from'], 'raw' => false];
+    }
+
+    /**
      * Raw events (paths, logs) cover at most the last 24 hours of the range and exist for 7 days.
      *
      * @return array{from: CarbonImmutable, to: CarbonImmutable, raw: true}|null
