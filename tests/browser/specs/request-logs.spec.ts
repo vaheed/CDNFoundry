@@ -108,6 +108,29 @@ test('a domain user pages, filters, picks columns and narrows the window', async
     await expect(page.getByTestId('logs-chart')).toContainText('One bar per 5 seconds');
 });
 
+test('the remaining controls work: domain, range, copy and clear all', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await signIn(page, 'app', 'user@browser.test', userPassword);
+    const two = new URLSearchParams([['filters[0][field]', 'status'], ['filters[0][operator]', 'at_least'], ['filters[0][value]', '500'], ['filters[1][field]', 'method'], ['filters[1][operator]', 'equals'], ['filters[1][value]', 'POST']]);
+    await open(page, `/app/logs?${hour()}&${two}`);
+    await page.getByTestId('logs-filters-clear').click();
+    await expect(page.getByTestId('logs-filters')).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(50);
+
+    await page.getByTestId('logs-row-toggle').first().click();
+    await page.getByTestId('logs-row-detail').first().getByRole('button', { name: 'Copy request ID' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^4fa1c2d9e0b34a7d/);
+
+    const query = page.getByTestId('logs-window');
+    await query.getByRole('combobox', { name: /^Time range/ }).selectOption('24h');
+    await expect(page).toHaveURL(/range=24h/);
+    await expect(page.getByTestId('logs-chart')).toContainText('One bar per hour');
+    await query.locator('.fi-select-input-btn').click();
+    await page.getByRole('option', { name: 'alpha-browser.example' }).click();
+    await expect(page).toHaveURL(/domain=\d+/);
+    await expect(rows(page)).toHaveCount(50);
+});
+
 test('an administrator also reads and filters by edge and cell', async ({ page }) => {
     await signIn(page, 'admin', 'admin@browser.test', adminPassword);
     await open(page, `/admin/logs?${hour()}`);
