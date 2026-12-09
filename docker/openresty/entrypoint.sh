@@ -47,6 +47,47 @@ workers=$(cpu_limit)
 [ "$workers" -le 8 ] || workers=8
 printf 'worker_processes %s;\n' "$workers" > /var/lib/nginx/tmp/worker-processes.conf
 
+# The cache areas share EDGE_CACHE_MAX_SIZE (for example 200g) in the default
+# proportions 256 MiB : 1 GiB : 4 GiB : 8 GiB. Unset, they keep exactly those sizes.
+# Key memory grows with each area but stops at a fixed ceiling, because it is shared
+# memory that counts against the cell's memory limit. min_free is free space kept on
+# the file system, so it does not scale.
+cache_paths=/var/lib/nginx/tmp/cache-paths.conf
+default_cache_mib=13568
+cache_mib=$default_cache_mib
+if [ -n "${EDGE_CACHE_MAX_SIZE:-}" ]; then
+    case "$EDGE_CACHE_MAX_SIZE" in
+        *[!0-9mgtMGT]*|[!0-9]*|*[mgtMGT]?*) echo "EDGE_CACHE_MAX_SIZE must be a whole number with m, g or t, for example 200g" >&2; exit 1 ;;
+    esac
+    number=${EDGE_CACHE_MAX_SIZE%[mgtMGT]}
+    case "$EDGE_CACHE_MAX_SIZE" in
+        *[mM]) cache_mib=$number ;;
+        *[gG]) cache_mib=$((number * 1024)) ;;
+        *[tT]) cache_mib=$((number * 1048576)) ;;
+        *) echo "EDGE_CACHE_MAX_SIZE needs a unit: m, g or t" >&2; exit 1 ;;
+    esac
+    if [ "$cache_mib" -lt 1024 ] || [ "$cache_mib" -gt 67108864 ]; then
+        echo "EDGE_CACHE_MAX_SIZE must be between 1g and 64t" >&2
+        exit 1
+    fi
+fi
+cache_area() {
+    # name, default size MiB, default keys MiB, keys ceiling MiB, inactive, min_free MiB
+    size=$(( $2 * cache_mib / default_cache_mib ))
+    [ "$size" -ge 16 ] || size=16
+    keys=$(( $3 * cache_mib / default_cache_mib ))
+    [ "$keys" -ge 1 ] || keys=1
+    [ "$keys" -le "$4" ] || keys=$4
+    printf '    proxy_cache_path /var/cache/nginx/content/%s levels=1:2 keys_zone=cache_%s:%sm max_size=%sm inactive=%s min_free=%sm use_temp_path=off;\n' \
+        "$1" "$1" "$keys" "$size" "$5" "$6"
+}
+{
+    cache_area small 256 8 32 30m 32
+    cache_area standard 1024 16 128 1h 64
+    cache_area large 4096 32 64 6h 256
+    cache_area streaming 8192 32 64 24h 512
+} > "$cache_paths"
+
 mkdir -p \
     /var/cache/nginx/tmp \
     /var/cache/nginx/content/small \
