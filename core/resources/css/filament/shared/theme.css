@@ -291,6 +291,11 @@ body,
 }
 
 /* Links that leave the panel (live operational logs) end in the external-link mark. Items in a group carry no icon. */
+.fi-sidebar-item-btn[target='_blank'] {
+    gap: 0.25rem;
+    padding-inline-end: 0.5rem;
+}
+
 .fi-sidebar-item-btn[target='_blank']::after {
     content: '';
     margin-inline-start: auto;
@@ -344,6 +349,10 @@ body,
     height: 1rem;
     color: var(--cdn-text-default);
     opacity: 0.4;
+}
+
+.fi-sidebar-group:not(.fi-collapsed) .fi-sidebar-group-collapse-btn {
+    transform: rotate(180deg);
 }
 
 .fi-sidebar-group.fi-collapsed .fi-sidebar-group-collapse-btn {
