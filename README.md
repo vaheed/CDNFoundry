@@ -82,6 +82,20 @@ policy stay in the panels and API.
 Read [the four flows](https://vaheed.github.io/CDNFoundry/concepts/the-four-flows)
 for the DNS, HTTP, configuration, and telemetry paths.
 
+## How it compares
+
+| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Varnish, Apache Traffic Server, Nginx | Apache Traffic Control |
+| --- | --- | --- | --- | --- |
+| A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, a caching component | Control plane only |
+| Runs on your own servers | Yes | No | Yes | Yes |
+| Open source | Apache-2.0 | No | Yes | Yes, but retired in 2025 |
+| Traffic and logs stay on your network | Yes | No | Yes | Yes |
+| A global network of PoPs included | No, you build the PoPs | Yes | No | No |
+| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | No |
+
+CDNFoundry gives you the control and the privacy, and you supply the servers. Read the
+[full comparison](https://vaheed.github.io/CDNFoundry/concepts/compared-with-other-cdns), including what it does not do and its sources.
+
 ## Start here
 
 | I want to | Start here |
