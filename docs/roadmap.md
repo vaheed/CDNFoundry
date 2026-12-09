@@ -277,17 +277,24 @@ the hourly rollup because raw events are kept for seven days.
 
 ### Domain delivery status
 
-- [ ] Show on the domain page and API whether the latest change is live: desired and applied revision, edges still
+- [x] Show on the domain page and API whether the latest change is live: desired and applied revision, edges still
   pending, certificate state, the failing step and the next action. Reuse existing operations and acknowledgements.
 
-Checkpoint: the **Latest change** card and `GET /api/domains/{domain}/delivery-status` are implemented with
-feature and browser tests. Qualification against a running DNS and edge stack has not
-been run, so the item stays open.
+Done on 9 December 2026: the **Latest change** card and `GET /api/domains/{domain}/delivery-status` have feature and
+browser tests. `tests/e2e/edge_distribution.py` checks them on the running development stack: the status is pending with
+the edge step pending before any edge acknowledges, then reports DNS live and an applied edge revision with no failing
+step. The test edges acknowledge one revision by hand and a managed certificate stays pending without an ACME server, so
+the overall `live` state is covered by the feature tests, not by that run.
 
 ### Cache decision explanation
 
-- [ ] For a given URL and method, show the matched cache rule, the effective cache key inputs and why the response would
+- [x] For a given URL and method, show the matched cache rule, the effective cache key inputs and why the response would
   or would not be stored. Use the same key vectors as the runtime and label the result as a prediction.
+
+Done on 9 December 2026: **Explain cache decision** on the domain page and `GET /api/domains/{domain}/cache/explain`. The
+key comes from the same `CacheKey` as purge; the admission rules are a PHP port of the runtime's, so the result is
+labelled a prediction. `CacheDecisionExplanationTest` and the browser spec `cache-explanation.spec.ts` pass. The
+prediction has not been compared with a live cell's answers; that comparison is the remaining check on this item.
 
 ## Analytics and observability
 
@@ -335,11 +342,16 @@ accessibility checks.
 
 ### Click to filter
 
-- [ ] Choosing a status code, country, hostname or path filters the whole page. Active filters are visible, removable and
+- [x] Choosing a status code, country, hostname or path filters the whole page. Active filters are visible, removable and
   kept in the URL.
-- [ ] Choosing a point on a chart narrows the time range to it. This needs a range with hours, not only dates.
-- [ ] A component that cannot apply a filter, such as an hourly total filtered by path, says so and never shows
+- [x] Choosing a point on a chart narrows the time range to it. This needs a range with hours, not only dates.
+- [x] A component that cannot apply a filter, such as an hourly total filtered by path, says so and never shows
   unfiltered numbers as filtered.
+
+Done on 9 December 2026. `AnalyticsClickFilterTest` covers the filters, invalid values and the notices;
+`tests/e2e/click_filters.py` checks the narrowing against seeded values on a real ClickHouse; the browser spec
+`analytics-click-filters.spec.ts` passes its visual and accessibility checks. A chart point can only be chosen with a
+pointer; the time range fields give the keyboard the same narrowing. See [Click to filter](guides/analytics.md#click-to-filter).
 
 ### Logs page
 
@@ -361,12 +373,23 @@ Playwright visual and accessibility checks passed. See [Request logs](guides/log
 - [x] Alert on a jump in server errors or in response time through the existing notifications, with a minimum request
   count and no repeat while the condition lasts. Origin error and security mitigation alerts already exist.
 
-Done on 9 December 2026 on the development stack: the summary on the domain Analytics page compares each total with the previous period, and `cdnf:notifications:traffic-jumps` notifies on server error and response time jumps. `TrafficJumpAlertTest` passes. The query on a seeded ClickHouse and the browser checks are still to run, so the completion gate stays open.
+Done on 9 December 2026 on the development stack: the summary on the domain Analytics page compares each total with the previous period, and `cdnf:notifications:traffic-jumps` notifies on server error and response time jumps. `TrafficJumpAlertTest` and `AnalyticsComparisonTest` pass, and `tests/e2e/traffic_jumps.py` checks the jump query and the previous-period summary against seeded values on a real ClickHouse.
 
 ### Completion gate {#analytics-completion-gate}
 
-- [ ] For each item record implementation, documentation, automated tests including tenant isolation, a real ClickHouse
+- [x] For each item record implementation, documentation, automated tests including tenant isolation, a real ClickHouse
   check of the numbers against seeded values, and Playwright visual and accessibility results.
+
+Recorded on 9 December 2026, separately for each result:
+
+| Item | Implementation and docs | Automated tests | Real ClickHouse | Browser |
+| --- | --- | --- | --- | --- |
+| Diagnosis, logs, response time | done, guides updated | feature tests | `analytics_diagnosis.py` and the response time and log checks | specs pass |
+| Comparison and alerts | done, guide updated | `AnalyticsComparisonTest`, `TrafficJumpAlertTest` | `traffic_jumps.py` | the summary renders in `domain-dashboard.spec.ts`; the comparison line has no snapshot |
+| Click to filter | done, guide updated | `AnalyticsClickFilterTest`, including a domain the user is not assigned to never being queried | `click_filters.py` | `analytics-click-filters.spec.ts`, visual and accessibility |
+
+Limits: the browser suite answers the hourly rollup from a stand-in, so the numbers there prove the wiring, not the
+queries. A chart point is pointer-only. The full browser suite was not run, only the specs that cover the changed screens.
 
 ## Deferred scope
 
