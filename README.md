@@ -84,16 +84,18 @@ for the DNS, HTTP, configuration, and telemetry paths.
 
 ## How it compares
 
-| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Varnish, Apache Traffic Server, Nginx | Apache Traffic Control |
+| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
 | --- | --- | --- | --- | --- |
-| A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, a caching component | Control plane only |
+| A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, caching components | A control plane; DNS and the rest vary |
 | Runs on your own servers | Yes | No | Yes | Yes |
-| Open source | Apache-2.0 | No | Yes | Yes, but retired in 2025 |
+| Source code | Apache-2.0, all of it | Closed | Open source | Closed, or open core |
 | Traffic and logs stay on your network | Yes | No | Yes | Yes |
+| Free to use | Yes | Free plans with limits | Yes | Paid or paid features |
 | A global network of PoPs included | No, you build the PoPs | Yes | No | No |
-| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | No |
+| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | Varies |
 
-CDNFoundry gives you the control and the privacy, and you supply the servers. Read the
+Apache Traffic Control, the best-known open source CDN control plane, was discontinued in 2025. CDNFoundry gives you the
+control and the privacy, and you supply the servers. Read the
 [full comparison](https://vaheed.github.io/CDNFoundry/concepts/compared-with-other-cdns), including what it does not do and its sources.
 
 ## Start here

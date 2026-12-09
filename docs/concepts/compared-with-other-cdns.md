@@ -21,6 +21,10 @@ Where a vendor does not publish a fact, this page says so and does not guess.
   and the network, and you pay for use. You do not control where traffic and logs are processed.
 - An **open source component** (Varnish Cache, Apache Traffic Server, Nginx) is one piece, usually a caching proxy. You
   still need DNS, certificates, a control panel, analytics, placement and upgrades.
+- A **private CDN platform** (OpenResty Edge, CDNCA) is a CDN control plane you run yourself. Some are commercial or
+  open core.
+- A **public library CDN** (jsDelivr, cdnjs, unpkg) is a free hosted service for open source packages. It does not
+  serve your own site.
 - **CDNFoundry** is a complete, self-hosted platform you run on your own servers. You bring the servers. It does not
   provide a global network, and it does not replace one.
 
@@ -61,11 +65,42 @@ Where a vendor does not publish a fact, this page says so and does not guess.
 | TLS | Not native in the open edition; use a separate terminator or the commercial edition | Yes | Yes | Through its caches |
 | Authoritative DNS and routing | No | No | No | Yes: Traffic Router answers by DNS or redirect |
 | Panel, API and certificates | No | No | No | An API and a web portal |
-| Project status | Active | Active | Active | **Retired**: it moved to the Apache Attic in November 2025 and is read-only |
+| Project status | Active | Active | Active | **Discontinued**: it moved to the Apache Attic in November 2025 and is read-only |
 
-Apache Traffic Control is the closest open source project to what CDNFoundry does, so its status matters. It
+Apache Traffic Control was the closest open source project to what CDNFoundry does, and it is **discontinued**. It
 originated at Comcast and became a top-level Apache project in 2018. The Apache board voted to terminate it on
-15 October 2025 because the project was inactive, and its resources are now read-only.
+15 October 2025 because the project was inactive, and its resources are now read-only. Do not start a new CDN on it.
+
+Other open source projects sit between the building blocks above and a full platform:
+
+| Project | What it is | License | Limits |
+| --- | --- | --- | --- |
+| Souin | An HTTP cache that runs inside or beside Apache, Nginx, Traefik, Caddy or Tyk | Open source | A cache only |
+| Caddy and Traefik | General-purpose reverse proxies, usually paired with a cache plugin | Open source | Not CDNs on their own |
+| Pingora | Cloudflare's open source proxy framework | Open source | A framework you build on, not a product |
+| Tavern | A self-hosted HTTP cache for edge delivery and origin protection | Open source | New; check the project before you depend on it |
+| CDNCA | A control plane for running your own CDN nodes | AGPL-3.0 community edition, open core | Some features are paid |
+
+## Private CDN platforms
+
+These are the closest alternatives to CDNFoundry: you run the servers and get a control plane.
+
+| | CDNFoundry | OpenResty Edge | CDNCA |
+| --- | --- | --- | --- |
+| Model | Self-hosted platform | Commercial private CDN platform built on OpenResty | Open core control plane |
+| Source code | Apache-2.0, all of it | Proprietary | AGPL-3.0 community edition; some features paid |
+| Price | Free; your servers and time | Paid license, set by the vendor | Free community edition; paid features |
+| Authoritative DNS included | Yes | Check the vendor | Check the project |
+| Runs on your own servers | Yes | Yes | Yes |
+
+The details of the other two come from their own blog or forum posts. Read their current pages and contract terms before you
+rely on any of it.
+
+## Public library CDNs
+
+jsDelivr, cdnjs and unpkg are free, hosted CDNs for open source packages. Use them to load a library such as a
+JavaScript framework. They do not serve your own site, DNS or certificates, so they are not a substitute for any option
+above.
 
 ## Where CDNFoundry fits
 
@@ -120,6 +155,9 @@ Checked on 9 December 2026.
   Akamai does not publish a rate card.
 - bunny.net: [CDN pricing](https://bunny.net/pricing/cdn/)
 - Varnish: [Varnish Cache and Varnish Enterprise](https://docs.varnish-software.com/book/what-is-varnish/varnish-cache-and-varnish-enterprise/)
+- Private CDN platforms: [OpenResty Edge](https://blog.openresty.com/en/edge-cdn-benefit/),
+  [CDNCA](https://caddy.community/t/cdnca-an-open-source-control-plane-for-running-your-own-cdn-nodes/34027)
+- Open source caches and proxies: [Souin](https://github.com/redocly/souin)
 - Apache Traffic Control: [project site](https://trafficcontrol.apache.org/),
   [Apache Attic record](https://attic.apache.org/projects/trafficcontrol.html)
 
