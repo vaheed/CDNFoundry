@@ -48,13 +48,6 @@ async function hideCriticalAlerts(page: Page): Promise<void> {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-async function autoRefreshOff(page: Page): Promise<void> {
-    await page.getByTestId('data-testid RefreshPicker interval button').first().click();
-    await page.getByRole('menuitemradio', { name: 'Off' }).or(page.getByRole('option', { name: 'Off' })).first().click();
-    // With auto-refresh off, Grafana drops refresh from the address.
-    await expect(page).not.toHaveURL(/[?&]refresh=/);
-}
-
 async function settledPanels(page: Page, scheme?: string, path?: string): Promise<void> {
     for (let attempt = 1; ; attempt++) {
         try {
@@ -63,10 +56,7 @@ async function settledPanels(page: Page, scheme?: string, path?: string): Promis
         } catch (error) {
             if (attempt >= 6) throw error;
             // Another browser run signing in as the same viewer ends this session; sign in again and reopen the dashboard.
-            if (scheme && path && (await page.getByTestId('data-testid Username input field').count()) > 0) {
-                await open(page, scheme, path);
-                if (path === '/d/cdnf-logs-explorer') await autoRefreshOff(page);
-            }
+            if (scheme && path && (await page.getByTestId('data-testid Username input field').count()) > 0) await open(page, scheme, path);
         }
     }
 }
@@ -85,10 +75,6 @@ for (const scheme of ['light', 'dark'] as const) {
             test.setTimeout(900_000);
             const path = `/d/${scene.uid}`;
             await open(page, scheme, path);
-            // Logs explorer reloads every 30 seconds, and its Loki panels take longer than that on the development Loki, so
-            // with auto-refresh on they never all finish. Its capture turns auto-refresh off, as a reader can, and the page
-            // says so. (A refresh= URL parameter does not turn it off.)
-            if (scene.uid === 'cdnf-logs-explorer') await autoRefreshOff(page);
             await settledPanels(page, scheme, path);
             // waitForPanels grows the viewport to draw every panel; the overview is the first screen a reader sees.
             await page.evaluate(() => window.scrollTo(0, 0));
