@@ -299,6 +299,8 @@ jobs:
         run: python3 tests/e2e/request_rules.py --image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
       - name: Qualify edge serving without Vector DNS
         run: python3 tests/e2e/edge_telemetry_startup.py --image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
+      - name: Qualify one request count across raw rows, rollups, analytics, export, Log Push and Grafana
+        run: python3 tests/e2e/telemetry_count_parity.py --edge-image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci --core-image cdnfoundry/core:ci
       - name: Qualify compiled DNS services and telemetry outage serving
         run: |
           if ! sudo -E python3 tests/e2e/dns_images.py > /tmp/cdnfoundry-dns-images.log 2>&1; then

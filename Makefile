@@ -117,8 +117,9 @@ dev-origin-failover-e2e:
 dev-scale-e2e:
 	python3 tests/e2e/control_plane_scale.py
 
-dev-analytics-e2e:
+dev-analytics-e2e: dev-waf-image
 	python3 tests/e2e/telemetry_analytics.py
+	python3 tests/e2e/telemetry_count_parity.py
 
 dev-backup-e2e:
 	python3 tests/e2e/backup_restore.py
