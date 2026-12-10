@@ -97,6 +97,7 @@ Measured on a staging fleet from one client address:
 | More than 256 TLS connections from one address to the gateway | The connection is refused. Idle connections that send no request are closed after the header timeout (10 seconds in the standard profile). |
 | 20 escalating events (for example blocked attack requests) in a minute | `429` with `client_temporarily_blocked` for five minutes on that cell and domain, then it clears by itself. |
 | A request body above the domain's body limit | `413`. |
+| A flood of refused or served requests faster than the log pipeline reads them | Serving is unaffected, but some events are lost, so analytics and security views undercount. See the [10 December record](../operations/staging-qualification-2026-12-10.md#findings). |
 | A request whose body is not complete within the maximum request seconds, for example one sent a byte at a time | `408` with the reason `request_duration_exceeded`. |
 | One header field above 8 KB on HTTP/1.1, or about 16 KB on HTTP/2, or more than about 32 KB of headers in total | HTTP/1.1: `400`. HTTP/2: the connection is closed without a status. A request line above 8 KB answers `414`. |
 | Many concurrent uncached requests to a slow origin | `504` after the origin timeout; the cell stays up and cached objects keep answering. |

@@ -834,8 +834,8 @@ before the next starts.
 #### Foundations status
 
 `implemented` means the code and documentation are committed; `done` means the item's own tests ran in this pass too.
-Everything is prepared for release 2.5.1. Staging has none of it: the edge, Grafana and ClickHouse changes reach
-staging only with a release. PERF-35 stays proposed.
+Release 2.5.1 runs on staging. Its [10 December record](operations/staging-qualification-2026-12-10.md) leaves it
+unqualified: monitoring services run old configuration and access log lines are lost under load. PERF-35 stays proposed.
 
 | Item | Status | Commits | Qualification |
 | --- | --- | --- | --- |

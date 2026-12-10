@@ -1,0 +1,72 @@
+---
+title: Staging qualification, 10 December 2026
+description: Release 2.5.1 on the three-host staging fleet, with retests of the open findings, fault drills, and two new defects in monitoring and telemetry.
+---
+
+# Staging qualification, 10 December 2026
+
+All addresses, hostnames and credentials are masked. Raw values stay in the untracked `.stage` directory. The fleet is the
+three-host staging fleet (one control node, two PoPs) on release 2.5.1. A canary on the control node requested one domain
+once a second, alternating between both PoPs.
+
+**Release 2.5.1 is not qualified on staging.** Serving passed the fault drills, but two defects are open and several
+checks were not run.
+
+| Gate | Status |
+| --- | --- |
+| Implementation | No platform behavior was changed by these runs. |
+| Documentation | This page and [Limits](../reference/limits.md). |
+| Automated and runtime qualification | Partial: failed on the two findings below, with the gaps listed under [Not verified](#not-verified). |
+| Browser suite | Not run: no panel changed in these runs. |
+
+## Results
+
+| Check | Result |
+| --- | --- |
+| Release identity | `v2.5.1` on all three hosts, images built from the release commit. Latest Laravel migrations applied. |
+| Health | Components healthy, 29 scrape targets up, no error lines in the control services' logs for the last hour. |
+| Backups | The newest scheduled backups succeeded. A fresh database dump was taken before the load and fault tests. |
+| DNS, from a host that does not intercept port 53 | Authoritative answers over UDP and TCP from both PoPs, `NXDOMAIN` for a missing name, `REFUSED` for a foreign name, zone transfer refused. IPv4 only. |
+| HTTPS | Verified certificate chain, HTTP/2, HTTP redirects to HTTPS, unknown host refused (`421`, or no TLS connection). |
+| Management paths | `/horizon` and the administrator panel answered `403` from a non-management address; the admin API refused that network. |
+| Slow headers | Closed at 10 seconds. |
+| Slow body | Ended at the maximum request duration, recorded as `408 request_duration_exceeded`. The 5 December finding is closed. |
+| WAF attack burst | `403`, then `429 client_temporarily_blocked` with `Retry-After`. The 5 December finding is closed. |
+| TLS handshake flood | The gateway refused handshakes above the per-client budget; the rest were served. |
+| TLS handshake failures | Recorded in ClickHouse (invalid hello, handshake budget, unknown route). |
+| Limiter refusals | Now recorded with their reasons, but not all of them: see finding 2. |
+| Docker socket proxy | Container inspect, stats, `info` and images answered `403`; ping and the container list `200`. The 5 December finding is closed. |
+| Origin under a flood of uncached paths | The canary, a different client, got `504` from both PoPs for about 25 seconds. The origin was the limit. |
+| Fault: cache, queue broker, control database, ClickHouse, each stopped alone | Passed. Canary unbroken. |
+| Fault: one cell, the edge agent, each stopped alone | Passed. Canary unbroken. |
+| Fault: control services stopped for about two and a half minutes | Passed. Serving unchanged. |
+| Fault: PoP Docker restart | Passed. That PoP refused connections for about 21 seconds; the other kept serving. |
+
+## Findings
+
+1. **Open, high: monitoring services keep running old configuration.** The metrics server on the control node had not
+   reloaded since 29 November, although its alert files changed on 6 and 9 December. 13 alerts in the release are not
+   loaded, among them `UploadScannerUnavailable`, `UsageCountersDisagree`, `UsageFinalizationStale`,
+   `TelemetryBufferFull`, `CellRulesetDiffers` and `CDNFoundryDnsDeploymentsDrifted`. The control node's log pipeline
+   process is also older than its configuration file. Fleet in 2.5.1 reloads services whose files change; services that
+   were already stale before it appear to stay stale (inferred from the dates, not reproduced).
+2. **Open, high: access log lines are lost under load.** Cells send them to the local log pipeline over UDP. Its receive
+   buffer is the kernel default (212 KB) and overflows: the kernel's drop counter was 100 on one PoP and 2,073 on the
+   other, which matches the refusals missing from ClickHouse (100 and 2,072). The largest run lost 1,828 of 2,696
+   refusals. Analytics, request logs and security views undercount during a flood, and no alert reports it. Usage
+   counters are counted in the cell and were not checked here.
+3. **Open, low: the shared pool offers upload scanning but no edge runs a scanner.** The edge pages show **Upload
+   scanner: Unavailable**. No domain has scanning enabled, so no upload is refused today. The PoPs have about 2.2 GB of
+   available memory and the scanner needs a limit of at least 2.5 GiB. The alert for this state is one of those not
+   loaded in finding 1.
+
+## Not verified
+
+- HTTP/3, IPv6 (the fleet has none), DNSSEC (not enabled on the test zones).
+- Sustained load and saturation figures, connection exhaustion, header and body size bounds, cache stampede, large
+  objects, WebSocket.
+- Purge, origin faults, request log exports, Log Push, analytics parity between panel, API and Grafana, usage
+  reconciliation: these need an administrator session or token and were not run.
+- Grafana panels, alert fire-and-recover pairs, DNS node loss, disk pressure, restore from backup, upgrade and rollback.
+- The local runner (`make dev-production-qualification`), the browser suite, and the owner evidence gates
+  (external IP, Anycast, external load, Fleet installer, independent review).
