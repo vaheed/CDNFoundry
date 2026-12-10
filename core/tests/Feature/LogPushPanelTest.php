@@ -43,6 +43,27 @@ class LogPushPanelTest extends TestCase
         $this->assertFalse(LogPushRelationManager::canViewForRecord($domain, ViewDomain::class));
     }
 
+    public function test_a_destination_that_missed_late_rows_says_so_for_a_day(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('app'));
+        $user = User::factory()->create();
+        $domain = Domain::query()->create(['name' => 'missed-push.example', 'display_name' => 'Missed', 'revision' => 1, 'lifecycle_state' => 'active']);
+        $domain->users()->attach($user->id);
+        $this->actingAs($user);
+        $this->switchOn(true);
+        $destination = new LogPushDestination(['domain_id' => $domain->id, 'kind' => 'https', 'name' => 'SIEM', 'datasets' => ['http_requests'], 'destination_hint' => 'x', 'status' => 'active', 'cursors' => [],
+            'missed_rows' => 1234, 'last_gap_at' => now()->subHour()]);
+        $destination->storeSecrets(['url' => 'https://93.184.216.34/ingest', 'auth' => 'hmac', 'signing_secret' => 'signing-secret']);
+        $destination->save();
+
+        Livewire::test(LogPushRelationManager::class, ['ownerRecord' => $domain, 'pageClass' => ViewDomain::class])
+            ->assertSee('Rows missed')->assertSee('1,234 rows reached the log store too late to send.');
+
+        $destination->forceFill(['last_gap_at' => now()->subDays(2)])->save();
+        Livewire::test(LogPushRelationManager::class, ['ownerRecord' => $domain, 'pageClass' => ViewDomain::class])
+            ->assertDontSee('Rows missed')->assertSee('Active');
+    }
+
     public function test_the_tab_follows_the_switch_and_a_user_adds_and_removes_a_destination(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('app'));
