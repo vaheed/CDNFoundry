@@ -465,6 +465,41 @@ FROM cdnf.edge_events
 WHERE event_type != 'tls'
 GROUP BY interval_start, domain_id, pop, region, edge_id;
 
+-- Usage counts what the cell counters count: allowed client requests, never a blocked request or any other event.
+CREATE TABLE IF NOT EXISTS cdnf.edge_usage_hourly
+(
+    interval_start DateTime('UTC'),
+    domain_id UInt64,
+    requests UInt64,
+    bytes_in UInt64,
+    bytes_out UInt64,
+    cache_hits UInt64
+)
+ENGINE = SummingMergeTree
+PARTITION BY toYYYYMM(interval_start)
+ORDER BY (domain_id, interval_start)
+TTL interval_start + INTERVAL 400 DAY DELETE;
+
+-- The first hour edge_usage_hourly holds in full; usage of an earlier hour is read from edge_hourly. A new database holds no
+-- earlier events, so it starts with the current hour.
+CREATE TABLE IF NOT EXISTS cdnf.edge_usage_hourly_start
+(
+    starts_at DateTime('UTC')
+)
+ENGINE = MergeTree
+ORDER BY tuple();
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS cdnf.edge_usage_hourly_mv TO cdnf.edge_usage_hourly DEFINER = cdnf SQL SECURITY DEFINER AS
+SELECT toStartOfHour(occurred_at) AS interval_start, domain_id, count() AS requests, sum(bytes_in) AS bytes_in,
+       sum(bytes_sent) AS bytes_out, countIf(cache_status = 'HIT') AS cache_hits
+FROM cdnf.edge_events
+WHERE event_type = 'request' AND security_action = 'allow'
+GROUP BY interval_start, domain_id;
+
+INSERT INTO cdnf.edge_usage_hourly_start
+SELECT toStartOfHour(now('UTC'))
+WHERE (SELECT count() FROM cdnf.edge_usage_hourly_start) = 0;
+
 -- Traffic volume with direction, kept small: download is bytes_sent (response including headers) and
 -- upload is bytes_in (the request length from the client). The key carries exactly the four views an
 -- operator asks for (edge, cell, domain, country) and nothing per-hostname, per-path, or per-client.
