@@ -559,6 +559,8 @@ jobs:
         run: make version-check
       - name: Check no screenshots are tracked
         run: make check-no-screenshots
+      - name: Check the benchmark result format, sanitizer, and gate arithmetic
+        run: python3 -m unittest tests/contract/test_benchmarks.py
       - name: Install documentation dependencies
         run: npm ci --prefix docs
       - name: Audit documentation dependencies

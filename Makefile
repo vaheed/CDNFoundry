@@ -3,13 +3,13 @@ COMPOSE_TEST := $(COMPOSE_DEV) -f compose.test.yml
 COMPOSE_PROD := docker compose --env-file .env.prod -f compose.prod.yml
 COMPOSE_PROD_EXAMPLE := docker compose --env-file .env.prod.example -f compose.prod.yml
 
-.PHONY: backend-test contract-check dev-assets dev-control-up dev-up dev-edge-up dev-edge-status dev-scale-up dev-down dev-migrate dev-clickhouse-migrate dev-pdns-migrate dev-test dev-e2e dev-waf-image dev-waf-baseline dev-waf-e2e dev-flood-e2e dev-gateway-e2e dev-cache-e2e dev-compression-e2e dev-origin-failover-e2e dev-analytics-e2e dev-backup-e2e dev-recovery-e2e dev-upgrade-e2e dev-throughput-e2e dev-mmdb-e2e dev-scale-e2e dev-grafana-smoke dev-observability-seed dev-grafana-browser dev-operational-logs-smoke dev-production-qualification dev-logs prod-pull prod-migrate prod-clickhouse-migrate prod-pdns-migrate prod-control prod-dns prod-telemetry prod-edge prod-logs config-check openapi-check version-check waf-version-check check-no-screenshots docs-dev docs-build docs-check fleet-test qualification-tools-check supply-chain-check
+.PHONY: backend-test bench-check contract-check dev-assets dev-control-up dev-up dev-edge-up dev-edge-status dev-scale-up dev-down dev-migrate dev-clickhouse-migrate dev-pdns-migrate dev-test dev-e2e dev-waf-image dev-waf-baseline dev-waf-e2e dev-flood-e2e dev-gateway-e2e dev-cache-e2e dev-compression-e2e dev-origin-failover-e2e dev-analytics-e2e dev-backup-e2e dev-recovery-e2e dev-upgrade-e2e dev-throughput-e2e dev-mmdb-e2e dev-scale-e2e dev-grafana-smoke dev-observability-seed dev-grafana-browser dev-operational-logs-smoke dev-production-qualification dev-logs prod-pull prod-migrate prod-clickhouse-migrate prod-pdns-migrate prod-control prod-dns prod-telemetry prod-edge prod-logs config-check openapi-check version-check waf-version-check check-no-screenshots docs-dev docs-build docs-check fleet-test qualification-tools-check supply-chain-check
 
 backend-test: dev-test
 
 contract-check: config-check openapi-check
 	python3 scripts/ci/generate_phpstan_schema.py --check
-	python3 -m unittest tests/contract/test_browser_isolation.py tests/contract/test_edge_rejection_reasons.py tests/contract/test_cache_key_vectors.py tests/contract/test_waf_body_acquisition.py tests/contract/test_domain_budget.py tests/contract/test_runtime_pins.py tests/contract/test_waf_matched_rules.py tests/contract/test_security_verdicts.py tests/contract/test_safe_upload.py tests/contract/test_waf_baseline.py tests/contract/test_waf_latency_matrix.py tests/contract/test_client_key.py tests/contract/test_security_event_reasons.py tests/contract/test_edge_waf_hot_path.py tests/observability/test_grafana_contract.py tests/observability/test_metrics_contract.py tests/observability/test_grafana_bootstrap.py tests/observability/test_operational_logging_contract.py
+	python3 -m unittest tests/contract/test_browser_isolation.py tests/contract/test_edge_rejection_reasons.py tests/contract/test_cache_key_vectors.py tests/contract/test_waf_body_acquisition.py tests/contract/test_domain_budget.py tests/contract/test_runtime_pins.py tests/contract/test_waf_matched_rules.py tests/contract/test_security_verdicts.py tests/contract/test_safe_upload.py tests/contract/test_waf_baseline.py tests/contract/test_waf_latency_matrix.py tests/contract/test_client_key.py tests/contract/test_security_event_reasons.py tests/contract/test_edge_waf_hot_path.py tests/contract/test_benchmarks.py tests/observability/test_grafana_contract.py tests/observability/test_metrics_contract.py tests/observability/test_grafana_bootstrap.py tests/observability/test_operational_logging_contract.py
 
 fleet-test:
 	python3 -m pytest -q tests/fleet
@@ -206,6 +206,10 @@ openapi-check:
 	$(COMPOSE_DEV) run --rm --no-deps vendor-init
 	$(COMPOSE_TEST) run --rm --no-deps core php artisan cdnf:api:openapi --check
 
+# The benchmark gate: baseline commit against the working tree, interleaved, on the benchmark host only (see docs/development/testing.md).
+bench-check:
+	python3 tests/benchmarks/bench_check.py $(BENCH_ARGS)
+
 docs-dev:
 	npm --prefix docs run dev
 
@@ -214,6 +218,7 @@ docs-build:
 
 docs-check: check-no-screenshots
 	python3 tests/docs/check_no_real_infrastructure.py
+	python3 tests/benchmarks/check_results.py
 	python3 tests/docs/check_tokens.py
 	python3 tests/docs/check_screenshots.py
 	python3 scripts/ci/generate_fleet_cli_reference.py --check
