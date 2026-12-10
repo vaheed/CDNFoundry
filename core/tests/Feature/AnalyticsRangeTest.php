@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\DomainLifecycleState;
+use App\Filament\Domain\Widgets\Concerns\AnalyticsFilterOptions;
 use App\Models\Domain;
 use App\Models\User;
 use App\Support\AnalyticsStore;
@@ -61,7 +62,7 @@ class AnalyticsRangeTest extends TestCase
         $domain->users()->attach($user, ['created_at' => now()]);
         Http::fake([config('services.clickhouse.url').'*' => Http::response('')]);
 
-        $this->assertSame(90, \App\Filament\Domain\Widgets\Concerns\AnalyticsFilterOptions::MAX_RANGE_DAYS);
+        $this->assertSame(90, AnalyticsFilterOptions::MAX_RANGE_DAYS);
         $this->actingAs($user)->getJson("/api/domains/{$domain->id}/analytics/summary?from=2026-09-04T12:00:00Z&to=2026-12-03T12:00:00Z")->assertOk();
         $this->actingAs($user)->getJson("/api/domains/{$domain->id}/analytics/summary?from=2026-09-03T11:00:00Z&to=2026-12-03T12:00:00Z")->assertUnprocessable();
     }
