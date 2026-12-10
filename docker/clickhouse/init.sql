@@ -208,6 +208,10 @@ ALTER TABLE cdnf.dns_events
 ALTER TABLE cdnf.dns_events
     ADD INDEX IF NOT EXISTS served_domain served_domain_id TYPE set(256) GRANULARITY 4;
 
+-- When each raw event became readable, set by ClickHouse as the row is inserted; Log Push reads late rows by it.
+ALTER TABLE cdnf.edge_events ADD COLUMN IF NOT EXISTS ingested_at DateTime64(3, 'UTC') DEFAULT now64(3, 'UTC');
+ALTER TABLE cdnf.dns_events ADD COLUMN IF NOT EXISTS ingested_at DateTime64(3, 'UTC') DEFAULT now64(3, 'UTC');
+
 -- The rollup is keyed by the served zone and its domain, never by the queried name. A query name is
 -- matched to the longest served zone that is a suffix of it; a name inside no served zone (for
 -- example a REFUSED query for someone else's domain) falls into one bucket with an empty zone. A
