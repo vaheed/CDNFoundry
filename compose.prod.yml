@@ -555,7 +555,7 @@ services:
     <<: *hardened
     cap_add: [NET_BIND_SERVICE, SETGID, SETUID]
     mem_limit: 512m
-    image: powerdns/dnsdist-21:2.1.2@sha256:efabf173811e27438bebee5f1f40e047f263ea39093a8f7d6097df494cf1ed67
+    image: powerdns/dnsdist-21:2.1.4@sha256:ec1347acec79e331b70516ca34a97f19f9f7e193fdd0010431278a9c21817d23
     entrypoint: [/usr/local/bin/dnsdist]
     command: [--supervised, --disable-syslog]
     init: true

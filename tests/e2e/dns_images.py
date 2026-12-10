@@ -67,7 +67,7 @@ INSERT INTO records (domain_id,name,type,content,ttl,auth) VALUES
             run('docker', 'run', '-d', '--name', dnsdist, '--network', name, '--network-alias', 'vector',
                 '--memory', '256m', '-p', '127.0.0.1::53/udp', '-p', '127.0.0.1::53/tcp',
                 '-v', f'{ROOT}/docker/dnsdist/dnsdist.conf:/etc/dnsdist/dnsdist.conf:ro',
-                'powerdns/dnsdist-21:2.1.2@sha256:efabf173811e27438bebee5f1f40e047f263ea39093a8f7d6097df494cf1ed67')
+                'powerdns/dnsdist-21:2.1.4@sha256:ec1347acec79e331b70516ca34a97f19f9f7e193fdd0010431278a9c21817d23')
             for transport in ('udp', 'tcp'):
                 port = run('docker', 'port', dnsdist, '53/'+transport).stdout.strip().rsplit(':', 1)[1]
                 for hostname, kind, expected in [('www.qualification.test', 'A', '192.0.2.42'),
@@ -97,7 +97,7 @@ INSERT INTO records (domain_id,name,type,content,ttl,auth) VALUES
                 raise RuntimeError('Compiled PowerDNS did not recover after restart')
             identities = {c: run('docker', 'image', 'inspect', ref, '--format', '{{.Id}}').stdout.strip()
                           for c, ref in (('pdns', 'powerdns/pdns-auth-51:5.1.4@sha256:bb5b1c133bcca1dd455075321de7d55db4945a8d7f2ba23339e3c7bbe416b205'),
-                                         ('dnsdist', 'powerdns/dnsdist-21:2.1.2@sha256:efabf173811e27438bebee5f1f40e047f263ea39093a8f7d6097df494cf1ed67'))}
+                                         ('dnsdist', 'powerdns/dnsdist-21:2.1.4@sha256:ec1347acec79e331b70516ca34a97f19f9f7e193fdd0010431278a9c21817d23'))}
             print(json.dumps({'qualification': 'dns_images', 'images': identities, 'udp_tcp_answers': 'passed',
                               'a_aaaa_lua': 'passed', 'geoip_module_load': 'passed', 'metrics': 'passed',
                               'authenticated_zone_api': 'passed', 'telemetry_outage_serving': 'passed', 'auth_restart': 'passed'}))
