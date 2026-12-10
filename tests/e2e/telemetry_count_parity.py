@@ -8,7 +8,8 @@ traffic and started again, so Vector must hold those rows in its buffer and deli
 
 The count is then read from the raw table, every request rollup (hourly, one minute, five minute usage, volume), the
 Grafana account, and from a control-plane container on the same network: the analytics API, a request log export and a
-Log Push run. Every surface must equal the client's count; there is no tolerance.
+Log Push run. Every surface must equal the client's count; there is no tolerance. Usage (the usage rollup and the query the
+hourly usage build runs) must equal the allowed requests only, as the cell counters count them.
 
 Log Push sends to an address that Laravel's HTTP fake answers, so the run proves which rows Log Push reads and sends, not
 the network delivery (tests/e2e/log_push.py covers that). DNS counts are covered by tests/e2e/telemetry_analytics.py.
@@ -110,6 +111,16 @@ foreach (Http::recorded() as [$sent]) {
 }
 $destination->refresh();
 echo 'PUSH ' . json_encode(['lines' => count($pushed), 'distinct' => count(array_unique($pushed)), 'rows_pushed' => $destination->rows_pushed, 'missed_rows' => $destination->missed_rows, 'error' => $destination->last_error]) . "\n";
+// Usage of every hour of the window, by the query the hourly usage build runs.
+$usage = ['requests' => 0, 'bytes_in' => 0, 'bytes_out' => 0, 'cache_hits' => 0];
+for ($hour = $from->startOfHour(); $hour < $to; $hour = $hour->addHour()) {
+    foreach (app(App\Support\AnalyticsStore::class)->usageInterval($hour, $hour->addHour(), [$domain->id => $domain->name]) as $row) {
+        foreach ($usage as $measure => $value) {
+            $usage[$measure] = $value + (int) $row[$measure];
+        }
+    }
+}
+echo 'USAGE ' . json_encode($usage) . "\n";
 """
 
 
@@ -279,8 +290,8 @@ def main() -> None:
             result = run("docker", "exec", "-e", "CLICKHOUSE_URL=http://clickhouse:8123", "-e", "CLICKHOUSE_USER=cdnf_reader",
                          "-e", f"CLICKHOUSE_PASSWORD={PASSWORDS['cdnf_reader']}", names["control"], "php", "artisan", "tinker", "--execute", code, check=False, timeout=600)
             assert result.returncode == 0, (result.stdout[-3000:], result.stderr[-3000:])
-            lines = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in result.stdout.splitlines() if line.split(" ", 1)[0] in ("API", "EXPORT", "PUSH")}
-            assert set(lines) == {"API", "EXPORT", "PUSH"}, result.stdout[-3000:]
+            lines = {line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1]) for line in result.stdout.splitlines() if line.split(" ", 1)[0] in ("API", "EXPORT", "PUSH", "USAGE")}
+            assert set(lines) == {"API", "EXPORT", "PUSH", "USAGE"}, result.stdout[-3000:]
             api, export, push = lines["API"], lines["EXPORT"], lines["PUSH"]
             assert api["status"] == 200, api
             assert export["status"] == "succeeded", export
@@ -301,6 +312,16 @@ def main() -> None:
             assert blocked == expected_blocks, f"security blocks {blocked}, client saw {expected_blocks} blocked requests"
             assert tls_raw == tls_hourly == tls_failures, f"TLS failures: raw {tls_raw}, hourly {tls_hourly}, client {tls_failures}"
             print(f"cache hits {hits}; blocked requests {blocked}; TLS failures raw {tls_raw}, hourly {tls_hourly}")
+            # Usage counts what the cell counters count: allowed client requests, never a blocked one.
+            allowed = f"{scoped} AND event_type = 'request' AND security_action = 'allow'"
+            expected_usage = dict(zip(("requests", "bytes_in", "bytes_out", "cache_hits"), map(int, clickhouse(
+                f"SELECT count(), sum(bytes_in), sum(bytes_sent), countIf(cache_status = 'HIT') FROM cdnf.edge_events WHERE {allowed}").split())))
+            rollup = dict(zip(("requests", "bytes_in", "bytes_out", "cache_hits"), map(int, clickhouse(
+                f"SELECT sum(requests), sum(bytes_in), sum(bytes_out), sum(cache_hits) FROM cdnf.edge_usage_hourly WHERE {scoped}").split())))
+            assert expected_usage["requests"] == requests - expected_blocks, f"allowed requests {expected_usage['requests']}, client {requests - expected_blocks}"
+            assert rollup == expected_usage, f"edge_usage_hourly {rollup}, allowed raw events {expected_usage}"
+            assert lines["USAGE"] == expected_usage, f"usage build {lines['USAGE']}, allowed raw events {expected_usage}"
+            print(f"usage {lines['USAGE']}")
     finally:
         run("docker", "rm", "-fv", *names.values(), check=False)
         run("docker", "network", "rm", network, check=False)
