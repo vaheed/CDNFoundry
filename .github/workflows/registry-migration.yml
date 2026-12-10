@@ -1,0 +1,90 @@
+# Copies every tag of the seven release images from the namespace that published releases before the move into the project
+# registry (ghcr.io/cdnfoundry/cdnfoundry-*). Copies keep their digests, and the cosign signature, SBOM and provenance tags
+# travel with them, so an older release verifies and rolls back from the project registry. Tags that already exist there
+# are never overwritten. The source images are only read, never changed.
+name: Registry migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_namespace:
+        description: Registry namespace to copy from, for example ghcr.io/example (the images are <namespace>/cdnfoundry-<component>)
+        required: true
+      dry_run:
+        description: List what would be copied without writing to the registry
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: Copy older release images into the project registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_NAMESPACE: ${{ inputs.source_namespace }}
+      TARGET: ghcr.io/cdnfoundry/cdnfoundry-
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Install crane
+        run: go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - name: Sign in to the project registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "${TOKEN}" | "$(go env GOPATH)/bin/crane" auth login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Copy every missing tag and check its digest
+        run: |
+          set -euo pipefail
+          crane="$(go env GOPATH)/bin/crane"
+          [[ "${SOURCE_NAMESPACE}" =~ ^ghcr\.io/[a-z0-9-]+$ ]] || { echo "source_namespace must look like ghcr.io/<owner>" >&2; exit 1; }
+          [[ "${SOURCE_NAMESPACE}" != "ghcr.io/cdnfoundry" ]] || { echo "the source is the project registry itself" >&2; exit 1; }
+          SOURCE="${SOURCE_NAMESPACE}/cdnfoundry-"
+          mkdir -p evidence
+          for component in core web edge-control edge-runtime edge-agent edge-gateway mmdb-updater; do
+            source="${SOURCE}${component}"
+            target="${TARGET}${component}"
+            "${crane}" ls "${source}" | LC_ALL=C sort > "evidence/${component}.source-tags"
+            "${crane}" ls "${target}" 2>/dev/null | LC_ALL=C sort > "evidence/${component}.target-tags" || true
+            LC_ALL=C comm -23 "evidence/${component}.source-tags" "evidence/${component}.target-tags" > "evidence/${component}.missing"
+            echo "${component}: $(wc -l < "evidence/${component}.source-tags") source tags, $(wc -l < "evidence/${component}.missing") to copy"
+            [[ "${DRY_RUN}" == "true" ]] && continue
+            # Release tags last, so a reader never sees a release tag before the signature and attestation tags of its image.
+            { grep -v '^v[0-9]' "evidence/${component}.missing" || true; grep '^v[0-9]' "evidence/${component}.missing" || true; } |
+            while read -r tag; do
+              for attempt in 1 2 3; do
+                "${crane}" copy "${source}:${tag}" "${target}:${tag}" && break
+                (( attempt == 3 )) && { echo "Could not copy ${source}:${tag}" >&2; exit 1; }
+                sleep $((attempt * 15))
+              done
+            done
+            # Every source tag must now name the same digest under both names.
+            while read -r tag; do
+              left="$("${crane}" digest "${source}:${tag}")"
+              right="$("${crane}" digest "${target}:${tag}")"
+              if [[ "${left}" != "${right}" ]]; then
+                case "${tag}" in
+                  latest|dev|dev-latest|[0-9]|[0-9].[0-9]|[0-9].[0-9][0-9]) echo "${component}:${tag} moved on in the project registry (${right}); the source tag keeps ${left}" ;;
+                  *) echo "${component}:${tag} differs: source ${left}, project ${right}" >&2; exit 1 ;;
+                esac
+              fi
+              printf '%s %s %s\n' "${component}" "${tag}" "${right}" >> evidence/digests.txt
+            done < "evidence/${component}.source-tags"
+          done
+      - name: Retain the copy evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: registry-migration-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
