@@ -121,6 +121,7 @@ dev-analytics-e2e: dev-waf-image
 	python3 tests/e2e/telemetry_analytics.py
 	python3 tests/e2e/telemetry_count_parity.py
 	python3 tests/e2e/analytics_parity.py
+	python3 tests/e2e/analytics_scale.py
 
 dev-backup-e2e:
 	python3 tests/e2e/backup_restore.py
