@@ -154,6 +154,7 @@ Attacker-controlled keys stay bounded in length and lifetime.
 | --- | --- |
 | Aggregate query range | 90 days |
 | Raw query range | 24 hours |
+| Domains in one Analytics or log view | 5,000 |
 | Vector batch, request and DNS sinks | 1,000 events or 2 seconds |
 | Vector batch, security sink | 500 events or 1 second |
 | Vector disk buffer, request sink | 1 GiB |

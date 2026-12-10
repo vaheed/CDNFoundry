@@ -22,7 +22,7 @@ The page title is **Analytics**; the menu entry is **Analytics and logs**.
    **Last 30 days**, or **Custom dates**. Custom dates show **From** and **To**;
    a custom range can reach back 399 days and span at most 92 days.
 2. Leave **Domains** on **All domains** to add up every domain assigned to you,
-   or pick up to 100 of them.
+   or pick up to 5,000 of them.
 3. Leave **Compare previous period** on to see each total beside the same length
    of time just before the chosen range.
 4. Read the summary, then the parts below it: **Requests and bandwidth**,

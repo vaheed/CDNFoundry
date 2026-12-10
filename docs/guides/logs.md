@@ -11,7 +11,7 @@ Open **Request logs** under **Observe** in either panel. The page reads the requ
 
 ## Choose the window
 
-Choose a **Time range**: the last 15 minutes, hour, 6 hours or 24 hours, or **Custom times**. One query covers at most 24 hours, and events are kept for 7 days. Relative ranges end when you opened the page; **Refresh** moves the end to now. Administrators can leave **Domain** on **All domains**. Domain users see their assigned domains only; a user with more than 100 domains sees the first 100 until they choose one.
+Choose a **Time range**: the last 15 minutes, hour, 6 hours or 24 hours, or **Custom times**. One query covers at most 24 hours, and events are kept for 7 days. Relative ranges end when you opened the page; **Refresh** moves the end to now. Administrators can leave **Domain** on **All domains**. Domain users see their assigned domains only; a user with more than 5,000 domains sees the first 5,000 until they choose one.
 
 ## Read the outcomes
 

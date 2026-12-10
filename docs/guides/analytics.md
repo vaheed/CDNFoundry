@@ -92,7 +92,7 @@ A component that cannot apply an active filter shows a line naming it, such as *
 
 Notification channels can subscribe to **Server errors jumped** and **Response time jumped**. Every five minutes the platform compares the last five minutes of each domain with the hour before. A server error alert needs the 5xx share to reach the platform threshold (10% by default) and at least double its share in the hour before, over a minimum number of requests. A response time alert needs the P95 to be at least 100% above the hour before and at least 500 ms, with enough timed requests in both periods. Each condition sends one notification and none again while it lasts; it ends after 15 minutes without it. Administrators set the thresholds in [Platform settings](../reference/platform-settings.md#notifications). If ClickHouse is down the check is skipped and serving is unaffected.
 
-**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 100 domains in **Domains** to narrow it; the search lists only domains you may see.
+**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 5,000 domains in **Domains** to narrow it; the search lists only domains you may see. A user with more than 5,000 domains sees the first 5,000 by name, and the summary says so: **The first 5000 of N domains by name. Choose domains in the filter to see the others.**
 
 ### Response time
 
@@ -244,11 +244,18 @@ settings. Long-lived rollups hold neither field.
 
 ### DNS log ownership
 
-DNS events carry the queried zone, not a domain id. A domain user sees queries
-for their own zone and its subdomains, except names under another registered
-domain (including deleted ones), and only from the moment the current domain
-record was created. A new owner of a name never sees the previous owner's
-queries, and a parent zone never sees a child domain's queries.
+DNSdist's events carry no domain id. ClickHouse gives each DNS event the domain of
+the longest served zone that contains the queried name, as it stores the event
+(`served_domain_id`), from the same served-zone list the rollups use. A domain
+user sees the queries of their own zone and its subdomains, except names under
+another registered domain, which belong to that domain. Events stored before
+this column existed are matched with today's list and shown only from the moment
+the current domain record was created. A new owner of a name never sees the
+previous owner's queries, and a parent zone never sees a child domain's queries.
+The DNS totals and breakdowns read the hourly rollup by the same domain id. Hourly
+rows stored before the served-zone list existed have no domain id; they count for
+the domain whose name equals their zone, from the moment the current domain
+record was created.
 
 Raw ClickHouse tables keep data for seven days. Hourly aggregates keep it for 400 days
 and daily aggregates for three years. These times are set in the shipped ClickHouse
