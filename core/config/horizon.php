@@ -104,6 +104,7 @@ return [
         'redis:tls' => 60,
         'redis:purge' => 30,
         'redis:bulk_maintenance' => 120,
+        'redis:log_exports' => 300,
         'redis:assistant' => 60,
     ],
 
@@ -222,6 +223,8 @@ return [
         'tls' => ['connection' => 'redis', 'queue' => ['tls'], 'balance' => 'simple', 'maxProcesses' => 1, 'memory' => 128, 'tries' => 3, 'timeout' => 120],
         'purge' => ['connection' => 'redis', 'queue' => ['purge'], 'balance' => 'simple', 'maxProcesses' => 1, 'memory' => 128, 'tries' => 3, 'timeout' => 120],
         'bulk-maintenance' => ['connection' => 'redis', 'queue' => ['bulk_maintenance'], 'balance' => 'simple', 'maxProcesses' => 1, 'memory' => 192, 'tries' => 2, 'timeout' => 300],
+        // Request log exports have their own lane so a long export never delays bulk maintenance; one process runs them in turn.
+        'log-exports' => ['connection' => 'redis', 'queue' => ['log_exports'], 'balance' => 'simple', 'maxProcesses' => 1, 'memory' => 192, 'tries' => 1, 'timeout' => 300],
         'assistant' => ['connection' => 'redis', 'queue' => ['assistant'], 'balance' => 'simple', 'maxProcesses' => 1, 'memory' => 128, 'tries' => 1, 'timeout' => 45, 'nice' => 5],
     ],
 
@@ -234,6 +237,7 @@ return [
             'tls' => ['maxProcesses' => 2],
             'purge' => ['maxProcesses' => 1],
             'bulk-maintenance' => ['maxProcesses' => 1],
+            'log-exports' => ['maxProcesses' => 1],
             'assistant' => ['maxProcesses' => 1],
         ],
 
@@ -245,6 +249,7 @@ return [
             'tls' => ['maxProcesses' => 1],
             'purge' => ['maxProcesses' => 1],
             'bulk-maintenance' => ['maxProcesses' => 1],
+            'log-exports' => ['maxProcesses' => 1],
             'assistant' => ['maxProcesses' => 1],
         ],
     ],
