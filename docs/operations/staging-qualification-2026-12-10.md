@@ -59,6 +59,40 @@ checks were not run.
    scanner: Unavailable**. No domain has scanning enabled, so no upload is refused today. The PoPs have about 2.2 GB of
    available memory and the scanner needs a limit of at least 2.5 GiB. The alert for this state is one of those not
    loaded in finding 1.
+4. **Open, high: one PoP's log pipeline is stale, and origin probes are counted as requests.** The log pipeline on one
+   PoP had run since 29 November with a newer configuration file on disk. Its origin probe events reach the request
+   table instead of the probe table, so analytics and usage count them as customer requests (99 of 246 requests in a
+   12 hour window for the test domain). Not restarted. Other services on that PoP and the control node are also older
+   than a mounted file; this was judged by file times only.
+5. **Open, medium: other usage disagreements are not explained.** Two domains without probe events also show counters
+   a few requests below analytics in most hours.
+6. **Open, medium: an origin update without a `host` answers `500`.** `PUT .../origin` with a partial body fails in the
+   hostname check instead of returning a validation error. Nothing is changed by the failed request.
+7. **Open, medium: a `version.bind` query can raise the critical DNS alert.** The DNS answer objective counts every
+   `SERVFAIL`. The only failed queries found were `version.bind` `TXT`, and `SLOBurnDnsAnswerFast` fired on this
+   low-traffic fleet.
+
+## Follow-up the same day
+
+With the owner's approval, three changes were made and the checks that need an administrator were run with a temporary
+token, revoked afterwards.
+
+| Change | Result |
+| --- | --- |
+| **Offer upload scanning** turned off on the shared pool | Reconciliation succeeded. `UploadScannerUnavailable` cleared. Finding 3 is closed. |
+| Metrics server reloaded on the control node | Loaded alerts went from 77 to 90. |
+| Log pipeline restarted on the control node | Healthy. Finding 1 is not closed: see finding 4. |
+
+| Check | Result |
+| --- | --- |
+| URL purge and full purge | Passed on both PoPs. The URL purge left the other cached object in place. |
+| Origin test | Healthy. |
+| Origin fault (closed port), then restore | New requests got `502`, cached objects kept serving, and both PoPs recovered within seconds. The origin was restored unchanged. |
+| Request log export | Succeeded. |
+| Usage reconciliation | Failed: 93 of the last 48 hours' domain rows disagree. See findings 4 and 5. |
+| Analytics parity | Failed for the test domain: the API total includes origin probes. See finding 4. |
+
+Log Push was not run, because it needs an external destination. The other items under Not verified are unchanged.
 
 ## Not verified
 
