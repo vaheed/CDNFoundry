@@ -47,8 +47,20 @@ an `occurred_at` time (UTC) followed by that dataset's fields. Only rows of your
 internal addresses, platform hostnames, other domains' IDs, and raw query strings are never included; a request carries only
 its `query_hash`. Use `event_id` to drop a duplicate if a delivery is retried.
 
-Delivery starts with the next new row after you add the destination and runs about once a minute. Rows from the last 30 seconds
-are held back so a late insert is not skipped, so expect a delay of about a minute and a half.
+Delivery starts with the next new row after you add the destination and runs about once a minute. Each run leaves the last
+30 seconds for rows still on their way into the log store, so expect a delay of about a minute and a half.
+
+DNS queries are matched to your domain by the zone that answered them: a query belongs to the domain of the longest zone the
+platform serves that contains the name, so a subdomain registered as its own domain keeps its own queries.
+
+## Rows that arrive late
+
+A row can reach the log store long after it happened, for example when the store was restarted and the edges send what they
+held meanwhile. Each run also sends the rows that arrived since the previous run and are up to 15 minutes older than the
+destination's position, each one once. A row that arrives later than that is not sent. It is counted instead: the destination's
+status reads **Rows missed**, and hovering it shows how many and when the last one was counted. The status stays for a day
+after the last missed row. The API returns the total as `missed_rows` and the time as `last_gap_at`. Administrators can change
+the 30 seconds and the 15 minutes in [Platform settings](../reference/platform-settings.md#log-push).
 
 ## When a destination fails
 
