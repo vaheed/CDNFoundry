@@ -29,9 +29,32 @@ for _, character in ipairs({"!", "$", "&", "'", "(", ")", "*", "+", ",", ";", "=
     PATH_LITERAL[character:byte()] = true
 end
 
+-- Splits the normalized path into segments and refuses dot and empty segments, reporting the first one found.
+local function check_segments(normalized)
+    -- Most paths have neither "//" nor "/." and cannot hold a dot or empty segment, so the split is skipped for them.
+    if not normalized:find("//", 1, true) and not normalized:find("/.", 1, true) then return normalized end
+    local segments, position = {}, 2
+    while true do
+        local slash = normalized:find("/", position, true)
+        segments[#segments + 1] = normalized:sub(position, (slash or #normalized + 1) - 1)
+        if not slash then break end
+        position = slash + 1
+    end
+    for number, segment in ipairs(segments) do
+        if segment == "." or segment == ".." then return nil, "dot_segment" end
+        if segment == "" and number < #segments then return nil, "empty_segment" end
+    end
+    if normalized:sub(1, 2) == "//" then return nil, "empty_segment" end
+
+    return normalized
+end
+
 -- Returns the normalized (still encoded) path, or nil and a reason.
 local function normalize_path(path)
     if path:sub(1, 1) ~= "/" then return nil, "not_origin_form" end
+    -- A path of unreserved and literal characters only, with no escape, is already in normal form: the byte loop below would
+    -- copy it unchanged.
+    if not path:find("[^%w%-%._~!%$&'%(%)%*%+,;=:@/]") then return check_segments(path) end
     local out, index, length = {}, 1, #path
     while index <= length do
         local byte = path:byte(index)
@@ -52,21 +75,7 @@ local function normalize_path(path)
             return nil, "invalid_path_character"
         end
     end
-    local normalized = table.concat(out)
-    local segments, position = {}, 2
-    while true do
-        local slash = normalized:find("/", position, true)
-        segments[#segments + 1] = normalized:sub(position, (slash or #normalized + 1) - 1)
-        if not slash then break end
-        position = slash + 1
-    end
-    for number, segment in ipairs(segments) do
-        if segment == "." or segment == ".." then return nil, "dot_segment" end
-        if segment == "" and number < #segments then return nil, "empty_segment" end
-    end
-    if normalized:sub(1, 2) == "//" then return nil, "empty_segment" end
-
-    return normalized
+    return check_segments(table.concat(out))
 end
 
 local function decode_component(raw)
@@ -102,6 +111,7 @@ function M.target(raw_target, policy, parameters)
     local raw_query = question and raw_target:sub(question + 1) or ""
     local normalized, reason = normalize_path(path)
     if not normalized then return nil, reason end
+    if raw_query == "" then return normalized end
 
     local selected = {}
     for _, name in ipairs(parameters or {}) do selected[name] = true end
