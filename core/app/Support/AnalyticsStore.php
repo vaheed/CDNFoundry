@@ -24,7 +24,8 @@ final class AnalyticsStore
      */
     public const MAX_SCOPE_DOMAINS = 5000;
 
-    private const AGGREGATE_MAX_DAYS = 90;
+    /** The longest rollup range, for the API and the panel alike. */
+    public const AGGREGATE_MAX_DAYS = 90;
 
     /** Today's owner of an hourly DNS row stored without a domain id, from the served zone it was counted under. */
     private const LEGACY_ZONE_OWNER = "dictGetOrDefault('cdnf.served_zone_dictionary', 'domain_id', tuple(zone), toUInt64(0))";
@@ -99,7 +100,23 @@ final class AnalyticsStore
             throw ValidationException::withMessages(['from' => $raw ? 'Raw-log ranges must be positive and no longer than 24 hours.' : 'Analytics ranges must be positive and no longer than 90 days.']);
         }
 
-        return ['from' => $from, 'to' => $to, 'raw' => $raw];
+        return $raw ? ['from' => $from, 'to' => $to, 'raw' => $raw] : [...self::coveringHours($from, $to), 'raw' => $raw, 'requested_from' => $from, 'requested_to' => $to];
+    }
+
+    /**
+     * The one range rule for rollup reads: a range covers every whole hour that overlaps it. The start is rounded down to
+     * its hour and the end up to the next one, so the panel, the API and Grafana count the same buckets. Rollup queries
+     * read interval_start >= from AND interval_start < to. Raw-event reads keep exact times.
+     *
+     * @return array{from: CarbonImmutable, to: CarbonImmutable}
+     */
+    public static function coveringHours(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $from = $from->utc();
+        $to = $to->utc();
+        $end = $to->startOfHour();
+
+        return ['from' => $from->startOfHour(), 'to' => $end->equalTo($to) ? $end : $end->addHour()];
     }
 
     public function summary(Domain|array|null $domain, array $range, bool $includeDiagnostics = false): array
@@ -777,7 +794,10 @@ final class AnalyticsStore
         $finalizedUntil = CarbonImmutable::now('UTC')->subMinutes($delay);
 
         return [
-            'from' => $range['from']->toIso8601String(), 'to' => $range['to']->toIso8601String(), 'timezone' => 'UTC',
+            'from' => ($range['requested_from'] ?? $range['from'])->toIso8601String(), 'to' => ($range['requested_to'] ?? $range['to'])->toIso8601String(), 'timezone' => 'UTC',
+            // Rollups are read in whole hours (coveringHours); raw logs use the exact times.
+            'effective_from' => $range['from']->toIso8601String(), 'effective_to' => $range['to']->toIso8601String(),
+            'resolution' => ($range['raw'] ?? false) ? 'exact' : 'hour',
             'units' => ['bandwidth' => 'bytes', 'latency' => 'milliseconds'],
             'finalized_until' => $finalizedUntil->toIso8601String(), 'finalization_delay_minutes' => $delay,
             'partial' => $range['to']->isAfter($finalizedUntil), 'sampling' => 'none',

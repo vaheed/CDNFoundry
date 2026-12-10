@@ -62,10 +62,12 @@ trait UsesAnalyticsFilters
     {
         $now = CarbonImmutable::now('UTC');
         $range = (string) ($this->pageFilters['range'] ?? '24h');
-        $result = fn (CarbonImmutable $from, CarbonImmutable $to, ?string $error = null): array => [
-            'from' => $from, 'to' => $to, 'raw' => false, 'error' => $error,
-            'bucket' => $from->diffInHours($to) > 7 * 24 ? 'day' : 'hour',
-        ];
+        // Every range is widened to the whole hours it overlaps, the rule the API and Grafana use too.
+        $result = function (CarbonImmutable $from, CarbonImmutable $to, ?string $error = null): array {
+            ['from' => $from, 'to' => $to] = AnalyticsStore::coveringHours($from, $to);
+
+            return ['from' => $from, 'to' => $to, 'raw' => false, 'error' => $error, 'bucket' => $from->diffInHours($to) > 7 * 24 ? 'day' : 'hour'];
+        };
         if ($range === 'window') {
             return $this->analyticsWindow($now, $result);
         }
