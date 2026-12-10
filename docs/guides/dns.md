@@ -20,6 +20,7 @@ This page shows how to manage the DNS records of a domain, import and export a z
 | Query ceiling | DNSdist answers UDP queries over 500 queries/second per source IP or IPv6 /64, and over 50,000 queries/second globally, with a truncated (TC) reply so real resolvers retry over TCP instead of losing the query |
 | TCP limits | 10 connections per client address, 100 queries and 30 seconds per connection, 5-second read and write timeouts |
 | `ANY` queries | Truncated over UDP and answered `NOTIMP` over TCP (RFC 8482), so they cannot be used to amplify traffic |
+| Other classes | Queries outside the Internet class, such as `CHAOS` `version.bind`, are answered `REFUSED` by DNSdist and never reach PowerDNS |
 
 ```mermaid
 flowchart LR
