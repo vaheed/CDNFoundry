@@ -27,6 +27,9 @@ final class AnalyticsStore
     /** The longest rollup range, for the API and the panel alike. */
     public const AGGREGATE_MAX_DAYS = 90;
 
+    /** A late row: at or behind the cursor, and ingested after the previous run's mark and by this run's. */
+    private const LATE_WINDOW = '(occurred_at, event_id) <= ({cursorAt:DateTime64(3)}, {cursorId:UUID}) AND ingested_at > {previousMark:DateTime64(3)} AND ingested_at <= {mark:DateTime64(3)}';
+
     /** Today's owner of an hourly DNS row stored without a domain id, from the served zone it was counted under. */
     private const LEGACY_ZONE_OWNER = "dictGetOrDefault('cdnf.served_zone_dictionary', 'domain_id', tuple(zone), toUInt64(0))";
 
@@ -719,19 +722,62 @@ final class AnalyticsStore
     }
 
     /**
-     * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields and an
-     * integer domain id; events newer than `$until` are left for the next run so late-arriving inserts are not skipped.
+     * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields, an
+     * allowlisted domain column and an integer domain id. Only rows ingested by `$mark` are read: a row ingested later is left
+     * for the late pass of a later run (lateRows), so each row is read by exactly one pass.
      *
      * @param  list<string>  $fields
      * @return list<array<string, mixed>>
      */
-    public function rowsAfter(string $table, string $condition, array $fields, int $domainId, string $afterAt, string $afterId, CarbonImmutable $until, int $limit): array
+    public function rowsAfter(string $table, string $condition, array $fields, string $domainColumn, int $domainId, string $afterAt, string $afterId, CarbonImmutable $mark, int $limit): array
     {
-        $columns = implode(', ', array_map(fn (string $field): string => $field, $fields));
+        $columns = implode(', ', $fields);
 
-        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE domain_id = {domain:UInt64} AND {$condition} "
-            .'AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) AND occurred_at <= {until:DateTime64(3)} ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
-            ['domain' => $domainId, 'afterAt' => $afterAt, 'afterId' => $afterId, 'until' => $until->format('Y-m-d H:i:s.v'), 'limit' => $limit]);
+        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} "
+            .'AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) AND occurred_at <= {mark:DateTime64(3)} AND ingested_at <= {mark:DateTime64(3)} '
+            .'ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
+            ['domain' => $domainId, 'afterAt' => $afterAt, 'afterId' => $afterId, 'mark' => $mark->format('Y-m-d H:i:s.v'), 'limit' => $limit]);
+    }
+
+    /**
+     * Rows that reached ClickHouse after the cursor had passed them: at or behind the cursor, no older than `$from`, and
+     * ingested after the previous run's mark and by this run's. Paged after (`$afterAt`, `$afterId`).
+     *
+     * @param  list<string>  $fields
+     * @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window
+     * @return list<array<string, mixed>>
+     */
+    public function lateRows(string $table, string $condition, array $fields, string $domainColumn, int $domainId, array $window, string $afterAt, string $afterId, int $limit): array
+    {
+        $columns = implode(', ', $fields);
+
+        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} "
+            .'AND '.self::LATE_WINDOW.' AND occurred_at >= {from:DateTime64(3)} AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) '
+            .'ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
+            [...$this->lateParameters($domainId, $window), 'afterAt' => $afterAt, 'afterId' => $afterId, 'limit' => $limit]);
+    }
+
+    /**
+     * How many late rows of this window a run cannot send: those older than the lookback, and those after (`$afterAt`,
+     * `$afterId`) when the run stopped at its batch limit.
+     *
+     * @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window
+     */
+    public function countMissedLateRows(string $table, string $condition, string $domainColumn, int $domainId, array $window, ?string $afterAt, ?string $afterId): int
+    {
+        $unsent = $afterAt === null ? '0' : '(occurred_at >= {from:DateTime64(3)} AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}))';
+        $rows = $this->query("SELECT count() AS missed FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} AND ".self::LATE_WINDOW
+            ." AND (occurred_at < {from:DateTime64(3)} OR {$unsent})",
+            [...$this->lateParameters($domainId, $window), ...($afterAt === null ? [] : ['afterAt' => $afterAt, 'afterId' => $afterId])]);
+
+        return (int) ($rows[0]['missed'] ?? 0);
+    }
+
+    /** @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window */
+    private function lateParameters(int $domainId, array $window): array
+    {
+        return ['domain' => $domainId, 'cursorAt' => $window['cursor_at'], 'cursorId' => $window['cursor_id'], 'from' => $window['from']->format('Y-m-d H:i:s.v'),
+            'previousMark' => $window['previous_mark']->format('Y-m-d H:i:s.v'), 'mark' => $window['mark']->format('Y-m-d H:i:s.v')];
     }
 
     /**
