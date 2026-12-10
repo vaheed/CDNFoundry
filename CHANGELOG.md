@@ -7,6 +7,8 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-10
+
 ### Added
 
 - Analytics and request logs accept up to 5,000 domains in one view (was 100).
@@ -17,6 +19,19 @@ single source of truth; `make version-check` enforces it.
 - Request log exports run on their own `log_exports` queue lane, try a failed page again, are refused with
   `export_storage_full` while stored exports are at 2 GiB, are closed after 10 minutes without progress, and say which
   limit stopped a file and what part of the window it holds.
+- `EDGE_CACHE_MAX_SIZE` sets the disk that the cache areas of each cell share.
+- `EDGE_AGENT_CPUS`, `EDGE_AGENT_MEMORY`, `EDGE_GATEWAY_CPUS` and `EDGE_GATEWAY_MEMORY` set the edge agent and gateway
+  limits.
+- Fleet raises host network settings before the bootstrap and never lowers a value an operator raised.
+- Scheduled sweeps report how long they take to cover all of their items.
+
+### Changed
+
+- Production cells default to 1 CPU (was 0.5), the edge agent to 1 CPU and 1 GiB (was 0.25 and 256 MiB), and the edge
+  gateway to 2 CPUs and 1 GiB (was 1 and 256 MiB).
+- Cells do less work per request, reuse resolved origin addresses for the answer's TTL (at most 300 seconds) and recent
+  country and network lookups, and keep loopback connections to their origin server open.
+- The DNS drift check is sized to reach every deployment once a day.
 
 ### Fixed
 
@@ -24,6 +39,16 @@ single source of truth; `make version-check` enforces it.
 - An export whose file could not be written completely now fails with `export_storage_failed` instead of succeeding with a
   short file.
 - Grafana panels count the same rollup buckets for a range as the panel and the API.
+- Hourly usage counts allowed requests only, so blocked requests no longer show finalized usage as **Differs**.
+- Fleet restarts or reloads a running service whose mounted files changed after a full activation.
+- Revision pruning and scheduled origin checks now reach every domain and record.
+- A domain reconcile no longer reloads the domain's records and certificates, and the script sighting sync reads only
+  since its previous run.
+
+### Security
+
+- Carbon 3.15.2 (CVE-2026-140253) and Predis 3.8.0 (MONITOR parsing advisory). The remaining Predis advisory covers
+  Redis Cluster transactions only; CDNFoundry configures no cluster, so the dependency audit ignores it by id.
 
 ## [2.5.0] - 2026-12-09
 
