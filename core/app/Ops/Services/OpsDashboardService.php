@@ -12,6 +12,7 @@ use App\Support\AnalyticsStore;
 use App\Support\PlatformSettings;
 use App\Support\SystemHealth;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -414,7 +415,19 @@ final class OpsDashboardService
     /** @return array<string, mixed> */
     private function remember(string $section, OpsDashboardContext $context, int $seconds, callable $callback): array
     {
-        return Cache::remember("ops-dashboard:v1:{$section}:{$context->cacheKey()}", $seconds, $callback);
+        $key = "ops-dashboard:v1:{$section}:{$context->cacheKey()}";
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        // Widgets that miss together wait for the one that fills the entry instead of each sending the same query. A lock
+        // that cannot be had within a few seconds falls back to filling the entry here, so a stuck holder never blanks a page.
+        try {
+            return Cache::lock("{$key}:fill", 10)->block(5, fn (): array => Cache::remember($key, $seconds, $callback));
+        } catch (LockTimeoutException) {
+            return Cache::remember($key, $seconds, $callback);
+        }
     }
 
     /** @return array<string, mixed> */
