@@ -138,6 +138,14 @@ Never scan or delete a cache volume for a normal full purge.
 5. Confirm backlog drains without resource starvation.
 6. Record the telemetry-loss interval; do not invent missing usage.
 
+## Log lines lost {#log-lines-lost}
+
+**Open:** the Telemetry pipeline dashboard, then the node the alert names.
+
+**Likely causes:** A flood sent log lines faster than the node's log pipeline read them, or the host's receive buffer limit is still the kernel default.
+
+**First action:** On the node, run `sysctl net.core.rmem_max`. It must be 16777216; a Fleet upgrade sets it, and the pipeline reads it when it starts. If it is already set, the pipeline had too little CPU during the flood. Traffic and usage counters are counted in the cells and are not affected. Record the interval: the lost lines cannot be recovered.
+
 ## Loki or operational-log collector outage
 
 1. Confirm DNS, HTTP, edge activation, queues, and reconciliation continue; do

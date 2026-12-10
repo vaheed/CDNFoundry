@@ -5,6 +5,9 @@ sources:
     type: socket
     address: 0.0.0.0:9000
     mode: udp
+    # Cells send a flood of lines faster than they are read for a moment; the kernel default (212 KB) then drops them.
+    # The kernel caps this at net.core.rmem_max, which Fleet raises.
+    receive_buffer_bytes: 8388608
     decoding: { codec: bytes }
   edge_events:
     type: http_server
@@ -33,8 +36,31 @@ sources:
     multithreaded: true
   internal_metrics:
     type: internal_metrics
+  # The kernel counts the datagrams it drops before Vector reads them; Vector itself never sees them.
+  udp_socket_counters:
+    type: exec
+    command: [cat, /proc/net/snmp]
+    mode: scheduled
+    scheduled: { exec_interval_secs: 15 }
 
 transforms:
+  udp_counter_lines:
+    type: filter
+    inputs: [udp_socket_counters]
+    condition: |-
+      match(to_string(.message) ?? "", r'^Udp: [0-9]')
+  udp_receive_drop_events:
+    type: remap
+    inputs: [udp_counter_lines]
+    drop_on_error: true
+    source: |
+      counters = parse_regex!(to_string!(.message), r'^Udp: \d+ \d+ \d+ \d+ (?P<dropped>\d+)')
+      . = { "dropped": to_int!(counters.dropped) }
+  udp_receive_drop_metrics:
+    type: log_to_metric
+    inputs: [udp_receive_drop_events]
+    metrics:
+      - { type: gauge, field: dropped, name: cdnf_telemetry_udp_receive_drops }
   # A line that is not a complete JSON object (an older runtime logging an internal hop with empty numeric fields, or a
   # datagram cut short) is dropped here as a known shape. This component is deliberately not named decoded_* or safe_*, so the
   # TelemetryEventsRejected alert, which reads those names, counts only lines that failed the node proof.
@@ -497,7 +523,7 @@ sinks:
     request: { retry_initial_backoff_secs: 1, retry_max_duration_secs: 300, timeout_secs: 10 }
   prometheus:
     type: prometheus_exporter
-    inputs: [internal_metrics, edge_request_metrics, edge_origin_metrics, edge_origin_failure_metrics, edge_security_metrics, edge_tls_metrics, dns_metrics]
+    inputs: [internal_metrics, edge_request_metrics, edge_origin_metrics, edge_origin_failure_metrics, edge_security_metrics, edge_tls_metrics, dns_metrics, udp_receive_drop_metrics]
     address: 0.0.0.0:9598
     # Counters of a quiet PoP stay exported; they are bounded by the label sets above.
     flush_period_secs: 3600

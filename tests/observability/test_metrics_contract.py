@@ -230,7 +230,7 @@ class CardinalityContractTest(unittest.TestCase):
         for name, transform in document["transforms"].items():
             if transform.get("type") == "log_to_metric":
                 for metric in transform["metrics"]:
-                    metrics[metric["name"]] = metric["tags"]
+                    metrics[metric["name"]] = metric.get("tags", {})  # a node-wide gauge has no labels of its own
         return metrics
 
     def test_every_label_is_bounded_and_the_worst_case_fits_the_budget(self) -> None:

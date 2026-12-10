@@ -322,6 +322,14 @@ groups:
           summary: A Vector telemetry buffer is full and is discarding new events without counting them
           runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryLogLinesLost
+        # Cells send log lines over UDP; a lost one is missing from analytics, request logs, and security views.
+        expr: delta(cdnf_telemetry_udp_receive_drops[5m]) > 0
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: A node's log pipeline lost access log lines because its receive buffer overflowed
+          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#log-lines-lost
+          dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryCollectorUnavailable
         expr: up{job="vector"} == 0
         for: 2m

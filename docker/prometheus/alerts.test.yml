@@ -444,6 +444,26 @@ tests:
         dashboard_url: /d/cdnf-telemetry-pipeline
 - interval: 1m
   input_series:
+  - series: cdnf_telemetry_udp_receive_drops{instance="vector-a"}
+    values: 5 5 5 5 5 5 5 905 905
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: TelemetryLogLinesLost
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: TelemetryLogLinesLost
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        instance: vector-a
+        team: platform
+        dashboard: cdnf-telemetry-pipeline
+      exp_annotations:
+        summary: A node's log pipeline lost access log lines because its receive buffer overflowed
+        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#log-lines-lost
+        dashboard_url: /d/cdnf-telemetry-pipeline
+- interval: 1m
+  input_series:
   - series: cdnfoundry_usage_counter_disagreeing_rows
     values: 0 0 2+0x200
   alert_rule_test:
