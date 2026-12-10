@@ -349,7 +349,12 @@ durable journal, and the control plane adds them into the `counted_*` columns
 `counted_mitigations`). The counter path never needs ClickHouse and adds no
 network call to a request. Both paths use the same definitions: requests are
 allowed requests, bytes in are the request length, bytes out are the bytes sent
-with headers, and a cache hit is a request answered from the edge cache.
+with headers, and a cache hit is a request answered from the edge cache. The
+analytics path reads them from the `edge_usage_hourly` rollup, which counts only
+allowed client requests. An hour that ended before that rollup was created (the
+upgrade that added it) is read from the general hourly rollup, which also counts
+blocked requests, so on such an hour the analytics values can be higher than the
+counters by the domain's blocked requests and the row shows Differs.
 
 A producer (one cell process) numbers its buckets from 1 in a generation that
 begins when the cell starts. The control plane keeps one ledger row per producer
