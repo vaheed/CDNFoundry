@@ -8,7 +8,7 @@
   logs and reproduction steps.
 - **Security vulnerabilities:** do not open a public issue; follow
   [SECURITY.md](SECURITY.md).
-- **Other contact:** email cdnfoundry@gmail.com for questions that do not fit an
+- **Other contact:** email <cdnfoundry@gmail.com> for questions that do not fit an
   issue. Do not send secrets, customer data or exploit details by email.
 
 Supported: the latest 2.x release, deployed from scratch as documented. This

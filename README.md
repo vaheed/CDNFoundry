@@ -1,5 +1,3 @@
-<img src="https://cdnfoundry.github.io/logo.png" alt="CDNFoundry logo" width="72" height="72">
-
 # CDNFoundry
 
 [![CI](https://github.com/CDNFoundry/CDNFoundry/actions/workflows/ci.yml/badge.svg)](https://github.com/CDNFoundry/CDNFoundry/actions/workflows/ci.yml)
@@ -192,7 +190,7 @@ Found a bug or have a question? [Open an issue](https://github.com/CDNFoundry/CD
 
 To change the code, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. Report
 security problems as described in [SECURITY.md](SECURITY.md). Follow the
-[code of conduct](CODE_OF_CONDUCT.md). For anything that does not fit an issue, email cdnfoundry@gmail.com.
+[code of conduct](CODE_OF_CONDUCT.md). For anything that does not fit an issue, email <cdnfoundry@gmail.com>.
 
 ## Support CDNFoundry
 
