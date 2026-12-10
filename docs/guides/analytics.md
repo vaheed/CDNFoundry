@@ -66,11 +66,15 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - DNS query aggregates;
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
+### Which hours a range counts
+
+Totals, charts and breakdowns read hourly rollups, so a range counts every whole UTC hour it touches. The start is rounded down to its hour and the end up to the next hour. A range from 22:37 to 22:20 the next day counts 22:00 to 23:00 the next day, and a window from 20:10 to 20:50 counts the hour from 20:00. The page says so under **Time range**: **Totals count every whole UTC hour the range touches.** The API returns the times you asked for as `meta.from` and `meta.to`, and the hours it counted as `meta.effective_from` and `meta.effective_to`, with `meta.resolution` set to `hour`. Raw request logs, paths and top URLs keep the exact times, with `meta.resolution` set to `exact`. The comparison period has the same number of hours, just before. Grafana's traffic panels count the same buckets. The longest range is 90 days in the panel and the API.
+
 ### Click to filter
 
 Choosing a row filters the whole page by it. In **Status codes**, **Countries**, **Hostnames** and **Paths** each value is a button; choosing it adds a chip above the summary, and every chip has a button that removes it. **Clear all** removes them together. The filters are kept in the address, so a filtered view can be bookmarked or shared with someone who can see the same domains. A value in the address that is not valid (a status outside 100 to 599, a country that is not two letters, a hostname or path with unexpected characters) is ignored.
 
-Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 92 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
+Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 90 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
 
 Not every number can be narrowed by every filter, and the page says so rather than showing unfiltered numbers as filtered:
 

@@ -20,7 +20,9 @@ The page title is **Analytics**; the menu entry is **Analytics and logs**.
 
 1. Pick a **Time range**: **Last 24 hours** (the default), **Last 7 days**,
    **Last 30 days**, or **Custom dates**. Custom dates show **From** and **To**;
-   a custom range can reach back 399 days and span at most 92 days.
+   a custom range can reach back 399 days and span at most 90 days. Totals
+   count every whole UTC hour the range touches, as the line under
+   **Time range** says.
 2. Leave **Domains** on **All domains** to add up every domain assigned to you,
    or pick up to 5,000 of them.
 3. Leave **Compare previous period** on to see each total beside the same length
