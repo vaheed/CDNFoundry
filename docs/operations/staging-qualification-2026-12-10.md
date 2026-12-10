@@ -64,8 +64,10 @@ checks were not run.
    table instead of the probe table, so analytics and usage count them as customer requests (99 of 246 requests in a
    12 hour window for the test domain). Not restarted. Other services on that PoP and the control node are also older
    than a mounted file; this was judged by file times only.
-5. **Open, medium: other usage disagreements are not explained.** Two domains without probe events also show counters
-   a few requests below analytics in most hours.
+5. **Closed, not a defect: older usage rows disagree.** Hours before 14:00 UTC were read from a rollup that also counts
+   refused requests, which cells do not count. For one domain hour, six events less two refused requests matched the
+   counters in count and bytes. The rollup added by 2.5.1 counts allowed requests only, and every hour judged since it
+   started agrees.
 6. **Open, medium: an origin update without a `host` answers `500`.** `PUT .../origin` with a partial body fails in the
    hostname check instead of returning a validation error. Nothing is changed by the failed request.
 7. **Open, medium: a `version.bind` query can raise the critical DNS alert.** The DNS answer objective counts every
@@ -93,6 +95,28 @@ token, revoked afterwards.
 | Analytics parity | Failed for the test domain: the API total includes origin probes. See finding 4. |
 
 Log Push was not run, because it needs an external destination. The other items under Not verified are unchanged.
+
+## Second follow-up
+
+| Check or change | Result |
+| --- | --- |
+| Swap | 4 GB added to both PoPs and kept across reboots. The control node already had it. |
+| Upload scanner, enabled through Fleet | Ready on both PoPs. The shared pool offers scanning again. A standard antivirus test file was refused with `403` on both, a clean file passed, and the test domain was set back to Off. |
+| DNS node loss | One PoP's DNSdist stopped: the other kept answering over UDP and TCP. Restored. |
+| Zone serials | Equal on both PoPs for the four zones checked. |
+| Protocol limits | Oversized header and path refused, `TRACE` `405`, oversized body `413`, TLS 1.1 refused, range `206`, WebSocket upgrade `101`. |
+| Logs and resources, last hour | The errors found came from these tests. Worker restarts were the hourly recycle. Memory available on the PoPs is about 1.3 GB with the scanner running. |
+
+Further findings:
+
+- **The scanner's signature updater stops for good when refused.** The update servers answered `403` with a day's
+  cool-down on both PoPs; the updater exited and the scanner stayed healthy.
+- **The PoPs lack Fleet's network settings.** The receive buffer is still the kernel default, because only bootstrap
+  applied them. This contributes to finding 2.
+- **DNSdist 2.1.2 needs a security update** (PowerDNS Security Advisory 2026-15).
+
+The repository fixes findings 2, 4, 6 and 7 and these three. None of the fixes is on staging until the next release is
+deployed.
 
 ## Not verified
 
