@@ -837,7 +837,7 @@ before the next starts.
 The milestone is **not complete**: PERF-5, PERF-40 and PERF-44 are open, and its exit condition on the benchmark host
 is not measured. Release 2.5.1 runs on staging and is not qualified; see the
 [10 December record](operations/staging-qualification-2026-12-10.md). The defects it found are fixed in release 2.5.2,
-which staging does not run yet. PERF-35 stays proposed.
+which staging runs since 10 December. Short post-upgrade checks passed; this is not a qualification. PERF-35 stays proposed.
 
 | Item | Status | Commits | Qualification |
 | --- | --- | --- | --- |
