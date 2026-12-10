@@ -21,7 +21,7 @@ management outage from becoming a serving outage.
 | --- | --- | --- |
 | `core` | PHP 8.5, Laravel 13, Filament 5 | API, panels, policies, desired state |
 | `web` | Nginx | Browser/API ingress to PHP-FPM |
-| `horizon` | Laravel Horizon | Seven separate queues: `interactive`, `dns`, `edge`, `verification`, `tls`, `purge`, and `bulk_maintenance` |
+| `horizon` | Laravel Horizon | Nine separate queues: `interactive`, `dns`, `edge`, `verification`, `tls`, `purge`, `bulk_maintenance`, `log_exports` (request log exports, one at a time), and `assistant` |
 | `scheduler` | Laravel scheduler | Periodic bounded dispatch, retention, heartbeat |
 | `control-db` | PostgreSQL 18 | Authoritative desired and operational state |
 | `redis` | Valkey 9 | Queues, sessions, locks (append-only file, no eviction) |

@@ -42,7 +42,7 @@ and the domain **Analytics** page stay the detailed drill-down destinations.
 | HTTP KPIs and charts | `cdnf.edge_hourly` | At most seven days and 168 hourly points per period | Explicit query-failed state |
 | DNS KPIs | `cdnf.dns_hourly` plus cluster desired state | At most seven days and 168 hourly points per period | Partial or unavailable state |
 | Edge health | PostgreSQL edge/cell state | Cursor-like table pagination; eager-loaded relationships | Last known state with stale heartbeat label |
-| Queue health | Redis and Horizon | Seven configured queues (`interactive`, `dns`, `edge`, `verification`, `tls`, `purge`, `bulk_maintenance`) | Unavailable lane, not zero |
+| Queue health | Redis and Horizon | Every queue lane in [Queue lanes](../reference/limits.md#queue-lanes), plus `notifications` and `log-push` | Unavailable lane, not zero |
 | Timeline | PostgreSQL operations and audit log | Latest bounded rows only | Independent empty/error state |
 
 Every range uses complete hourly aggregates. A short range therefore does not imply raw-data precision that the

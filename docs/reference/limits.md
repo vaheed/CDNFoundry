@@ -37,6 +37,7 @@ their documented bounds.
 | Upload scanning | 10 paths per domain; 50 files and 8 MiB per request; 8 concurrent scans per cell, 4 per domain |
 | Security rules | 1,000 per domain, 500 per import, 5 conditions per rule, 100 values per list condition, 20 rate-limit rules (ceiling 50) |
 | Usage export | 10,000 rows |
+| Request log export | 100,000 requests and about 64 MiB per file; one unfinished export per account; 2 GiB for all stored files; files kept 24 hours |
 | TLS upload | 16 KiB leaf, 64 KiB chain, 16 KiB key. Keys: RSA 2048 to 4096 bits, or EC P-256 or P-384 |
 
 ## Queue lanes
@@ -50,9 +51,10 @@ their documented bounds.
 | `tls` | 2 | 128 MiB | 3 | 120 s |
 | `purge` | 1 | 128 MiB | 3 | 120 s |
 | `bulk_maintenance` | 1 | 192 MiB | 2 | 300 s |
+| `log_exports` | 1 | 192 MiB | 1 | 300 s |
 | `assistant` | 1 | 128 MiB | 1 | 45 s |
 
-Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. A service pool policy change waits up to 30 minutes for edge acknowledgements.
+Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. Request log exports run one at a time on `log_exports`, so a long export never delays maintenance work. A service pool policy change waits up to 30 minutes for edge acknowledgements.
 
 Health marks a queue degraded when its depth is above 1,000 or its oldest job is older than 900 seconds.
 

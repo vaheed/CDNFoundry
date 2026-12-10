@@ -90,8 +90,8 @@ It does not split ordinary create-and-edit screens into microservices.
 
 PostgreSQL stores desired state. Valkey stores sessions, the application cache,
 and the job queue. Horizon runs separate queues (`interactive`, `dns`, `edge`,
-`verification`, `tls`, `purge`, and `bulk_maintenance`). A large job in one queue
-cannot use up every worker.
+`verification`, `tls`, `purge`, `bulk_maintenance`, `log_exports`, and `assistant`).
+A large job in one queue cannot use up every worker.
 
 ### 2. Authoritative DNS
 

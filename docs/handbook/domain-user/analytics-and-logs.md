@@ -72,9 +72,10 @@ the menu entry is not shown.
    **Newer** move 50 requests at a time.
 6. Choose **Export**, pick the **Format** (**CSV** or **NDJSON**), and choose
    **Start export**. It exports the window and filters on the page, up to
-   100,000 requests. The file appears under **Exports**, first as *Waiting*,
-   then *Writing*, then with **Download** when it is ready. Files are kept for
-   24 hours.
+   100,000 requests and about 64 MiB. The file appears under **Exports**, first
+   as *Waiting*, then *Writing*, then with **Download** when it is ready. A file
+   that reached a limit says which one, for example *stopped at the 100,000
+   request limit*. Files are kept for 24 hours.
 
 Client addresses are masked to a network, and a filter cannot uncover the
 hidden part. The window ends when you opened the page; **Refresh** moves it to
