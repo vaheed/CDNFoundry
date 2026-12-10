@@ -154,7 +154,7 @@ def production_release_images(root: pathlib.Path, release: str) -> list[str]:
                 components.add(match[1].lower().replace('_', '-'))
     if not components:
         raise ValueError('No production release images discovered')
-    return [f'ghcr.io/vaheed/cdnfoundry-{component}:{release}' for component in sorted(components)]
+    return [f'ghcr.io/cdnfoundry/cdnfoundry-{component}:{release}' for component in sorted(components)]
 
 
 def scan_release_images(output: pathlib.Path, release: str) -> None:
@@ -170,7 +170,7 @@ def scan_release_images(output: pathlib.Path, release: str) -> None:
     results = []
     references = production_release_images(ROOT, release)
     for reference in references:
-        name = re.fullmatch(r'ghcr\.io/vaheed/cdnfoundry-([a-z0-9-]+):.+', reference)[1]
+        name = re.fullmatch(r'ghcr\.io/cdnfoundry/cdnfoundry-([a-z0-9-]+):.+', reference)[1]
         # Locally built release images must exist; pulling a similarly named
         # registry tag would qualify different bytes from this checkout.
         commands = [

@@ -24,10 +24,10 @@ RUN mkdir /build && tar -xzf /tmp/libloc.tar.gz -C /build --strip-components=1 \
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
-LABEL org.opencontainers.image.source="https://github.com/vaheed/CDNFoundry" \
+LABEL org.opencontainers.image.source="https://github.com/CDNFoundry/CDNFoundry" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" org.opencontainers.image.version="${RELEASE_VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" org.opencontainers.image.description="CDNFoundry bounded MMDB updater" \
-      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://vaheed.github.io/CDNFoundry/"
+      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://cdnfoundry.github.io/CDNFoundry/"
 
 RUN apk add --no-cache --upgrade python3 bash ca-certificates coreutils 'busybox>=1.37.0-r32' \
     'curl>=8.22.0-r0' 'libcurl>=8.22.0-r0' 'libexpat>=2.10.0-r0' file \

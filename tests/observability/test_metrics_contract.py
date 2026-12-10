@@ -23,7 +23,7 @@ from dashboard_lib import FOLDERS  # noqa: E402
 
 TEAMS = {"noc", "soc", "platform"}
 SEVERITIES = {"none", "info", "warning", "critical"}
-DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks#"
+DOCS = "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#"
 RULE_FILES = ["telemetry-alerts", "control-ha-alerts", "traffic-alerts", "security-alerts", "slo-rules"]
 RUNBOOKS = (ROOT / "docs/operations/runbooks.md").read_text()
 ANCHORS = set(re.findall(r"\{#([a-z0-9-]+)\}", RUNBOOKS)) | {

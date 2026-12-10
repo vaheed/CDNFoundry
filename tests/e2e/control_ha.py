@@ -10,7 +10,7 @@ The scenario follows the phase exit list: single node, add-standby on a running 
 active node, promote, refusal while the old node serves, return of the old node, rejoin, planned
 switchover, a mismatched key, and removal.
 
-Needs: Docker with Compose, root, `ip`, `openssl`, and images tagged ghcr.io/vaheed/cdnfoundry-*:ha-test
+Needs: Docker with Compose, root, `ip`, `openssl`, and images tagged ghcr.io/cdnfoundry/cdnfoundry-*:ha-test
 (`docker buildx bake -f docker-bake.hcl core web edge-control edge-agent mmdb-updater --load` with those tags).
 The pinned third-party images are pulled when missing. Nothing is removed from any existing Docker volume;
 this lab uses only volumes of its own `cdnf-ha-*` projects, which `--keep` leaves in place.
@@ -187,7 +187,7 @@ class Lab:
                  "-e", f"EDGE_ID={self.edge_id}", "-e", f"EDGE_BOOTSTRAP_TOKEN={self.token}", "-e", "EDGE_STATE_DIR=/var/lib/cdnfoundry/agent",
                  "-e", f"EDGE_CELL_STATUS_URLS=http://127.0.0.1:{STATUS_PORT}/passive-failures", "-e", "EDGE_STATUS_TOKEN=ha-lab-status-token",
                  "-e", "EDGE_RUNTIME_DIR=/var/lib/cdnfoundry/agent/runtime", "-e", "EDGE_CELL_ASSIGNMENTS={}", *(["-e", f"EDGE_CONTROL_ADDRESSES={seed}"] if seed else []),
-                 f"ghcr.io/vaheed/cdnfoundry-edge-agent:{RELEASE}")
+                 f"ghcr.io/cdnfoundry/cdnfoundry-edge-agent:{RELEASE}")
 
     def agent_state(self) -> dict:
         out = self.run("docker", "run", "--rm", "-v", f"{self.agent_volume}:/s:ro", "python:3.13-alpine", "sh", "-c", "cat /s/control-addresses.json 2>/dev/null || echo '{}'", check=False).stdout
@@ -260,7 +260,7 @@ def image_environment() -> list[str]:
     names = {"CDNF_CORE_IMAGE": "core", "CDNF_WEB_IMAGE": "web", "CDNF_EDGE_CONTROL_IMAGE": "edge-control", "CDNF_MMDB_UPDATER_IMAGE": "mmdb-updater"}
     arguments = []
     for variable, image in names.items():
-        identifier = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", f"ghcr.io/vaheed/cdnfoundry-{image}:{RELEASE}"],
+        identifier = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", f"ghcr.io/cdnfoundry/cdnfoundry-{image}:{RELEASE}"],
                                     text=True, capture_output=True, check=True).stdout.strip()
         arguments += ["--extra-env", f"{variable}={identifier}"]
     return arguments

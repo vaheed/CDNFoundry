@@ -59,7 +59,7 @@ def test_a_scanner_image_that_is_not_published_yet_has_no_reference() -> None:
     assert next(row for row in found if row["name"] == "clamav")["reference"] is None
 
 
-OLD, NEW = "ghcr.io/vaheed/cdnfoundry-edge-runtime@sha256:" + "1" * 64, "ghcr.io/vaheed/cdnfoundry-edge-runtime@sha256:" + "2" * 64
+OLD, NEW = "ghcr.io/cdnfoundry/cdnfoundry-edge-runtime@sha256:" + "1" * 64, "ghcr.io/cdnfoundry/cdnfoundry-edge-runtime@sha256:" + "2" * 64
 WAF = {"component": "managed_waf", "release": "v2.5.0", "replaces": OLD, "env_images": {"CDNF_EDGE_RUNTIME_IMAGE": NEW}}
 
 

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('ci_images', ROOT / 'scripts/ci/images.py')
 images = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(images)
-IMAGE = 'ghcr.io/vaheed/cdnfoundry-core:ci'
+IMAGE = 'ghcr.io/cdnfoundry/cdnfoundry-core:ci'
 
 
 class ImageTransferTests(unittest.TestCase):

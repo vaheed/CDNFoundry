@@ -7,7 +7,7 @@ into a local Restic repository, empties the tables (a lost telemetry host), and 
 `cdnf-backup-restore-rollups`. It also proves that a ClickHouse outage never stops the control backup, and
 that the restore refuses to load over existing rows.
 
-Needs Docker and the image a core image tagged ghcr.io/vaheed/cdnfoundry-core:ha-rollup (docker buildx bake core --load). It creates only
+Needs Docker and the image a core image tagged ghcr.io/cdnfoundry/cdnfoundry-core:ha-rollup (docker buildx bake core --load). It creates only
 `cdnf-rollup-*` containers, a network, and a throwaway volume-free temporary directory.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPOSE = (ROOT / "compose.prod.yml").read_text(encoding="utf-8")
-CORE = "ghcr.io/vaheed/cdnfoundry-core:ha-rollup"
+CORE = "ghcr.io/cdnfoundry/cdnfoundry-core:ha-rollup"
 NETWORK = "cdnf-rollup"
 TABLES = ("edge_hourly", "dns_hourly", "edge_daily", "dns_daily")
 

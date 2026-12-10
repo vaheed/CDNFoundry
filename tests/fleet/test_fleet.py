@@ -975,7 +975,7 @@ def test_production_docs_match_generated_bundle_workflow() -> None:
     quick = (root / "docs/deployment/production-quick-start.md").read_text(encoding="utf-8")
     reference = (root / "docs/deployment/production-fleet.md").read_text(encoding="utf-8")
     assert reference.count("```mermaid") >= 7
-    assert "git clone https://github.com/vaheed/CDNFoundry.git" in quick
+    assert "git clone https://github.com/CDNFoundry/CDNFoundry.git" in quick
     assert "starter-fleet.json" in quick
     assert "--config fleet.json" in quick
     assert "the first four" in quick
@@ -1619,7 +1619,7 @@ def test_production_compose_uses_env_file_contract_and_control_has_mmdb_updater(
     assert "${CDNF_CORE_IMAGE:?" in compose_text
     assert "grafana/grafana:12.4.11@sha256:" in compose_text
     assert "${CDNF_GRAFANA_IMAGE" not in compose_text
-    assert "ghcr.io/vaheed/cdnfoundry-core:${CDNF_RELEASE" not in compose_text
+    assert "ghcr.io/cdnfoundry/cdnfoundry-core:${CDNF_RELEASE" not in compose_text
 
     compose = yaml.safe_load((root / "compose.prod.yml").read_text(encoding="utf-8"))
     updater = compose["services"]["mmdb-updater"]

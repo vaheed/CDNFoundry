@@ -73,7 +73,7 @@ def load(revision: str) -> None:
         for image in manifest['images']:
             identity(image, revision)
         archive.unlink()  # Recover runner space as soon as the verified image is loaded.
-    run('docker', 'tag', 'ghcr.io/vaheed/cdnfoundry-core:ci', 'cdnfoundry/core:ci')
+    run('docker', 'tag', 'ghcr.io/cdnfoundry/cdnfoundry-core:ci', 'cdnfoundry/core:ci')
 
 
 def main() -> None:

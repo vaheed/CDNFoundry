@@ -20,13 +20,13 @@ class ImageReferenceTests(unittest.TestCase):
             (root / 'deploy/production').mkdir(parents=True)
             (root / 'compose.prod.yml').write_text('services:\n  core:\n    image: "${CDNF_CORE_IMAGE:?required}"\n  db:\n    image: '+PIN+'\n')
             (root / 'deploy/production/logs.yml').write_text('services:\n  collector:\n    image: "${CDNF_VECTOR_IMAGE:?required}"\n')
-            self.assertEqual(['ghcr.io/vaheed/cdnfoundry-core:ci', 'ghcr.io/vaheed/cdnfoundry-vector:ci'],
+            self.assertEqual(['ghcr.io/cdnfoundry/cdnfoundry-core:ci', 'ghcr.io/cdnfoundry/cdnfoundry-vector:ci'],
                              policy.production_release_images(root, 'ci'))
             with self.assertRaises(ValueError):
                 policy.production_release_images(root, 'dev-latest')
 
     def test_missing_local_release_image_fails_without_pulling_and_continues_inventory(self):
-        references = ['ghcr.io/vaheed/cdnfoundry-core:ci', 'ghcr.io/vaheed/cdnfoundry-vector:ci']
+        references = ['ghcr.io/cdnfoundry/cdnfoundry-core:ci', 'ghcr.io/cdnfoundry/cdnfoundry-vector:ci']
         commands = []
 
         def execute(command, **kwargs):
