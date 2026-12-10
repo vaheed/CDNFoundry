@@ -52,7 +52,7 @@ Run this on your administration host. Expect the last `git rev-parse` to print
 the same 40 characters you typed:
 
 ```bash
-git clone https://github.com/vaheed/CDNFoundry.git cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git cdnfoundry
 cd cdnfoundry
 read -r -p 'Verified release source commit (40 hex characters): ' CDNF_SOURCE_COMMIT
 [[ "$CDNF_SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1

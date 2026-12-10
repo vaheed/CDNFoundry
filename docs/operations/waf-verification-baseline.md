@@ -5,7 +5,7 @@ description: How the managed WAF's detection, false positives, evasion handling,
 
 # WAF verification baseline
 
-This page describes the harness that measures the managed WAF and records the baseline every later WAF change is compared against. The raw record is in [`evidence/waf-baseline-2026-11-26`](https://github.com/vaheed/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-11-26).
+This page describes the harness that measures the managed WAF and records the baseline every later WAF change is compared against. The raw record is in [`evidence/waf-baseline-2026-11-26`](https://github.com/CDNFoundry/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-11-26).
 
 | Gate | Status |
 | --- | --- |
@@ -162,7 +162,7 @@ What the matrix shows:
 ## Rerun on 8 December 2026 {#rerun-2026-12-08}
 
 Both harnesses ran again on the same development host after upload scanning was added to the runtime (no domain in the
-test has it on). The record is in [`evidence/waf-baseline-2026-12-08`](https://github.com/vaheed/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-12-08).
+test has it on). The record is in [`evidence/waf-baseline-2026-12-08`](https://github.com/CDNFoundry/CDNFoundry/tree/dev/docs/operations/evidence/waf-baseline-2026-12-08).
 
 **Detection and false positives:** `compare` against the 26 November record reports no regression.
 

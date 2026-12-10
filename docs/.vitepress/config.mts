@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname } from 'node:path'
 import { defineConfig, type HeadConfig } from 'vitepress'
 
-const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://vaheed.github.io/CDNFoundry').replace(/\/$/, '')
+const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://cdnfoundry.github.io/CDNFoundry').replace(/\/$/, '')
 const siteBase = process.env.DOCS_BASE ?? '/CDNFoundry/'
 
 // The release these pages describe, from the root VERSION file, and every release note, newest first.
@@ -588,10 +588,10 @@ export default defineConfig({
       '/development/': community
     },
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/vaheed/CDNFoundry' }
+      { icon: 'github', link: 'https://github.com/CDNFoundry/CDNFoundry' }
     ],
     editLink: {
-      pattern: 'https://github.com/vaheed/CDNFoundry/edit/main/docs/:path',
+      pattern: 'https://github.com/CDNFoundry/CDNFoundry/edit/main/docs/:path',
       text: 'Edit this page on GitHub'
     },
     footer: {

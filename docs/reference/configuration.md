@@ -329,7 +329,7 @@ to production.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DOCS_SITE_URL` | `https://vaheed.github.io/CDNFoundry` | Canonical and sitemap origin |
+| `DOCS_SITE_URL` | `https://cdnfoundry.github.io/CDNFoundry` | Canonical and sitemap origin |
 | `DOCS_BASE` | `/CDNFoundry/` | VitePress deployment base path |
 
 Set both when deploying the static site under a different origin or path.

@@ -72,7 +72,7 @@ Each side ran three 30-second measurements after warmup. Every run returned zero
 The median increase is **4.2%**, below the maximum allowed increase of **5%**. This passes the development-stack
 gate; the shared host introduces measurement noise and is not an isolated-host capacity measurement. These numbers
 describe the repeated cached-request workload, not the cost of every possible matching rule or varying request.
-[Raw measurements](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/evidence/request-rules-2026-11-21/edge-cell.jsonl) include image identity, latency, CPU, memory,
+[Raw measurements](https://raw.githubusercontent.com/CDNFoundry/CDNFoundry/dev/docs/public/evidence/request-rules-2026-11-21/edge-cell.jsonl) include image identity, latency, CPU, memory,
 request counts, and the environment for all six runs.
 
 The benchmark now writes the same runtime stamp as the agent. Without it, the fixture repeatedly decoded

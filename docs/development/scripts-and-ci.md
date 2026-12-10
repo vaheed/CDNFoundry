@@ -64,7 +64,7 @@ production site build.
 ## Published images
 
 Successful pushes to `main`, `dev`, and `v*` tags publish these images to
-`ghcr.io/vaheed/`:
+`ghcr.io/cdnfoundry/`:
 
 - `cdnfoundry-core`
 - `cdnfoundry-web`
