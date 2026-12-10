@@ -30,6 +30,22 @@ local resty_sha256 = require "resty.sha256"
 local resty_string = require "resty.string"
 local M = {}
 
+-- The requested host in lower case without a trailing dot. Several phases of one request ask for it, and most requests name
+-- one of a few hosts, so each worker remembers the normalized form of the host values it has seen, up to a bound.
+M.HOSTS_SEEN, M.HOSTS_SEEN_COUNT = {}, 0
+-- Environment values the request path reads; the environment of a worker never changes.
+M.ENV = {cell_name = os.getenv("EDGE_CELL_NAME") or "unknown", compression_disabled = os.getenv("EDGE_COMPRESSION_DISABLED") == "1"}
+M.DEFAULT_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+function M.request_host()
+    local raw = ngx.var.host or ""
+    local host = M.HOSTS_SEEN[raw]
+    if host then return host end
+    host = raw:lower():gsub("%.$", "")
+    if M.HOSTS_SEEN_COUNT >= 4096 then M.HOSTS_SEEN, M.HOSTS_SEEN_COUNT = {}, 0 end
+    M.HOSTS_SEEN[raw], M.HOSTS_SEEN_COUNT = host, M.HOSTS_SEEN_COUNT + 1
+    return host
+end
+
 -- A JSON null decodes to the truthy cjson.null userdata. Optional origin blocks (backup, failover) are stored as null when
 -- unset, so a plain truthiness test treats them as present and the next field access raises. This is a module field, not a
 -- local, because the file is at LuaJIT's limit of 200 locals in the main chunk.
@@ -77,7 +93,7 @@ end
 -- The domain of the requested host, known before any access-phase code runs. The per-client request and connection limiters answer in an
 -- earlier phase than access(), so the access log of a request they refuse still names its domain. A host this cell does not serve is 0.
 function M.early_domain_id()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     return tostring(config and config.domain_id or 0)
 end
@@ -85,7 +101,7 @@ end
 -- The proof that goes with the early domain: only a host this cell serves gets one, so traffic for names nobody configured stays out of
 -- the telemetry exactly as before.
 function M.early_telemetry_proof()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     if not state.hosts[host] then return "" end
     return telemetry_proof_value()
 end
@@ -93,7 +109,7 @@ end
 -- Diagnostic headers (X-CDNF-* and Server) are shown only when the platform
 -- setting is on. Snapshots that predate the setting keep showing them.
 local function diagnostic_headers_enabled()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     -- A host that is not served has no domain to opt in, so it never shows a diagnostic header.
     if not config then return false end
@@ -107,9 +123,23 @@ end
 -- The control plane sends the state it sets from edge reports as a small overlay per domain, apart from the signed
 -- snapshot. A cell enforces the stricter value of snapshot and overlay for every limit.
 local overlay_cache = {}
+-- The overlay of the request's domain, read once per request phase: the limits and the incident profile both come from it.
+-- The TLS handshake has no request context, so it reads the dictionary each time.
+M.CONTEXTLESS_PHASES = {ssl_cert = true, ssl_session_fetch = true, ssl_client_hello = true, timer = true, init_worker = true}
+function M.overlay_raw(config)
+    local key = "overlay:" .. tostring(config.domain_id or config.domain)
+    if M.CONTEXTLESS_PHASES[ngx.get_phase()] then return ngx.shared.runtime_limits:get(key) end
+    local ctx = ngx.ctx
+    local raw = ctx.overlay_raw
+    if raw == nil then
+        raw = ngx.shared.runtime_limits:get(key) or false
+        ctx.overlay_raw = raw
+    end
+    return raw or nil
+end
 local function effective_limits(config, security)
     local limits = security.limits or {}
-    local raw = ngx.shared.runtime_limits:get("overlay:" .. tostring(config.domain_id or config.domain))
+    local raw = M.overlay_raw(config)
     if not raw then return limits end
     local cached = overlay_cache[raw]
     if cached and cached.base == limits then return cached.merged end
@@ -260,7 +290,7 @@ end
 local function client_ban_remaining(domain)
     local clients = ngx.shared.client_events
     if clients == nil then return nil end
-    local key = "cb:" .. domain .. ":" .. ngx.md5(event_client())
+    local key = "cb:" .. domain .. ":" .. (ngx.ctx.security_client_hash or ngx.md5(event_client()))
     if clients:get(key) ~= true then return nil end
     local remaining = clients:ttl(key)
     return (remaining and remaining > 0) and remaining or 1
@@ -382,7 +412,7 @@ end
 -- the agent is unreachable. Nothing here calls out: the challenge is stateless apart from a bounded single-use seed set.
 local incident_cache = {}
 local function incident_for(config)
-    local raw = ngx.shared.runtime_limits:get("overlay:" .. tostring(config.domain_id or config.domain))
+    local raw = M.overlay_raw(config)
     if not raw then return nil end
     local cached = incident_cache[raw]
     if cached == nil then
@@ -736,7 +766,18 @@ client_limit_key = function(address)
         if refused_prefix then ngx.log(ngx.ERR, "EDGE_IPV6_RATE_PREFIX must be a whole number from 32 to 128; using ", client_keys.DEFAULT_PREFIX) end
         local exceptions, refused = client_keys.exceptions(os.getenv("EDGE_IPV6_EXACT_CIDRS"), packed_address)
         if #refused > 0 then ngx.log(ngx.ERR, "EDGE_IPV6_EXACT_CIDRS ignores ", #refused, " entries that are not IPv6 networks or exceed the limit of ", client_keys.MAXIMUM_EXCEPTIONS) end
-        limit_key_function = client_keys.new({pack = packed_address, prefix = prefix, exceptions = exceptions})
+        local compute = client_keys.new({pack = packed_address, prefix = prefix, exceptions = exceptions})
+        -- The key of an address never changes while the worker runs, so recent ones are remembered (bounded, least recently used).
+        local memo = require("resty.lrucache").new(4096)
+        limit_key_function = function(value)
+            if value == nil then return compute(value) end
+            local key = memo:get(value)
+            if key == nil then
+                key = compute(value)
+                memo:set(value, key)
+            end
+            return key
+        end
     end
     return limit_key_function(address)
 end
@@ -2355,7 +2396,7 @@ function RATE.count_outcomes()
     local pending = ngx.var.cdn_rate_outcomes
     if not pending or pending == "" then return end
     local dictionary = ngx.shared.rate_rules
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     if not dictionary or not config or not config.security then return end
     local status = tonumber(ngx.status) or 0
@@ -2656,7 +2697,7 @@ function M.response_header_rules()
     if not remaining then return end
     ids = selected
     if ids == "" then return end
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local list = config and type(config.rules) == "table" and config.rules.headers
     if type(list) ~= "table" then return end
@@ -2746,8 +2787,27 @@ local function request_cache_key(domain, host, cache, cache_rule)
     local runtime_epoch = tonumber(dictionary:get("cache:epoch:" .. domain)) or 0
     local epoch = math.max(configured_epoch, runtime_epoch)
     local generation = ngx.shared.cache_purges:get("u:" .. ngx.md5(base)) or 0
-    local ttl = math.max(0, math.min(31536000, tonumber(cache.edge_ttl_seconds) or 0))
     local rule_action = cache_rule and cache_rule.action
+    -- The TTL and the policy digest depend only on the domain's cache settings and the matching rule, which a loaded snapshot
+    -- never changes, so they are computed once per settings table and rule and kept while that snapshot is in use.
+    local by_rule = M.CACHE_POLICIES[cache]
+    if not by_rule then
+        by_rule = setmetatable({}, {__mode = "k"})
+        M.CACHE_POLICIES[cache] = by_rule
+    end
+    local known = by_rule[rule_action or M.CACHE_POLICIES]
+    if not known then
+        known = M.cache_policy(cache, rule_action, query_policy)
+        by_rule[rule_action or M.CACHE_POLICIES] = known
+    end
+    return base .. "|e" .. epoch .. "|g" .. generation .. "|p" .. known[2], known[1], base
+end
+
+-- Settings tables of the loaded snapshots, weakly held, each with its computed {ttl, policy digest} per matching rule.
+M.CACHE_POLICIES = setmetatable({}, {__mode = "k"})
+
+function M.cache_policy(cache, rule_action, query_policy)
+    local ttl = math.max(0, math.min(31536000, tonumber(cache.edge_ttl_seconds) or 0))
     if rule_action and rule_action.mode == "bypass" then ttl = 0 end
     if rule_action and rule_action.mode == "override" and tonumber(rule_action.edge_ttl_seconds) then
         ttl = math.max(0, math.min(31536000, tonumber(rule_action.edge_ttl_seconds)))
@@ -2772,7 +2832,7 @@ local function request_cache_key(domain, host, cache, cache_rule)
         rule_action and table.concat({tostring(rule_action.mode), tostring(rule_action.edge_ttl_seconds), tostring(rule_action.browser_ttl_seconds),
             tostring(rule_action.respect_origin)}, "=") or "-",
     }, ":")
-    return base .. "|e" .. epoch .. "|g" .. generation .. "|p" .. ngx.md5(policy), ttl, base
+    return {ttl, ngx.md5(policy)}
 end
 
 -- A request that carries any cookie is personal until the domain says otherwise:
@@ -2817,7 +2877,7 @@ local function prepare_compression(config, emergency)
     local active_key = "compression:active"
     local active = ngx.shared.runtime_limits:incr(active_key, 1, 0)
     ngx.var.cdn_compression_connection_key = active_key
-    local disabled = os.getenv("EDGE_COMPRESSION_DISABLED") == "1" or emergency.disable_compression
+    local disabled = M.ENV.compression_disabled or emergency.disable_compression
     local pressure = maximum_active == 0 or (active and active > maximum_active)
         or (tonumber(ngx.var.connections_active) or 0) > 2048
     local raw = ngx.var.http_accept_encoding or ""
@@ -2848,7 +2908,7 @@ local function set_waf_mode(mode)
 end
 
 function M.prepare_waf()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local waf = config and config.waf or {}
     local profile = waf.name or "off"
@@ -3060,6 +3120,62 @@ function M.inspect_upload(config, method)
     record_security_event(verdict == "blocked" and "upload_detected" or outcome[2])
 end
 
+-- The request fields that come from request headers. Each is read once, on first use, and a missing value is remembered as
+-- missing. Every rule reads its fields before any step changes a request header, so the values are those the client sent.
+M.REQUEST_LOADED = {}
+M.REQUEST_FIELDS = {
+    user_agent = function() return ngx.var.http_user_agent end,
+    referer = function() return ngx.var.http_referer end,
+    content_type = function() return ngx.var.http_content_type end,
+    cookie_header = function() return ngx.var.http_cookie end,
+    referer_host = function(request) return referer_host(request.referer) end,
+    file_extension = function(request) return rawget(request, "path"):match("%.([%w]+)$") end,
+    tls_version = function() return ngx.var.https == "on" and (ngx.var.ssl_protocol or "none") or "none" end,
+    headers = function() return ngx.req.get_headers(100) end,
+}
+M.LAZY_REQUEST = {__index = function(request, field)
+    local load = M.REQUEST_FIELDS[field]
+    if not load then return nil end
+    local loaded = rawget(request, M.REQUEST_LOADED)
+    if loaded[field] then return nil end
+    local value = load(request)
+    loaded[field] = true
+    rawset(request, field, value)
+    return value
+end}
+
+-- Whether a security rule, a rate-limit key or a request rule of the domain reads a request header, worked out once per loaded rule set.
+M.HEADER_READERS = setmetatable({}, {__mode = "k"})
+function M.condition_reads_header(list)
+    for _, rule in ipairs(type(list) == "table" and list or {}) do
+        if type(rule) == "table" then
+            for _, condition in ipairs(type(rule.conditions) == "table" and rule.conditions or {}) do
+                if type(condition) == "table" and condition.field == "header" then return true end
+            end
+            local limit = rule.rate_limit
+            if type(limit) == "table" and (limit.key == "header" or limit.second_key == "header") then return true end
+        end
+    end
+    return false
+end
+function M.reads_headers(rules, request_rules)
+    local by_request_rules = M.HEADER_READERS[rules]
+    if not by_request_rules then
+        by_request_rules = setmetatable({}, {__mode = "k"})
+        M.HEADER_READERS[rules] = by_request_rules
+    end
+    local key = type(request_rules) == "table" and request_rules or M.HEADER_READERS
+    local answer = by_request_rules[key]
+    if answer == nil then
+        answer = M.condition_reads_header(rules)
+        for _, kind in ipairs({"redirects", "rewrites", "headers", "caches"}) do
+            answer = answer or (key ~= M.HEADER_READERS and M.condition_reads_header(request_rules[kind]))
+        end
+        by_request_rules[key] = answer
+    end
+    return answer
+end
+
 function M.access()
     ngx.req.clear_header("X-CDN-Client-Address")
     ngx.req.clear_header("X-CDN-Cache-Bypass")
@@ -3068,28 +3184,30 @@ function M.access()
     local dictionary = ngx.shared.runtime_limits
     dictionary:incr("capacity:requests:" .. ngx.time(), 1, 0, 2)
     if dictionary:get("control:drained") == true then return security_reject(503, "edge_emergency_mode") end
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     if not config then return security_reject(421, "unknown_host") end
     if not tls_host_matches_sni(host) then return security_reject(421, "sni_host_mismatch") end
     ngx.var.cdn_original_host = host
     ngx.var.cdn_domain_id = tostring(config.domain_id or 0)
-    ngx.var.cdn_edge_id = os.getenv("EDGE_CELL_NAME") or "unknown"
+    ngx.var.cdn_edge_id = M.ENV.cell_name
     ngx.ctx.security_domain = config.domain_id or config.domain
     ngx.ctx.security_hostname = host
     if config.settings and config.settings.enabled == false then return reject(503) end
-    if not M.receive_body_within_limit(effective_limits(config, config.security or {})) then return security_reject(408, "request_duration_exceeded") end
+    local security = config.security or {}
+    local limits = effective_limits(config, security)
+    if not M.receive_body_within_limit(limits) then return security_reject(408, "request_duration_exceeded") end
     M.prepare_waf()
     local body_result = request_body_safety(config)
     if body_result then return body_result end
-    local security = config.security or {}
-    local limits = effective_limits(config, security)
     -- The client, its country and its network are resolved before any refusal below, so a request refused early (a quarantine,
     -- a method, a size) is recorded with where it came from instead of an unknown country.
     local client = client_address(security)
     -- Counters use the client's key (an IPv6 address is reduced to its prefix); rules, geography and logs keep the address.
     local client_counting_key = client_limit_key(client)
+    local client_hash = ngx.md5(client_counting_key)
     ngx.ctx.security_client = client_counting_key
+    ngx.ctx.security_client_hash = client_hash
     local country, continent = geography(client)
     ngx.var.cdn_client_ip = client
     -- One internal header carries the address to the origin hop; nothing from
@@ -3097,7 +3215,8 @@ function M.access()
     ngx.req.set_header("X-CDN-Client-Address", client)
     ngx.var.cdn_country = country or "ZZ"
     ngx.var.cdn_continent = continent or "ZZ"
-    ngx.var.cdn_asn = tostring(autonomous_system(client))
+    local asn = autonomous_system(client)
+    ngx.var.cdn_asn = tostring(asn)
     local emergency = emergency_actions(dictionary)
     if emergency.return_maintenance_response then return security_reject(503, "edge_emergency_mode") end
     if security.state == "quarantined" then return security_reject(429, "domain_quarantined") end
@@ -3116,7 +3235,7 @@ function M.access()
         if not incident_allows then return security_reject(405, "incident_method") end
     end
     local method_allowed = false
-    for _, allowed_method in ipairs(security.allowed_methods or {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}) do
+    for _, allowed_method in ipairs(security.allowed_methods or M.DEFAULT_METHODS) do
         if method == allowed_method then method_allowed = true; break end
     end
     if not method_allowed and not challenge_submission then return security_reject(405, "invalid_method") end
@@ -3133,15 +3252,15 @@ function M.access()
     end
     local trusted = false
     local rules = rules_for(security)
-    local request = {
+    -- Header-derived fields are read when a condition first asks for them (see M.LAZY_REQUEST). The header table is read now
+    -- when any rule of the domain reads a header, because later steps change internal request headers.
+    local request = setmetatable({
         host = host, path = ngx.var.uri or "/", query_present = (ngx.var.args or "") ~= "", method = method,
-        country = country, continent = continent, asn = tonumber(ngx.var.cdn_asn) or 0, client = client, client_key = client_counting_key,
-        user_agent = ngx.var.http_user_agent, referer = ngx.var.http_referer, content_type = ngx.var.http_content_type,
-        referer_host = referer_host(ngx.var.http_referer), file_extension = (ngx.var.uri or "/"):match("%.([%w]+)$"),
-        body_size = size, tls_version = ngx.var.https == "on" and (ngx.var.ssl_protocol or "none") or "none",
-        cookie_header = ngx.var.http_cookie, headers = ngx.req.get_headers(100),
-        ip_lists = state.ip_lists and state.ip_lists[tostring(config.domain_id)],
-    }
+        country = country, continent = continent, asn = tonumber(asn) or 0, client = client, client_key = client_counting_key,
+        body_size = size, ip_lists = state.ip_lists and state.ip_lists[tostring(config.domain_id)],
+        [M.REQUEST_LOADED] = {},
+    }, M.LAZY_REQUEST)
+    if M.reads_headers(rules, config.rules) then local _ = request.headers end
     local client_security = security.client_security
     if type(client_security) == "table" and client_security.enabled == true then
         if request.path == CLIENT_REPORT_PATH then return receive_client_report(client_security, config, method) end
@@ -3282,7 +3401,7 @@ function M.access()
         if challenged then return challenged end
     end
     local second = ngx.time()
-    local client_key = "security:req:client:" .. tostring(config.domain) .. ":" .. ngx.md5(client_counting_key) .. ":" .. second
+    local client_key = "security:req:client:" .. tostring(config.domain) .. ":" .. client_hash .. ":" .. second
     local domain_key = "security:req:domain:" .. tostring(config.domain) .. ":" .. second
     -- Attacker-controlled client cardinality must never evict control and per-domain counters, nor another domain's client
     -- counters. A client's counter takes one entry of the domain's own share of traffic_limits; beyond the share the client is
@@ -3308,7 +3427,7 @@ function M.access()
     local burst = tonumber(limits.request_burst) or 200
     if client_requests and client_requests > rps + burst then return security_reject(429, "client_rate_exceeded") end
     if domain_requests and domain_requests > rps * 8 + burst then return security_reject(429, "domain_rate_exceeded") end
-    local client_connection_key = "security:conn:client:" .. tostring(config.domain) .. ":" .. ngx.md5(client_counting_key)
+    local client_connection_key = "security:conn:client:" .. tostring(config.domain) .. ":" .. client_hash
     local domain_connection_key = "security:conn:domain:" .. tostring(config.domain)
     local client_connections = ngx.shared.traffic_limits:incr(client_connection_key, 1, 0)
     local domain_connections = domain_dictionary:incr(domain_connection_key, 1, 0)
@@ -3383,10 +3502,11 @@ function M.access()
     local admission_allowed = false
     if cacheable then
         local cache_dictionary = ngx.shared.cache_limits
-        local admission_hits = cache_dictionary:incr("cache:admit:" .. ngx.md5(cache_key), 1, 0, 60)
+        local key_hash = ngx.md5(cache_key)
+        local admission_hits = cache_dictionary:incr("cache:admit:" .. key_hash, 1, 0, 60)
         admission_allowed = admission_hits ~= nil and admission_hits >= (tonumber(cache.admission_requests) or 1)
         local variant_resource = "cache:variants:" .. ngx.md5(cache_resource)
-        if cache_dictionary:add(variant_resource .. ":" .. ngx.md5(cache_key), true, 60) then
+        if cache_dictionary:add(variant_resource .. ":" .. key_hash, true, 60) then
             cache_dictionary:incr(variant_resource, 1, 0, 60)
         end
         local variants = tonumber(cache_dictionary:get(variant_resource)) or 0
@@ -3526,7 +3646,7 @@ function M.origin_access()
 end
 
 function M.prepare_cache_response()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     if not config then return end
     local cache = config.cache or {}
@@ -3601,7 +3721,7 @@ end
 -- the snapshot carries. It runs last, so nothing a client, an origin or a response rule set under the prefix survives, and it
 -- is built from this request only, never from a cached response. A snapshot without the field sends none.
 function M.public_headers()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local public = config and config.settings and config.settings.public_headers
     if type(public) ~= "table" then return end
@@ -3635,7 +3755,7 @@ function M.admit_cache_store()
     if ngx.var.cdn_cache_no_store ~= "0" or ngx.var.upstream_cache_status ~= "MISS" then return end
     if ngx.var.upstream_http_x_cdnf_no_store == "1" or ngx.var.upstream_http_set_cookie
         or (tonumber(ngx.var.upstream_http_x_accel_expires) or 0) <= 0 then return end
-    local config = state.hosts[(ngx.var.host or ""):lower():gsub("%.$", "")]
+    local config = state.hosts[M.request_host()]
     if not config then return end
     local used = ngx.shared.runtime_limits:incr("security:cache:" .. tostring(config.domain) .. ":" .. ngx.time(), 1, 0, 2)
     if used and used > (tonumber(ngx.var.cdn_cache_admission_limit) or 50) then ngx.var.cdn_cache_no_store = "1" end
@@ -3664,7 +3784,7 @@ function M.client_security_response()
 end
 
 function M.compression_response()
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local policy = config and config.compression or {}
     local length = tonumber(ngx.header["Content-Length"])
@@ -3731,7 +3851,7 @@ function M.record_passive_failure()
         M.origin_done()
         return
     end
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     if not config then
         -- A runtime update can remove this hostname while its origin request
@@ -3763,7 +3883,7 @@ local function record_waf_outcome()
         ngx.var.cdn_waf_action = "pass"
         return
     end
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local waf = config and config.waf or {}
     ngx.var.cdn_waf_action = "block"
@@ -3796,11 +3916,10 @@ function M.finish()
         local current = ngx.shared.domain_limits:incr(domain_key, -1, 0)
         if current and current <= 0 then ngx.shared.domain_limits:delete(domain_key) end
     end
-    for _, key in ipairs({ngx.var.cdn_compression_connection_key}) do
-        if key and key ~= "" then
-            local current = ngx.shared.runtime_limits:incr(key, -1, 0)
-            if current and current <= 0 then ngx.shared.runtime_limits:delete(key) end
-        end
+    local compression_key = ngx.var.cdn_compression_connection_key
+    if compression_key and compression_key ~= "" then
+        local current = ngx.shared.runtime_limits:incr(compression_key, -1, 0)
+        if current and current <= 0 then ngx.shared.runtime_limits:delete(compression_key) end
     end
 end
 
@@ -3809,7 +3928,7 @@ function M.origin_done()
     if not connection_key or connection_key == "" then return end
     ngx.var.cdn_origin_connection_key = ""
     local dictionary = ngx.shared.runtime_limits
-    local host = (ngx.var.host or ""):lower():gsub("%.$", "")
+    local host = M.request_host()
     local config = state.hosts[host]
     local role = (ngx.var.cdn_origin_role ~= "" and ngx.var.cdn_origin_role) or ngx.ctx.origin_role or "primary"
     local domain = config and tostring(config.domain) or ngx.ctx.origin_domain

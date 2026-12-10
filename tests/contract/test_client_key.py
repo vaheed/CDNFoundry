@@ -171,8 +171,10 @@ class RuntimeUsesClientKeys(unittest.TestCase):
     NGINX = (ROOT / "docker/nginx/edge-runtime.conf").read_text()
 
     def test_every_per_client_counter_uses_the_key_not_the_address(self):
-        self.assertIn('ngx.md5(client_counting_key) .. ":" .. second', self.LUA)
-        self.assertIn('"security:conn:client:" .. tostring(config.domain) .. ":" .. ngx.md5(client_counting_key)', self.LUA)
+        # access() hashes the counting key once and reuses the hash for the rate and the connection counters.
+        self.assertIn('local client_hash = ngx.md5(client_counting_key)', self.LUA)
+        self.assertIn('"security:req:client:" .. tostring(config.domain) .. ":" .. client_hash .. ":" .. second', self.LUA)
+        self.assertIn('"security:conn:client:" .. tostring(config.domain) .. ":" .. client_hash', self.LUA)
         self.assertIn('ngx.md5(client_limit_key(client)) .. ":"', self.LUA)
         self.assertIn('if kind == "client_ip" then return request.client_key end', self.LUA)
         self.assertNotIn("ngx.md5(client) ..", self.LUA)
