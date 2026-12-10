@@ -73,7 +73,8 @@ class Analytics extends Dashboard
                 ->schema([
                     Select::make('range')->label('Time range')
                         ->options(fn (Get $get): array => $get('range') === 'window' ? [...AnalyticsFilterOptions::RANGES, 'window' => AnalyticsFilterOptions::WINDOW_LABEL] : AnalyticsFilterOptions::RANGES)
-                        ->default('24h')->selectablePlaceholder(false)->native(false),
+                        ->default('24h')->selectablePlaceholder(false)->native(false)
+                        ->helperText('Totals count every whole UTC hour the range touches.'),
                     DatePicker::make('from')->label('From')->native(false)->displayFormat('Y-m-d')
                         ->minDate(now()->subDays(AnalyticsFilterOptions::HOURLY_RETENTION_DAYS))->maxDate(now())
                         ->visible(fn (Get $get): bool => $get('range') === 'custom'),
