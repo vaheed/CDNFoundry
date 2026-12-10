@@ -834,25 +834,27 @@ before the next starts.
 #### Foundations status
 
 `implemented` means the code and documentation are committed; `done` means the item's own tests ran in this pass too.
-Release 2.5.1 runs on staging. Its [10 December record](operations/staging-qualification-2026-12-10.md) leaves it
-unqualified: monitoring services run old configuration and access log lines are lost under load. PERF-35 stays proposed.
+The milestone is **not complete**: PERF-5, PERF-40 and PERF-44 are open, and its exit condition on the benchmark host
+is not measured. Release 2.5.1 runs on staging and is not qualified; see the
+[10 December record](operations/staging-qualification-2026-12-10.md). The defects it found are fixed in the repository
+and reach staging with the next release. PERF-35 stays proposed.
 
 | Item | Status | Commits | Qualification |
 | --- | --- | --- | --- |
-| PERF-1 | implemented | `b2bcc1d3` | Not re-run in this pass. Throttling on the benchmark host not yet measured |
-| PERF-5 | in progress | `d301c1fe`..`90322c17` | Lua per request measured from about 188 to about 107 µs on dev; `make contract-check` passed. The 250 µs exit condition needs the benchmark host |
-| PERF-7 | implemented | `9d32f8f7`, `e2a39443` | Not re-run in this pass |
-| PERF-8 (keep-alive) | implemented | `f994bb94` | Not re-run in this pass |
-| PERF-13 | implemented | `d6404a09`, `7219c0da` | Not re-run in this pass |
-| PERF-14 | implemented | `cf239a2c`, `3678bec0` | Not re-run in this pass |
-| PERF-19 | implemented | `223c803f`..`10e2f46b` | Not re-run in this pass |
+| PERF-1 | done | `b2bcc1d3` | Fleet and sizing calculator tests passed. Not measured: no throttled periods and first byte at 60 % load |
+| PERF-5 | in progress | `d301c1fe`..`90322c17` | Security suites passed (10 of 10). Median CPU per cached request on a loaded 32-core host: 391 µs at 1 worker, 375 at 4, 407 at 8 (the production cap) and 480 at 16, so growth at 16 is 23 %, above the 10 % target. 32 workers not run, and Lua time not measured again |
+| PERF-7 | done | `9d32f8f7`, `e2a39443` | `openresty_runtime.py` and `origin_destinations.py` passed |
+| PERF-8 (keep-alive) | done | `f994bb94` | `openresty_runtime.py` passed. Not measured: miss CPU below 500 µs |
+| PERF-13 | done | `d6404a09`, `7219c0da` | `cache_area_sizes.py` and the Fleet tests passed |
+| PERF-14 | done | `cf239a2c`, `3678bec0` | Host tuning tests passed. Staging PoPs lacked the settings because only bootstrap applied them; upgrades now apply them. Not measured: the DNS and SYN flood targets |
+| PERF-19 | done | `223c803f`..`10e2f46b` | `ControlPlaneMetricsTest`, `DnsDeploymentHealthTest`, `EdgeRevisionHistoryTest` and `OriginMonitoringPolicyTest` passed. Not measured: cycle times at 1,000,000 domains |
 | PERF-38 | done | `268ccb7f`..`5d161701`, `61041c58`, `a4ba0b1b` | `AnalyticsRangeTest`, Grafana contract (33 passed), `analytics_parity.py`: 200 ranges equal on panel, API, Grafana, hourly rollup and raw events. Found and fixed: Grafana read the emptied 1-minute rollup for a short range that started more than 48 hours ago |
-| PERF-39 | in progress | `a4081f50`..`75df7ccb`, `af2e2947` | `AnalyticsScopeTest`, `analytics_scale.py` on the dev set: 5,000 domains, slowest query 259 ms, at most 13.6 MiB, totals equal. Open: the browser check for the bound message |
-| PERF-40 | in progress | `09757598`..`f27ca303` | `RequestLogExportTest` (16 passed), `request_log_queries.py`. Measured on 2,000,000 events: about 36,000 rows read per 1,000-row page (one granule of 8,192 rows per table part), not the three times the exported rows assumed above. 2,500-row pages passed 128 MiB, so the page stays at 1,000 |
+| PERF-39 | done | `a4081f50`..`75df7ccb`, `af2e2947`, `c86368b8` | `AnalyticsScopeTest`, `analytics_scale.py` (5,000 domains, slowest query 247 ms, at most 13.5 MiB, totals equal) and the browser check of the bound message in all four projects |
+| PERF-40 | in progress | `09757598`..`f27ca303`, `c86368b8` | `RequestLogExportTest`, `request_log_queries.py` and the browser check of the outcome messages passed. One acceptance line is not met: exports of 2,000,000 events read 41 to 44 rows per exported row, not at most 3. A 2,500-row page passed 128 MiB, so meeting it needs another read design or an owner decision to change the target |
 | PERF-41 | done | `ab4d08b3`, `9275513b`..`696fab12` | `AnalyticsPageCostTest`, `ReconcileEdgeDomainCostTest`; Analytics render from 39 to 9 PostgreSQL queries |
 | PERF-42 | done | `357984c3`..`174bd138` | `LogPushTest`, `LogPushPanelTest`, `log_push.py` on the dev stack, `log-push.spec.ts` in all four browser projects |
 | PERF-43 | done | `c5e6f3d5`..`eb276c19` | `telemetry_count_parity.py`: 60 requests equal on 13 surfaces across a ClickHouse outage, IPv4 and IPv6. Found and fixed: cells never delivered failed TLS handshakes (no resolver for Lua sockets) |
-| PERF-44 | in progress | `3322536c`..`f81d5b6e` | Harness and contract tests in `make contract-check`. Open: the sanitized baselines and the 10-run self-check on a quiet benchmark host |
+| PERF-44 | in progress | `3322536c`..`f81d5b6e` | Harness and contract tests in `make contract-check` passed. Blocked on a quiet benchmark host for the sanitized baselines and the 10-run self-check |
 
 ### Target metrics
 
