@@ -51,6 +51,20 @@ trait QueriesLogs
     }
 
     /**
+     * The domains with matching requests in a window, in id order, so an export of every domain can read one domain's rows at
+     * a time along the table's key. Requests without a domain have id 0.
+     *
+     * @return list<int>
+     */
+    public function logDomainIds(array $range, LogFilters $filters, int $limit): array
+    {
+        $rows = $this->query("SELECT DISTINCT domain_id FROM cdnf.edge_events WHERE {$this->logWhere(null, $filters)} ORDER BY domain_id LIMIT {limit:UInt32}",
+            [...$this->parameters($range, null), ...$filters->parameters(), 'limit' => $limit]);
+
+        return array_map(fn (array $row): int => (int) $row['domain_id'], $rows);
+    }
+
+    /**
      * Matching requests per time step and outcome, oldest first. Steps with no request have no row.
      *
      * @param  Domain|array<int, Domain>|null  $domain
