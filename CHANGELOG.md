@@ -7,6 +7,21 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-11
+
+### Changed
+
+- The repository moved to the CDNFoundry organization: source at github.com/CDNFoundry/CDNFoundry, documentation at
+  cdnfoundry.github.io/CDNFoundry, and the project contact <cdnfoundry@gmail.com>.
+- Release images publish to `ghcr.io/cdnfoundry/cdnfoundry-*`. Image labels, Fleet, the production environment
+  generator, the example environment file and the alert runbook links use the new addresses.
+
+### Added
+
+- The `Registry migration` workflow copies every tag of the releases published before the move, with their signature and
+  attestation tags, into the project registry without changing a digest or overwriting a tag.
+- The Fleet web page and the documentation social card show the project mark.
+
 ## [2.5.2] - 2026-12-10
 
 ### Fixed

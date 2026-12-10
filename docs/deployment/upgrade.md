@@ -136,6 +136,19 @@ are coming from a release older than 2.3.0.
   ClickHouse user grants.
 - **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
 
+## From 2.5.2 to 2.6.0 {#from-2-5-2}
+
+- **Fleet:** update the Fleet checkout first, from the new address. An existing clone follows the redirect; to set the
+  address, run `git remote set-url origin https://github.com/CDNFoundry/CDNFoundry.git`.
+- **Images:** the release images come from `ghcr.io/cdnfoundry/cdnfoundry-*`. Every CDNFoundry image reference
+  changes, so the upgrade recreates each service that runs one: the control services, the edge cells, agent and gateway,
+  and the GeoIP updater on every host. DNSdist, PowerDNS and the other upstream images keep running.
+- **Hosts:** each host must reach `ghcr.io` as before. No login is needed; the images are public.
+- **Rollback:** rolling back to 2.5.2 or older uses that release's images at their original name, which stay published.
+  See [Image registry](../operations/software-supply-chain.md#image-registry).
+- **Manual Compose installs:** set the `CDNF_*_IMAGE` values to the new name with the digests of the release manifest.
+- **Database:** no migration is new.
+
 ## From 2.5.1 to 2.5.2 {#from-2-5-1}
 
 - **Fleet:** upgrade the Fleet checkout first. The fixes to the upgrade itself come from the checkout, not from the images.
