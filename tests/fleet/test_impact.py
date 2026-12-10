@@ -1,6 +1,7 @@
 """The impact map: for each kind of change, the files and services that may change, and nothing else (no host needed)."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -11,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from cdnfoundry_fleet import impact  # noqa: E402
+from cdnfoundry_fleet.engine import FleetEngine  # noqa: E402
 from cdnfoundry_fleet.render import Renderer  # noqa: E402
 from cdnfoundry_fleet.state import FleetState  # noqa: E402
 
@@ -105,6 +107,25 @@ def test_a_prometheus_rule_edit_is_a_reload(baseline) -> None:
     finally:
         rules.write_bytes(original)
     assert [(r.service, r.action) for r in rows] == [("prometheus", "reload")]
+
+
+@needs_docker
+def test_a_full_activation_restarts_vector_when_its_pipeline_changed(baseline, tmp_path: Path) -> None:
+    # Compose does not recreate Vector for a changed bind-mounted pipeline, so the full activation must restart it.
+    fleet, before = baseline
+    engine = FleetEngine(tmp_path / "work", ROOT, fleet.out)
+    profile = engine._profile_file("pop-2")
+    profile.parent.mkdir(parents=True)
+    profile.write_text(json.dumps(before["pop-2"]))
+    assert engine._refresh_items("pop-2") == []
+    pipeline = fleet.out / "pop-2" / "docker" / "vector" / "vector.yaml"
+    original = pipeline.read_bytes()
+    try:
+        pipeline.write_bytes(original + b"\n")
+        assert engine._refresh_items("pop-2") == [("vector", "restart")]
+    finally:
+        pipeline.write_bytes(original)
+    assert FleetEngine(tmp_path / "unrecorded", ROOT, fleet.out)._refresh_items("pop-2") == [], "a host with no recorded bundle keeps start.sh alone"
 
 
 @needs_docker

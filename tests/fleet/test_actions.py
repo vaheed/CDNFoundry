@@ -551,3 +551,29 @@ def test_an_edge_that_is_offline_before_the_rollout_stops_it_before_any_restart(
     out = engine(tmp_path, Offline()).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
     assert not out.ok and out.failed is not None and out.failed.startswith("pop-2:")
     assert out.rolled_back == []
+
+
+def test_a_full_activation_restarts_the_running_services_whose_files_changed(tmp_path: Path) -> None:
+    # Compose recreates a container only when its own configuration changes; Vector reads a bind-mounted pipeline at start, so a
+    # release that changes the pipeline must restart it, or the host keeps running the previous file (seen on a staging edge).
+    t = FakeTransport()
+    new = manifest("2.0.1", D2)
+    refresh = {"pop-1": [("vector", "restart"), ("prometheus", "reload"), ("clickhouse-migrate", "restart")]}
+    out = engine(tmp_path, t, refresh=lambda n: refresh.get(n, [])).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert out.ok
+    command = next(c for n, c in t.calls if n == "pop-1" and "{ ./start.sh; }" in c)
+    assert command.index("./start.sh") < command.index("kill -s HUP prometheus") < command.index("vector validate") < command.index("restart vector")
+    assert "ps --status running --services | grep -qx vector" in command, "a service the host does not run is left alone"
+    assert "clickhouse-migrate" not in command, "start.sh already ran the one-shot"
+    other = next(c for n, c in t.calls if n == "pop-2" and "{ ./start.sh; }" in c)
+    assert "restart vector" not in other and other.endswith("{ ./start.sh; }")
+
+
+def test_a_failed_full_activation_restarts_the_same_services_for_the_files_put_back(tmp_path: Path) -> None:
+    t = FakeTransport()
+    t.fail_activate.add("pop-1")
+    new = manifest("2.0.1", D2)
+    out = engine(tmp_path, t, refresh=lambda n: [("vector", "restart")]).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert not out.ok and out.rolled_back == ["pop-1"]
+    rollback = [c for n, c in t.calls if n == "pop-1" and "/opt/cdnfoundry.previous" in c and ".next" not in c][-1]
+    assert rollback.index("./start.sh") < rollback.index("restart vector")

@@ -137,6 +137,23 @@ def live_commands(items: list[tuple[str, str]]) -> list[str]:
     return commands
 
 
+def refresh_commands(items: list[tuple[str, str]]) -> list[str]:
+    """What a full activation runs after start.sh for services that read a changed file.
+
+    `docker compose up -d` recreates a container only when its Compose configuration changes. A service that reads a bind-mounted
+    file at start (Vector's pipeline, Prometheus rules, DNSdist) would otherwise keep running the previous file until something
+    restarted it. Each pair gets the reload or restart of the Fleet impact map, and only while the service runs on the host; a
+    one-shot is left alone because start.sh already ran it.
+    """
+    commands: list[str] = []
+    ordered = sorted((item for item in items if item[1] in {"reload", "restart"} and item[0] not in ONE_SHOT_SERVICES),
+                     key=lambda item: (item[1] != "reload", item[0]))
+    for service, action in ordered:
+        steps = " && ".join(f"{{ {command}; }}" for command in live_commands([(service, action)]))
+        commands.append(f"if {COMPOSE} ps --status running --services | grep -qx {service}; then {steps}; fi")
+    return commands
+
+
 def encode_live(items: list[tuple[str, str]]) -> str:
     return ",".join(f"{service}:{action}" for service, action in items)
 
@@ -278,8 +295,11 @@ class Engine:
         verify: Callable[[str], tuple[bool, str]] | None = None,
         preflight: Callable[[str, dict[str, Any]], tuple[bool, str]] | None = None,
         archives: list[Path] | None = None,
+        refresh: Callable[[str], list[tuple[str, str]]] | None = None,
     ) -> None:
         self.preflight, self.archives = preflight, archives or []
+        # The (service, action) pairs a full activation of a node reloads or restarts after start.sh (see refresh_commands).
+        self.refresh = refresh
         self.progress = progress
         self.verify = verify
         self.services = services or {}
@@ -292,6 +312,7 @@ class Engine:
         self._log: Callable[[str], None] = lambda _m: None
         self.prepared: set[str] = set()
         self.live: dict[str, list[tuple[str, str]] | None] = {}  # the services a node's narrow activation touched, for its rollback
+        self.refreshed: dict[str, list[tuple[str, str]]] = {}  # the services a node's full activation reloaded or restarted, for its rollback
 
     def journal_key(self, plan: Plan) -> str:
         """A resumed run may skip a step only for the same plan over the same bundle bytes: a re-rendered bundle must be uploaded again."""
@@ -577,8 +598,11 @@ class Engine:
             # atomically) and a change to files no service reads only updates the files. A live activation also reloads, restarts or
             # recreates the named services and nothing else: no migration and no other container is touched.
             items = decode_live(step.detail) if step.kind == "activate_live" else []
-            then = {"activate": ["./start.sh"], "activate_firewall": ["./firewall.sh"], "activate_files": [], "activate_live": live_commands(items)}[step.kind]
+            refreshed = self.refresh(step.node) if step.kind == "activate" and self.refresh else []
+            then = {"activate": ["./start.sh", *refresh_commands(refreshed)], "activate_firewall": ["./firewall.sh"], "activate_files": [],
+                    "activate_live": live_commands(items)}[step.kind]
             self.live[step.node] = items if step.kind == "activate_live" else None
+            self.refreshed[step.node] = refreshed
             command = (f"set -e; if [ -d {remote}.next ]; then {sync_script(remote + '.next', remote, keep_good_copy=True)}; rm -rf {remote}.next; fi; "
                        f"cd {remote}" + "".join(f" && {{ {c}; }}" for c in then))
             r = self._remote(step.node, target, command)
@@ -602,7 +626,8 @@ class Engine:
                 items = self.live.get(node)
                 # Put the previous files back in place, then undo only what the activation did: a narrow activation reloads or restarts
                 # the same services again, a full one starts the previous release.
-                again = " && ".join(f"{{ {c}; }}" for c in (live_commands(items) if items else ["./start.sh"]))
+                # A full activation that reloaded or restarted services for changed files does so again, for the files put back.
+                again = " && ".join(f"{{ {c}; }}" for c in (live_commands(items) if items else ["./start.sh", *refresh_commands(self.refreshed.get(node, []))]))
                 r = self.t.run(
                     target,
                     f"set -e; test -d {remote}.previous; {sync_script(remote + '.previous', remote, keep_good_copy=False)}; cd {remote} && {again}",
