@@ -245,7 +245,11 @@ confirmation and then applies the plan. Nodes whose images and configs do not ch
    Then the bundle is checked by: the bundle's `validate.sh` and the
    service's own validator (`nginx -t`, `dnsdist --check-config`, `caddy validate`, `promtool check config`,
    `amtool check-config`, `vector validate`). A config that fails is never activated.
-4. Activation updates the node's files in place and runs `start.sh`. Only a bundle that passed its health gate becomes the rollback
+4. Activation updates the node's files in place and runs `start.sh`. Compose recreates a container only when its own
+   configuration changes, so a service that reads a changed file at start would keep the old one. After `start.sh`, Fleet
+   therefore reloads or restarts each running service that reads a file changed since the host's last recorded bundle, as the
+   [impact map](#what-apply-config-runs) names it (for example a new Vector pipeline restarts Vector, new alert rules reload
+   Prometheus). A host with no recorded bundle runs `start.sh` alone. Only a bundle that passed its health gate becomes the rollback
    target. The gate waits a bounded time and checks that every long-running service is running and healthy, DNS answers
    over UDP and TCP (any reply proves serving; a PoP without zones answers REFUSED), ports 80 and 443 accept connections,
    all on the node's bind addresses over IPv4 and IPv6, control answers `/api/health` on its own hostname, and the administrator panel answers its login page to the control host's own
@@ -397,7 +401,9 @@ health gate is first copied to `/opt/cdnfoundry.previous`, which is what a rollb
   restart), then stops; the hosts after it are not touched.
 
 Every other action still activates the changed host as a whole (`start.sh`): a host with no recorded baseline, a
-file the map does not know, certificates and secrets, and a change Compose cannot name services for.
+file the map does not know, certificates and secrets, and a change Compose cannot name services for. A full activation then
+reloads or restarts the running services whose files changed, as above, and a failed one repeats that step for the files it
+put back.
 
 The address lists are files and not container environment values. An environment value is fixed when a container is
 created, so changing it means recreating the container; a file in `generated/allowlists/` is read again when the
