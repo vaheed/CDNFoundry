@@ -16,7 +16,7 @@ Release notes record what was qualified at the time. They are not instructions f
 
 | Release | Date | Summary |
 | --- | --- | --- |
-| [v2.5.2](v2.5.2.md) | 2026-12-10 | Fleet upgrades that load changed files, complete access log delivery, an upload scanner that recovers, and a DNSdist security update. |
+| [v2.5.2](v2.5.2.md) | 2026-12-10 | Fleet upgrades that load changed files, complete access log delivery, an upload scanner that recovers, and security updates. |
 | [v2.5.1](v2.5.1.md) | 2026-12-10 | Corrected counts and exports, complete Log Push delivery, lighter edge request handling, and dependency security updates. |
 | [v2.5.0](v2.5.0.md) | 2026-12-09 | Optional upload scanning, administrator-requested security updates, request logs with export, and richer domain analytics. |
 | [v2.4.1](v2.4.1.md) | 2026-12-08 | A patch on top of 2.4.0 that shows the panel assistant on deployed platforms and fixes Fleet reruns. |

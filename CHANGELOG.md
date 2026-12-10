@@ -21,6 +21,7 @@ single source of truth; `make version-check` enforces it.
 ### Security
 
 - DNSdist 2.1.4 (PowerDNS Security Advisory 2026-15).
+- Laravel 13.46.0 and Guzzle 8.7.0, for advisories published on 9 and 10 December 2026.
 
 ## [2.5.1] - 2026-12-10
 
