@@ -147,7 +147,7 @@
       "targetBlank": true,
       "title": "Runbook",
       "type": "link",
-      "url": "https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure"
+      "url": "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure"
     }
   ],
   "panels": [

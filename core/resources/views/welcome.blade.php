@@ -14,7 +14,7 @@
             <a class="cdn-public-brand" href="/" aria-label="CDNFoundry home">CDNFoundry</a>
             <nav class="cdn-public-nav" aria-label="Main navigation">
                 <a href="{{ route('service-health') }}">Service health</a>
-                <a href="https://vaheed.github.io/CDNFoundry/" target="_blank" rel="noopener">Documentation</a>
+                <a href="https://cdnfoundry.github.io/CDNFoundry/" target="_blank" rel="noopener">Documentation</a>
             </nav>
         </header>
 

@@ -70,7 +70,7 @@ groups:
       dashboard: cdnf-domain-overview
     annotations:
       summary: More than 20 percent of one domain's responses at one PoP are 5xx
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#domain-5xx-ratio-high
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#domain-5xx-ratio-high
       dashboard_url: /d/cdnf-domain-overview
   - uid: cdnf-domain-flood
     title: DomainRequestFlood
@@ -136,7 +136,7 @@ groups:
       dashboard: cdnf-l7-flood
     annotations:
       summary: One domain receives over ten times its usual request rate at one PoP
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#domain-request-flood
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#domain-request-flood
       dashboard_url: /d/cdnf-l7-flood
   - uid: cdnf-domain-network-share
     title: DomainSingleNetworkShare
@@ -201,7 +201,7 @@ groups:
       dashboard: cdnf-l7-flood
     annotations:
       summary: One client network sends over 60 percent of a domain's requests at one PoP
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#domain-single-network-share
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#domain-single-network-share
       dashboard_url: /d/cdnf-l7-flood
   - uid: cdnf-origin-failover
     title: OriginFailover
@@ -265,5 +265,5 @@ groups:
       dashboard: cdnf-origin-health
     annotations:
       summary: A domain's traffic moved to its backup origin
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-failover
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#origin-failover
       dashboard_url: /d/cdnf-origin-health

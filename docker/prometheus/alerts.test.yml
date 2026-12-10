@@ -28,7 +28,7 @@ tests:
         dashboard: cdnf-hosts-containers
       exp_annotations:
         summary: A CDNFoundry host clock is not synchronized
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-clock
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-clock
         dashboard_url: /d/cdnf-hosts-containers
   - eval_time: 3m
     alertname: HostClockDrift
@@ -40,7 +40,7 @@ tests:
         dashboard: cdnf-hosts-containers
       exp_annotations:
         summary: A CDNFoundry host clock offset exceeds five seconds
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-clock
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-clock
         dashboard_url: /d/cdnf-hosts-containers
   - eval_time: 3m
     alertname: DNSDistUnavailable
@@ -53,7 +53,7 @@ tests:
         dashboard: cdnf-dns-authoritative
       exp_annotations:
         summary: DNSdist authoritative ingress is unavailable
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
         dashboard_url: /d/cdnf-dns-authoritative
   - eval_time: 3m
     alertname: DNSDistBackendUnavailable
@@ -66,7 +66,7 @@ tests:
         dashboard: cdnf-dns-authoritative
       exp_annotations:
         summary: DNSdist has marked an authoritative backend unavailable
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
         dashboard_url: /d/cdnf-dns-authoritative
 - interval: 1m
   input_series:
@@ -98,7 +98,7 @@ tests:
         dashboard: cdnf-control-plane
       exp_annotations:
         summary: A control node is unreachable from the node that watches it
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-control-plane
   - eval_time: 3m
     alertname: ControlReplicationLagHigh
@@ -109,7 +109,7 @@ tests:
         dashboard: cdnf-data-stores
       exp_annotations:
         summary: Control database replication lag exceeds ten seconds
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-data-stores
   - eval_time: 6m
     alertname: ControlValkeyReplicationBroken
@@ -120,7 +120,7 @@ tests:
         dashboard: cdnf-data-stores
       exp_annotations:
         summary: The Valkey replica is not linked to the active node
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-data-stores
   - eval_time: 6m
     alertname: ControlSecretFingerprintMismatch
@@ -131,7 +131,7 @@ tests:
         dashboard: cdnf-control-plane
       exp_annotations:
         summary: The control nodes do not hold the same shared secrets
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-control-plane
   - eval_time: 6m
     alertname: ControlStandbyNotStreaming
@@ -142,7 +142,7 @@ tests:
         dashboard: cdnf-data-stores
       exp_annotations:
         summary: The standby control node is not streaming PostgreSQL from the active node
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-data-stores
   - eval_time: 16m
     alertname: EdgeMissingControlAddresses
@@ -153,7 +153,7 @@ tests:
         dashboard: cdnf-pop-fleet
       exp_annotations:
         summary: At least one PoP has not reported the current control address list
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-node-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-node-lost
         dashboard_url: /d/cdnf-pop-fleet
 - interval: 1m
   input_series:
@@ -169,7 +169,7 @@ tests:
         dashboard: cdnf-control-plane
       exp_annotations:
         summary: CDNFoundry has failed operations requiring inspection
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#failed-operations
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#failed-operations
         dashboard_url: /d/cdnf-control-plane
   - eval_time: 6m
     alertname: CDNFoundryFailedOperations
@@ -192,7 +192,7 @@ tests:
         dashboard: cdnf-global-traffic
       exp_annotations:
         summary: More than 5 percent of edge responses are 5xx across all PoPs
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-ratio-high
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-5xx-ratio-high
         dashboard_url: /d/cdnf-global-traffic
   - eval_time: 12m
     alertname: EdgePop5xxRatioHigh
@@ -204,7 +204,7 @@ tests:
         dashboard: cdnf-pop-detail
       exp_annotations:
         summary: More than 10 percent of one PoP's responses are 5xx
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-ratio-high
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-5xx-ratio-high
         dashboard_url: /d/cdnf-pop-detail
 - interval: 1m
   input_series:
@@ -223,7 +223,7 @@ tests:
         dashboard: cdnf-pop-fleet
       exp_annotations:
         summary: A PoP that served traffic half an hour ago serves none while other PoPs do
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#pop-traffic-dropped
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#pop-traffic-dropped
         dashboard_url: /d/cdnf-pop-fleet
 - interval: 1m
   input_series:
@@ -242,7 +242,7 @@ tests:
         dashboard: cdnf-slos
       exp_annotations:
         summary: Edge 5xx ratio is burning its error budget 14.4 times too fast over 1h and 5m
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
         dashboard_url: /d/cdnf-slos?var-slo=edge_5xx
 - interval: 1m
   input_series:
@@ -260,7 +260,7 @@ tests:
         dashboard: cdnf-security-overview
       exp_annotations:
         summary: Emergency mode is switched on for a domain, pool, or the platform
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#emergency-mode
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#emergency-mode
         dashboard_url: /d/cdnf-security-overview
 - interval: 1m
   input_series:
@@ -285,7 +285,7 @@ tests:
         cell: cell-01
       exp_annotations:
         summary: A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
         dashboard_url: /d/cdnf-propagation
 - interval: 1m
   input_series:
@@ -304,7 +304,7 @@ tests:
         dashboard: cdnf-waf
       exp_annotations:
         summary: The managed WAF could not score requests, so inline inspection with unadjusted rules decided them
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#waf-scoring-failing
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#waf-scoring-failing
         dashboard_url: /d/cdnf-waf
 - interval: 1m
   input_series:
@@ -326,7 +326,7 @@ tests:
         dashboard: cdnf-control-plane
       exp_annotations:
         summary: The serving components of the platform are unhealthy
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#component-unhealthy
         dashboard_url: /d/cdnf-control-plane
   # Thirty customer-rejected zones are customer health: no platform alert reads that series.
   - eval_time: 6m
@@ -353,7 +353,7 @@ tests:
         dashboard: cdnf-origin-health
       exp_annotations:
         summary: Origin probe tasks are waiting for an edge and active origin health is going stale
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
         dashboard_url: /d/cdnf-origin-health
   - eval_time: 3m
     alertname: OriginProbesBacklogged
@@ -367,7 +367,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-coverage
         dashboard_url: /d/cdnf-telemetry-pipeline
   - eval_time: 300m
     alertname: UsageCoverageIncomplete
@@ -381,7 +381,7 @@ tests:
         dashboard: cdnf-control-plane
       exp_annotations:
         summary: Usage finalization is behind by more than three hours
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-coverage
         dashboard_url: /d/cdnf-control-plane
 - interval: 1m
   # Monitoring off: a stale probe series is not an alert.
@@ -416,7 +416,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
         dashboard_url: /d/cdnf-telemetry-pipeline
     - exp_labels:
         severity: warning
@@ -426,7 +426,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
         dashboard_url: /d/cdnf-telemetry-pipeline
   # The 256 MiB sink stops at one data file (134094024 bytes measured): half of its maximum, where the old alert at 80 percent of the maximum never fired.
   - eval_time: 3m
@@ -440,7 +440,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: A Vector telemetry buffer is full and is discarding new events without counting them
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
         dashboard_url: /d/cdnf-telemetry-pipeline
 - interval: 1m
   input_series:
@@ -460,7 +460,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: A node's log pipeline lost access log lines because its receive buffer overflowed
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#log-lines-lost
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#log-lines-lost
         dashboard_url: /d/cdnf-telemetry-pipeline
 - interval: 1m
   input_series:
@@ -479,7 +479,7 @@ tests:
         dashboard: cdnf-telemetry-pipeline
       exp_annotations:
         summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-counters
         dashboard_url: /d/cdnf-telemetry-pipeline
 - interval: 1m
   input_series:
@@ -504,7 +504,7 @@ tests:
         dashboard: cdnf-security-overview
       exp_annotations:
         summary: An edge that offers upload scanning has no working scanner, so protected uploads are refused
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-scanner-unavailable
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#upload-scanner-unavailable
         dashboard_url: /d/cdnf-security-overview
   - eval_time: 35m
     alertname: UploadScannerSignaturesStale
@@ -517,7 +517,7 @@ tests:
         dashboard: cdnf-security-overview
       exp_annotations:
         summary: An upload scanner has used the same virus signatures for over three days, so its updates are failing
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
         dashboard_url: /d/cdnf-security-overview
 - interval: 1m
   input_series:
@@ -533,7 +533,7 @@ tests:
         dashboard: cdnf-security-overview
       exp_annotations:
         summary: Fleet reported that a requested update failed to deploy
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#update-failed
         dashboard_url: /d/cdnf-security-overview
 - interval: 1m
   input_series:
@@ -549,7 +549,7 @@ tests:
         dashboard: cdnf-security-overview
       exp_annotations:
         summary: A requested update has been deploying for over four hours without a result
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#update-failed
         dashboard_url: /d/cdnf-security-overview
 # The origin failure ratio divides by requests sent to an origin: 30 failures in 120 attempts a minute is a quarter, even though
 # the PoP also bypassed the cache far more often than it reached the origin.
@@ -568,5 +568,5 @@ tests:
     - exp_labels: { team: noc, severity: warning, dashboard: cdnf-origin-health }
       exp_annotations:
         summary: More than 10 percent of requests that reached an origin failed there
-        runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-failure
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#origin-failure
         dashboard_url: /d/cdnf-origin-health

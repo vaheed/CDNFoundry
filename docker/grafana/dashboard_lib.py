@@ -10,7 +10,7 @@ import copy
 import re
 from typing import Any
 
-DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
+DOCS = "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks"
 
 PROM = {"type": "prometheus", "uid": "prometheus"}
 CH = {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"}

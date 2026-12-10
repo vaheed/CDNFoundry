@@ -29,7 +29,7 @@ INDEX = ROOT / "docs/reference/grafana-dashboards.md"
 PAGES = ROOT / "docs/reference/grafana"
 SCENES = ROOT / "tests/browser/grafana/documentation-scenes.json"
 RULES = ROOT / "docker/prometheus"
-RUNBOOKS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
+RUNBOOKS = "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks"
 
 FOLDERS = {
     "00-overview": ("00 Overview", "cdnf-folder-overview"),

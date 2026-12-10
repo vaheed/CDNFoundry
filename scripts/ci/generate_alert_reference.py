@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RULES = ROOT / "docker/prometheus"
 TARGET = ROOT / "docs/reference/alerts.md"
 GRAFANA = ROOT / "docker/grafana/dashboards"
-RUNBOOK_PREFIX = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
+RUNBOOK_PREFIX = "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks"
 
 HEADER = """---
 title: Alert reference
