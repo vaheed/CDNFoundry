@@ -16,7 +16,7 @@ details, secrets, customer data, private addresses, or raw production evidence.
 ## Send the report
 
 Open the private
-[GitHub security advisory form](https://github.com/vaheed/CDNFoundry/security/advisories/new)
+[GitHub security advisory form](https://github.com/CDNFoundry/CDNFoundry/security/advisories/new)
 and include:
 
 - The exact affected version or commit.
@@ -25,6 +25,11 @@ and include:
 - The impact, and which trust boundary it crosses.
 - Sanitized logs or requests.
 - Any temporary mitigation you found.
+
+If you cannot use the advisory form, email <cdnfoundry@gmail.com> with the
+subject "Security report". The project then opens a private advisory and
+invites you to it. Do not attach exploit details to the first email; send them
+in the private advisory.
 
 Leave out customer data, access tokens, passwords, database dumps, certificate
 private keys, CA keys, signing keys, backup credentials, and raw telemetry.

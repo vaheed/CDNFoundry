@@ -8,6 +8,6 @@ Assume good intent while reviewing ideas, but evaluate changes against concrete
 product, safety, and operational evidence. Give actionable feedback and keep
 disagreement focused on the work.
 
-Report conduct concerns privately to the repository maintainers. Security
+Report conduct concerns privately to the maintainers at cdnfoundry@gmail.com. Security
 vulnerabilities belong in the process described by [SECURITY.md](SECURITY.md),
 not in a public conduct report.
