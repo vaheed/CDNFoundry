@@ -52,14 +52,16 @@ class SyncClientScriptSightings extends Command
         $settings = $domain->client_security;
         $baselineEnds = CarbonImmutable::parse($settings['enabled_at'])->addMinutes((int) $settings['baseline_minutes']);
         $count = $domain->clientScriptSightings()->count();
-        $known = $domain->clientScriptSightings()->whereIn('resource', array_values(array_unique(array_column($rows, 'resource'))))->get()
-            ->keyBy(fn (ClientScriptSighting $sighting): string => $sighting->kind."\0".$sighting->page_path."\0".$sighting->resource);
+        $known = [];
+        foreach (ClientScriptSighting::query()->where('domain_id', $domain->id)->whereIn('resource', array_values(array_unique(array_column($rows, 'resource'))))->get() as $sighting) {
+            $known[$sighting->kind."\0".$sighting->page_path."\0".$sighting->resource] = $sighting;
+        }
         $new = [];
         foreach ($rows as $row) {
             $key = ['domain_id' => $domain->id, 'kind' => $row['kind'], 'page_path' => $row['page'], 'resource' => $row['resource']];
             $seen = CarbonImmutable::parse($row['first_seen'], 'UTC');
             $last = CarbonImmutable::parse($row['last_seen'], 'UTC');
-            $existing = $known->get($row['kind']."\0".$row['page']."\0".$row['resource']);
+            $existing = $known[$row['kind']."\0".$row['page']."\0".$row['resource']] ?? null;
             if ($existing !== null) {
                 if ($last->isAfter($existing->last_seen_at)) {
                     $existing->update(['last_seen_at' => $last]);
