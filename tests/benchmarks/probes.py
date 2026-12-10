@@ -28,7 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import benchlib  # noqa: E402
 
 ROOT = benchlib.ROOT
-GO_IMAGE = "golang:1.26.11"
+GO_IMAGE = "golang:1.26.12"
 VERSION = 1
 DECODE_LUA = r"""
 package.cpath = "/usr/local/openresty/lualib/?.so;" .. package.cpath
