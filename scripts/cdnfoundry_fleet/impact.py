@@ -59,6 +59,7 @@ RULES: tuple[tuple[str, str, tuple[str, ...], str, str, str, str, str], ...] = (
     ("validate.sh", "node scripts", (), "none", "Operator scripts run on the next activation; nothing reads them while running", "None", "None", "None"),
     ("prepare-dns.sh", "node scripts", (), "none", "Operator scripts run on the next activation; nothing reads them while running", "None", "None", "None"),
 )
+ONE_SHOT = frozenset({"migrate", "pdns-migrate", "clickhouse-migrate", "grafana-control-db-provision"})
 SPECIAL = {"compose.yml", ".env.prod"}
 
 
@@ -116,6 +117,22 @@ def _rule(path: str):
         if path == rule[0] or (rule[0].endswith(("/", "-", "migrat")) and path.startswith(rule[0])):
             return rule
     return None
+
+
+def loaded_inputs(paths: list[str]) -> list[tuple[str, str, tuple[str, ...]]]:
+    """(service, action, files) of every service that reads bundle files only when it starts or reloads, reloads first.
+    The one-shot services are left out: start.sh runs them each time."""
+    found: dict[str, tuple[str, list[str]]] = {}
+    for path in sorted(paths):
+        rule = _rule(path)
+        if rule is None or rule[3] not in ("reload", "restart"):
+            continue
+        for service in rule[2]:
+            if service in ONE_SHOT:
+                continue
+            action, files = found.get(service, (rule[3], []))
+            found[service] = (max(action, rule[3], key=LADDER.index), [*files, path])
+    return sorted(((service, action, tuple(files)) for service, (action, files) in found.items()), key=lambda item: (item[1] != "reload", item[0]))
 
 
 def plan_node(host: str, before: dict[str, Any] | None, after: dict[str, Any]) -> list[Change]:

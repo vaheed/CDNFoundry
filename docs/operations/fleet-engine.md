@@ -401,9 +401,19 @@ health gate is first copied to `/opt/cdnfoundry.previous`, which is what a rollb
   restart), then stops; the hosts after it are not touched.
 
 Every other action still activates the changed host as a whole (`start.sh`): a host with no recorded baseline, a
-file the map does not know, certificates and secrets, and a change Compose cannot name services for. A full activation then
-reloads or restarts the running services whose files changed, as above, and a failed one repeats that step for the files it
-put back.
+file the map does not know, certificates and secrets, and a change Compose cannot name services for. Before it starts the
+services, a full activation (an upgrade, for example) also applies the host's network settings, as bootstrap does.
+
+A full activation then reloads or restarts each running service that has not loaded its current files. The host records what
+each service loaded in `<bundle directory>.loaded`, one digest per service, so the check does not depend on what Fleet
+rendered last: a service that missed an earlier restart is caught by the next activation. A service with no record is
+reloaded or restarted once. A container that `start.sh` just created has already read its files and is only recorded. A
+failed activation repeats the same step for the files it put back.
+
+On the first upgrade after this record was introduced, no service has one, so each host reloads or restarts all of these
+once: Prometheus and the gateways reload; Vector, the log collector, Loki, Alertmanager, Grafana's bootstrap, the Docker
+socket proxy, the blackbox exporter, ClickHouse, DNSdist and PowerDNS restart. Hosts are done one at a time, so keep at
+least two DNS nodes. A DNS node stops answering for a few seconds, and analytics is unavailable while ClickHouse restarts.
 
 The address lists are files and not container environment values. An environment value is fixed when a container is
 created, so changing it means recreating the container; a file in `generated/allowlists/` is read again when the

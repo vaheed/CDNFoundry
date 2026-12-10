@@ -379,15 +379,10 @@ class FleetEngine:
         (self.work / "deploy" / "profiles").mkdir(parents=True, exist_ok=True, mode=0o700)
         atomic_json(self._profile_file(name), impact.profile(self.output_dir / name), 0o600)
 
-    def _refresh_items(self, name: str) -> list[tuple[str, str]]:
-        """The services a full activation of a host must reload or restart itself, because they read a file that changed since the
-        bundle the host last ran and Compose recreates a container only when its own configuration changes. A host with no recorded
-        bundle has nothing to compare, so start.sh alone runs, as before."""
-        path = self._profile_file(name)
-        if not path.exists():
-            return []
-        rows = impact.plan_node(name, load_json(path), impact.profile(self.output_dir / name))
-        return sorted({(row.service, row.action) for row in rows if row.action in {"reload", "restart"}})
+    def _refresh_items(self, name: str) -> list[tuple[str, str, tuple[str, ...]]]:
+        """The services of a host that read bundle files only when they start or reload; the host decides which of them are behind."""
+        bundle = self.output_dir / name
+        return impact.loaded_inputs([str(path.relative_to(bundle)) for path in bundle.rglob("*") if path.is_file()])
 
     def service_plan(self, changed: set[str]) -> list[impact.Change]:
         """The service-level rows of a configuration change, against what each changed host last ran."""

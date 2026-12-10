@@ -110,22 +110,15 @@ def test_a_prometheus_rule_edit_is_a_reload(baseline) -> None:
 
 
 @needs_docker
-def test_a_full_activation_restarts_vector_when_its_pipeline_changed(baseline, tmp_path: Path) -> None:
-    # Compose does not recreate Vector for a changed bind-mounted pipeline, so the full activation must restart it.
-    fleet, before = baseline
+def test_a_full_activation_checks_what_every_file_reading_service_has_loaded(baseline, tmp_path: Path) -> None:
+    # Compose does not recreate a service for a changed bind-mounted file, so a full activation hands the host each service's files.
+    fleet, _ = baseline
     engine = FleetEngine(tmp_path / "work", ROOT, fleet.out)
-    profile = engine._profile_file("pop-2")
-    profile.parent.mkdir(parents=True)
-    profile.write_text(json.dumps(before["pop-2"]))
-    assert engine._refresh_items("pop-2") == []
-    pipeline = fleet.out / "pop-2" / "docker" / "vector" / "vector.yaml"
-    original = pipeline.read_bytes()
-    try:
-        pipeline.write_bytes(original + b"\n")
-        assert engine._refresh_items("pop-2") == [("vector", "restart")]
-    finally:
-        pipeline.write_bytes(original)
-    assert FleetEngine(tmp_path / "unrecorded", ROOT, fleet.out)._refresh_items("pop-2") == [], "a host with no recorded bundle keeps start.sh alone"
+    inputs = {service: (action, files) for service, action, files in engine._refresh_items("control-1")}
+    assert inputs["prometheus"][0] == "reload" and "docker/prometheus/slo-rules.yml" in inputs["prometheus"][1]
+    assert inputs["vector"] == ("restart", ("docker/vector/vector.yaml",))
+    assert "clickhouse-migrate" not in inputs and "pdns-db" not in inputs, "one-shots and databases are left alone"
+    assert all((fleet.out / "control-1" / path).is_file() for _, files in inputs.values() for path in files)
 
 
 @needs_docker
