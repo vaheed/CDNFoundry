@@ -281,6 +281,15 @@ class GrafanaContractTest(unittest.TestCase):
             if re.search(r"\bavg(?:_over_time)?\s*(?:by\s*\([^)]*\)\s*)?\(\s*(?:histogram_quantile|quantile\w*)\b", text, re.I) or re.search(r"\b(avg|avg_over_time)\s*\(\s*[\w:]*(?:p50|p95|p99|quantile)[\w:]*", text, re.I):
                 self.fail(f"{name}: averages an already calculated percentile")
 
+    def test_rollup_queries_count_the_buckets_that_overlap_the_range_like_the_panel_and_the_api(self) -> None:
+        # The panel and the API read interval_start >= the start rounded down to its bucket and < the end (AnalyticsStore::coveringHours).
+        for uid, d in self.by_uid.items():
+            for panel in resolved(d, self.models):
+                for target in targets(panel):
+                    text = query_text(target)
+                    self.assertNotRegex(text, r"interval_start\s*<=\s*\$__toTime", f"{uid}/{panel['title']}: counts a bucket that starts at the end")
+                    self.assertNotIn("$__fromTime - INTERVAL", text, f"{uid}/{panel['title']}: reaches a bucket before the one holding the start")
+
     def test_the_logs_explorer_has_one_template_per_class_that_filters_parsed_fields_and_adds_no_label(self) -> None:
         sys.path.insert(0, str(ROOT / "docker/grafana"))
         from log_templates import FIELDS, TEMPLATES

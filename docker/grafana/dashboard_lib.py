@@ -89,10 +89,11 @@ def traffic_sql(select: str, *, dims: str = "", time: bool = False, where: str =
         columns = ([ "$__timeInterval(interval_start) AS time" ] if time else []) + ([dims] if dims else []) + [measure]
         dim_group = dims.split(" AS ")[-1] if dims else ""
         group = ", ".join((["time"] if time else []) + ([dim_group] if dim_group else []))
-        # A bucket is stamped with its start, so a short range inside an hour needs the bucket that holds it.
-        bucket = {"edge_traffic_1m": "interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime",
-                  "edge_traffic_hourly": "interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime",
-                  "edge_traffic_daily": "interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime"}[table]
+        # A bucket is stamped with its start. A range covers every bucket that overlaps it, the rule the panel and the API
+        # use: the start is rounded down to its bucket, and a bucket that starts exactly at the end is not counted.
+        bucket = {"edge_traffic_1m": "interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime",
+                  "edge_traffic_hourly": "interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime",
+                  "edge_traffic_daily": "interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime"}[table]
         branches.append(
             f"SELECT {', '.join(columns)} FROM cdnf.{table} WHERE {bucket} "
             f"AND dateDiff('second', $__fromTime, $__toTime) BETWEEN {low} AND {high} AND {_clickhouse_scope(table, hostname)}"

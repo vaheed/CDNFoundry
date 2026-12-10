@@ -72,7 +72,7 @@ TLS handshakes that failed in the selected range. Fleet-wide: it does not follow
 ::: details Query
 
 ```sql
-SELECT sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime
+SELECT sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime
 ```
 
 :::
@@ -151,7 +151,7 @@ Failed handshakes per hour by reason over the last 24 hours, whatever range the 
 ::: details Query
 
 ```sql
-SELECT $__timeInterval(interval_start) AS time, reason, sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime GROUP BY time, reason ORDER BY time
+SELECT $__timeInterval(interval_start) AS time, reason, sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime GROUP BY time, reason ORDER BY time
 ```
 
 :::
@@ -170,7 +170,7 @@ Failed handshakes per hour by TLS version over the last 24 hours, whatever range
 ::: details Query
 
 ```sql
-SELECT $__timeInterval(interval_start) AS time, ssl_protocol AS protocol, sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime GROUP BY time, protocol ORDER BY time
+SELECT $__timeInterval(interval_start) AS time, ssl_protocol AS protocol, sum(failures) AS failures FROM cdnf.tls_failures_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime GROUP BY time, protocol ORDER BY time
 ```
 
 :::
@@ -189,7 +189,7 @@ Requests by TLS version. Follows the region, pop, edge, domain filters; does not
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT ssl_protocol, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_protocol != '' GROUP BY ssl_protocol UNION ALL SELECT ssl_protocol, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_protocol != '' GROUP BY ssl_protocol) ORDER BY requests DESC LIMIT 10
+SELECT * FROM (SELECT ssl_protocol, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_protocol != '' GROUP BY ssl_protocol UNION ALL SELECT ssl_protocol, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_protocol != '' GROUP BY ssl_protocol) ORDER BY requests DESC LIMIT 10
 ```
 
 :::
@@ -208,7 +208,7 @@ Requests by negotiated cipher. Follows the region, pop, edge, domain filters; do
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT ssl_cipher, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_cipher != '' GROUP BY ssl_cipher UNION ALL SELECT ssl_cipher, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_cipher != '' GROUP BY ssl_cipher) ORDER BY requests DESC LIMIT 10
+SELECT * FROM (SELECT ssl_cipher, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_cipher != '' GROUP BY ssl_cipher UNION ALL SELECT ssl_cipher, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND ssl_cipher != '' GROUP BY ssl_cipher) ORDER BY requests DESC LIMIT 10
 ```
 
 :::

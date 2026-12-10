@@ -1026,7 +1026,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1100,7 +1100,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT cell AS cell_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT cell AS cell_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1174,7 +1174,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1248,7 +1248,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT country AS country_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT country AS country_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1322,7 +1322,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1396,7 +1396,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT cell AS cell_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT cell AS cell_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1470,7 +1470,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],
@@ -1544,7 +1544,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT country AS country_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10",
+          "rawSql": "SELECT country AS country_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10",
           "refId": "A"
         }
       ],

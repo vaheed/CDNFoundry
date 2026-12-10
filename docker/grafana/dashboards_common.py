@@ -40,7 +40,7 @@ def over_range(measure: str) -> dict:
 def dns_share(rcode: str) -> dict:
     """The share of DNS answers with one response code. The 1-minute DNS rollup keeps 48 hours."""
     return ch(f"SELECT 100 * sumIf(queries, rcode = '{rcode}') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m "
-              "WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime "
+              "WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime "
               "AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)", table=True)
 
 
