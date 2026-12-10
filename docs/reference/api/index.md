@@ -17,8 +17,8 @@ installed version at the bottom.
 
 | You want | Contract |
 | --- | --- |
-| The latest release | [OpenAPI 3.1 for v2.5.0](https://raw.githubusercontent.com/vaheed/CDNFoundry/v2.5.0/docs/public/openapi.json) |
-| An older release | The same address with your tag in place of `v2.5.0` |
+| The latest release | [OpenAPI 3.1 for v2.5.1](https://raw.githubusercontent.com/vaheed/CDNFoundry/v2.5.1/docs/public/openapi.json) |
+| An older release | The same address with your tag in place of `v2.5.1` |
 | Unreleased work | [The `dev` branch contract](https://raw.githubusercontent.com/vaheed/CDNFoundry/dev/docs/public/openapi.json), which can differ from any release |
 
 The control API is rooted at `/api`. The admin and domain panels use the same
