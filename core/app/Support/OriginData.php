@@ -252,12 +252,17 @@ final class OriginData
 
     private static function validHost(string $host): bool
     {
-        return filter_var($host, FILTER_VALIDATE_IP) !== false || self::validDnsName($host);
+        // A missing host is already a validation error; idn_to_ascii() raises on an empty name.
+        return $host !== '' && (filter_var($host, FILTER_VALIDATE_IP) !== false || self::validDnsName($host));
     }
 
     private static function validDnsName(string $host): bool
     {
-        $ascii = idn_to_ascii(strtolower(rtrim($host, '.')), IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+        $name = strtolower(rtrim($host, '.'));
+        if ($name === '') {
+            return false;
+        }
+        $ascii = idn_to_ascii($name, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
 
         return $ascii !== false && strlen($ascii) <= 253 && collect(explode('.', $ascii))->every(fn ($label) => preg_match('/^(?!-)[a-z0-9-]{1,63}(?<!-)$/', $label) === 1);
     }
