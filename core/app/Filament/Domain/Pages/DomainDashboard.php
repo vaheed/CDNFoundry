@@ -24,8 +24,8 @@ class DomainDashboard extends Dashboard
 {
     protected string $view = 'filament.domain.pages.dashboard';
 
-    /** Domains shown in the table and counted in the traffic figures. */
-    private const LIMIT = AnalyticsStore::MAX_SCOPE_DOMAINS;
+    /** Domains shown in the table and counted in the traffic figures; the table loads several counts for each row. */
+    private const LIMIT = 100;
 
     /** @return Collection<int, Domain> */
     public function getDomainsProperty(): Collection

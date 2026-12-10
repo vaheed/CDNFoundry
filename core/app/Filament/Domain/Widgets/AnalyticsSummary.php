@@ -30,7 +30,7 @@ class AnalyticsSummary extends Widget
         $count = count($scope['domains']);
         $label = match (true) {
             $count === 1 => $scope['domains'][0]->name,
-            $scope['total'] > $count => "The first {$count} of {$scope['total']} domains by name",
+            $scope['total'] > $count => "The first {$count} of {$scope['total']} domains by name. Choose domains in the filter to see the others.",
             $scope['selected'] => "{$count} selected domains",
             default => "All {$count} domains",
         };
