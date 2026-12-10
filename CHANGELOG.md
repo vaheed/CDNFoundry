@@ -22,6 +22,12 @@ single source of truth; `make version-check` enforces it.
   attestation tags, into the project registry without changing a digest or overwriting a tag.
 - The Fleet web page and the documentation social card show the project mark.
 
+### Security
+
+- Go 1.26.12 for the edge agent, gateway and GeoIP updater (net/http advisories GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052).
+- league/commonmark 2.10.11, for advisories published on 24 and 25 November 2026.
+
 ## [2.5.2] - 2026-12-10
 
 ### Fixed
