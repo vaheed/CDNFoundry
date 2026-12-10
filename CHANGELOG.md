@@ -7,6 +7,8 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.5.2] - 2026-12-10
+
 ### Fixed
 
 - A Fleet upgrade reloads or restarts every service that has not loaded its current files, including one that was already

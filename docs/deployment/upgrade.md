@@ -136,6 +136,18 @@ are coming from a release older than 2.3.0.
   ClickHouse user grants.
 - **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
 
+## From 2.5.1 to 2.5.2 {#from-2-5-1}
+
+- **Fleet:** upgrade the Fleet checkout first. The fixes to the upgrade itself come from the checkout, not from the images.
+- **Restarts:** the first upgrade with 2.5.2 has no record of what each service loaded, so it restarts or reloads every
+  service with mounted files once, DNS included. Change one DNS node at a time and keep the other one answering. See
+  [Fleet engine](../operations/fleet-engine.md).
+- **Host settings:** the upgrade applies the host network settings on every host, edge hosts included.
+- **DNSdist:** the image changes to 2.1.4 for a security advisory.
+- **Database:** no migration is new.
+- **Upload scanner:** a scanner whose signature updater stopped on 2.5.1 starts it again with the new Compose file. The
+  update servers can still refuse it during their cool-down period.
+
 ## From 2.4 to 2.5 {#from-2-4}
 
 - **Database:** Laravel migrations add upload scanning settings, update requests and upstream release records. One

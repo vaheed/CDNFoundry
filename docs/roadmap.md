@@ -836,8 +836,8 @@ before the next starts.
 `implemented` means the code and documentation are committed; `done` means the item's own tests ran in this pass too.
 The milestone is **not complete**: PERF-5, PERF-40 and PERF-44 are open, and its exit condition on the benchmark host
 is not measured. Release 2.5.1 runs on staging and is not qualified; see the
-[10 December record](operations/staging-qualification-2026-12-10.md). The defects it found are fixed in the repository
-and reach staging with the next release. PERF-35 stays proposed.
+[10 December record](operations/staging-qualification-2026-12-10.md). The defects it found are fixed in release 2.5.2,
+which staging does not run yet. PERF-35 stays proposed.
 
 | Item | Status | Commits | Qualification |
 | --- | --- | --- | --- |
