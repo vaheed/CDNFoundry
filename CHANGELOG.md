@@ -7,6 +7,19 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Fixed
+
+- A Fleet upgrade reloads or restarts every service that has not loaded its current files, including one that was already
+  stale before the upgrade, and applies the host network settings. The first such upgrade restarts these services once.
+- Access log lines are no longer dropped by a small receive buffer, and `TelemetryLogLinesLost` reports any that are.
+- The upload scanner's signature updater starts again after the update servers refuse it.
+- An origin update without a host answers `422` instead of `500`.
+- `CHAOS` queries are refused by DNSdist and no longer count against the DNS answer objective.
+
+### Security
+
+- DNSdist 2.1.4 (PowerDNS Security Advisory 2026-15).
+
 ## [2.5.1] - 2026-12-10
 
 ### Added
