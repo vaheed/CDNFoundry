@@ -7,6 +7,24 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+### Added
+
+- Analytics and request logs accept up to 5,000 domains in one view (was 100).
+- Analytics responses state the window they counted (`effective_from`, `effective_to`) and its `resolution`. Every surface
+  counts each whole UTC hour a range touches, and ranges go up to 90 days.
+- Log Push sends DNS queries, sends rows that reach the log store late once, and counts the ones it cannot send; the
+  destination shows **Rows missed** for a day. Two settings, **Ingest margin** and **Late row lookback**, control it.
+- Request log exports run on their own `log_exports` queue lane, try a failed page again, are refused with
+  `export_storage_full` while stored exports are at 2 GiB, are closed after 10 minutes without progress, and say which
+  limit stopped a file and what part of the window it holds.
+
+### Fixed
+
+- Cells now report failed TLS handshakes to telemetry. Before, no handshake failure from a real cell reached ClickHouse.
+- An export whose file could not be written completely now fails with `export_storage_failed` instead of succeeding with a
+  short file.
+- Grafana panels count the same rollup buckets for a range as the panel and the API.
+
 ## [2.5.0] - 2026-12-09
 
 ### Added
