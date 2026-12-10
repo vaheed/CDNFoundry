@@ -40,9 +40,10 @@ None admitted.
 
 ## Performance and scalability programme
 
-Status: **proposed**. The owner asked for this programme on 2026-12-10 and widened it the same day: it must carry a
-real CDN of **1,000,000 domains on 150 PoPs**, and it may change code, logic and architecture. No item below is
-admitted and nothing in it is implemented. Each `PERF-n` item becomes `open` only when the owner admits it here.
+Status: **proposed**, except the Foundations milestone. The owner asked for this programme on 2026-12-10 and widened it
+the same day: it must carry a real CDN of **1,000,000 domains on 150 PoPs**, and it may change code, logic and
+architecture. The owner admitted the Foundations milestone on 2026-12-10; its status is in
+[Foundations status](#foundations-status). Every other `PERF-n` item becomes `open` only when the owner admits it here.
 Items that change the contract in `AGENTS.md`, data accuracy or the deferred scope say so in
 [Contract changes this needs](#contract-changes-this-needs) and need an explicit owner decision first.
 
@@ -829,6 +830,29 @@ before the next starts.
 | Foundations | 10,000 domains, 20 PoPs, current architecture | PERF-1, PERF-5, PERF-7, PERF-8 (keep-alive), PERF-13, PERF-14, PERF-19, PERF-38 to PERF-44, the harnesses below | Cached CPU per request below 250 µs; no throttling; the benchmark gate (PERF-44) passes on the benchmark host; analytics totals equal across panel, API and Grafana (PERF-38); exports and Log Push lose no row and report every gap (PERF-40, PERF-42, PERF-43) |
 | State at scale | 100,000 domains, 50 PoPs | PERF-21, PERF-22, PERF-2, PERF-3, PERF-4, PERF-23, PERF-26, PERF-30, PERF-31, PERF-37, PERF-6/27, PERF-28, PERF-29 | One-domain change and purge within 5 s at p95; new host serves everything within 15 minutes; hub and control-region failover proven |
 | Global | 1,000,000 domains, 150 PoPs | PERF-12, PERF-15, PERF-24, PERF-25, PERF-32, PERF-33, PERF-34, PERF-35, PERF-36, PERF-9 to PERF-11, PERF-18 | The final acceptance below |
+
+#### Foundations status
+
+`implemented` means the code and documentation are committed; `done` means the item's own tests ran in this pass too.
+Everything is on `dev`, not pushed and not released. Staging has none of it: the edge, Grafana and ClickHouse changes reach
+staging only with a release. PERF-35 stays proposed.
+
+| Item | Status | Commits | Qualification |
+| --- | --- | --- | --- |
+| PERF-1 | implemented | `b2bcc1d3` | Not re-run in this pass. Throttling on the benchmark host not yet measured |
+| PERF-5 | in progress | `d301c1fe`..`90322c17` | Lua per request measured from about 188 to about 107 µs on dev; `make contract-check` passed. The 250 µs exit condition needs the benchmark host |
+| PERF-7 | implemented | `9d32f8f7`, `e2a39443` | Not re-run in this pass |
+| PERF-8 (keep-alive) | implemented | `f994bb94` | Not re-run in this pass |
+| PERF-13 | implemented | `d6404a09`, `7219c0da` | Not re-run in this pass |
+| PERF-14 | implemented | `cf239a2c`, `3678bec0` | Not re-run in this pass |
+| PERF-19 | implemented | `223c803f`..`10e2f46b` | Not re-run in this pass |
+| PERF-38 | done | `268ccb7f`..`5d161701`, `61041c58`, `a4ba0b1b` | `AnalyticsRangeTest`, Grafana contract (33 passed), `analytics_parity.py`: 200 ranges equal on panel, API, Grafana, hourly rollup and raw events. Found and fixed: Grafana read the emptied 1-minute rollup for a short range that started more than 48 hours ago |
+| PERF-39 | in progress | `a4081f50`..`75df7ccb`, `af2e2947` | `AnalyticsScopeTest`, `analytics_scale.py` on the dev set: 5,000 domains, slowest query 259 ms, at most 13.6 MiB, totals equal. Open: the browser check for the bound message |
+| PERF-40 | in progress | `09757598`..`f27ca303` | `RequestLogExportTest` (16 passed), `request_log_queries.py`. Measured on 2,000,000 events: about 36,000 rows read per 1,000-row page (one granule of 8,192 rows per table part), not the three times the exported rows assumed above. 2,500-row pages passed 128 MiB, so the page stays at 1,000 |
+| PERF-41 | done | `ab4d08b3`, `9275513b`..`696fab12` | `AnalyticsPageCostTest`, `ReconcileEdgeDomainCostTest`; Analytics render from 39 to 9 PostgreSQL queries |
+| PERF-42 | done | `357984c3`..`174bd138` | `LogPushTest`, `LogPushPanelTest`, `log_push.py` on the dev stack, `log-push.spec.ts` in all four browser projects |
+| PERF-43 | done | `c5e6f3d5`..`eb276c19` | `telemetry_count_parity.py`: 60 requests equal on 13 surfaces across a ClickHouse outage, IPv4 and IPv6. Found and fixed: cells never delivered failed TLS handshakes (no resolver for Lua sockets) |
+| PERF-44 | in progress | `3322536c`..`f81d5b6e` | Harness and contract tests in `make contract-check`. Open: the sanitized baselines and the 10-run self-check on a quiet benchmark host |
 
 ### Target metrics
 
