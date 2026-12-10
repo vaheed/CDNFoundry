@@ -54,6 +54,11 @@ class ExportRequestLogs implements ShouldQueue
     /** A running export that has not finished a page for this long is closed, so its owner can start another. */
     public const STALL_MINUTES = 10;
 
+    /**
+     * Rows per query. ClickHouse reads at least one granule of 8,192 rows from every part that holds the window, so a page
+     * reads several rows for each row it returns. Measured with every field: 1,000 rows add about 34 MiB to the worker, and
+     * 2,500 already passed 128 MiB, so the page stays at 1,000.
+     */
     protected const PAGE = 1000;
 
     private const BUSY = 'An export of yours is still running. Wait for it to finish.';
