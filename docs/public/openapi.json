@@ -28,115 +28,115 @@
     "tags": [
         {
             "name": "Authentication",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Sign in, manage your account, and create or revoke API tokens."
         },
         {
             "name": "Service status",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Check that the API is up and read the platform nameservers."
         },
         {
             "name": "Domains",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Create, activate, deploy and roll back the domains assigned to you."
         },
         {
             "name": "DNS",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Records, Geo-DNS answers, origins, zone files and DNS deployments."
         },
         {
             "name": "Analytics",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Traffic, cache, response time and DNS analytics for a domain."
         },
         {
             "name": "Logs",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Request, error and DNS logs, exports, and log push destinations."
         },
         {
             "name": "Cache",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Cache settings, development mode, URL lookups and purges."
         },
         {
             "name": "TLS",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Managed and uploaded certificates and their status."
         },
         {
             "name": "Request rules",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Redirects, rewrites, header changes and cache rules, with presets."
         },
         {
             "name": "Security",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Firewall, WAF, rate limits, challenges, upload scanning and incident controls."
         },
         {
             "name": "Notifications",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Where your alerts are sent."
         },
         {
             "name": "Operations",
-            "description": "Endpoints for any account, limited to its assigned domains."
+            "description": "Follow the asynchronous work a change started."
         },
         {
             "name": "Platform analytics",
-            "description": "Administrator endpoints under /admin."
+            "description": "Traffic and usage across every domain, edge and cell."
         },
         {
             "name": "Platform logs",
-            "description": "Administrator endpoints under /admin."
+            "description": "Request, error, security and edge logs across the platform."
         },
         {
             "name": "Audit log",
-            "description": "Administrator endpoints under /admin."
+            "description": "Who changed what, and when."
         },
         {
             "name": "DNS clusters",
-            "description": "Administrator endpoints under /admin."
+            "description": "DNS clusters, their tests and their deployments."
         },
         {
             "name": "All domains",
-            "description": "Administrator endpoints under /admin."
+            "description": "Placement, isolation, quarantine and users of any domain."
         },
         {
             "name": "Edges",
-            "description": "Administrator endpoints under /admin."
+            "description": "Edges, their cells, deployments and routing."
         },
         {
             "name": "Edge pools",
-            "description": "Administrator endpoints under /admin."
+            "description": "Pools of edges and cells that serve domains."
         },
         {
             "name": "Users",
-            "description": "Administrator endpoints under /admin."
+            "description": "Accounts, their type, and the domains they can reach."
         },
         {
             "name": "Platform operations",
-            "description": "Administrator endpoints under /admin."
+            "description": "Operations and failed jobs across the platform."
         },
         {
             "name": "Backups",
-            "description": "Administrator endpoints under /admin."
+            "description": "Create, inspect and restore control plane backups."
         },
         {
             "name": "System",
-            "description": "Administrator endpoints under /admin."
+            "description": "Platform health and system settings."
         },
         {
             "name": "Fleet",
-            "description": "Administrator endpoints under /admin."
+            "description": "Release records and rollouts that Fleet runs."
         },
         {
             "name": "Security updates",
-            "description": "Administrator endpoints under /admin."
+            "description": "Requests for Fleet to apply a security update."
         },
         {
             "name": "Platform rulesets",
-            "description": "Administrator endpoints under /admin."
+            "description": "Rulesets that apply to every domain."
         },
         {
-            "name": "Security",
-            "description": "Administrator endpoints under /admin."
+            "name": "Platform security",
+            "description": "Challenge keys and client reputation."
         },
         {
             "name": "Platform notifications",
-            "description": "Administrator endpoints under /admin."
+            "description": "Where platform alerts are sent."
         }
     ],
     "x-tagGroups": [
@@ -174,7 +174,7 @@
                 "Fleet",
                 "Security updates",
                 "Platform rulesets",
-                "Security",
+                "Platform security",
                 "Platform notifications"
             ]
         }
@@ -342,7 +342,7 @@
         "/admin/analytics/volume/cells": {
             "get": {
                 "operationId": "get.admin.analytics.volume.cells",
-                "summary": "Get cells volume",
+                "summary": "Get traffic volume by cell",
                 "tags": [
                     "Platform analytics"
                 ],
@@ -367,7 +367,7 @@
         "/admin/analytics/volume/countries": {
             "get": {
                 "operationId": "get.admin.analytics.volume.countries",
-                "summary": "Get countries volume",
+                "summary": "Get traffic volume by country",
                 "tags": [
                     "Platform analytics"
                 ],
@@ -392,7 +392,7 @@
         "/admin/analytics/volume/domains": {
             "get": {
                 "operationId": "get.admin.analytics.volume.domains",
-                "summary": "Get domains volume",
+                "summary": "Get traffic volume by domain",
                 "tags": [
                     "Platform analytics"
                 ],
@@ -417,7 +417,7 @@
         "/admin/analytics/volume/edges": {
             "get": {
                 "operationId": "get.admin.analytics.volume.edges",
-                "summary": "Get edges volume",
+                "summary": "Get traffic volume by edge",
                 "tags": [
                     "Platform analytics"
                 ],
@@ -897,7 +897,7 @@
                 "operationId": "get.admin.challenge-keys",
                 "summary": "List challenge keys",
                 "tags": [
-                    "Security"
+                    "Platform security"
                 ],
                 "security": [
                     {
@@ -927,7 +927,7 @@
                 "operationId": "post.admin.challenge-keys.rotate",
                 "summary": "Rotate challenge keys",
                 "tags": [
-                    "Security"
+                    "Platform security"
                 ],
                 "security": [
                     {
@@ -984,7 +984,7 @@
                 "operationId": "post.admin.challenge-keys.keyId.revoke",
                 "summary": "Revoke challenge key",
                 "tags": [
-                    "Security"
+                    "Platform security"
                 ],
                 "security": [
                     {
@@ -1050,7 +1050,7 @@
                 "operationId": "get.admin.client-reputation",
                 "summary": "List client reputation",
                 "tags": [
-                    "Security"
+                    "Platform security"
                 ],
                 "security": [
                     {
@@ -6030,7 +6030,7 @@
         "/admin/fleet/rollouts": {
             "get": {
                 "operationId": "get.admin.fleet.rollouts",
-                "summary": "List fleet rollouts",
+                "summary": "List Fleet rollouts",
                 "tags": [
                     "Fleet"
                 ],
@@ -6058,7 +6058,7 @@
             },
             "post": {
                 "operationId": "post.admin.fleet.rollouts",
-                "summary": "Create fleet rollout",
+                "summary": "Start a Fleet rollout",
                 "tags": [
                     "Fleet"
                 ],
@@ -6236,7 +6236,7 @@
         "/admin/fleet/rollouts/{rollout}": {
             "get": {
                 "operationId": "get.admin.fleet.rollouts.rollout",
-                "summary": "Get fleet rollout",
+                "summary": "Get a Fleet rollout",
                 "tags": [
                     "Fleet"
                 ],
@@ -6272,7 +6272,7 @@
         "/admin/fleet/rollouts/{rollout}/resume": {
             "post": {
                 "operationId": "post.admin.fleet.rollouts.rollout.resume",
-                "summary": "Resume fleet rollout",
+                "summary": "Resume a Fleet rollout",
                 "tags": [
                     "Fleet"
                 ],
@@ -9254,7 +9254,7 @@
         "/admin/system/settings/dns": {
             "get": {
                 "operationId": "get.admin.system.settings.dns",
-                "summary": "Get settings DNS",
+                "summary": "Get the platform DNS settings",
                 "tags": [
                     "System"
                 ],
@@ -9277,7 +9277,7 @@
             },
             "patch": {
                 "operationId": "patch.admin.system.settings.dns",
-                "summary": "Update settings DNS",
+                "summary": "Update the platform DNS settings",
                 "tags": [
                     "System"
                 ],
@@ -9334,7 +9334,7 @@
         "/admin/system/settings/dns/validate": {
             "post": {
                 "operationId": "post.admin.system.settings.dns.validate",
-                "summary": "Validate settings DNS",
+                "summary": "Validate the platform DNS settings",
                 "tags": [
                     "System"
                 ],
@@ -9676,7 +9676,7 @@
         "/admin/updates": {
             "get": {
                 "operationId": "get.admin.updates",
-                "summary": "List updates",
+                "summary": "List security update requests",
                 "tags": [
                     "Security updates"
                 ],
@@ -9704,7 +9704,7 @@
             },
             "post": {
                 "operationId": "post.admin.updates",
-                "summary": "Create update",
+                "summary": "Request a security update",
                 "tags": [
                     "Security updates"
                 ],
@@ -9779,7 +9779,7 @@
         "/admin/updates/{update}/cancel": {
             "post": {
                 "operationId": "post.admin.updates.update.cancel",
-                "summary": "Cancel update",
+                "summary": "Cancel a security update request",
                 "tags": [
                     "Security updates"
                 ],
@@ -13439,7 +13439,7 @@
         "/domains/{domain}/analytics/volume/cells": {
             "get": {
                 "operationId": "get.domains.domain.analytics.volume.cells",
-                "summary": "Get cells volume",
+                "summary": "Get traffic volume by cell",
                 "tags": [
                     "Analytics"
                 ],
@@ -13475,7 +13475,7 @@
         "/domains/{domain}/analytics/volume/countries": {
             "get": {
                 "operationId": "get.domains.domain.analytics.volume.countries",
-                "summary": "Get countries volume",
+                "summary": "Get traffic volume by country",
                 "tags": [
                     "Analytics"
                 ],
@@ -13511,7 +13511,7 @@
         "/domains/{domain}/analytics/volume/edges": {
             "get": {
                 "operationId": "get.domains.domain.analytics.volume.edges",
-                "summary": "Get edges volume",
+                "summary": "Get traffic volume by edge",
                 "tags": [
                     "Analytics"
                 ],
@@ -17613,7 +17613,7 @@
         "/domains/{domain}/logs/dns": {
             "get": {
                 "operationId": "get.domains.domain.logs.dns",
-                "summary": "List dn logs",
+                "summary": "List DNS query logs",
                 "tags": [
                     "Logs"
                 ],
@@ -18456,7 +18456,7 @@
         "/domains/{domain}/request-rules/presets/{preset}": {
             "delete": {
                 "operationId": "delete.domains.domain.request-rules.presets.preset",
-                "summary": "Delete request rules preset",
+                "summary": "Remove a request rule preset",
                 "tags": [
                     "Request rules"
                 ],
@@ -18517,7 +18517,7 @@
             },
             "put": {
                 "operationId": "put.domains.domain.request-rules.presets.preset",
-                "summary": "Update request rules preset",
+                "summary": "Apply a request rule preset",
                 "tags": [
                     "Request rules"
                 ],

@@ -51,9 +51,9 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/domains/{domain}/analytics/summary` | Get summary analytics | Required | No |
 | `GET` | `/domains/{domain}/analytics/timeseries` | Get timeseries analytics | Required | No |
 | `GET` | `/domains/{domain}/analytics/top-urls` | Get top URLs analytics | Required | No |
-| `GET` | `/domains/{domain}/analytics/volume/cells` | Get cells volume | Required | No |
-| `GET` | `/domains/{domain}/analytics/volume/countries` | Get countries volume | Required | No |
-| `GET` | `/domains/{domain}/analytics/volume/edges` | Get edges volume | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/cells` | Get traffic volume by cell | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/countries` | Get traffic volume by country | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/edges` | Get traffic volume by edge | Required | No |
 | `DELETE` | `/domains/{domain}/cache/development-mode` | Turn off development mode | Required | Supported |
 | `POST` | `/domains/{domain}/cache/development-mode` | Turn on development mode | Required | Supported |
 | `GET` | `/domains/{domain}/cache/explain` | Explain how a URL is cached | Required | No |
@@ -91,7 +91,7 @@ for authentication, pagination, response, and retry behaviour.
 | `PATCH` | `/domains/{domain}/log-push/{destination}` | Update domain log push | Required | Supported |
 | `GET` | `/domains/{domain}/log-push` | List domain log push | Required | No |
 | `POST` | `/domains/{domain}/log-push` | Create domain log push | Required | Supported |
-| `GET` | `/domains/{domain}/logs/dns` | List dn logs | Required | No |
+| `GET` | `/domains/{domain}/logs/dns` | List DNS query logs | Required | No |
 | `GET` | `/domains/{domain}/logs/errors` | List error logs | Required | No |
 | `POST` | `/domains/{domain}/logs/requests/exports` | Export request logs | Required | Supported |
 | `GET` | `/domains/{domain}/logs/requests` | List request logs | Required | No |
@@ -101,8 +101,8 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/domains/{domain}/reputation-sharing` | Get domain reputation sharing | Required | No |
 | `PUT` | `/domains/{domain}/reputation-sharing` | Update domain reputation sharing | Required | Supported |
 | `PUT` | `/domains/{domain}/request-rules/order` | Update request rules order | Required | Supported |
-| `DELETE` | `/domains/{domain}/request-rules/presets/{preset}` | Delete request rules preset | Required | Supported |
-| `PUT` | `/domains/{domain}/request-rules/presets/{preset}` | Update request rules preset | Required | Supported |
+| `DELETE` | `/domains/{domain}/request-rules/presets/{preset}` | Remove a request rule preset | Required | Supported |
+| `PUT` | `/domains/{domain}/request-rules/presets/{preset}` | Apply a request rule preset | Required | Supported |
 | `DELETE` | `/domains/{domain}/request-rules/{rule}` | Delete domain request rule | Required | Supported |
 | `PATCH` | `/domains/{domain}/request-rules/{rule}` | Update domain request rule | Required | Supported |
 | `GET` | `/domains/{domain}/request-rules` | List domain request rules | Required | No |
@@ -210,10 +210,10 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/admin/analytics/response-time` | Get response time analytics | Required | No |
 | `GET` | `/admin/analytics/summary` | Get summary analytics | Required | No |
 | `GET` | `/admin/analytics/traffic` | Get traffic analytics | Required | No |
-| `GET` | `/admin/analytics/volume/cells` | Get cells volume | Required | No |
-| `GET` | `/admin/analytics/volume/countries` | Get countries volume | Required | No |
-| `GET` | `/admin/analytics/volume/domains` | Get domains volume | Required | No |
-| `GET` | `/admin/analytics/volume/edges` | Get edges volume | Required | No |
+| `GET` | `/admin/analytics/volume/cells` | Get traffic volume by cell | Required | No |
+| `GET` | `/admin/analytics/volume/countries` | Get traffic volume by country | Required | No |
+| `GET` | `/admin/analytics/volume/domains` | Get traffic volume by domain | Required | No |
+| `GET` | `/admin/analytics/volume/edges` | Get traffic volume by edge | Required | No |
 | `GET` | `/admin/audit-logs` | Get audit logs | Required | No |
 | `POST` | `/admin/backups/{backup}/restore` | Restore backup | Required | Supported |
 | `DELETE` | `/admin/backups/{backup}` | Delete backup | Required | Supported |
@@ -279,11 +279,11 @@ for authentication, pagination, response, and retry behaviour.
 | `POST` | `/admin/edges` | Create edge | Required | Supported |
 | `GET` | `/admin/fleet/releases` | List Fleet releases | Required | No |
 | `POST` | `/admin/fleet/releases` | Record a Fleet release | Required | Supported |
-| `POST` | `/admin/fleet/rollouts/{rollout}/resume` | Resume fleet rollout | Required | Supported |
+| `POST` | `/admin/fleet/rollouts/{rollout}/resume` | Resume a Fleet rollout | Required | Supported |
 | `POST` | `/admin/fleet/rollouts/{rollout}/rollback` | Roll back a Fleet rollout | Required | Supported |
-| `GET` | `/admin/fleet/rollouts/{rollout}` | Get fleet rollout | Required | No |
-| `GET` | `/admin/fleet/rollouts` | List fleet rollouts | Required | No |
-| `POST` | `/admin/fleet/rollouts` | Create fleet rollout | Required | Supported |
+| `GET` | `/admin/fleet/rollouts/{rollout}` | Get a Fleet rollout | Required | No |
+| `GET` | `/admin/fleet/rollouts` | List Fleet rollouts | Required | No |
+| `POST` | `/admin/fleet/rollouts` | Start a Fleet rollout | Required | Supported |
 | `POST` | `/admin/jobs/failed/{job}/retry` | Retry a failed job | Required | Supported |
 | `DELETE` | `/admin/jobs/failed/{job}` | Delete a failed job | Required | Supported |
 | `GET` | `/admin/jobs/failed` | List failed jobs | Required | No |
@@ -315,18 +315,18 @@ for authentication, pagination, response, and retry behaviour.
 | `GET` | `/admin/reports` | List reports | Required | No |
 | `GET` | `/admin/system/components` | Get component health | Required | No |
 | `GET` | `/admin/system/health` | Get platform health | Required | No |
-| `POST` | `/admin/system/settings/dns/validate` | Validate settings DNS | Required | Supported |
-| `GET` | `/admin/system/settings/dns` | Get settings DNS | Required | No |
-| `PATCH` | `/admin/system/settings/dns` | Update settings DNS | Required | Supported |
+| `POST` | `/admin/system/settings/dns/validate` | Validate the platform DNS settings | Required | Supported |
+| `GET` | `/admin/system/settings/dns` | Get the platform DNS settings | Required | No |
+| `PATCH` | `/admin/system/settings/dns` | Update the platform DNS settings | Required | Supported |
 | `GET` | `/admin/system/settings/{group}` | Get system setting | Required | No |
 | `PATCH` | `/admin/system/settings/{group}` | Update system setting | Required | Supported |
 | `GET` | `/admin/system/settings` | List system settings | Required | No |
 | `PATCH` | `/admin/system/settings` | Update system settings | Required | Supported |
 | `GET` | `/admin/system/status` | Get platform status | Required | No |
 | `GET` | `/admin/system/topology` | Get system topology | Required | No |
-| `POST` | `/admin/updates/{update}/cancel` | Cancel update | Required | Supported |
-| `GET` | `/admin/updates` | List updates | Required | No |
-| `POST` | `/admin/updates` | Create update | Required | Supported |
+| `POST` | `/admin/updates/{update}/cancel` | Cancel a security update request | Required | Supported |
+| `GET` | `/admin/updates` | List security update requests | Required | No |
+| `POST` | `/admin/updates` | Request a security update | Required | Supported |
 | `GET` | `/admin/usage/export` | Export platform usage | Required | No |
 | `POST` | `/admin/usage/rebuild` | Rebuild usage | Required | Supported |
 | `GET` | `/admin/usage` | List usage | Required | No |
