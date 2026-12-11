@@ -132,6 +132,8 @@ choose **Continue the installation**.
 Every long action (install, upgrade, config, check, rollback, backup, secret rotation, and
 reading hardware) opens one action page.
 
+<Screenshot name="fleet-rolling-upgrade" alt="A rolling upgrade on its action page: the steps of each host from prepull to gate, ticked with their times, one step running, the progress bar, and the action log." />
+
 - **Tasks.** Every step is listed up front, grouped by host, and ticked as it finishes:
   waiting, running, done, failed, or already done in an earlier run, with the time each
   step took.

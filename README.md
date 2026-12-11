@@ -136,7 +136,8 @@ Fleet web is a local page that installs and manages your hosts. It runs on your 
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
 (Python 3.10 to 3.13; 3.12 or 3.13 is recommended).
 
-![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
+![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/light/fleet-rolling-upgrade.png#gh-light-mode-only)
+![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/dark/fleet-rolling-upgrade.png#gh-dark-mode-only)
 
 ```sh
 git clone https://github.com/CDNFoundry/CDNFoundry.git
