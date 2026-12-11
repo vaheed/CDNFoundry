@@ -136,6 +136,13 @@ are coming from a release older than 2.3.0.
   ClickHouse user grants.
 - **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
 
+## From 2.6.0 to 2.6.1 {#from-2-6-0}
+
+- **Fleet:** upgrade the Fleet checkout first, then roll out the release as usual.
+- **Database:** no migration is new.
+- **API:** no endpoint, field or error code changes. The OpenAPI contract now describes more of each operation, so a
+  client generated from it gains summaries, tags and typed fields.
+
 ## From 2.5.2 to 2.6.0 {#from-2-5-2}
 
 - **Fleet:** update the Fleet checkout first, from the new address. An existing clone follows the redirect; to set the
