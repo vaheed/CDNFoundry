@@ -7,7 +7,7 @@
 [![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-00add8.svg)](edge-agent/go.mod)
 [![Documentation website](https://img.shields.io/badge/docs-VitePress-1c9a7d.svg)](https://cdnfoundry.github.io/CDNFoundry/)
 
-CDNFoundry is an open-source, self-hosted CDN and authoritative DNS platform.
+CDNFoundry is an open-source, self-hosted CDN, authoritative DNS, and WAF platform.
 Run it on your own servers to deliver content closer to your visitors. Authoritative DNS, HTTPS delivery, certificates, cache, and logs stay on
 infrastructure you control. The optional panel assistant uses an endpoint you configure. It is for ISPs, hosting providers, enterprises, and
 anyone who must keep traffic and data on their own network.
@@ -49,7 +49,8 @@ network provider when an attack exceeds its capacity. See the
 
 Open a domain to review its DNS, origin, TLS, cache, and security settings.
 
-![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png)
+![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png#gh-light-mode-only)
+![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/dark/app-domain-overview.png#gh-dark-mode-only)
 
 The [Domain User handbook](https://cdnfoundry.github.io/CDNFoundry/handbook/domain-user/)
 and the [Admin handbook](https://cdnfoundry.github.io/CDNFoundry/handbook/admin/) walk
@@ -89,7 +90,7 @@ for the DNS, HTTP, configuration, and telemetry paths.
 
 ## How it compares
 
-| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
+| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net, Gcore, Azure Front Door, Google Cloud CDN) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
 | --- | --- | --- | --- | --- |
 | A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, caching components | A control plane; DNS and the rest vary |
 | Runs on your own servers | Yes | No | Yes | Yes |
