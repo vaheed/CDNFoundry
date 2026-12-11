@@ -6,7 +6,8 @@ outside git (under storage/benchmarks/). Only sanitized results go into tests/be
 
 The gate compares a baseline and a candidate measured on the same host, interleaved, with at least five runs each. It
 fails only when the candidate's median is worse than the baseline's by more than the larger of 10 % and twice the
-baseline's own spread, so ordinary run-to-run noise never fails a change.
+baseline's own spread, so ordinary run-to-run noise never fails a change. The spread is the interquartile range, so
+one disturbed run cannot widen the threshold until a real regression passes.
 """
 from __future__ import annotations
 
@@ -156,9 +157,12 @@ def median(values: Iterable[float]) -> float:
 
 
 def spread(values: list[float]) -> float:
-    """Run-to-run spread as a share of the median: (highest - lowest) / median."""
+    """Run-to-run spread as a share of the median: the interquartile range (the middle half of the runs) / median."""
     middle = median(values)
-    return (max(values) - min(values)) / middle if middle else 0.0
+    if not middle or len(values) < 2:
+        return 0.0
+    quartiles = statistics.quantiles(values, n=4, method="inclusive")
+    return (quartiles[2] - quartiles[0]) / middle
 
 
 def gate(baseline: list[float], candidate: list[float], lower_is_better: bool = True) -> dict[str, Any]:

@@ -71,10 +71,15 @@ class Gate(unittest.TestCase):
         quiet = benchlib.gate([100, 101, 100, 99, 100], [109, 109, 108, 110, 109])
         self.assertEqual(0.1, quiet["threshold"])
         self.assertTrue(quiet["passed"])
-        noisy = benchlib.gate([100, 115, 100, 85, 100], [125, 124, 126, 125, 125])
-        self.assertEqual(0.6, noisy["threshold"])
+        noisy = benchlib.gate([85, 90, 100, 110, 115], [125, 124, 126, 125, 125])
+        self.assertEqual(0.4, noisy["threshold"])
         self.assertTrue(noisy["passed"], "a noisy baseline widens the gate")
         self.assertFalse(benchlib.gate([100, 101, 100, 99, 100], [116, 115, 115, 114, 115])["passed"])
+
+    def test_one_disturbed_run_does_not_widen_the_threshold(self):
+        verdict = benchlib.gate([100, 101, 100, 99, 140], [116, 115, 115, 114, 115])
+        self.assertEqual(0.1, verdict["threshold"])
+        self.assertFalse(verdict["passed"])
 
     def test_throughput_regresses_downwards(self):
         self.assertFalse(benchlib.gate([2500] * 5, [2100] * 5, lower_is_better=False)["passed"])

@@ -354,14 +354,17 @@ make bench-check BENCH_ARGS="--baseline v2.2.0 --runs 7 --case hit --case miss"
 
 The gate builds the edge-runtime image of the baseline commit (default `origin/dev`) in a temporary git worktree and
 the image of the working tree, then runs `tests/e2e/edge_cell_benchmark.py` for each case, alternating baseline and
-candidate, at least five runs each. For CPU per request and requests per second it compares the medians. A metric fails
+candidate, seven runs each by default and never fewer than five. For CPU per request and requests per second it compares the medians. A metric fails
 only when the candidate is worse than the baseline by more than the larger of 10 % and twice the baseline's own spread
-(highest minus lowest, divided by the median), so ordinary run-to-run noise never fails a change. The command prints
+(the interquartile range divided by the median), so ordinary run-to-run noise never fails a change and one disturbed
+run does not widen the threshold. The command prints
 one line per case and metric and ends with `{"bench_check": "passed", ...}` or exits with status 1.
 
 The cases are `hit` (cached 10 KB object, WAF off, 1 CPU, 32 connections), `miss` (every request goes to the origin,
 16 connections), `hit-rules` (50 request rules and 50 firewall rules) and `hit-waf` (the balanced WAF profile). The
-default run is `hit` and `miss`.
+default run is `hit` and `miss`. Each case gives the cell, the load generator, the origin and the UDP sink their own
+CPUs (`--pin`, which needs at least 13), because a CPU quota alone lets a container move between CPUs during a run.
+Stop other stacks on the host first.
 
 The component probes of the audit run with `tests/benchmarks/probes.py`: `agent_scale` (agent compile, serialization
 and stored-state load for N synthetic domains), `cell_state_decode` (one cell's runtime file of N hosts decoded by the
