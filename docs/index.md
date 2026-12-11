@@ -45,12 +45,15 @@ the [reference](reference/index.md), and
 | Cache and security | URL purge and full purge, per-client limits, and a managed web application firewall (WAF). |
 | Analytics | Logs and usage in ClickHouse, and Grafana dashboards for operators. |
 
-## What it does not do
+## Run it your way
 
-CDNFoundry is not a hosted service. You run it. It also cannot stop a
-volumetric attack that fills your uplink. See the [FAQ](getting-started/faq.md) and the
-[private CDN design guide](getting-started/private-cdn-design.md) for the
-trade-offs.
+CDNFoundry runs on your servers, and you choose where each PoP goes. The CDNFoundry team offers
+paid support when you want help; email <cdnfoundry@gmail.com>. Community help is available through
+[GitHub issues](https://github.com/CDNFoundry/CDNFoundry/issues).
+
+Every security control works within set resource limits. For attacks larger than your uplink, add
+protection from your network provider. The [FAQ](getting-started/faq.md) and the
+[private CDN design guide](getting-started/private-cdn-design.md) explain how to plan for both.
 
 ## Support CDNFoundry
 

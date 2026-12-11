@@ -26,8 +26,8 @@ Where a vendor does not publish a fact, this page says so and does not guess.
   open core.
 - A **public library CDN** (jsDelivr, cdnjs, unpkg) is a free hosted service for open source packages. It does not
   serve your own site.
-- **CDNFoundry** is a complete, self-hosted platform you run on your own servers. You bring the servers. It does not
-  provide a global network, and it does not replace one.
+- **CDNFoundry** is a complete, self-hosted platform you run on your own servers. You bring the servers and place the
+  PoPs where your users are.
 
 ## What kind of thing is it
 
@@ -118,9 +118,10 @@ CDNFoundry is a complete platform that you operate:
 | Operations | Two panels, a policy-scoped API, and Fleet for installs, upgrades, backups and rollback |
 | Control | Everything runs on your servers. Traffic, logs and keys stay on your network |
 
-## What CDNFoundry does not do
+## When another option fits better
 
-Choose another option if you need any of these:
+CDNFoundry focuses on running a private CDN well on servers you control. Another option may fit better if you need any
+of these:
 
 - **A global network.** You build the PoPs. CDNFoundry gives no coverage you did not build.
 - **Protection from a saturated link.** Application controls have limits. Attacks that fill your uplink need your
@@ -130,7 +131,12 @@ Choose another option if you need any of these:
 - **Edge compute.** There is no programmable edge, plugin runtime or custom scripting language.
 - **An origin shield, bot scoring or an interactive CAPTCHA.** See the [roadmap](../roadmap.md).
 - **A single-server production install.** The smallest real setup is three servers.
-- **A vendor to call.** You run it. Support is community support through GitHub issues.
+
+## Support
+
+You run CDNFoundry yourself. The CDNFoundry team offers paid support for teams that run it in production; email
+<cdnfoundry@gmail.com> to talk about your setup. Community help is available through
+[GitHub issues](https://github.com/CDNFoundry/CDNFoundry/issues).
 
 ## How to choose
 

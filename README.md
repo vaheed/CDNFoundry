@@ -97,12 +97,11 @@ for the DNS, HTTP, configuration, and telemetry paths.
 | Source code | Apache-2.0, all of it | Closed | Open source | Closed, or open core |
 | Traffic and logs stay on your network | Yes | No | Yes | Yes |
 | Free to use | Yes | Free plans with limits | Yes | Paid or paid features |
-| A global network of PoPs included | No, you build the PoPs | Yes | No | No |
-| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | Varies |
+| Points of presence | Yours, in the regions you choose | The vendor's network | Yours | Yours |
 
 Apache Traffic Control, the best-known open source CDN control plane, was discontinued in 2025. CDNFoundry gives you the
 control and the privacy, and you supply the servers. Read the
-[full comparison](https://cdnfoundry.github.io/CDNFoundry/concepts/compared-with-other-cdns), including what it does not do and its sources.
+[full comparison](https://cdnfoundry.github.io/CDNFoundry/concepts/compared-with-other-cdns), including when another option fits better, and its sources.
 
 ## Start here
 
@@ -192,7 +191,7 @@ Found a bug or have a question? [Open an issue](https://github.com/CDNFoundry/CD
 
 To change the code, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. Report
 security problems as described in [SECURITY.md](SECURITY.md). Follow the
-[code of conduct](CODE_OF_CONDUCT.md). For anything that does not fit an issue, email <cdnfoundry@gmail.com>.
+[code of conduct](CODE_OF_CONDUCT.md). For paid support, or anything that does not fit an issue, email <cdnfoundry@gmail.com>.
 
 ## Support CDNFoundry
 
