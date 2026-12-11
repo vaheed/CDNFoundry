@@ -6,6 +6,7 @@ use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Support\Impersonation;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
@@ -37,6 +38,18 @@ class ApiTokens extends Page
     public array $domainIds = [];
 
     public ?string $plainTextToken = null;
+
+    /** Every operation the API offers, with its fields, in the documentation for this release line. */
+    public const API_REFERENCE_URL = 'https://cdnfoundry.github.io/CDNFoundry/reference/api/explorer';
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('apiReference')->label('API reference')->icon('phosphor-book-open')->color('gray')
+                ->url(self::API_REFERENCE_URL, shouldOpenInNewTab: true)
+                ->extraAttributes(['data-testid' => 'api-reference-link']),
+        ];
+    }
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
