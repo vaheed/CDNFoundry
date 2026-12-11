@@ -74,7 +74,7 @@ Ratio: DNS answers with this response code, divided by all answers, from the 1-m
 ::: details Query
 
 ```sql
-SELECT 100 * sumIf(queries, rcode = 'NXDOMAIN') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)
+SELECT 100 * sumIf(queries, rcode = 'NXDOMAIN') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)
 ```
 
 :::
@@ -135,7 +135,7 @@ Ratio: DNS answers with this response code, divided by all answers, from the 1-m
 ::: details Query
 
 ```sql
-SELECT 100 * sumIf(queries, rcode = 'REFUSED') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)
+SELECT 100 * sumIf(queries, rcode = 'REFUSED') / nullIf(sum(queries), 0) AS value FROM cdnf.dns_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop)
 ```
 
 :::
@@ -192,7 +192,7 @@ Zones that receive the most queries. Fleet-wide: it does not follow the region, 
 ::: details Query
 
 ```sql
-SELECT if(zone = '', '(outside served zones)', zone) AS zone_name, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime GROUP BY zone_name ORDER BY query_count DESC LIMIT 10
+SELECT if(zone = '', '(outside served zones)', zone) AS zone_name, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime GROUP BY zone_name ORDER BY query_count DESC LIMIT 10
 ```
 
 :::
@@ -212,7 +212,7 @@ Zones where random names are asked most often. Fleet-wide: it does not follow th
 ::: details Query
 
 ```sql
-SELECT if(zone = '', '(outside served zones)', zone) AS zone_name, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND rcode = 'NXDOMAIN' GROUP BY zone_name ORDER BY query_count DESC LIMIT 10
+SELECT if(zone = '', '(outside served zones)', zone) AS zone_name, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND rcode = 'NXDOMAIN' GROUP BY zone_name ORDER BY query_count DESC LIMIT 10
 ```
 
 :::
@@ -231,7 +231,7 @@ Query types by volume. ANY, TXT, and DNSKEY are the ones used to amplify. Fleet-
 ::: details Query
 
 ```sql
-SELECT qtype, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime GROUP BY qtype ORDER BY query_count DESC LIMIT 10
+SELECT qtype, sum(queries) AS query_count FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime GROUP BY qtype ORDER BY query_count DESC LIMIT 10
 ```
 
 :::
@@ -271,7 +271,7 @@ ANY, TXT, and DNSKEY queries per hour over the last 24 hours, whatever range the
 ::: details Query
 
 ```sql
-SELECT $__timeInterval(interval_start) AS time, qtype, sum(queries) AS queries FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND qtype IN ('ANY', 'TXT', 'DNSKEY') GROUP BY time, qtype ORDER BY time
+SELECT $__timeInterval(interval_start) AS time, qtype, sum(queries) AS queries FROM cdnf.dns_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND qtype IN ('ANY', 'TXT', 'DNSKEY') GROUP BY time, qtype ORDER BY time
 ```
 
 :::

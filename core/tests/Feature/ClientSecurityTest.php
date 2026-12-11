@@ -8,6 +8,7 @@ use App\Models\Domain;
 use App\Models\NotificationChannel;
 use App\Models\User;
 use App\Support\SecurityConfig;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
@@ -104,6 +105,31 @@ class ClientSecurityTest extends TestCase
         $this->actingAs($user)->postJson("/api/domains/{$domain->id}/security/client-side/scripts/approve")->assertOk()->assertJsonPath('data.approved', 1);
         $this->assertSame(0, $domain->clientScriptSightings()->whereNull('approved_at')->count());
         $this->assertDatabaseHas('audit_logs', ['action' => 'security.client_scripts_approved', 'subject_id' => (string) $domain->id]);
+    }
+
+    public function test_each_run_reads_from_two_minutes_before_the_previous_run_and_never_more_than_thirty_minutes(): void
+    {
+        Queue::fake();
+        Cache::flush();
+        [$user, $domain] = $this->ownedDomain();
+        $this->actingAs($user)->putJson("/api/domains/{$domain->id}/security/client-side", ['baseline_minutes' => 60])->assertAccepted();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 12:00:00', 'UTC'));
+        $this->reports($domain, []);
+
+        $this->artisan('cdnf:client-security:sync-scripts')->assertSuccessful();
+        $this->travel(1)->minutes();
+        $this->artisan('cdnf:client-security:sync-scripts')->assertSuccessful();
+        $this->travel(3)->hours();
+        $this->artisan('cdnf:client-security:sync-scripts')->assertSuccessful();
+
+        $from = [];
+        Http::assertSent(function ($request) use (&$from): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $from[] = $query['param_from'] ?? null;
+
+            return true;
+        });
+        $this->assertSame(['2026-12-01 11:30:00.000000', '2026-12-01 11:58:00.000000', '2026-12-01 14:31:00.000000'], $from);
     }
 
     public function test_sightings_are_private_to_the_domains_users_and_domains_without_the_opt_in_are_skipped(): void

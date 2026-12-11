@@ -38,6 +38,7 @@ Use this table to find the right directory before you search the tree. The
 | `deploy/production/` | Fleet examples and production deployment assets |
 | `scripts/` | The Fleet tool (`cdnfoundry_fleet`), PKI and environment helpers, and CI checks in `scripts/ci/` |
 | `tests/e2e/` | Agent-owned non-UI real-runtime qualification |
+| `tests/benchmarks/` | The benchmark gate, the component probes, the shared result format, and sanitized baselines |
 | `tests/browser/` | Playwright browser, visual, and accessibility suite |
 | `tests/fleet/` | Fleet tool tests |
 | `tests/docs/` | Documentation validation: links, design tokens, screenshot references and theme pairs, built site, and `test` blocks |

@@ -247,7 +247,7 @@ class FleetWeb:
         guide = f'<details class="help"><summary>About this page</summary><p>{esc(how)}</p></details>' if how else ""
         return (
             '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'{meta}<title>{esc(title)} - CDNFoundry Fleet</title><link rel="stylesheet" href="/assets/fleet.css"><script src="/assets/fleet.js" defer></script></head>'
+            f'{meta}<title>{esc(title)} - CDNFoundry Fleet</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/fleet.css"><script src="/assets/fleet.js" defer></script></head>'
             f'<body><div class="shell"><aside class="side"><div class="brand">CDNFoundry Fleet</div><nav aria-label="Fleet">{nav}</nav></aside>'
             f'<main><header class="page-head"><h1>{esc(title)}</h1>{lede}</header>{notice}{guide}{body}</main></div></body></html>'
         )
@@ -1311,6 +1311,8 @@ def make_server(web: FleetWeb, host: str = LOOPBACK, port: int = 8765) -> http.s
                 return self._send(200, (ASSETS / "fleet.css").read_text(), "text/css")
             if url.path == "/assets/fleet.js":
                 return self._send(200, (ASSETS / "fleet.js").read_text(), "text/javascript")
+            if url.path == "/assets/favicon.svg":
+                return self._send(200, (ASSETS / "favicon.svg").read_text(), "image/svg+xml")
             parts = url.path.strip("/").split("/")
             inner = getattr(web, "web", web)
             if url.path == "/api/live" and hasattr(inner, "live_json"):

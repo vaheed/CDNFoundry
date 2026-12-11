@@ -20,7 +20,7 @@
             <nav class="cdn-public-nav" aria-label="Main navigation">
                 <a href="/app">Domain workspace</a>
                 <a href="/admin">Administration</a>
-                <a href="https://vaheed.github.io/CDNFoundry/" target="_blank" rel="noopener">Documentation</a>
+                <a href="https://cdnfoundry.github.io/CDNFoundry/" target="_blank" rel="noopener">Documentation</a>
             </nav>
         </header>
 

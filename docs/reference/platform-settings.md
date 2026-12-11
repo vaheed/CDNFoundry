@@ -265,11 +265,15 @@ serving traffic.
 | `max_destinations` | 2,000 | 1–20,000 |
 | `batch_rows` | 5,000 | 100–50,000 |
 | `max_batches_per_run` | 5 | 1–20 |
+| `ingest_margin_seconds` | 30 | 5–600 |
+| `late_lookback_minutes` | 15 | 1–1,440 |
 | `failure_notify_after` | 5 | 1–100 |
 
 - `domain_user_log_push`: lets domain users push the logs of their own domains to an endpoint they control. When turned off, every push stops within a minute and the destinations are kept. Central platform logs are not affected. See [Log push](../guides/log-push.md).
 - `max_destinations`: bounds the worker time spent each minute across all domains.
 - `batch_rows` and `max_batches_per_run`: one delivery carries at most this many rows, and a destination that is behind sends at most this many deliveries a minute, so it catches up over several minutes.
+- `ingest_margin_seconds`: each run leaves this many seconds for rows still on their way into ClickHouse. A larger margin delays every delivery by as much.
+- `late_lookback_minutes`: a row that reaches ClickHouse after a destination passed it is still sent when it is at most this much older than the destination's position. Older ones are counted as missed on the destination. See [Log push](../guides/log-push.md#rows-that-arrive-late).
 - `failure_notify_after`: a destination that fails this many deliveries in a row sends one "log push failing" notification.
 
 ## Revision history

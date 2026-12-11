@@ -10,7 +10,7 @@ import copy
 import re
 from typing import Any
 
-DOCS = "https://vaheed.github.io/CDNFoundry/operations/runbooks"
+DOCS = "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks"
 
 PROM = {"type": "prometheus", "uid": "prometheus"}
 CH = {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"}
@@ -48,10 +48,23 @@ FOLDERS = [
     ("90-samples", "90 Samples", "cdnf-folder-samples"),
 ]
 
-# Table choice by selected range: 1-minute rollup up to 48 hours, hourly up to 400 days, daily beyond.
-ROLLUPS = [("edge_traffic_1m", 0, 172800), ("edge_traffic_hourly", 172801, 34560000), ("edge_traffic_daily", 34560001, 10**10)]
+# Table choice by the selected range: the 1-minute rollup for up to 48 hours, hourly for up to 400 days, daily beyond. A
+# rollup is used only while it still holds the start of the range (its TTL), so a short range in the past reads the next
+# coarser rollup instead of an empty one. Each entry: table, longest range in seconds, retention in hours.
+ROLLUPS = [("edge_traffic_1m", 172800, 48), ("edge_traffic_hourly", 34560000, 400 * 24), ("edge_traffic_daily", None, None)]
 # Hostname, TLS protocol, and cipher exist only in the hourly and daily rollups.
-COARSE_ROLLUPS = [("edge_traffic_hourly", 0, 34560000), ("edge_traffic_daily", 34560001, 10**10)]
+COARSE_ROLLUPS = ROLLUPS[1:]
+
+
+def _rollup_conditions(rollups: list) -> list[str]:
+    """One condition per rollup, true for exactly one of them: the first that covers the range's length and start."""
+    fits = [None if longest is None else f"(dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND {longest} AND $__fromTime >= now() - INTERVAL {hours} HOUR)"
+            for _, longest, hours in rollups]
+    conditions = []
+    for index, fit in enumerate(fits):
+        earlier = [f"NOT {other}" for other in fits[:index]]
+        conditions.append(" AND ".join(earlier + ([fit] if fit else [])) or "1")
+    return conditions
 
 
 def _clickhouse_scope(table: str, hostname: bool) -> str:
@@ -81,7 +94,8 @@ def traffic_sql(select: str, *, dims: str = "", time: bool = False, where: str =
     interval is shorter than one bucket.
     """
     branches = []
-    for table, low, high in (COARSE_ROLLUPS if hostname or coarse else ROLLUPS):
+    rollups = COARSE_ROLLUPS if hostname or coarse else ROLLUPS
+    for (table, _, _), chosen in zip(rollups, _rollup_conditions(rollups)):
         measure = select
         if per_second:
             expr, alias = select.rsplit(" AS ", 1)
@@ -89,13 +103,14 @@ def traffic_sql(select: str, *, dims: str = "", time: bool = False, where: str =
         columns = ([ "$__timeInterval(interval_start) AS time" ] if time else []) + ([dims] if dims else []) + [measure]
         dim_group = dims.split(" AS ")[-1] if dims else ""
         group = ", ".join((["time"] if time else []) + ([dim_group] if dim_group else []))
-        # A bucket is stamped with its start, so a short range inside an hour needs the bucket that holds it.
-        bucket = {"edge_traffic_1m": "interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime",
-                  "edge_traffic_hourly": "interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime",
-                  "edge_traffic_daily": "interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime"}[table]
+        # A bucket is stamped with its start. A range covers every bucket that overlaps it, the rule the panel and the API
+        # use: the start is rounded down to its bucket, and a bucket that starts exactly at the end is not counted.
+        bucket = {"edge_traffic_1m": "interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime",
+                  "edge_traffic_hourly": "interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime",
+                  "edge_traffic_daily": "interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime"}[table]
         branches.append(
             f"SELECT {', '.join(columns)} FROM cdnf.{table} WHERE {bucket} "
-            f"AND dateDiff('second', $__fromTime, $__toTime) BETWEEN {low} AND {high} AND {_clickhouse_scope(table, hostname)}"
+            f"AND {chosen} AND {_clickhouse_scope(table, hostname)}"
             + (f" AND {where}" if where else "") + (f" GROUP BY {group}" if group else "")
         )
     sql = " UNION ALL ".join(branches)

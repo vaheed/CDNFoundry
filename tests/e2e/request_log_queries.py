@@ -96,6 +96,36 @@ foreach (['one domain' => $domains[0], 'twenty domains' => $domains, 'all domain
 }
 """
 
+# Real exports through the job, without a queue: a set of three domains for 24 hours (stopped by a size limit) and every
+# domain for the last 15 minutes. Rows read come from ClickHouse's own query log for the time each export ran.
+EXPORTS = r"""
+use App\Jobs\ExportRequestLogs;
+use App\Models\Operation;
+use App\Models\User;
+$domains = array_map($domain, range(1, 20));
+$admin = User::query()->forceCreate(['name' => 'export', 'email' => 'export@example.test', 'password' => bcrypt(Illuminate\Support\Str::random(32)), 'type' => 'admin']);
+foreach (['three domains, 24 hours' => [[1, 2, 3], 1440], 'all domains, 15 minutes' => [null, 15]] as $name => [$ids, $minutes]) {
+    $operation = Operation::query()->create(['actor_id' => $admin->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'pending', 'input' => [
+        'user_id' => $admin->id, 'domain_ids' => $ids, 'format' => 'ndjson', 'internal' => true,
+        'from' => $to->subMinutes($minutes)->toIso8601String(), 'to' => $to->toIso8601String(), 'filters' => [],
+    ]]);
+    $base = memory_get_usage(true);
+    memory_reset_peak_usage();
+    $started = hrtime(true);
+    (new ExportRequestLogs($operation->id))->handle($store);
+    $operation->refresh();
+    $file = Illuminate\Support\Facades\Storage::disk('local')->path(ExportRequestLogs::path($operation));
+    $lines = -1;
+    if (is_file($file)) {
+        for ($lines = 0, $handle = fopen($file, 'rb'); fgets($handle) !== false; $lines++);
+        fclose($handle);
+    }
+    echo 'EXPORT ' . json_encode(['name' => $name, 'status' => $operation->status, 'error' => $operation->error, 'result' => $operation->result, 'lines' => $lines,
+        'ms' => (int) ((hrtime(true) - $started) / 1e6), 'peak_mib' => round((memory_get_peak_usage(true) - $base) / 1048576), 'from' => $operation->started_at?->format('Y-m-d H:i:s'), 'to' => now('UTC')->addSecond()->format('Y-m-d H:i:s')]) . "\n";
+    Illuminate\Support\Facades\Storage::disk('local')->delete(ExportRequestLogs::path($operation));
+}
+"""
+
 
 def run(*args: str, check: bool = True, timeout: int = 900, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, check=check, text=True, capture_output=True, timeout=timeout, cwd=ROOT, input=stdin)
@@ -252,8 +282,10 @@ def main() -> None:
         return run('docker', 'exec', *(['-i'] if stdin is not None else []), name, 'clickhouse-client', '--user', 'cdnf', '--password', PASSWORD, '--query', sql, stdin=stdin).stdout.strip()
 
     def tinker(code: str) -> str:
-        return run('docker', 'exec', '-e', f'CLICKHOUSE_URL=http://{name}:8123', '-e', 'CLICKHOUSE_USER=cdnf_reader',
-                   '-e', f'CLICKHOUSE_PASSWORD={READER}', app, 'php', 'artisan', 'tinker', '--execute', PRELUDE + code).stdout
+        result = run('docker', 'exec', '-e', f'CLICKHOUSE_URL=http://{name}:8123', '-e', 'CLICKHOUSE_USER=cdnf_reader',
+                     '-e', f'CLICKHOUSE_PASSWORD={READER}', app, 'php', 'artisan', 'tinker', '--execute', PRELUDE + code, check=False)
+        assert result.returncode == 0, (result.stdout[-2000:], result.stderr[-2000:])
+        return result.stdout
 
     run('docker', 'network', 'create', '--internal', name)
     try:
@@ -286,6 +318,9 @@ def main() -> None:
         # Another tenant's identical events and a TLS event must never appear.
         insert('edge_events', [{**row, 'domain_id': OTHER, 'event_id': row['event_id'].replace('00000000-', '99999999-', 1)} for row in requests])
         insert('edge_events', [{**requests[0], 'event_id': 'eeeeeeee-0000-4000-8000-000000000000', 'event_type': 'tls'}])
+        # A generation is a Unix time (older ones expire). DNS rows belong to the domain the served-zone dictionary names for their query name when they are stored.
+        query(f"INSERT INTO cdnf.served_zones (generation, zone, domain_id) VALUES ({now}, 'd{DOMAIN}.example.test', {DOMAIN})")
+        query('SYSTEM RELOAD DICTIONARY cdnf.served_zone_dictionary')
         insert('dns_events', dns)
 
         all_cases = cases()
@@ -319,6 +354,8 @@ def main() -> None:
         assert first == newest[:50] and second == newest[50:] and cursor is None, (len(first), len(second), cursor)
         internal_columns, user_columns = lines['COLUMNS']
         stored = set(query("SELECT name FROM system.columns WHERE database = 'cdnf' AND table = 'edge_events'").split())
+        # When a row reached ClickHouse is store bookkeeping for Log Push, not a field of the request.
+        stored -= {'ingested_at'}
         assert set(internal_columns) == stored, ('not every stored field is shown', stored.symmetric_difference(internal_columns))
         assert set(internal_columns) - set(user_columns) == {'edge_id', 'cell', 'pop', 'region'}, user_columns
         assert all(address == 'unknown' or address.endswith(('/24', '/48')) for address in lines['ADDRESSES']), lines['ADDRESSES']
@@ -345,6 +382,31 @@ def main() -> None:
         print('\n'.join(timings))
         failed = [line for line in timings if '|FAIL' in line]
         assert not failed, f'queries over the page deadline or refused by a query limit: {failed}'
+
+        exports = [json.loads(line.removeprefix('EXPORT ')) for line in tinker(EXPORTS).splitlines() if line.startswith('EXPORT ')]
+        assert len(exports) == 2, exports
+        query('SYSTEM FLUSH LOGS')
+        parts = int(query("SELECT count() FROM system.parts WHERE database = 'cdnf' AND table = 'edge_events' AND active"))
+        print(f'edge_events parts: {parts}')
+        print('export|rows|stopped by|domains complete|rows read|read per row|milliseconds|added MiB')
+        for export in exports:
+            result = export['result'] or {}
+            assert export['status'] == 'succeeded', export
+            assert export['lines'] == result['rows'] > 0, export
+            read = int(query("SELECT sum(read_rows) FROM system.query_log WHERE type = 'QueryFinish' AND user = 'cdnf_reader' "
+                             f"AND has(tables, 'cdnf.edge_events') AND event_time BETWEEN '{export['from']}' AND '{export['to']}'"))
+            print(f"{export['name']}|{result['rows']}|{result['stopped_by']}|{result['domains_complete']} of {result['domains_total']}|{read}|{read / result['rows']:.2f}|{export['ms']}|{export['peak_mib']}")
+            # Each page reads about its own rows along the (domain_id, occurred_at) key: at most three rows read per row written.
+            # ClickHouse reads whole granules of 8,192 rows, and a page needs one from every part that holds the domain's
+            # window, so a page of 1,000 rows cannot read fewer than that. Along the (domain_id, occurred_at) key it reads no
+            # more than one granule per part plus one: it never rescans the window.
+            pages = -(-result['rows'] // 1000) + result['domains_total']
+            assert read <= pages * (parts + 1) * 8192, f"{export['name']} read {read} rows in about {pages} pages over {parts} parts"
+            # Memory the export itself adds, on top of the framework; the worker has 192 MiB.
+            assert export['peak_mib'] <= 64, export
+        assert exports[0]['result']['truncated'] is True and exports[0]['result']['stopped_by'] in ('rows', 'bytes'), exports[0]
+        assert exports[1]['result']['truncated'] is False and exports[1]['result']['domains_total'] >= 20, exports[1]
+        print('exports passed')
         print('e2e request log queries passed')
     finally:
         run('docker', 'rm', '-f', app, check=False)

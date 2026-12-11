@@ -20,7 +20,7 @@ class ReleaseInstructionTests(unittest.TestCase):
         components = ('core', 'web', 'edge-control', 'edge-runtime', 'edge-agent',
                       'edge-gateway', 'mmdb-updater')
         manifest = {'source_commit': commit, 'images': [
-            {'component': c, 'image': f'ghcr.io/vaheed/cdnfoundry-{c}@sha256:'+'a'*64}
+            {'component': c, 'image': f'ghcr.io/cdnfoundry/cdnfoundry-{c}@sha256:'+'a'*64}
             for c in components]}
         fleet = json.loads((ROOT / 'deploy/production/examples/starter-fleet.json').read_text())
         cases = []

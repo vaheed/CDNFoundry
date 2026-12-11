@@ -92,7 +92,15 @@ cdnfoundry-fleet bootstrap --node pop-1 --country DE --continent EU
 Bootstrap shows a plan and asks for confirmation. Then it does these steps in order:
 
 1. Pins the host key.
-2. Detects the host distribution from `/etc/os-release` and installs Docker Engine, the Compose plugin,
+2. Raises the host's network settings where they are lower than CDNFoundry needs, and writes them to
+   `/etc/sysctl.d/90-cdnfoundry-network.conf` so they survive a reboot: accept queues
+   (`net.core.somaxconn`, `net.ipv4.tcp_max_syn_backlog` 65535), `net.core.netdev_max_backlog` 16384,
+   socket buffers (`net.core.rmem_max` and `wmem_max` 16 MiB, `net.core.rmem_default` 1 MiB, which
+   DNS uses), SYN cookies, `net.netfilter.nf_conntrack_max` 524288, and the `fq` queue with BBR
+   congestion control when the kernel offers BBR. A value you set higher stays as it is. Settings the
+   kernel does not offer are listed and skipped. Check them with `sysctl net.core.somaxconn` and
+   `cat /etc/sysctl.d/90-cdnfoundry-network.conf`.
+3. Detects the host distribution from `/etc/os-release` and installs Docker Engine, the Compose plugin,
    Python 3, OpenSSL, CA certificates, tar, curl, bash, socket inspection, locking, and firewall commands.
    Recipes cover Debian/Ubuntu, Fedora/RHEL-family hosts, Alpine, Arch, and openSUSE/SLES, using apt,
    dnf/yum, apk, pacman, or zypper. The host must use systemd or OpenRC. Unknown distributions or service
@@ -106,11 +114,11 @@ Bootstrap shows a plan and asks for confirmation. Then it does these steps in or
    upstream resolver through `/run/systemd/resolve/resolv.conf`. It checks name resolution and restores
    the old settings on failure. It does not stop an unrelated DNS server or overwrite a resolver managed
    by another tool: those conflicts stop bootstrap with the occupied addresses.
-3. Pre-pulls the release images and checks their digests.
-4. Enrolls a PoP (a point of presence, one edge site) and issues its in-memory key material.
-5. Uploads the bundle and validates it on the node.
-6. Starts the bundle with its own `start.sh`.
-7. Runs the health gate.
+4. Pre-pulls the release images and checks their digests.
+5. Enrolls a PoP (a point of presence, one edge site) and issues its in-memory key material.
+6. Uploads the bundle and validates it on the node.
+7. Starts the bundle with its own `start.sh`.
+8. Runs the health gate.
 
 See [host preparation qualification](fleet-bootstrap-qualification.md) for executed package checks and
 the distribution and service-activation coverage that remains unqualified.
@@ -237,7 +245,11 @@ confirmation and then applies the plan. Nodes whose images and configs do not ch
    Then the bundle is checked by: the bundle's `validate.sh` and the
    service's own validator (`nginx -t`, `dnsdist --check-config`, `caddy validate`, `promtool check config`,
    `amtool check-config`, `vector validate`). A config that fails is never activated.
-4. Activation updates the node's files in place and runs `start.sh`. Only a bundle that passed its health gate becomes the rollback
+4. Activation updates the node's files in place and runs `start.sh`. Compose recreates a container only when its own
+   configuration changes, so a service that reads a changed file at start would keep the old one. After `start.sh`, Fleet
+   therefore reloads or restarts each running service that reads a file changed since the host's last recorded bundle, as the
+   [impact map](#what-apply-config-runs) names it (for example a new Vector pipeline restarts Vector, new alert rules reload
+   Prometheus). A host with no recorded bundle runs `start.sh` alone. Only a bundle that passed its health gate becomes the rollback
    target. The gate waits a bounded time and checks that every long-running service is running and healthy, DNS answers
    over UDP and TCP (any reply proves serving; a PoP without zones answers REFUSED), ports 80 and 443 accept connections,
    all on the node's bind addresses over IPv4 and IPv6, control answers `/api/health` on its own hostname, and the administrator panel answers its login page to the control host's own
@@ -389,7 +401,19 @@ health gate is first copied to `/opt/cdnfoundry.previous`, which is what a rollb
   restart), then stops; the hosts after it are not touched.
 
 Every other action still activates the changed host as a whole (`start.sh`): a host with no recorded baseline, a
-file the map does not know, certificates and secrets, and a change Compose cannot name services for.
+file the map does not know, certificates and secrets, and a change Compose cannot name services for. Before it starts the
+services, a full activation (an upgrade, for example) also applies the host's network settings, as bootstrap does.
+
+A full activation then reloads or restarts each running service that has not loaded its current files. The host records what
+each service loaded in `<bundle directory>.loaded`, one digest per service, so the check does not depend on what Fleet
+rendered last: a service that missed an earlier restart is caught by the next activation. A service with no record is
+reloaded or restarted once. A container that `start.sh` just created has already read its files and is only recorded. A
+failed activation repeats the same step for the files it put back.
+
+On the first upgrade after this record was introduced, no service has one, so each host reloads or restarts all of these
+once: Prometheus and the gateways reload; Vector, the log collector, Loki, Alertmanager, Grafana's bootstrap, the Docker
+socket proxy, the blackbox exporter, ClickHouse, DNSdist and PowerDNS restart. Hosts are done one at a time, so keep at
+least two DNS nodes. A DNS node stops answering for a few seconds, and analytics is unavailable while ClickHouse restarts.
 
 The address lists are files and not container environment values. An environment value is fixed when a container is
 created, so changing it means recreating the container; a file in `generated/allowlists/` is read again when the

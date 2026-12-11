@@ -85,7 +85,7 @@ Each host needs Docker Engine, Docker Compose v2, Python 3, PyYAML, OpenSSL, out
 On an administrative workstation or the future control node, clone an immutable release or commit and install the prerequisites:
 
 ```bash
-git clone https://github.com/vaheed/CDNFoundry.git cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git cdnfoundry
 cd cdnfoundry
 read -r -p 'Verified release source commit (40 hex characters): ' CDNF_SOURCE_COMMIT
 [[ "$CDNF_SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1

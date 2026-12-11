@@ -3,6 +3,7 @@
 namespace App\Filament\Domain\Widgets\Concerns;
 
 use App\Models\Domain;
+use App\Support\AnalyticsStore;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Range choices, retention bounds, and the domain scope of the domain-user Analytics page. */
@@ -21,7 +22,7 @@ final class AnalyticsFilterOptions
 
     public const RAW_RETENTION_DAYS = 7;
 
-    public const MAX_RANGE_DAYS = 92;
+    public const MAX_RANGE_DAYS = AnalyticsStore::AGGREGATE_MAX_DAYS;
 
     /**
      * The status, country, hostname and path filters, each checked and normalized. A value that is not valid is left out, so

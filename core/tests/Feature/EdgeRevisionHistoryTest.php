@@ -8,6 +8,7 @@ use App\Models\EdgeArtifact;
 use App\Models\EdgeRevision;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\ControlPlaneMetrics;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -113,5 +114,54 @@ class EdgeRevisionHistoryTest extends TestCase
         $this->assertSame(20, $domain->refresh()->revision);
         $this->assertSame([3, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], EdgeRevision::query()->orderBy('revision')->pluck('revision')->all());
         $this->assertSame([3, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], EdgeArtifact::query()->orderBy('revision')->pluck('revision')->all());
+    }
+
+    public function test_pruning_reaches_every_domain_even_when_earlier_domains_keep_old_protected_revisions(): void
+    {
+        SystemSetting::query()->findOrFail('revision_history')->update(['values' => ['retention_days' => 1, 'minimum_revisions_per_domain' => 2]]);
+        // Twenty domains whose old revisions are all protected come first by id. A scan that always started at the
+        // lowest ids filled its whole limit with them and never reached the last domain.
+        $old = now()->subDays(3);
+        foreach (range(1, 20) as $index) {
+            $protected = Domain::query()->create(['name' => "protected-{$index}.example.test", 'display_name' => 'Protected', 'revision' => 2]);
+            foreach ([1, 2] as $revision) {
+                EdgeRevision::query()->create(['domain_id' => $protected->id, 'revision' => $revision, 'snapshot' => [], 'checksum' => hash('sha256', "p{$index}-{$revision}"),
+                    'status' => 'validated', 'created_at' => $old, 'updated_at' => $old]);
+            }
+        }
+        $last = Domain::query()->create(['name' => 'prunable.example.test', 'display_name' => 'Prunable', 'revision' => 6]);
+        foreach (range(1, 6) as $revision) {
+            EdgeRevision::query()->create(['domain_id' => $last->id, 'revision' => $revision, 'snapshot' => [], 'checksum' => hash('sha256', "last-{$revision}"),
+                'status' => 'validated', 'created_at' => $old, 'updated_at' => $old]);
+        }
+
+        $this->artisan('cdnf:edge:prune-revisions', ['--limit' => 10])->expectsOutput('Pruned 4 edge revision(s) and 0 derived artifact(s).')->assertSuccessful();
+
+        $this->assertSame([5, 6], EdgeRevision::query()->where('domain_id', $last->id)->orderBy('revision')->pluck('revision')->all());
+        $this->assertSame(40, EdgeRevision::query()->where('domain_id', '!=', $last->id)->count());
+        $this->assertStringContainsString('cdnfoundry_sweep_cycle_seconds{sweep="revision_prune"} 0', implode("\n", ControlPlaneMetrics::lines()));
+    }
+
+    public function test_a_pruning_run_that_runs_out_of_budget_resumes_where_it_stopped(): void
+    {
+        SystemSetting::query()->findOrFail('revision_history')->update(['values' => ['retention_days' => 1, 'minimum_revisions_per_domain' => 2]]);
+        $old = now()->subDays(3);
+        $domains = [];
+        foreach (range(1, 3) as $index) {
+            $domain = Domain::query()->create(['name' => "resume-{$index}.example.test", 'display_name' => 'Resume', 'revision' => 4]);
+            foreach (range(1, 4) as $revision) {
+                EdgeRevision::query()->create(['domain_id' => $domain->id, 'revision' => $revision, 'snapshot' => [], 'checksum' => hash('sha256', "r{$index}-{$revision}"),
+                    'status' => 'validated', 'created_at' => $old, 'updated_at' => $old]);
+            }
+            $domains[] = $domain->id;
+        }
+
+        $this->artisan('cdnf:edge:prune-revisions', ['--limit' => 2])->expectsOutput('Pruned 2 edge revision(s) and 0 derived artifact(s).')->assertSuccessful();
+        $this->artisan('cdnf:edge:prune-revisions', ['--limit' => 2])->expectsOutput('Pruned 2 edge revision(s) and 0 derived artifact(s).')->assertSuccessful();
+        $this->artisan('cdnf:edge:prune-revisions', ['--limit' => 2])->expectsOutput('Pruned 2 edge revision(s) and 0 derived artifact(s).')->assertSuccessful();
+
+        foreach ($domains as $domainId) {
+            $this->assertSame([3, 4], EdgeRevision::query()->where('domain_id', $domainId)->orderBy('revision')->pluck('revision')->all());
+        }
     }
 }

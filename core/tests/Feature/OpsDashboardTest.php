@@ -119,6 +119,28 @@ class OpsDashboardTest extends TestCase
             && str_contains($request->body(), 'origin_latency_samples'));
     }
 
+    public function test_a_cache_fill_held_by_another_worker_is_waited_for_and_never_blanks_the_overview(): void
+    {
+        // Time is not frozen here: waiting for a lock ends by the clock.
+        CarbonImmutable::setTestNow();
+        Cache::flush();
+        $admin = User::factory()->admin()->create();
+        Http::fake([config('services.clickhouse.url').'*' => Http::response(json_encode(['bucket' => '2026-08-01 11:00:00', 'requests' => 7], JSON_THROW_ON_ERROR))]);
+        $context = OpsDashboardContext::fromFilters(['range' => '1h', 'compare' => true], $admin);
+        $key = "ops-dashboard:v1:traffic:{$context->cacheKey()}";
+
+        // Another worker holds the fill lock and never finishes: this one waits its few seconds, then fills the entry itself.
+        $this->assertTrue(Cache::lock("{$key}:fill", 60)->get());
+        $result = app(OpsDashboardService::class)->traffic($context);
+
+        $this->assertTrue($result['available']);
+        $this->assertSame(7.0, $result['summary']['requests']);
+        $sent = Http::recorded()->count();
+        // A worker that arrives after the entry was filled sends nothing, lock or no lock.
+        $this->assertSame($result, app(OpsDashboardService::class)->traffic($context));
+        Http::assertSentCount($sent);
+    }
+
     public function test_invalid_shared_url_never_falls_back_to_unlabelled_global_metrics(): void
     {
         $admin = User::factory()->admin()->create();

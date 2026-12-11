@@ -52,19 +52,19 @@ def compose(bundle: Path, *arguments: str, capture: bool = False) -> subprocess.
 
 
 def build_images(release: str) -> None:
-    core = f"ghcr.io/vaheed/cdnfoundry-core:{release}"
+    core = f"ghcr.io/cdnfoundry/cdnfoundry-core:{release}"
     run("docker", "build", "--target", "production", "-t", core, "core", cwd=ROOT)
     run("docker", "build", "--build-arg", f"CORE_IMAGE={core}", "--target", "web", "-t",
-        f"ghcr.io/vaheed/cdnfoundry-web:{release}", "-f", "docker/nginx/Dockerfile.production", ".", cwd=ROOT)
+        f"ghcr.io/cdnfoundry/cdnfoundry-web:{release}", "-f", "docker/nginx/Dockerfile.production", ".", cwd=ROOT)
     run("docker", "build", "--build-arg", f"CORE_IMAGE={core}", "--target", "edge-control", "-t",
-        f"ghcr.io/vaheed/cdnfoundry-edge-control:{release}", "-f", "docker/nginx/Dockerfile.production", ".", cwd=ROOT)
+        f"ghcr.io/cdnfoundry/cdnfoundry-edge-control:{release}", "-f", "docker/nginx/Dockerfile.production", ".", cwd=ROOT)
     for image, dockerfile, context in (
         ("edge-runtime", "docker/openresty/Dockerfile", "."),
         ("edge-agent", "edge-agent/Dockerfile", "edge-agent"),
         ("edge-gateway", "edge-gateway/Dockerfile", "edge-gateway"),
         ("mmdb-updater", "docker/mmdb-updater/Dockerfile", "docker/mmdb-updater"),
     ):
-        run("docker", "build", "-t", f"ghcr.io/vaheed/cdnfoundry-{image}:{release}",
+        run("docker", "build", "-t", f"ghcr.io/cdnfoundry/cdnfoundry-{image}:{release}",
             "-f", dockerfile, context, cwd=ROOT)
 
 
@@ -96,7 +96,7 @@ def main() -> int:
     # a registry push or treating mutable qualification tags as deployment pins.
     local_images = {}
     for component in ('core', 'web', 'edge-control', 'edge-runtime', 'edge-agent', 'edge-gateway', 'mmdb-updater'):
-        tag = f'ghcr.io/vaheed/cdnfoundry-{component}:{args.release}'
+        tag = f'ghcr.io/cdnfoundry/cdnfoundry-{component}:{args.release}'
         local_images['CDNF_'+component.upper().replace('-', '_')+'_IMAGE'] = run('docker', 'image', 'inspect', tag, '--format', '{{.Id}}', cwd=ROOT, capture=True).stdout.strip()
 
     with tempfile.TemporaryDirectory(prefix="cdnf-production-observability.") as temporary:

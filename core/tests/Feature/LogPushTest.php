@@ -135,11 +135,29 @@ class LogPushTest extends TestCase
 
             public function __construct(private array $rowsByCall) {}
 
-            public function after(string $dataset, int $domainId, string $afterAt, string $afterId, CarbonImmutable $until, int $limit): array
+            public array $late = [];
+
+            public array $lateWindows = [];
+
+            public int $missed = 0;
+
+            public function after(string $dataset, int $domainId, string $afterAt, string $afterId, CarbonImmutable $mark, int $limit): array
             {
                 $this->calls[] = compact('dataset', 'domainId', 'afterAt', 'afterId');
 
                 return array_shift($this->rowsByCall) ?? [];
+            }
+
+            public function late(string $dataset, int $domainId, array $window, string $afterAt, string $afterId, int $limit): array
+            {
+                $this->lateWindows[] = $window;
+
+                return array_shift($this->late) ?? [];
+            }
+
+            public function missedLate(string $dataset, int $domainId, array $window, ?string $afterAt, ?string $afterId): int
+            {
+                return $this->missed;
             }
         };
     }
@@ -166,7 +184,8 @@ class LogPushTest extends TestCase
                 && array_keys($line) === ['dataset', 'event_id', 'occurred_at', ...LogDatasets::fields('http_requests')];
         });
         $destination->refresh();
-        $this->assertSame(['at' => '2026-11-12 10:00:00.123', 'id' => '11111111-1111-4111-8111-111111111111'], $destination->cursors['http_requests']);
+        $this->assertSame(['at' => '2026-11-12 10:00:00.123', 'id' => '11111111-1111-4111-8111-111111111111'], array_intersect_key($destination->cursors['http_requests'], ['at' => 1, 'id' => 1]));
+        $this->assertArrayHasKey('mark', $destination->cursors['http_requests'], 'the run records the mark the next late pass starts after');
         $this->assertSame(1, $destination->rows_pushed);
         $this->assertGreaterThan(0, $destination->bytes_pushed);
         $this->assertNotNull($destination->last_delivery_at);
@@ -191,7 +210,7 @@ class LogPushTest extends TestCase
             (new PushDomainLogs($destination->id))->handle($this->fakeStore([[$row]]), app(LogPushSender::class), app(PlatformSettings::class));
         }
         $destination->refresh();
-        $this->assertSame($cursor, $destination->cursors['http_requests'], 'the cursor stays where the last accepted batch left it');
+        $this->assertSame($cursor, array_intersect_key($destination->cursors['http_requests'], ['at' => 1, 'id' => 1]), 'the cursor stays where the last accepted batch left it');
         $this->assertSame(3, $destination->consecutive_failures);
         $this->assertStringContainsString('HTTP 500', $destination->last_error);
         $this->assertTrue($destination->next_run_at->isFuture());
@@ -209,6 +228,67 @@ class LogPushTest extends TestCase
         $destination->refresh();
         $this->assertNotNull($destination->last_gap_at);
         $this->assertTrue(CarbonImmutable::parse($store->calls[0]['afterAt'], 'UTC')->gt(now()->subDays(8)), 'reading resumes inside the retention window');
+    }
+
+    public function test_a_row_that_arrives_behind_the_cursor_is_sent_once_and_one_too_old_is_counted(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-12 12:00:00', 'UTC'));
+        $this->setting(['domain_user_log_push' => true]);
+        Http::fake(['*' => Http::response('', 200)]);
+        [, $domain] = $this->owner();
+        $cursor = ['at' => '2026-11-12 11:59:00.000', 'id' => '00000000-0000-0000-0000-000000000000'];
+        $destination = $this->destination($domain, ['cursors' => ['http_requests' => $cursor]]);
+        $late = ['occurred_at' => '2026-11-12 11:50:00.000', 'event_id' => '22222222-2222-4222-8222-222222222222', ...array_fill_keys(LogDatasets::fields('http_requests'), 'v')];
+
+        // The first run after the upgrade has no mark yet: nothing is read behind the cursor.
+        $first = $this->fakeStore([[]]);
+        (new PushDomainLogs($destination->id))->handle($first, app(LogPushSender::class), app(PlatformSettings::class));
+        $this->assertSame([], $first->lateWindows);
+        $this->assertSame('2026-11-12 11:59:30.000', $destination->refresh()->cursors['http_requests']['mark']);
+
+        // A minute later a row from ten minutes behind the cursor has arrived, and three more beyond the 15 minute lookback.
+        $this->travel(1)->minutes();
+        $second = $this->fakeStore([[]]);
+        $second->late = [[$late]];
+        $second->missed = 3;
+        (new PushDomainLogs($destination->id))->handle($second, app(LogPushSender::class), app(PlatformSettings::class));
+
+        $window = $second->lateWindows[0];
+        $this->assertSame([$cursor['at'], '2026-11-12 11:44:00', '2026-11-12 11:59:30', '2026-11-12 12:00:30'],
+            [$window['cursor_at'], $window['from']->format('Y-m-d H:i:s'), $window['previous_mark']->format('Y-m-d H:i:s'), $window['mark']->format('Y-m-d H:i:s')]);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => str_contains($request->body(), '22222222-2222-4222-8222-222222222222'));
+        $destination->refresh();
+        $this->assertSame(1, $destination->rows_pushed);
+        $this->assertSame(3, $destination->missed_rows);
+        $this->assertNotNull($destination->last_gap_at);
+        $this->assertSame($cursor['at'], $destination->cursors['http_requests']['at'], 'a late row never moves the cursor');
+        $this->assertSame('2026-11-12 12:00:30.000', $destination->cursors['http_requests']['mark']);
+    }
+
+    public function test_the_reads_select_by_ingest_time_and_dns_rows_by_their_served_domain(): void
+    {
+        $sql = [];
+        Http::fake([config('services.clickhouse.url').'*' => function ($request) use (&$sql) {
+            $sql[] = $request->body();
+
+            return Http::response('');
+        }]);
+        $reader = app(LogRowReader::class);
+        $mark = CarbonImmutable::parse('2026-11-12 12:00:30', 'UTC');
+        $window = ['cursor_at' => '2026-11-12 11:59:00.000', 'cursor_id' => '00000000-0000-0000-0000-000000000000', 'from' => $mark->subMinutes(16), 'previous_mark' => $mark->subMinute(), 'mark' => $mark];
+
+        $reader->after('dns_queries', 7, '2026-11-12 11:59:00.000', '00000000-0000-0000-0000-000000000000', $mark, 100);
+        $reader->late('http_requests', 7, $window, '2026-11-12 11:44:00.000', '00000000-0000-0000-0000-000000000000', 100);
+        $reader->missedLate('http_requests', 7, $window, null, null);
+
+        $this->assertStringContainsString('FROM cdnf.dns_events WHERE served_domain_id = {domain:UInt64}', $sql[0]);
+        $this->assertStringContainsString('AND ingested_at <= {mark:DateTime64(3)}', $sql[0]);
+        foreach ([$sql[1], $sql[2]] as $query) {
+            $this->assertStringContainsString('FROM cdnf.edge_events WHERE domain_id = {domain:UInt64}', $query);
+            $this->assertStringContainsString('(occurred_at, event_id) <= ({cursorAt:DateTime64(3)}, {cursorId:UUID}) AND ingested_at > {previousMark:DateTime64(3)} AND ingested_at <= {mark:DateTime64(3)}', $query);
+        }
+        $this->assertStringContainsString('occurred_at < {from:DateTime64(3)}', $sql[2]);
     }
 
     public function test_the_switch_off_stops_a_queued_push_and_keeps_the_destination(): void

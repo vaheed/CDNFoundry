@@ -285,8 +285,10 @@ class ReconcileEdgeDomain implements ShouldBeUniqueUntilProcessing, ShouldQueue
         ]);
         PromoteReadyEdgePlacements::execute();
         // An edge that just received the domain must learn the state automation set, which the signed snapshot never carries.
-        if ($domain->refresh()->automatic_security_state !== 'normal') {
-            ChangeAutomaticSecurityState::dispatchOverlay($domain);
+        // A fresh row without its relations: refresh() would load the records and certificates of this domain a second time.
+        $current = Domain::query()->find($domain->id);
+        if ($current !== null && $current->automatic_security_state !== 'normal') {
+            ChangeAutomaticSecurityState::dispatchOverlay($current);
         }
     }
 

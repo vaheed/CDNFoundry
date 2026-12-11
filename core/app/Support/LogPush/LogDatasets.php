@@ -41,6 +41,15 @@ final class LogDatasets
         return $dataset === self::DNS_QUERIES ? 'cdnf.dns_events' : 'cdnf.edge_events';
     }
 
+    /**
+     * The column that holds the domain. DNSdist's events carry no domain id: ClickHouse stores the domain of the longest served
+     * zone that holds the name in served_domain_id as each event is inserted.
+     */
+    public static function domainColumn(string $dataset): string
+    {
+        return $dataset === self::DNS_QUERIES ? 'served_domain_id' : 'domain_id';
+    }
+
     /** The extra condition that selects the dataset's rows inside its table. */
     public static function condition(string $dataset): string
     {

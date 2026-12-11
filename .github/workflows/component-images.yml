@@ -32,7 +32,7 @@ jobs:
       RELEASE: ${{ inputs.release }}
       CRS_COMMIT: ${{ inputs.crs_commit }}
       MODSECURITY_COMMIT: ${{ inputs.modsecurity_commit }}
-      IMAGE: ghcr.io/vaheed/cdnfoundry-edge-runtime
+      IMAGE: ghcr.io/cdnfoundry/cdnfoundry-edge-runtime
     steps:
       - name: Accept only a release tag and full commit ids
         run: |

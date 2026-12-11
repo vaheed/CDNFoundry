@@ -21,7 +21,7 @@ The control-plane commands in steps 2 and 3 were run against a throwaway
 database. The sequence as a whole has been reviewed against the Compose file,
 the code, and the end-to-end tests, but not run from start to finish. If a step
 behaves differently, please
-[report it](https://github.com/vaheed/CDNFoundry/issues).
+[report it](https://github.com/CDNFoundry/CDNFoundry/issues).
 :::
 
 **You need:** Docker Engine with the Compose plugin, GNU Make, Git, Python 3,
@@ -37,7 +37,7 @@ already have one that holds work you care about, do not use it for this page.
 ## 1. Start the stack
 
 ```sh
-git clone https://github.com/vaheed/CDNFoundry.git cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git cdnfoundry
 cd cdnfoundry
 make dev-control-up
 make dev-migrate

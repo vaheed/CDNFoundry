@@ -21,7 +21,7 @@ target "core" {
   context = "core"
   contexts = { assistant-docs = "./docs" }
   dockerfile = "Dockerfile"
-  tags = ["ghcr.io/vaheed/cdnfoundry-core:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-core:ci"]
   target = "production"
 }
 
@@ -29,7 +29,7 @@ target "web" {
   inherits = ["_common"]
   context = "."
   dockerfile = "docker/nginx/Dockerfile.production"
-  tags = ["ghcr.io/vaheed/cdnfoundry-web:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-web:ci"]
   target = "web"
   args = { CORE_IMAGE = "core-image" }
   contexts = { core-image = "target:core" }
@@ -39,7 +39,7 @@ target "edge-control" {
   inherits = ["_common"]
   context = "."
   dockerfile = "docker/nginx/Dockerfile.production"
-  tags = ["ghcr.io/vaheed/cdnfoundry-edge-control:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-edge-control:ci"]
   target = "edge-control"
   args = { CORE_IMAGE = "core-image" }
   contexts = { core-image = "target:core" }
@@ -49,27 +49,27 @@ target "edge-runtime" {
   inherits = ["_common"]
   context = "."
   dockerfile = "docker/openresty/Dockerfile"
-  tags = ["ghcr.io/vaheed/cdnfoundry-edge-runtime:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci"]
 }
 
 target "edge-agent" {
   inherits = ["_common"]
   context = "edge-agent"
   dockerfile = "Dockerfile"
-  tags = ["ghcr.io/vaheed/cdnfoundry-edge-agent:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-edge-agent:ci"]
 }
 
 target "edge-gateway" {
   inherits = ["_common"]
   context = "edge-gateway"
   dockerfile = "Dockerfile"
-  tags = ["ghcr.io/vaheed/cdnfoundry-edge-gateway:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-edge-gateway:ci"]
 }
 
 target "mmdb-updater" {
   inherits = ["_common"]
   context = "docker/mmdb-updater"
   dockerfile = "Dockerfile"
-  tags = ["ghcr.io/vaheed/cdnfoundry-mmdb-updater:ci"]
+  tags = ["ghcr.io/cdnfoundry/cdnfoundry-mmdb-updater:ci"]
 }
 

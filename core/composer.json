@@ -88,6 +88,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-rsrk-k4fb-2km5": "Affects only Redis Cluster transactions. CDNFoundry connects to one Valkey server and configures no Redis cluster (no clusters entry in config/database.php); every predis 3 release is listed as affected, so there is no version to move to."
+            }
         }
     },
     "minimum-stability": "stable",

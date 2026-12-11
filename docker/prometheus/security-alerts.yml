@@ -7,7 +7,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-waf }
         annotations:
           summary: WAF blocks are running at over three times their recent rate
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#waf-block-spike
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#waf-block-spike
           dashboard_url: /d/cdnf-waf
       - alert: WafScoringFailing
         expr: cdnfoundry_waf_scoring_failures_recent > 0
@@ -15,7 +15,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-waf }
         annotations:
           summary: The managed WAF could not score requests, so inline inspection with unadjusted rules decided them
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#waf-scoring-failing
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#waf-scoring-failing
           dashboard_url: /d/cdnf-waf
       - alert: UploadScannerUnavailable
         expr: cdnfoundry_upload_scanner_ready == 0
@@ -23,7 +23,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-security-overview }
         annotations:
           summary: An edge that offers upload scanning has no working scanner, so protected uploads are refused
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-scanner-unavailable
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#upload-scanner-unavailable
           dashboard_url: /d/cdnf-security-overview
       - alert: UploadScannerSignaturesStale
         expr: cdnfoundry_upload_scanner_signature_age_seconds > 259200
@@ -31,7 +31,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-security-overview }
         annotations:
           summary: An upload scanner has used the same virus signatures for over three days, so its updates are failing
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#upload-signatures-stale
           dashboard_url: /d/cdnf-security-overview
       - alert: UpdateDeploymentFailed
         expr: cdnfoundry_update_requests_failed > 0
@@ -39,7 +39,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-security-overview }
         annotations:
           summary: Fleet reported that a requested update failed to deploy
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#update-failed
           dashboard_url: /d/cdnf-security-overview
       - alert: UpdateDeploymentStalled
         expr: cdnfoundry_update_requests_stalled > 0
@@ -47,7 +47,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-security-overview }
         annotations:
           summary: A requested update has been deploying for over four hours without a result
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#update-failed
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#update-failed
           dashboard_url: /d/cdnf-security-overview
       - alert: RequestFloodOnEdge
         expr: sum by (pop) (rate(cdnf_edge_requests_total[2m])) > 4 * sum by (pop) (rate(cdnf_edge_requests_total[1h] offset 10m)) and sum by (pop) (rate(cdnf_edge_requests_total[2m])) > 500
@@ -55,7 +55,7 @@ groups:
         labels: { team: soc, severity: critical, dashboard: cdnf-l7-flood }
         annotations:
           summary: One PoP receives over four times its recent request rate
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#request-flood
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#request-flood
           dashboard_url: /d/cdnf-l7-flood
       - alert: CacheAbuseDetectedSpike
         expr: sum(rate(cdnf_edge_security_events_total{class="cache_abuse_detected"}[5m])) > 3 * sum(rate(cdnf_edge_security_events_total{class="cache_abuse_detected"}[1h] offset 5m)) + 0.5
@@ -63,7 +63,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-l7-flood }
         annotations:
           summary: Requests that look like cache abuse are running at over three times their recent rate
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cache-abuse
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#cache-abuse
           dashboard_url: /d/cdnf-l7-flood
       - alert: EmergencyModeEnabled
         expr: cdnfoundry_emergency_modes_active > 0
@@ -71,7 +71,7 @@ groups:
         labels: { team: soc, severity: critical, dashboard: cdnf-security-overview }
         annotations:
           summary: Emergency mode is switched on for a domain, pool, or the platform
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#emergency-mode
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#emergency-mode
           dashboard_url: /d/cdnf-security-overview
       - alert: DnsNxdomainFlood
         expr: sum(rate(cdnf_dns_queries_total{rcode="NXDOMAIN"}[5m])) / sum(rate(cdnf_dns_queries_total[5m])) > 0.5 and sum(rate(cdnf_dns_queries_total[5m])) > 50
@@ -79,7 +79,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-dns-abuse }
         annotations:
           summary: Over half of authoritative DNS answers are NXDOMAIN, which looks like a random-subdomain flood
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-flood
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-flood
           dashboard_url: /d/cdnf-dns-abuse
       - alert: DnsResponseLimitSpike
         expr: sum(rate(cdnf_dns_queries_total{outcome="response_limit"}[5m])) > 20
@@ -87,7 +87,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-dns-abuse }
         annotations:
           summary: DNSdist is truncating more than 20 answers per second to limit one or more clients
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-flood
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-flood
           dashboard_url: /d/cdnf-dns-abuse
       - alert: TlsHandshakeFailureSpike
         expr: sum(rate(cdnf_edge_tls_failures_total[5m])) > 5
@@ -95,7 +95,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-tls-posture }
         annotations:
           summary: TLS handshakes fail at more than five per second across the fleet
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#tls-handshake-failures
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#tls-handshake-failures
           dashboard_url: /d/cdnf-tls-posture
       - alert: FailedLoginBurst
         expr: sum(increase(cdnfoundry_logins_total{result="failure"}[5m])) > 20
@@ -103,7 +103,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-access-audit }
         annotations:
           summary: More than 20 failed sign-ins in five minutes
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#failed-login-burst
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#failed-login-burst
           dashboard_url: /d/cdnf-access-audit
       - alert: AdminLoginFromNewNetwork
         expr: cdnfoundry_admin_logins_new_network_recent > 0
@@ -111,7 +111,7 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-access-audit }
         annotations:
           summary: An administrator signed in from a network they have not used in 30 days
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#admin-login-from-new-network
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#admin-login-from-new-network
           dashboard_url: /d/cdnf-access-audit
       - alert: TelemetryEventsRejected
         expr: sum(increase(vector_component_discarded_events_total{component_id=~"safe_.*|decoded_.*"}[10m])) > 100
@@ -119,5 +119,5 @@ groups:
         labels: { team: soc, severity: warning, dashboard: cdnf-telemetry-integrity }
         annotations:
           summary: Vector rejected over 100 telemetry events in ten minutes, which can mean forged or malformed events
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#telemetry-integrity
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-integrity
           dashboard_url: /d/cdnf-telemetry-integrity

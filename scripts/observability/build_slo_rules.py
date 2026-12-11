@@ -71,7 +71,7 @@ def build() -> dict:
                 "labels": {"team": team, "severity": severity, "slo": name, "dashboard": "cdnf-slos"},
                 "annotations": {
                     "summary": f"{title} is burning its error budget {factor} times too fast over {long} and {short}",
-                    "runbook_url": f"https://vaheed.github.io/CDNFoundry/operations/runbooks#{anchor}",
+                    "runbook_url": f"https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#{anchor}",
                     "dashboard_url": f"/d/cdnf-slos?var-slo={name}",
                 },
             })

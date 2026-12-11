@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
 
-# Documentation index and full text for AI assistants: https://vaheed.github.io/CDNFoundry/llms.txt
+# Documentation index and full text for AI assistants: https://cdnfoundry.github.io/CDNFoundry/llms.txt
 # Every page is also published as Markdown at the same path with .md.
 
-Sitemap: https://vaheed.github.io/CDNFoundry/sitemap.xml
+Sitemap: https://cdnfoundry.github.io/CDNFoundry/sitemap.xml

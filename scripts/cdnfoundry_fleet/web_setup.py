@@ -84,7 +84,7 @@ class WebGate:
         notice = f'<p class="flash" role="status">{esc(flash)}</p>' if flash else ""
         return (
             '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>{esc(title)} - CDNFoundry Fleet</title><link rel="stylesheet" href="/assets/fleet.css"></head>'
+            f'<title>{esc(title)} - CDNFoundry Fleet</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/fleet.css"></head>'
             f'<body><div class="shell"><aside class="side"><div class="brand">CDNFoundry Fleet</div></aside>'
             f"<main><h1>{esc(title)}</h1>{notice}{body}</main></div></body></html>"
         )

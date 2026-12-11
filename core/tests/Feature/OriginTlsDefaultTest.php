@@ -58,6 +58,12 @@ class OriginTlsDefaultTest extends TestCase
         $this->actingAs($owner)->putJson("/api/domains/{$domain->id}/dns/records/{$record->id}/origin", $body)->assertAccepted();
         $this->assertTrue($record->refresh()->origin['verify_tls']);
 
+        // A partial update is a validation error; a missing host once reached idn_to_ascii() and answered 500.
+        $this->actingAs($owner)->putJson("/api/domains/{$domain->id}/dns/records/{$record->id}/origin", ['port' => 9443])
+            ->assertStatus(422)->assertJsonValidationErrorFor('host');
+        $this->actingAs($owner)->putJson("/api/domains/{$domain->id}/dns/records/{$record->id}/origin", $this->origin(['host_header' => '.']))
+            ->assertStatus(422);
+
         $created = $this->actingAs($owner)->postJson("/api/domains/{$domain->id}/dns/records", [
             'type' => 'A', 'name' => 'api', 'ttl' => 60, 'mode' => 'proxied', 'origin' => array_diff_key($this->origin(['verify_tls' => false]), ['verify_tls' => 0]),
         ])->assertCreated();

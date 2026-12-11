@@ -5,17 +5,21 @@ namespace Tests\Feature;
 use App\Filament\Domain\Pages\RequestLogs as DomainRequestLogs;
 use App\Filament\Shared\Widgets\RequestLogExports;
 use App\Jobs\ExportRequestLogs;
+use App\Models\Domain;
 use App\Models\Operation;
 use App\Models\User;
 use App\Support\AnalyticsStore;
 use App\Support\PlatformSettings;
+use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Livewire\Livewire;
 use Tests\Concerns\BuildsRequestLogs;
 use Tests\TestCase;
@@ -45,7 +49,7 @@ class RequestLogExportTest extends TestCase
 
         $id = $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports", ['format' => 'ndjson', 'filters' => [['field' => 'status', 'operator' => 'at_least', 'value' => '500']]])
             ->assertStatus(202)->assertJsonPath('data.status', 'pending')->json('data.operation_id');
-        Queue::assertPushed(ExportRequestLogs::class, fn (ExportRequestLogs $job): bool => $job->operationId === $id && $job->queue === 'bulk_maintenance');
+        Queue::assertPushed(ExportRequestLogs::class, fn (ExportRequestLogs $job): bool => $job->operationId === $id && $job->queue === 'log_exports');
         $this->assertSame($domain->id, Operation::query()->findOrFail($id)->domain_id);
         $this->actingAs($user)->getJson("/api/operations/{$id}")->assertOk()->assertJsonPath('data.type', 'logs.export');
         $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->assertStatus(409)->assertJsonPath('code', 'conflict');
@@ -122,12 +126,14 @@ class RequestLogExportTest extends TestCase
         Storage::fake('local');
         Queue::fake();
         [$user, $domain] = $this->ownedDomain();
+        Sleep::fake(syncWithCarbon: true);
         Http::fake(fn () => throw new ConnectionException('Connection refused'));
         $id = $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->json('data.operation_id');
 
         $operation = $this->run_export(Operation::query()->findOrFail($id));
 
         $this->assertSame('failed', $operation->status);
+        Sleep::assertSequence([Sleep::for(11)->seconds(), Sleep::for(11)->seconds()]);
         $this->assertStringStartsWith('analytics_unavailable', $operation->error);
         $this->assertSame([], Storage::disk('local')->files('log-exports'));
         $this->assertFalse(Operation::query()->unresolvedFailures()->whereKey($id)->exists(), 'a failed export belongs to the account that asked for it');
@@ -206,5 +212,175 @@ class RequestLogExportTest extends TestCase
         $operation = $this->run_export(Operation::query()->findOrFail($id));
         $this->assertSame('failed', $operation->status);
         $this->assertStringStartsWith('request_logs_disabled', $operation->error);
+    }
+
+    public function test_a_failed_page_is_tried_again_after_the_outage_memory_and_the_export_finishes(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        Sleep::fake(syncWithCarbon: true);
+        [$user, $domain] = $this->ownedDomain();
+        $id = $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->json('data.operation_id');
+        Http::fakeSequence()->pushFailedConnection()->pushFailedConnection()->push(json_encode($this->event($domain)));
+
+        $operation = $this->run_export(Operation::query()->findOrFail($id));
+
+        $this->assertSame('succeeded', $operation->status);
+        $this->assertSame(1, $operation->result['rows']);
+        Sleep::assertSequence([Sleep::for(11)->seconds(), Sleep::for(11)->seconds()]);
+    }
+
+    public function test_a_file_that_cannot_be_opened_or_moved_fails_with_a_stable_code_and_leaves_no_file(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        Http::fake(['*' => Http::response(json_encode($this->event($domain)))]);
+
+        foreach (['.part', ''] as $blocked) {
+            $operation = Operation::query()->findOrFail($this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->assertStatus(202)->json('data.operation_id'));
+            // A directory where the file goes: opening the partial file, or moving it into place, fails like a full disk.
+            Storage::disk('local')->makeDirectory(ExportRequestLogs::path($operation).$blocked.'/x');
+
+            $operation = $this->run_export($operation);
+
+            $this->assertSame('failed', $operation->status);
+            $this->assertStringStartsWith('export_storage_failed', $operation->error);
+            Storage::disk('local')->assertMissing(ExportRequestLogs::path($operation).($blocked === '' ? '.part' : ''));
+            Storage::disk('local')->deleteDirectory(ExportRequestLogs::path($operation).$blocked);
+            Livewire::actingAs($user)->test(RequestLogExports::class)->assertSee('The file could not be stored. Try again later.');
+        }
+        $this->assertSame([], Storage::disk('local')->allFiles('log-exports'));
+    }
+
+    public function test_the_database_holds_one_unfinished_export_per_account(): void
+    {
+        [$user] = $this->ownedDomain();
+        $input = ['user_id' => $user->id, 'domain_ids' => [], 'format' => 'csv', 'internal' => false, 'from' => now()->toIso8601String(), 'to' => now()->toIso8601String(), 'filters' => []];
+        Operation::query()->create(['actor_id' => $user->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'running', 'input' => $input]);
+        Operation::query()->create(['actor_id' => $user->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'succeeded', 'input' => $input]);
+        Operation::query()->create(['actor_id' => $user->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'pending', 'input' => [...$input, 'user_id' => $user->id + 1]]);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        Operation::query()->create(['actor_id' => $user->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'pending', 'input' => $input]);
+    }
+
+    public function test_a_running_export_without_progress_for_ten_minutes_is_closed_so_the_next_can_start(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        $url = "/api/domains/{$domain->id}/logs/requests/exports";
+        $id = $this->actingAs($user)->postJson($url)->json('data.operation_id');
+        Operation::query()->whereKey($id)->update(['status' => 'running', 'updated_at' => now()->subMinutes(9)]);
+        $this->actingAs($user)->postJson($url)->assertStatus(409);
+
+        Operation::query()->whereKey($id)->update(['updated_at' => now()->subMinutes(11)]);
+        $this->actingAs($user)->postJson($url)->assertStatus(202);
+
+        $this->assertStringStartsWith('export_stalled', Operation::query()->findOrFail($id)->error);
+        Livewire::actingAs($user)->test(RequestLogExports::class)->assertSee('The export stopped making progress. Try again.');
+    }
+
+    public function test_new_exports_are_refused_while_stored_exports_are_at_their_total_limit(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        Storage::disk('local')->makeDirectory('log-exports');
+        // A sparse file: the stored total counts its size without filling the test disk.
+        $handle = fopen(Storage::disk('local')->path('log-exports/older.csv'), 'wb');
+        ftruncate($handle, ExportRequestLogs::MAX_STORED_BYTES - ExportRequestLogs::MAX_BYTES + 1);
+        fclose($handle);
+
+        $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")
+            ->assertStatus(503)->assertJsonPath('code', 'export_storage_full');
+        $this->assertSame(0, Operation::query()->where('type', ExportRequestLogs::TYPE)->count());
+
+        Storage::disk('local')->delete('log-exports/older.csv');
+        $this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->assertStatus(202);
+    }
+
+    public function test_a_set_of_domains_is_written_one_domain_at_a_time_and_says_which_limit_stopped_it(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        $second = Domain::query()->create(['name' => 'second.example.test', 'display_name' => 'second.example.test', 'revision' => 1]);
+        $second->users()->attach($user, ['created_at' => now()]);
+        $operation = Operation::query()->create(['actor_id' => $user->id, 'type' => ExportRequestLogs::TYPE, 'status' => 'pending', 'input' => [
+            'user_id' => $user->id, 'domain_ids' => [$second->id, $domain->id], 'format' => 'ndjson', 'internal' => false,
+            'from' => now()->subHour()->toIso8601String(), 'to' => now()->toIso8601String(), 'filters' => [],
+        ]]);
+        $scopes = [];
+        Http::fake(['*' => function (Request $request) use (&$scopes) {
+            $scopes[] = $this->parametersOf($request)['param_domain_id'] ?? 'set';
+            $owner = Domain::query()->findOrFail((int) $this->parametersOf($request)['param_domain_id']);
+
+            return Http::response(collect(range(1, 3))->map(fn (int $n): string => json_encode($this->event($owner, ['occurred_at' => now('UTC')->subMinutes($n)->format('Y-m-d H:i:s.v')])))->implode("\n"));
+        }]);
+
+        (new class($operation->id) extends ExportRequestLogs
+        {
+            public const MAX_ROWS = 4;
+        })->handle(app(AnalyticsStore::class));
+        $operation->refresh();
+
+        $this->assertSame([(string) $domain->id, (string) $second->id], $scopes, 'domains in id order, each read on its own');
+        $this->assertSame('succeeded', $operation->status);
+        $this->assertSame(4, $operation->result['rows']);
+        $this->assertTrue($operation->result['truncated']);
+        $this->assertSame('rows', $operation->result['stopped_by']);
+        $this->assertSame([1, 2], [$operation->result['domains_complete'], $operation->result['domains_total']]);
+        $this->assertSame(CarbonImmutable::parse($operation->input['to'])->toIso8601String(), $operation->result['covered_to']);
+        $this->assertSame(Storage::disk('local')->size(ExportRequestLogs::path($operation)), $operation->result['bytes']);
+        Livewire::actingAs($user)->test(RequestLogExports::class)->assertSee('stopped at the 100,000 request limit, 1 of 2 domains complete');
+    }
+
+    public function test_one_domain_that_stops_early_records_the_newest_part_of_the_window_it_covers(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [$user, $domain] = $this->ownedDomain();
+        $operation = Operation::query()->findOrFail($this->actingAs($user)->postJson("/api/domains/{$domain->id}/logs/requests/exports")->json('data.operation_id'));
+        $oldest = now('UTC')->startOfSecond()->subMinutes(1);
+        Http::fake(['*' => Http::response(collect([0, 1, 2])->map(fn (int $n): string => json_encode($this->event($domain, ['occurred_at' => now('UTC')->startOfSecond()->subMinutes($n)->format('Y-m-d H:i:s.v')])))->implode("\n"))]);
+
+        (new class($operation->id) extends ExportRequestLogs
+        {
+            public const MAX_BYTES = 10;
+
+            protected const PAGE = 2;
+        })->handle(app(AnalyticsStore::class));
+        $operation->refresh();
+
+        $this->assertSame('bytes', $operation->result['stopped_by']);
+        $this->assertSame($oldest->toIso8601String(), $operation->result['covered_from']);
+        Livewire::actingAs($user)->test(RequestLogExports::class)->assertSee('size limit, covers '.$oldest->format('H:i').' to ');
+    }
+
+    public function test_an_export_of_every_domain_lists_the_domains_with_rows_and_reads_each_in_id_order(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        [, $domain] = $this->ownedDomain();
+        $admin = User::factory()->create(['type' => 'admin']);
+        $id = $this->actingAs($admin)->postJson('/api/admin/logs/requests/exports')->assertStatus(202)->json('data.operation_id');
+        $reads = [];
+        Http::fake(['*' => function (Request $request) use (&$reads, $domain) {
+            if (str_contains($request->body(), 'SELECT DISTINCT domain_id')) {
+                return Http::response(json_encode(['domain_id' => 0])."\n".json_encode(['domain_id' => $domain->id]));
+            }
+            $reads[] = (int) $this->parametersOf($request)['param_domain_id'];
+
+            return Http::response(json_encode($this->event($domain, ['domain_id' => end($reads)])));
+        }]);
+
+        $operation = $this->run_export(Operation::query()->findOrFail($id));
+
+        $this->assertSame([0, $domain->id], $reads);
+        $this->assertSame(2, $operation->result['rows']);
+        $this->assertFalse($operation->result['truncated']);
+        $this->assertNull($operation->result['stopped_by']);
     }
 }

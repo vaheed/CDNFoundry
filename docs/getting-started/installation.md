@@ -32,7 +32,7 @@ and ClickHouse inside containers. You install none of them on the host.
 ## Start the stack
 
 ```sh
-git clone https://github.com/vaheed/CDNFoundry.git cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git cdnfoundry
 cd cdnfoundry
 make dev-control-up
 make dev-migrate

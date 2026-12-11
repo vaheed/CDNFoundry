@@ -168,16 +168,16 @@ Expected result: the command rewrites `docs/public/openapi.json` and `docs/refer
 
 VitePress generates clean URLs, local search, metadata chunks, and a sitemap. The sitemap gives each page's last change date and lists the page's screenshots as its images, with their alt text as the caption. `transformHead` emits canonical and social metadata for each page. Set `DOCS_SITE_URL` and `DOCS_BASE` to the production location. Update `docs/public/robots.txt` if the canonical origin changes.
 
-GitHub Pages project sites are published below a path such as `/CDNFoundry/`. Search crawlers read `robots.txt` only at the host root, so the project file cannot control `vaheed.github.io` or advertise the sitemap by itself. Submit the generated `sitemap.xml` through the matching Google Search Console URL-prefix property. A custom domain can serve a root-level `robots.txt`.
+GitHub Pages project sites are published below a path such as `/CDNFoundry/`. Search crawlers read `robots.txt` only at the host root, so the project file cannot control `cdnfoundry.github.io` or advertise the sitemap by itself. Submit the generated `sitemap.xml` through the matching Google Search Console URL-prefix property. A custom domain can serve a root-level `robots.txt`.
 
 The `CI` GitHub Actions workflow does the documentation work. Its documentation job checks out the full Git history so VitePress can calculate each page's modification date. It validates the source and the rendered output and uploads `docs/.vitepress/dist`. The deploy job publishes that artifact to GitHub Pages on a push to `main`, after the core, compose, backend-e2e, scale-e2e, go, and docs jobs pass. The CI build uses:
 
 ```text
-DOCS_SITE_URL=https://vaheed.github.io/CDNFoundry
+DOCS_SITE_URL=https://cdnfoundry.github.io/CDNFoundry
 DOCS_BASE=/CDNFoundry/
 ```
 
-In the repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. A push to `main` then publishes <https://vaheed.github.io/CDNFoundry/>. The deploy job uses the protected `github-pages` environment and needs no repository secret.
+In the repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. A push to `main` then publishes <https://cdnfoundry.github.io/CDNFoundry/>. The deploy job uses the protected `github-pages` environment and needs no repository secret.
 
 The default VitePress theme provides keyboard-accessible local search, responsive navigation, and a light and dark appearance switch. The local diagram component renders the full diagram source on the server as a fallback. Mermaid then replaces it with an SVG in the browser and renders again when the color theme changes. Diagrams have a compact height limit by default. Readers open the full-size view with **View larger** and close it with the button or Escape. If client rendering fails, readers see a diagnostic fallback instead of an empty box.
 

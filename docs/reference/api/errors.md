@@ -67,6 +67,7 @@ Some errors have a more specific code:
 | 409 | `waf_exclusions_unavailable` | Creating a WAF exclusion is not available yet |
 | 422 | `invalid_idempotency_key` | The `Idempotency-Key` is not a UUID |
 | 503 | `analytics_unavailable` | ClickHouse is not reachable for an analytics or log query |
+| 503 | `export_storage_full` | Stored request log exports are at their 2 GiB total, or the disk is short of room. Retry after older exports expire |
 | 503 | `control_standby` | This control node is a standby. Retry after the `Retry-After` delay (5 seconds) |
 
 ## Validation error

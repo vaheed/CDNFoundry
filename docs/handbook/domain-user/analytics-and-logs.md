@@ -20,9 +20,11 @@ The page title is **Analytics**; the menu entry is **Analytics and logs**.
 
 1. Pick a **Time range**: **Last 24 hours** (the default), **Last 7 days**,
    **Last 30 days**, or **Custom dates**. Custom dates show **From** and **To**;
-   a custom range can reach back 399 days and span at most 92 days.
+   a custom range can reach back 399 days and span at most 90 days. Totals
+   count every whole UTC hour the range touches, as the line under
+   **Time range** says.
 2. Leave **Domains** on **All domains** to add up every domain assigned to you,
-   or pick up to 100 of them.
+   or pick up to 5,000 of them.
 3. Leave **Compare previous period** on to see each total beside the same length
    of time just before the chosen range.
 4. Read the summary, then the parts below it: **Requests and bandwidth**,
@@ -70,9 +72,10 @@ the menu entry is not shown.
    **Newer** move 50 requests at a time.
 6. Choose **Export**, pick the **Format** (**CSV** or **NDJSON**), and choose
    **Start export**. It exports the window and filters on the page, up to
-   100,000 requests. The file appears under **Exports**, first as *Waiting*,
-   then *Writing*, then with **Download** when it is ready. Files are kept for
-   24 hours.
+   100,000 requests and about 64 MiB. The file appears under **Exports**, first
+   as *Waiting*, then *Writing*, then with **Download** when it is ready. A file
+   that reached a limit says which one, for example *stopped at the 100,000
+   request limit*. Files are kept for 24 hours.
 
 Client addresses are masked to a network, and a filter cannot uncover the
 hidden part. The window ends when you opened the page; **Refresh** moves it to

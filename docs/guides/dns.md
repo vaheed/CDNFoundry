@@ -20,6 +20,7 @@ This page shows how to manage the DNS records of a domain, import and export a z
 | Query ceiling | DNSdist answers UDP queries over 500 queries/second per source IP or IPv6 /64, and over 50,000 queries/second globally, with a truncated (TC) reply so real resolvers retry over TCP instead of losing the query |
 | TCP limits | 10 connections per client address, 100 queries and 30 seconds per connection, 5-second read and write timeouts |
 | `ANY` queries | Truncated over UDP and answered `NOTIMP` over TCP (RFC 8482), so they cannot be used to amplify traffic |
+| Other classes | Queries outside the Internet class, such as `CHAOS` `version.bind`, are answered `REFUSED` by DNSdist and never reach PowerDNS |
 
 ```mermaid
 flowchart LR
@@ -122,7 +123,8 @@ allocation, reservation and takeover.
 
 PowerAdmin is a diagnostic tool only. Any edit made directly on the DNS runtime is drift. Fix drift by reconciling from PostgreSQL. Never copy runtime data back into the desired state.
 
-`cdnf:dns:repair-drift` runs every five minutes. For up to 100 deployments, failed
+`cdnf:dns:repair-drift` runs every five minutes. For enough deployments to check
+every one once a day (at least 100 and at most 1,000 a run), failed
 platform deployments first, then failed content rejections, oldest check first, it compares the zone each DNS target actually serves (records and
 SOA serial) with what was deployed, and what was deployed with the current
 desired state. Any difference, and any failed deployment, queues one coalesced

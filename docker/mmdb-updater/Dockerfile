@@ -1,4 +1,4 @@
-FROM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS compiler
+FROM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS compiler
 WORKDIR /build
 COPY compiler/go.mod compiler/go.sum ./
 RUN go mod download
@@ -24,10 +24,10 @@ RUN mkdir /build && tar -xzf /tmp/libloc.tar.gz -C /build --strip-components=1 \
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
-LABEL org.opencontainers.image.source="https://github.com/vaheed/CDNFoundry" \
+LABEL org.opencontainers.image.source="https://github.com/CDNFoundry/CDNFoundry" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" org.opencontainers.image.version="${RELEASE_VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" org.opencontainers.image.description="CDNFoundry bounded MMDB updater" \
-      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://vaheed.github.io/CDNFoundry/"
+      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://cdnfoundry.github.io/CDNFoundry/"
 
 RUN apk add --no-cache --upgrade python3 bash ca-certificates coreutils 'busybox>=1.37.0-r32' \
     'curl>=8.22.0-r0' 'libcurl>=8.22.0-r0' 'libexpat>=2.10.0-r0' file \

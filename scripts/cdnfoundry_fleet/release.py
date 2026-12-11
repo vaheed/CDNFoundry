@@ -142,7 +142,7 @@ IMAGE_NAMES = {
     "CDNF_CORE_IMAGE": "core", "CDNF_WEB_IMAGE": "web", "CDNF_EDGE_CONTROL_IMAGE": "edge-control", "CDNF_EDGE_RUNTIME_IMAGE": "edge-runtime",
     "CDNF_EDGE_AGENT_IMAGE": "edge-agent", "CDNF_EDGE_GATEWAY_IMAGE": "edge-gateway", "CDNF_MMDB_UPDATER_IMAGE": "mmdb-updater",
 }
-REGISTRY = "ghcr.io/vaheed/cdnfoundry-"
+REGISTRY = "ghcr.io/cdnfoundry/cdnfoundry-"
 
 
 def _tls_context() -> Any:
@@ -162,7 +162,7 @@ def registry_digest(name: str, tag: str) -> str:
     import urllib.error
     import urllib.request
 
-    repository = f"vaheed/cdnfoundry-{name}"
+    repository = REGISTRY.removeprefix("ghcr.io/") + name
     context = _tls_context()
     try:
         with urllib.request.urlopen(f"https://ghcr.io/token?scope=repository:{repository}:pull", timeout=20, context=context) as response:

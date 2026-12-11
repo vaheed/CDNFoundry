@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_version": "2.5.0",
+  "release_version": "2.6.0",
   "source_commit": "0123456789abcdef0123456789abcdef01234567",
   "created_at": "2026-08-01T00:00:00Z",
   "workflow_run_id": "123456789",
@@ -9,7 +9,7 @@
   "images": [
     {
       "component": "core",
-      "image": "ghcr.io/vaheed/cdnfoundry-core@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "image": "ghcr.io/cdnfoundry/cdnfoundry-core@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "sbom": "oci-attestation:spdxjson",
       "signature": "sigstore-keyless",
       "provenance": "oci-attestation:slsaprovenance1",

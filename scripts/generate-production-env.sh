@@ -240,13 +240,13 @@ awk -v app_key="$app_key" \
       values["LOG_COLLECTOR_ID"]=log_collector_id; values["LOKI_ENDPOINT"]=loki_endpoint
       values["LOG_AUTH_TOKEN"]=log_auth_token
       values["CDNF_RELEASE"]=release; values["HOST_BIND_IPV4"]=host_bind_ipv4
-      values["CDNF_CORE_IMAGE"]="ghcr.io/vaheed/cdnfoundry-core:" release
-      values["CDNF_WEB_IMAGE"]="ghcr.io/vaheed/cdnfoundry-web:" release
-      values["CDNF_EDGE_CONTROL_IMAGE"]="ghcr.io/vaheed/cdnfoundry-edge-control:" release
-      values["CDNF_EDGE_RUNTIME_IMAGE"]="ghcr.io/vaheed/cdnfoundry-edge-runtime:" release
-      values["CDNF_EDGE_AGENT_IMAGE"]="ghcr.io/vaheed/cdnfoundry-edge-agent:" release
-      values["CDNF_EDGE_GATEWAY_IMAGE"]="ghcr.io/vaheed/cdnfoundry-edge-gateway:" release
-      values["CDNF_MMDB_UPDATER_IMAGE"]="ghcr.io/vaheed/cdnfoundry-mmdb-updater:" release
+      values["CDNF_CORE_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-core:" release
+      values["CDNF_WEB_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-web:" release
+      values["CDNF_EDGE_CONTROL_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-edge-control:" release
+      values["CDNF_EDGE_RUNTIME_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:" release
+      values["CDNF_EDGE_AGENT_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-edge-agent:" release
+      values["CDNF_EDGE_GATEWAY_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-edge-gateway:" release
+      values["CDNF_MMDB_UPDATER_IMAGE"]="ghcr.io/cdnfoundry/cdnfoundry-mmdb-updater:" release
       values["HOST_BIND_IPV6"]=host_bind_ipv6; values["EDGE_CONTROL_URL"]=edge_control_url
       values["EDGE_CONTROL_BIND"]=edge_control_bind; values["EDGE_STATUS_TOKEN"]=edge_status_token
     }

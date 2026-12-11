@@ -189,7 +189,21 @@ development database. Allow 4 GiB of tmpfs storage and 2 GiB of database memory.
 
 ### Origin probes
 
-`python3 tests/e2e/request_log_queries.py` runs the request log filters, paging, masking and outcome chart as the read-only ClickHouse account on a disposable ClickHouse, compares every filter result with the seeded values, and times the queries on two million events.
+`python3 tests/e2e/request_log_queries.py` runs the request log filters, paging, masking and outcome chart as the read-only ClickHouse account on a disposable ClickHouse, compares every filter result with the seeded values, and times the queries on two million events. It then runs two real request log exports (three domains for 24 hours, every domain for 15 minutes) and fails when an export reads more than one granule of 8,192 rows per table part for each page, or adds more than 64 MiB to the process.
+
+### Analytics parity
+
+`python3 tests/e2e/analytics_parity.py` seeds a disposable ClickHouse with requests over five days and compares 200 generated ranges (whole hours, unaligned times, and days in the +05:30 and +05:45 display timezones). For each, the Analytics page summary, the API summary, the domain overview's Grafana **Requests** query (run as the Grafana ClickHouse account), the hourly rollup and the raw events over the effective range must be equal. It runs in `make dev-analytics-e2e`.
+
+### Analytics scale
+
+`python3 tests/e2e/analytics_scale.py` needs the development stack with its generated traffic for about 20,000 domains. It gives one user the 5,000 busiest of them in an in-memory control database, runs every query of the Analytics page for the last 24 hours and 7 days as the read-only ClickHouse account, and fails when the summary differs from the sum of the single-domain totals, or when a query takes 500 ms or more, uses 64 MiB or more, or matches domains by name. It runs in `make dev-analytics-e2e`.
+
+### Telemetry count parity
+
+`python3 tests/e2e/telemetry_count_parity.py` sends a known set of requests through a real cell and the production Vector pipeline into a disposable ClickHouse: cache misses and hits, origin 404 and 502 answers, blocked requests, over IPv4 and IPv6, and failed TLS handshakes. ClickHouse is stopped for the second half of the traffic. The count must then be exactly the client's on every surface: the raw table, `edge_hourly`, `edge_traffic_1m`, `edge_usage_5m`, `edge_volume_1m`, the Grafana ClickHouse account, the analytics API, a request log export and one Log Push run. TLS failures must match in the raw table and the hourly rollup. Log Push sends to an address the HTTP fake answers, so delivery over the network is left to `log_push.py`; DNS counts are left to `telemetry_analytics.py`.
+
+It runs in `make dev-analytics-e2e`, which builds the cell image first, and in CI with the CI images (`--edge-image`, `--core-image`). A change that makes raw rows selective must keep it passing, or change the export and Log Push promises first.
 
 `python3 tests/e2e/origin_probes.py` requires real origin-probe DNS, HTTP/TLS, and IPv6 checks.
 
@@ -322,6 +336,46 @@ A test-only process seam supplies the fixture trust anchor and redirects packets
 ## Final production qualification
 
 `make dev-production-qualification` runs the bounded final non-browser suite. It writes a machine-readable report and per-check logs under `storage/qualification/`. It returns nonzero when a check fails, or when required evidence is absent: owner-operated public traffic, Anycast, external load, fleet installer, or browser evidence. See [Production qualification](../operations/production-qualification.md) for the topology, evidence variables, failure exercises, and release decision.
+
+## Benchmarks and the benchmark gate
+
+Performance is checked on one benchmark host, never on a shared CI runner, because CPU per request is not stable on
+shared hardware. The reference profile is the one the [performance audit](../operations/performance-audit-2026-12-10.md)
+used: an Intel Xeon E5-2697 v4, 32 logical CPUs, Linux 6.8, Docker 29. A result names the profile it was measured on and
+is compared only with a baseline of the same profile.
+
+Run the gate before a release that changes the edge (anything under `docker/openresty`, `docker/nginx`, `edge-agent`,
+`edge-gateway` or `docker/vector`):
+
+```sh
+make bench-check
+make bench-check BENCH_ARGS="--baseline v2.2.0 --runs 7 --case hit --case miss"
+```
+
+The gate builds the edge-runtime image of the baseline commit (default `origin/dev`) in a temporary git worktree and
+the image of the working tree, then runs `tests/e2e/edge_cell_benchmark.py` for each case, alternating baseline and
+candidate, at least five runs each. For CPU per request and requests per second it compares the medians. A metric fails
+only when the candidate is worse than the baseline by more than the larger of 10 % and twice the baseline's own spread
+(highest minus lowest, divided by the median), so ordinary run-to-run noise never fails a change. The command prints
+one line per case and metric and ends with `{"bench_check": "passed", ...}` or exits with status 1.
+
+The cases are `hit` (cached 10 KB object, WAF off, 1 CPU, 32 connections), `miss` (every request goes to the origin,
+16 connections), `hit-rules` (50 request rules and 50 firewall rules) and `hit-waf` (the balanced WAF profile). The
+default run is `hit` and `miss`.
+
+The component probes of the audit run with `tests/benchmarks/probes.py`: `agent_scale` (agent compile, serialization
+and stored-state load for N synthetic domains), `cell_state_decode` (one cell's runtime file of N hosts decoded by the
+cell's LuaJIT) and `gateway_relay` (gateway relay throughput beside a plain copy). They print one JSON line per run and
+have no gate; compare them with their baseline by reading.
+
+Every harness writes the same result: harness name and version, commit, image digest, CPU model, logical CPUs,
+kernel, Docker version, parameters, and every run's values. Raw results go to `storage/benchmarks/`, which git ignores.
+`--update-baseline` writes a sanitized copy to `tests/benchmarks/baselines/`: addresses, host names other than
+reserved test names, and local paths are replaced. `make docs-check` refuses a committed result that has the wrong
+shape or still names a host, an address or a path. Hosted CI runs only the deterministic parts:
+`python3 -m unittest tests/contract/test_benchmarks.py` checks the result format, the sanitizer and the gate arithmetic,
+and `python3 tests/benchmarks/bench_check.py --self-test` feeds the gate synthetic runs (ten unchanged runs pass, 15 %
+more CPU per request fails).
 
 ## Static and contract checks
 

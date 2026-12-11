@@ -231,13 +231,16 @@ server {
                 'dns-deadline-tcp.origin.test': {'tcp': True, 'delay': .35, 'A': [ipv4], 'AAAA': [ipv6]},
                 'dns-deadline-cap.origin.test': {'delay': 1.75, 'A': [], 'AAAA': [ipv6]},
                 'dns-rebind.origin.test': {'A': [ipv4], 'AAAA': [ipv6]},
+                'dns-cached.origin.test': {'A': [ipv4], 'AAAA': [ipv6], 'ttl': 300},
             }
             (dns_directory / 'records.json').write_text(json.dumps(dns_records))
-            passing = {'dns-v4', 'dns-v6', 'dns-dual', 'dns-at-limit', 'dns-cname', 'dns-tcp', 'dns-rebind'}
+            passing = {'dns-v4', 'dns-v6', 'dns-dual', 'dns-at-limit', 'dns-cname', 'dns-tcp', 'dns-rebind', 'dns-cached'}
             for host in dns_records:
                 label = host.split('.')[0]
                 options = {'response_timeout_ms': 500} if label in {'dns-deadline', 'dns-deadline-tcp'} else {}
                 cases.append((label, host, 200 if label in passing else 502, options))
+            # The same cached name under an origin that allows no private address.
+            cases.append(('dns-cached-strict', 'dns-cached.origin.test', 502, {'private_allowlist': []}))
             current = fixture.state({label + '.example': 'origin-canary.test' for label, _, _, _ in cases}, 2)
             for label, address, _, overrides in cases:
                 config = current['hosts'][label + '.example']
@@ -412,6 +415,19 @@ server {
             dns_candidate.replace(dns_directory / 'records.json')
             status, body = request('dns-rebind.example', '/?case=dns-rebind-after')
             results.append({'case': 'dns-rebind-after', 'expected': 502, 'status': status,
+                            'passed': status == 502 and 'synthetic-origin-canary' not in body})
+
+            # An answer with a TTL is reused until it expires, even after the
+            # name moves, and every reuse is checked against the requesting
+            # origin's own lists. The test cell runs one worker, so one cache.
+            dns_records['dns-cached.origin.test'] = {'A': ['127.0.0.1'], 'AAAA': [], 'ttl': 300}
+            dns_candidate.write_text(json.dumps(dns_records))
+            dns_candidate.replace(dns_directory / 'records.json')
+            status, body = request('dns-cached.example', '/?case=dns-cached-reuse')
+            results.append({'case': 'dns-cached-reuse', 'expected': 200, 'status': status,
+                            'passed': status == 200 and 'synthetic-origin-canary' in body})
+            status, body = request('dns-cached-strict.example', '/?case=dns-cached-strict-reuse')
+            results.append({'case': 'dns-cached-strict-reuse', 'expected': 502, 'status': status,
                             'passed': status == 502 and 'synthetic-origin-canary' not in body})
             dns_logs = run('docker', 'logs', dns_name).stdout
             assert '"protocol": "tcp"' in dns_logs, 'Real TCP fallback was not exercised'

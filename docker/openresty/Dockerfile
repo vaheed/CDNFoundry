@@ -50,10 +50,10 @@ RUN mkdir /tmp/licenses && cd /tmp \
 
 FROM openresty/openresty:1.31.1.1-2-alpine@sha256:5f621903212ed7194a6bd31de7a76c1cfbe92e7b7a6fdb0f2b38626e97bd38c4
 ARG SOURCE_REVISION=development RELEASE_VERSION=development BUILD_DATE=1970-01-01T00:00:00Z
-LABEL org.opencontainers.image.source="https://github.com/vaheed/CDNFoundry" \
+LABEL org.opencontainers.image.source="https://github.com/CDNFoundry/CDNFoundry" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" org.opencontainers.image.version="${RELEASE_VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" org.opencontainers.image.description="CDNFoundry OpenResty edge runtime" \
-      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://vaheed.github.io/CDNFoundry/"
+      org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.documentation="https://cdnfoundry.github.io/CDNFoundry/"
 
 RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r31' 'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0' 'musl-utils>=1.2.5-r24' 'libuuid>=2.41.6-r1' 'libcurl>=8.23.0-r0' 'libexpat>=2.10.0-r0' 'brotli-libs>=1.2.1-r0' 'pcre2>=10.49-r0' 'tiff>=4.7.2-r0' 'libxslt>=1.1.43-r4' libgcc libstdc++ lmdb lua5.1-maxminddb libxml2 pcre yajl jemalloc \
     && test -f /usr/lib/libjemalloc.so.2 \
@@ -115,6 +115,7 @@ COPY docker/openresty/safe_upload.lua /etc/cdnfoundry/safe_upload.lua
 COPY docker/openresty/domain_budget.lua /etc/cdnfoundry/domain_budget.lua
 COPY docker/openresty/client_key.lua /etc/cdnfoundry/client_key.lua
 COPY docker/openresty/ip_list.lua /etc/cdnfoundry/ip_list.lua
+COPY docker/openresty/origin_resolver.lua /etc/cdnfoundry/origin_resolver.lua
 COPY docker/openresty/challenge_solver.js /etc/cdnfoundry/challenge_solver.js
 COPY --chmod=755 docker/openresty/entrypoint.sh /usr/local/bin/cdnfoundry-edge-entrypoint
 

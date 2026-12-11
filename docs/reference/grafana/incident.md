@@ -142,12 +142,12 @@ sum by (pop) (cdnf:edge_requests:rate5m{region=~"$region",pop=~"$pop",edge=~"$ed
 
 ### Affected domains
 
-Hostnames with the most 5xx responses in the range. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
+Hostnames with the most 5xx responses in the range. Looks back 9600 hours, whatever the dashboard range. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
 
 - **Shows:** Bar gauge (ranked list).
 - **Data:** ClickHouse: `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 9600 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`, `hostname`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 1, orange from 1. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -155,7 +155,7 @@ Hostnames with the most 5xx responses in the range. Follows the region, pop, edg
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT hostname, sumIf(requests, status >= 500) AS errors FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, sumIf(requests, status >= 500) AS errors FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY errors DESC LIMIT 10
+SELECT * FROM (SELECT hostname, sumIf(requests, status >= 500) AS errors FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, sumIf(requests, status >= 500) AS errors FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY errors DESC LIMIT 10
 ```
 
 :::

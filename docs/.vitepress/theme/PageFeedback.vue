@@ -29,7 +29,7 @@ watch(key, read, { immediate: true })
 const issueUrl = computed(() => {
   const title = encodeURIComponent(`Docs: ${page.value.title}`)
   const body = encodeURIComponent(`Page: ${page.value.relativePath}\n\nWhat was missing or unclear?\n`)
-  return `https://github.com/vaheed/CDNFoundry/issues/new?labels=documentation&title=${title}&body=${body}`
+  return `https://github.com/CDNFoundry/CDNFoundry/issues/new?labels=documentation&title=${title}&body=${body}`
 })
 </script>
 

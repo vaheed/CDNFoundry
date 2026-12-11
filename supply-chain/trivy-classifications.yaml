@@ -1,4 +1,4 @@
-# Owner: vaheed (repository owner). Explicit approval: 2026-09-19. Renewed 2026-10-29 and 2026-11-28, each for 30 days.
+# Owner: the repository owner. Explicit approval: 2026-09-19. Renewed 2026-10-29 and 2026-11-28, each for 30 days.
 # Evidence and scope: docs/operations/software-supply-chain.md.
 # Keep both the binary path and exact package version; neither is a wildcard.
 vulnerabilities:

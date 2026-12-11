@@ -172,6 +172,13 @@ def test_every_page_renders_with_landmarks_title_and_no_script(served) -> None:
         assert "default-src 'none'" in r.getheader("Content-Security-Policy")
 
 
+def test_every_page_carries_the_project_mark_as_its_icon(served) -> None:
+    _, port = served
+    assert '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">' in get(port, "/")[1]
+    status, body, r = get(port, "/assets/favicon.svg")
+    assert status == 200 and r.getheader("Content-Type") == "image/svg+xml" and "<svg" in body
+
+
 def test_empty_fleet_says_what_to_do_first(served) -> None:
     assert "Add the control node" in get(served[1], "/")[1]
 

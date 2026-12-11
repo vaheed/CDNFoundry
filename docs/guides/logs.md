@@ -11,7 +11,7 @@ Open **Request logs** under **Observe** in either panel. The page reads the requ
 
 ## Choose the window
 
-Choose a **Time range**: the last 15 minutes, hour, 6 hours or 24 hours, or **Custom times**. One query covers at most 24 hours, and events are kept for 7 days. Relative ranges end when you opened the page; **Refresh** moves the end to now. Administrators can leave **Domain** on **All domains**. Domain users see their assigned domains only; a user with more than 100 domains sees the first 100 until they choose one.
+Choose a **Time range**: the last 15 minutes, hour, 6 hours or 24 hours, or **Custom times**. One query covers at most 24 hours, and events are kept for 7 days. Relative ranges end when you opened the page; **Refresh** moves the end to now. Administrators can leave **Domain** on **All domains**. Domain users see their assigned domains only; a user with more than 5,000 domains sees the first 5,000 until they choose one.
 
 ## Read the outcomes
 
@@ -63,17 +63,20 @@ If ClickHouse is down or a query exceeds its limits, the chart and the table say
 
 Choose **Export** to save the requests of the current window and filters as a file. Choose **CSV** to open it in a spreadsheet, or **NDJSON** for one JSON object per line. The export runs in the background, so you can keep working: it appears under **Exports** at the bottom of the page, and **Download** is shown when it is ready.
 
-- A file holds at most 100,000 requests and 64 MiB. If the window holds more, the file stops there and the list says so; choose a shorter window or add a filter.
+- A file holds at most 100,000 requests and about 64 MiB. If the window holds more, the file stops there and the list says which limit stopped it, for example **stopped at the 100,000 request limit**. Choose a shorter window or add a filter.
+- Requests are written one domain at a time, in the order the domains were added, and newest first within each domain. A file for one domain that stopped early holds the newest part of the window, and the list shows the part it covers (**covers 14:20 to 15:00 UTC**). A file for several domains that stopped early says how many domains it holds in full (**3 of 12 domains complete**).
 - Files hold the fields you see when you open a row, with client addresses masked. Administrators also get edge, cell, point of presence and region names.
-- A file is deleted 24 hours after it is ready. You can have one unfinished export at a time.
+- A file is deleted 24 hours after it is ready. You can have one unfinished export at a time. An export that stops making progress for 10 minutes, for example because its worker was restarted, is closed as **The export stopped making progress. Try again.**, and you can start another.
 - A cell that a spreadsheet would read as a formula starts with an apostrophe, so opening a file never runs a request's path or user agent.
-- If ClickHouse is down, the export fails and says so. Ask again later.
+- If ClickHouse does not answer, the export waits 11 seconds and tries the same page again, twice. If it still fails, the export fails with **Analytics were unavailable. Try again.**
+- Every write to the file is checked. If the server cannot store the file, the export fails with **The file could not be stored. Try again later.** and no partial file is kept. A ready file always has the size and SHA-256 hash in its result.
+- All stored export files together are kept under 2 GiB. While they are at that limit, or the disk is short of room, a new export is refused with `export_storage_full` until older files expire.
 
 Administrators can turn Request logs off, with the page, the API and exports, in **Platform settings** under **Request logs**. It is on by default.
 
 ## Use the API
 
-Export through the API with `POST /api/domains/{domain}/logs/requests/exports`, or `POST /api/admin/logs/requests/exports` for every domain (add `domain_id` for one). Send `from`, `to`, `format` (`csv` or `ndjson`) and the same `filters`. The answer is `202` with an operation ID. Read the operation until it is `succeeded`, then fetch `GET /api/log-exports/{operation_id}/download`. Only the account that asked can download; an expired file answers `410`.
+Export through the API with `POST /api/domains/{domain}/logs/requests/exports`, or `POST /api/admin/logs/requests/exports` for every domain (add `domain_id` for one). Send `from`, `to`, `format` (`csv` or `ndjson`) and the same `filters`. The answer is `202` with an operation ID. Read the operation until it is `succeeded`, then fetch `GET /api/log-exports/{operation_id}/download`. Only the account that asked can download; an expired file answers `410`. A second export while one is unfinished answers `409`, and an export refused for lack of room answers `503` with `export_storage_full`. The finished operation's result has `rows`, `bytes`, `sha256`, `truncated`, `stopped_by` (`rows`, `bytes` or empty), `covered_from`, `covered_to`, `domains_complete` and `domains_total`. A failed export's error starts with `analytics_unavailable`, `export_storage_failed`, `export_stalled` or `export_failed`.
 
 The log endpoints accept the same filters:
 

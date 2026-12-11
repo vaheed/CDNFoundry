@@ -55,7 +55,7 @@ You need the new image of the component, pinned by digest, from the same reposit
 | Component | Image | Where a newer one comes from |
 | --- | --- | --- |
 | Upload scanner | `clamav/clamav` | the ClamAV project's published images |
-| Managed WAF | `ghcr.io/vaheed/cdnfoundry-edge-runtime` | the **Component images** workflow, run with the running release tag and the two commits from `updates check` |
+| Managed WAF | `ghcr.io/cdnfoundry/cdnfoundry-edge-runtime` | the **Component images** workflow, run with the running release tag and the two commits from `updates check` |
 
 On the machine that runs Fleet, with the running release checked out:
 

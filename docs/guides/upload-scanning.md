@@ -99,7 +99,9 @@ measurement.
 ## Health and signature updates {#signatures}
 
 Each scanner checks the ClamAV update servers once a day and keeps its database in the `upload-scanner-signatures`
-volume. There is no shared mirror for the fleet yet.
+volume. There is no shared mirror for the fleet yet. The update servers can refuse an address (`403`) and impose a
+cool-down of a day. The updater is then started again every hour and downloads once the cool-down has ended. Until it
+succeeds, scanning uses the signatures the scanner already has.
 
 For an edge whose pool offers upload scanning, **Admin → Edges → the edge** shows **Upload scanner** (Ready, Unavailable,
 or Not reported), when the **Virus signatures** in use were published, and the **Scanner version**. The edge reports this

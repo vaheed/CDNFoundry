@@ -264,7 +264,7 @@ Bytes sent to clients, headers included, per edge host. SQL: SELECT edge_id, sum
 ::: details Query
 
 ```sql
-SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10
+SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -283,7 +283,7 @@ Bytes sent to clients per serving cell. SQL: SELECT cell, sum(bytes_sent) FROM c
 ::: details Query
 
 ```sql
-SELECT cell AS cell_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10
+SELECT cell AS cell_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -302,7 +302,7 @@ Bytes sent to clients per domain. Follows the domain filter; does not follow reg
 ::: details Query
 
 ```sql
-SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10
+SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -321,7 +321,7 @@ Bytes sent to clients per client country. Follows the domain filter; does not fo
 ::: details Query
 
 ```sql
-SELECT country AS country_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10
+SELECT country AS country_label, sum(bytes_sent) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -342,7 +342,7 @@ Request bytes received from clients (the request length, headers included) per e
 ::: details Query
 
 ```sql
-SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10
+SELECT substring(toString(edge_id), 31) AS edge_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY edge_id_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -361,7 +361,7 @@ Request bytes received from clients per serving cell. Follows the domain filter;
 ::: details Query
 
 ```sql
-SELECT cell AS cell_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10
+SELECT cell AS cell_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY cell_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -380,7 +380,7 @@ Request bytes received from clients per domain. Follows the domain filter; does 
 ::: details Query
 
 ```sql
-SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10
+SELECT concat('domain ', toString(domain_id)) AS domain_id_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY domain_id_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::
@@ -399,7 +399,7 @@ Request bytes received from clients per client country. Follows the domain filte
 ::: details Query
 
 ```sql
-SELECT country AS country_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10
+SELECT country AS country_label, sum(bytes_in) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY country_label ORDER BY bytes DESC LIMIT 10
 ```
 
 :::

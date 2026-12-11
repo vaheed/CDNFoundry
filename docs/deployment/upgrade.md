@@ -124,7 +124,44 @@ are coming from a release older than 2.3.0.
   `domain_id`. Match on the field your script uses. See
   [usage exports](../guides/analytics.md#usage-rollups).
 
-## From 2.4 to the next release {#from-2-4}
+## From 2.5.0 to 2.5.1 {#from-2-5-0}
+
+- **Edge host resources:** production defaults rise to 1 CPU for each cell, 1 CPU and 1 GiB for the edge agent, and
+  2 CPUs and 1 GiB for the edge gateway. Check [hardware requirements](../operations/hardware-requirements.md), or set
+  the variables in [configuration](../reference/configuration.md) before the rollout.
+- **Database:** three Laravel migrations add a missed row count and late row settings for Log Push, and allow one
+  unfinished export per user. Three ClickHouse migrations add the served domain of DNS events, the arrival time of raw
+  events and an hourly usage table; run them with telemetry, as in [Order](#order). All only add.
+- **Fleet:** upgrade the Fleet checkout first. It restarts or reloads services whose mounted files changed, including
+  ClickHouse user grants.
+- **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
+
+## From 2.5.2 to 2.6.0 {#from-2-5-2}
+
+- **Fleet:** update the Fleet checkout first, from the new address. An existing clone follows the redirect; to set the
+  address, run `git remote set-url origin https://github.com/CDNFoundry/CDNFoundry.git`.
+- **Images:** the release images come from `ghcr.io/cdnfoundry/cdnfoundry-*`. Every CDNFoundry image reference
+  changes, so the upgrade recreates each service that runs one: the control services, the edge cells, agent and gateway,
+  and the GeoIP updater on every host. DNSdist, PowerDNS and the other upstream images keep running.
+- **Hosts:** each host must reach `ghcr.io` as before. No login is needed; the images are public.
+- **Rollback:** rolling back to 2.5.2 or older uses that release's images at their original name, which stay published.
+  See [Image registry](../operations/software-supply-chain.md#image-registry).
+- **Manual Compose installs:** set the `CDNF_*_IMAGE` values to the new name with the digests of the release manifest.
+- **Database:** no migration is new.
+
+## From 2.5.1 to 2.5.2 {#from-2-5-1}
+
+- **Fleet:** upgrade the Fleet checkout first. The fixes to the upgrade itself come from the checkout, not from the images.
+- **Restarts:** the first upgrade with 2.5.2 has no record of what each service loaded, so it restarts or reloads every
+  service with mounted files once, DNS included. Change one DNS node at a time and keep the other one answering. See
+  [Fleet engine](../operations/fleet-engine.md).
+- **Host settings:** the upgrade applies the host network settings on every host, edge hosts included.
+- **DNSdist:** the image changes to 2.1.4 for a security advisory.
+- **Database:** no migration is new.
+- **Upload scanner:** a scanner whose signature updater stopped on 2.5.1 starts it again with the new Compose file. The
+  update servers can still refuse it during their cool-down period.
+
+## From 2.4 to 2.5 {#from-2-4}
 
 - **Database:** Laravel migrations add upload scanning settings, update requests and upstream release records. One
   ClickHouse migration adds inspection fields to edge events; run it with telemetry, as in [Order](#order). All only add.

@@ -50,8 +50,12 @@ case "$CDNF_WORKFLOW_REF" in
   *) echo 'Unsupported publishing ref' >&2; exit 1 ;;
 esac
 export CDNF_SOURCE_COMMIT="$(git rev-parse HEAD)"
-identity="https://github.com/vaheed/CDNFoundry/.github/workflows/ci.yml@$CDNF_WORKFLOW_REF"
+identity="https://github.com/CDNFoundry/CDNFoundry/.github/workflows/ci.yml@$CDNF_WORKFLOW_REF"
 ```
+
+A release published before the repository moved to the CDNFoundry organization (2.5.2 and older) was signed by the
+workflow at the repository's earlier address. Take the identity from this page as it was at that release's tag, and never
+accept two identities for one release.
 
 Verify the signed manifest bundle:
 
@@ -118,7 +122,7 @@ require(len(rows) == len(components) and {r['component'] for r in rows} == compo
         'Manifest components are missing or duplicated')
 images = {}
 for row in rows:
-    require(re.fullmatch(r'ghcr.io/vaheed/cdnfoundry-'+re.escape(row['component'])+
+    require(re.fullmatch(r'ghcr.io/cdnfoundry/cdnfoundry-'+re.escape(row['component'])+
                         r'@sha256:[0-9a-f]{64}', row['image']), 'Unexpected image publisher or digest')
     images['CDNF_'+row['component'].upper().replace('-', '_')+'_IMAGE'] = row['image']
 fleet['global']['release'] = commit
@@ -220,6 +224,18 @@ If a dependency, workflow, action, or image is suspected:
 Run `make supply-chain-check` locally to reject mutable production bases,
 floating Git inputs/actions, missing checksums/labels/lockfiles, and incomplete
 release evidence controls.
+
+## Image registry
+
+Releases are published to `ghcr.io/cdnfoundry/cdnfoundry-<component>`, for example `ghcr.io/cdnfoundry/cdnfoundry-core`.
+
+Releases up to 2.5.2 were first published under the repository's earlier namespace. Those images stay where they are,
+so a host that runs one keeps pulling and restarting it, and a rollback to such a release works with that release's
+checkout. The `Registry migration` workflow copied every tag of them into the project registry with the same digests,
+together with their signature, SBOM and provenance tags, so the project registry holds every release. A copy verifies
+with the identity its release was signed with (see [Verify a release](#verify-a-release)).
+
+A running fleet moves to the project registry with its next upgrade; nothing changes on a host before that.
 
 ## Release availability and identity
 

@@ -29,7 +29,7 @@ Each bundle is a security boundary. It holds only the services, files, and secre
 Do not run production from a moving branch. Check out a release tag or commit:
 
 ```bash
-git clone https://github.com/vaheed/CDNFoundry.git cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git cdnfoundry
 cd cdnfoundry
 git checkout --detach RELEASE_TAG_OR_COMMIT
 git rev-parse --verify HEAD

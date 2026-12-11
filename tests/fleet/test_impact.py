@@ -1,6 +1,7 @@
 """The impact map: for each kind of change, the files and services that may change, and nothing else (no host needed)."""
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -11,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from cdnfoundry_fleet import impact  # noqa: E402
+from cdnfoundry_fleet.engine import FleetEngine  # noqa: E402
 from cdnfoundry_fleet.render import Renderer  # noqa: E402
 from cdnfoundry_fleet.state import FleetState  # noqa: E402
 
@@ -105,6 +107,18 @@ def test_a_prometheus_rule_edit_is_a_reload(baseline) -> None:
     finally:
         rules.write_bytes(original)
     assert [(r.service, r.action) for r in rows] == [("prometheus", "reload")]
+
+
+@needs_docker
+def test_a_full_activation_checks_what_every_file_reading_service_has_loaded(baseline, tmp_path: Path) -> None:
+    # Compose does not recreate a service for a changed bind-mounted file, so a full activation hands the host each service's files.
+    fleet, _ = baseline
+    engine = FleetEngine(tmp_path / "work", ROOT, fleet.out)
+    inputs = {service: (action, files) for service, action, files in engine._refresh_items("control-1")}
+    assert inputs["prometheus"][0] == "reload" and "docker/prometheus/slo-rules.yml" in inputs["prometheus"][1]
+    assert inputs["vector"] == ("restart", ("docker/vector/vector.yaml",))
+    assert "clickhouse-migrate" not in inputs and "pdns-db" not in inputs, "one-shots and databases are left alone"
+    assert all((fleet.out / "control-1" / path).is_file() for _, files in inputs.values() for path in files)
 
 
 @needs_docker

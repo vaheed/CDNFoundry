@@ -18,6 +18,7 @@ use App\Support\AnalyticsStore;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -53,20 +54,23 @@ class AnalyticsApiTest extends TestCase
         Livewire::actingAs($admin)->test(Telemetry::class)->assertDontSee('Busiest hostnames');
     }
 
-    public function test_dns_scope_excludes_nested_domains_and_history_before_the_current_owner(): void
+    public function test_dns_scope_matches_the_served_domain_id_and_legacy_rows_only_since_the_current_owner(): void
     {
         [$user, $domain] = $this->ownedDomain();
         Domain::query()->create(['name' => 'shop.'.$domain->name, 'display_name' => 'Nested', 'revision' => 1, 'nameservers_verified_at' => now()]);
         Http::fake(['*' => Http::response('')]);
+        DB::enableQueryLog();
 
         $this->actingAs($user)->getJson("/api/domains/{$domain->id}/analytics/dns")->assertOk();
 
+        // The nested domain is told apart by the id ClickHouse stored with each query, so no nested name is looked up.
+        $this->assertSame([], array_filter(DB::getQueryLog(), fn (array $query): bool => stripos($query['query'], ' like ') !== false));
         Http::assertSent(function ($request) use ($domain): bool {
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
-            return str_contains($request->body(), 'arrayExists(child -> zone = child')
-                && str_contains($request->body(), '>= toStartOfHour({owned_since:DateTime64})')
-                && $query['param_excluded_zones'] === "['shop.{$domain->name}']"
+            return str_contains($request->body(), '(domain_id = {domain_id:UInt64} OR (domain_id = 0 AND zone = {domain_name:String} AND interval_start >= toStartOfHour({owned_since:DateTime64})))')
+                && ! str_contains($request->body(), 'excluded_zones')
+                && ($query['param_domain_id'] ?? '') === (string) $domain->id
                 && ($query['param_owned_since'] ?? '') === $domain->created_at->clone()->utc()->format('Y-m-d H:i:s.u');
         });
     }

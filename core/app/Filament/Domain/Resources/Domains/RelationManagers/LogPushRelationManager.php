@@ -54,6 +54,12 @@ class LogPushRelationManager extends RelationManager
         return app(PlatformSettings::class)->get('log_push', 'domain_user_log_push') === true;
     }
 
+    /** A gap counted in the last day stays visible on the destination. */
+    private static function missedRecently(LogPushDestination $record): bool
+    {
+        return $record->missed_rows > 0 && $record->last_gap_at !== null && now()->subDay()->lt($record->last_gap_at);
+    }
+
     public function table(Table $table): Table
     {
         $columns = TextColumn::class;
@@ -62,8 +68,13 @@ class LogPushRelationManager extends RelationManager
             $columns::make('name')->limit(40)->tooltip(fn ($record): ?string => mb_strlen($record->name) > 40 ? $record->name : null),
             $columns::make('destination_hint')->label('Destination')->limit(28)->tooltip(fn ($record): ?string => mb_strlen($record->destination_hint) > 28 ? $record->destination_hint : null),
             $columns::make('datasets')->label('Logs')->badge()->color('gray')->formatStateUsing(fn (string $state): string => LogDatasets::ALL[$state] ?? $state),
-            $columns::make('status')->badge()->formatStateUsing(fn (string $state, $record): string => $record->consecutive_failures > 0 ? 'Failing' : ucfirst($state))
-                ->color(fn (string $state, $record): string => $record->consecutive_failures > 0 ? 'danger' : ($state === 'active' ? 'success' : 'gray')),
+            $columns::make('status')->badge()->formatStateUsing(fn (string $state, $record): string => match (true) {
+                $record->consecutive_failures > 0 => 'Failing',
+                self::missedRecently($record) => 'Rows missed',
+                default => ucfirst($state),
+            })
+                ->color(fn (string $state, $record): string => $record->consecutive_failures > 0 ? 'danger' : (self::missedRecently($record) ? 'warning' : ($state === 'active' ? 'success' : 'gray')))
+                ->tooltip(fn ($record): ?string => self::missedRecently($record) ? Number::format((int) $record->missed_rows).' rows reached the log store too late to send. The last was counted '.$record->last_gap_at->diffForHumans().'.' : null),
             $columns::make('last_delivery_at')->label(FilamentHelp::label('Last delivery', 'When a batch last reached the destination. Nothing is sent while the domain has no new log rows.'))->since()->placeholder('Not yet'),
             $columns::make('lag_seconds')->label(FilamentHelp::label('Lag', 'How old the newest delivered row was when it was sent. A destination that keeps failing falls further behind.'))
                 ->formatStateUsing(fn ($state): string => $state === null ? 'None' : Number::format((int) $state).' s')->alignEnd(),

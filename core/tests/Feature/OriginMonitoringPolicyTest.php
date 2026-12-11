@@ -16,6 +16,7 @@ use App\Support\OriginMonitoring;
 use App\Support\PlatformSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -69,6 +70,23 @@ class OriginMonitoringPolicyTest extends TestCase
         DB::table('dns_records')->where('id', $record->id)->update(['created_at' => now()->subHour()]);
         Artisan::call('cdnf:edge:dispatch-origin-checks');
         $this->assertSame(1, Operation::query()->where('type', 'edge.origin_test')->count(), 'one scheduled check once the platform allows it');
+    }
+
+    public function test_the_scheduler_resumes_after_the_last_record_so_every_checked_origin_is_reached_in_turn(): void
+    {
+        Queue::fake();
+        Cache::flush();
+        $this->enableOriginMonitoring();
+        $records = collect(range(1, 3))->map(fn () => $this->record());
+        DB::table('dns_records')->update(['created_at' => now()->subHour()]);
+
+        foreach ($records as $index => $record) {
+            Artisan::call('cdnf:edge:dispatch-origin-checks', ['--limit' => 1]);
+            $this->assertSame(1, Operation::query()->where('type', 'edge.origin_test')->where('input->record_id', $record->id)->count(), "run {$index} checks the next record");
+        }
+        $this->assertSame(3, Operation::query()->where('type', 'edge.origin_test')->count());
+        $this->assertSame(0, Cache::get('origin_checks:scan_cursor'), 'a finished pass starts again from the first record');
+        $this->assertIsInt(Cache::get('cdnf_metrics:sweep_cycle:origin_checks'), 'a finished pass records its cycle time');
     }
 
     public function test_a_manual_test_is_refused_while_monitoring_is_off_unless_the_administrator_allows_it(): void

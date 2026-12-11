@@ -34,11 +34,11 @@ class SizingCalculatorTests(unittest.TestCase):
         self.assertEqual(calculator.calculate(1000, 0, 10, 100, 0)['edge_bandwidth_mbit'], 800.0)
 
     def test_a_busy_domain_can_outgrow_its_cell_while_the_fleet_has_room(self):
-        # 600 requests per second on a WAF domain, shared by the serving hosts, needs more than a default 0.5 CPU cell.
-        result = calculator.calculate(2000, 1, 100, 50, 0, busiest_domain_rps=1200)
+        # 1,000 requests per second on a WAF domain, shared by the serving hosts, needs more than a default 1 CPU cell.
+        result = calculator.calculate(2000, 1, 100, 50, 0, busiest_domain_rps=2000)
         self.assertFalse(result['busiest_domain_fits_cell'])
-        self.assertGreater(result['busiest_domain_cell_cpus'], 0.5)
-        roomy = calculator.calculate(2000, 1, 100, 50, 0, busiest_domain_rps=1200, cell_cpus=4)
+        self.assertGreater(result['busiest_domain_cell_cpus'], 1)
+        roomy = calculator.calculate(2000, 1, 100, 50, 0, busiest_domain_rps=2000, cell_cpus=8)
         self.assertTrue(roomy['busiest_domain_fits_cell'])
         self.assertEqual(roomy['edge_hosts'], result['edge_hosts'], 'the cell size does not change the host count')
 

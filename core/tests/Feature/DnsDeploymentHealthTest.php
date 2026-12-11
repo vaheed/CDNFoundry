@@ -13,6 +13,7 @@ use App\Support\PowerDnsClient;
 use App\Support\SystemHealth;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -249,5 +250,19 @@ class DnsDeploymentHealthTest extends TestCase
 
         Queue::assertPushed(ReconcileDnsZone::class, fn (ReconcileDnsZone $job): bool => $job->domainId === $platform->id);
         Queue::assertNotPushed(ReconcileDnsZone::class, fn (ReconcileDnsZone $job): bool => $job->domainId === $customer->id);
+    }
+
+    public function test_repair_checks_a_daily_share_by_default_and_reports_the_oldest_check_age_as_its_cycle(): void
+    {
+        $this->reconcile($this->domain('old-check.example', 'active'), 500);
+        $this->reconcile($this->domain('new-check.example', 'active'), 500);
+        DnsDeployment::query()->update(['verified_at' => now()]);
+        DnsDeployment::query()->orderBy('id')->limit(1)->update(['verified_at' => now()->subHours(2)]);
+        Queue::fake();
+
+        $this->artisan('cdnf:dns:repair-drift')->assertSuccessful();
+
+        $this->assertEqualsWithDelta(7200, Cache::get('cdnf_metrics:sweep_cycle:dns_drift'), 5);
+        Queue::assertPushed(ReconcileDnsZone::class, 2);
     }
 }

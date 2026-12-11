@@ -4,7 +4,9 @@
 A fake HTTPS receiver (private CA, never trusted outside this run) stands in for two customers' endpoints. The test proves
 that each receiver gets only its own domain's rows in order, that no platform field leaks, that a receiver that is down keeps
 its cursor and catches up without a gap or a duplicate, that falling behind retention skips ahead and records the gap, and
-that turning the administrator switch off stops delivery while keeping the destination.
+that a row reaching ClickHouse after the cursor passed it is sent once inside the lookback and counted beyond it, that DNS
+rows are found by the domain ClickHouse derives from the served zone, and that turning the administrator switch off stops
+delivery while keeping the destination.
 """
 from __future__ import annotations
 
@@ -95,10 +97,10 @@ def wait_for(predicate, what: str, timeout: float = 240, tick=None):
     raise AssertionError(f"timed out waiting for {what}")
 
 
-def insert(domain_id: int, hostname: str, count: int, offset_seconds: int, security: bool = False, edge: str = "edge-secret-a") -> list[str]:
+def insert(domain_id: int, hostname: str, count: int, offset_seconds: int, security: bool = False, edge: str = "edge-secret-a", at: str = "now64(3)") -> list[str]:
     ids = [str(uuid.uuid4()) for _ in range(count)]
     values = ", ".join(
-        f"(now64(3) + INTERVAL {offset_seconds * 100 + index * 10} MILLISECOND, toUUID('{event_id}'), {domain_id}, '{hostname}', 'GET', '/p{index}', {403 if security else 200}, 10, 20, 'MISS', 'refused 10.0.0.5', '', "
+        f"({at} + INTERVAL {offset_seconds * 100 + index * 10} MILLISECOND, toUUID('{event_id}'), {domain_id}, '{hostname}', 'GET', '/p{index}', {403 if security else 200}, 10, 20, 'MISS', 'refused 10.0.0.5', '', "
         f"'{'block' if security else ''}', '{'rate' if security else ''}', '{edge}', '203.0.113.{70 + index}', 'DE', 'EU', 'ua', '', 'request', 'req-{event_id[:8]}', 'qh', 'cell-internal')"
         for index, event_id in enumerate(ids)
     )
@@ -172,14 +174,17 @@ def main() -> None:
         a_ids = insert(a["id"], a["name"], 5, 0)
         blocked_ids = insert(a["id"], a["name"], 3, 1, security=True)
         b_ids = insert(b["id"], b["name"], 3, 0, edge="edge-secret-b")
-        clickhouse(f"INSERT INTO cdnf.dns_events (occurred_at,event_id,domain_id,zone,qname,qtype,rcode,client_ip,dns_cluster,country,continent,outcome,pop) VALUES (now64(3) - INTERVAL 150 MILLISECOND, generateUUIDv4(), {a['id']}, '{a['name']}', 'www.{a['name']}', 'A', 'NOERROR', '198.51.100.9', 'dns-internal', 'DE', 'EU', 'answered', 'pop-internal')")
+        # DNSdist's events carry no domain id: ClickHouse finds the domain from the served zone list, as for real queries.
+        run(*COMPOSE, "exec", "-T", "core", "php", "artisan", "cdnf:analytics:publish-zones", "--force")
+        clickhouse("SYSTEM RELOAD DICTIONARY cdnf.served_zone_dictionary")
+        clickhouse(f"INSERT INTO cdnf.dns_events (occurred_at,event_id,zone,qname,qtype,rcode,client_ip,dns_cluster,country,continent,outcome,pop) VALUES (now64(3) - INTERVAL 150 MILLISECOND, generateUUIDv4(), '', 'www.{a['name']}', 'A', 'NOERROR', '198.51.100.9', 'dns-internal', 'DE', 'EU', 'answered', 'pop-internal')")
 
         def diagnose() -> str:
             states = [request("GET", f"/api/domains/{d['id']}/log-push", token=d["token"])[1]["data"] for d in (a, b)]
             counts = {p: len([1 for r in fetch(address) if r["path"] == p]) for p in ("/ingest/a", "/ingest/b")}
             per = {f"{path}:{ds}": len(lines_for(address, path, ds)) for path in ("/ingest/a", "/ingest/b") for ds in ("http_requests", "security_events", "dns_queries")}
             source = {"edge_events_a": clickhouse(f"SELECT count() FROM cdnf.edge_events WHERE domain_id={a['id']}"), "security_a": clickhouse(f"SELECT count() FROM cdnf.edge_events WHERE domain_id={a['id']} AND security_action != ''"),
-                      "dns_a": clickhouse(f"SELECT count() FROM cdnf.dns_events WHERE domain_id={a['id']}"), "edge_events_b": clickhouse(f"SELECT count() FROM cdnf.edge_events WHERE domain_id={b['id']}")}
+                      "dns_a": clickhouse(f"SELECT count() FROM cdnf.dns_events WHERE served_domain_id={a['id']}"), "edge_events_b": clickhouse(f"SELECT count() FROM cdnf.edge_events WHERE domain_id={b['id']}")}
             logs = run("docker", "logs", "--tail", "30", "cdnfoundry-dev-log-pusher-1", check=False)
             return json.dumps({"delivered_lines": per, "in_clickhouse": source, "destinations": states, "receiver_posts": counts, "pusher_log": (logs.stdout + logs.stderr)[-1500:]}, indent=1)
         try:
@@ -214,6 +219,19 @@ def main() -> None:
         assert len(after) == len(set(after)), "a row was delivered twice"
         _, recovered = request("GET", f"/api/domains/{a['id']}/log-push", token=a["token"])
         assert recovered["data"][0]["consecutive_failures"] == 0 and recovered["data"][0]["rows_pushed"] >= 12 and recovered["data"][0]["bytes_pushed"] > 0
+
+        # Rows that reach ClickHouse after the cursor passed them: five minutes behind are sent once, two hours behind are counted.
+        late_ids = insert(a["id"], a["name"], 3, 0, at="now64(3) - INTERVAL 5 MINUTE")
+        insert(a["id"], a["name"], 2, 0, at="now64(3) - INTERVAL 2 HOUR")
+        wait_for(lambda: {x["event_id"] for x in lines_for(address, "/ingest/a", "http_requests")} >= set(late_ids), "the late rows to be delivered", 200, dispatch)
+        wait_for(lambda: request("GET", f"/api/domains/{a['id']}/log-push", token=a["token"])[1]["data"][0]["missed_rows"] >= 2, "the rows beyond the lookback to be counted", 200, dispatch)
+        time.sleep(70)
+        dispatch()
+        time.sleep(10)
+        after = [x["event_id"] for x in lines_for(address, "/ingest/a", "http_requests")]
+        assert len(after) == len(set(after)), "a late row was delivered twice"
+        _, gapped = request("GET", f"/api/domains/{a['id']}/log-push", token=a["token"])
+        assert gapped["data"][0]["missed_rows"] == 2 and gapped["data"][0]["last_gap_at"], gapped["data"][0]
 
         # Behind the retention window: skip ahead and record the gap.
         artisan("$d=App\\Models\\LogPushDestination::query()->where('name','B siem')->first();$d->cursors=['http_requests'=>['at'=>now()->subDays(40)->format('Y-m-d H:i:s.v'),'id'=>'00000000-0000-0000-0000-000000000000']];$d->save();")

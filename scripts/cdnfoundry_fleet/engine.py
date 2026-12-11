@@ -345,6 +345,7 @@ class FleetEngine:
             mixed_versions_ok=mixed_versions_ok, services=services, provision=self._provision, progress=self.progress,
             preflight=lambda n, m: self._preflight(state, n, m), archives=archives,
             verify=lambda n: gate_with_retry(lambda: node_gate(self.transport, targets[n], state["nodes"][n], state), report=self._report_gate),
+            refresh=self._refresh_items,
         )
         built.prepared = self._prepared
         return built
@@ -377,6 +378,11 @@ class FleetEngine:
         """Remember what a host last ran as digests only (files, environment keys, service hashes), never values."""
         (self.work / "deploy" / "profiles").mkdir(parents=True, exist_ok=True, mode=0o700)
         atomic_json(self._profile_file(name), impact.profile(self.output_dir / name), 0o600)
+
+    def _refresh_items(self, name: str) -> list[tuple[str, str, tuple[str, ...]]]:
+        """The services of a host that read bundle files only when they start or reload; the host decides which of them are behind."""
+        bundle = self.output_dir / name
+        return impact.loaded_inputs([str(path.relative_to(bundle)) for path in bundle.rglob("*") if path.is_file()])
 
     def service_plan(self, changed: set[str]) -> list[impact.Change]:
         """The service-level rows of a configuration change, against what each changed host last ran."""

@@ -59,12 +59,12 @@ Grouped and ordered as on the dashboard. Each entry gives what the panel shows, 
 
 ### Origin p95
 
-95th percentile origin response time over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+95th percentile origin response time over the selected range. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** One number.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** milliseconds.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No origin requests** when the query returns nothing.
 - **Colors:** green below 300, orange from 300, red from 800. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -74,7 +74,7 @@ Percentile: merged from the stored t-digest states of origin response time. Only
 ::: details Query
 
 ```sql
-SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
+SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS value FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
 ```
 
 :::
@@ -101,12 +101,12 @@ sum(cdnf:edge_origin_failures:rate5m{region=~"$region",pop=~"$pop",edge=~"$edge"
 
 ### Failure ratio
 
-Failed origin requests as a share of the requests sent to an origin, over the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Failed origin requests as a share of the requests sent to an origin, over the selected range. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** One number.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** percent (0 to 100).
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No origin requests** when the query returns nothing.
 - **Colors:** green below 1, orange from 1, red from 5. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -116,7 +116,7 @@ Ratio: origin attempts that failed, divided by origin attempts (requests the edg
 ::: details Query
 
 ```sql
-SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
+SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT 100 * sum(origin_errors) / nullIf(sum(origin_latency_samples), 0) AS value FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
 ```
 
 :::
@@ -143,12 +143,12 @@ SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTER
 
 ### Origin latency percentiles
 
-Median, 95th, and 99th percentile origin response time. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Median, 95th, and 99th percentile origin response time. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** Time series.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** milliseconds.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No matching records** when the query returns nothing. Lines are joined across missing points, so a short gap in the data does not show as a gap.
 
@@ -157,7 +157,7 @@ Percentile: merged from the stored t-digest states of origin response time. Only
 ::: details Query
 
 ```sql
-SELECT time, q[1] AS p50, q[2] AS p95, q[3] AS p99 FROM (SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time) ORDER BY time)
+SELECT time, q[1] AS p50, q[2] AS p95, q[3] AS p99 FROM (SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q) AS q FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time) ORDER BY time)
 ```
 
 :::
@@ -183,12 +183,12 @@ sum by (pop) (cdnf:edge_origin_failures:rate5m{region=~"$region",pop=~"$pop",edg
 
 ### Slowest origins
 
-Hostnames with the slowest origin responses. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
+Hostnames with the slowest origin responses. Looks back 9600 hours, whatever the dashboard range. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
 
 - **Shows:** Bar gauge (ranked list).
 - **Data:** ClickHouse: `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** milliseconds.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 9600 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`, `hostname`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 300, orange from 300, red from 800. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -198,19 +198,19 @@ Percentile: merged from the stored t-digest states of origin response time. Only
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT hostname, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS p95 FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS p95 FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY p95 DESC LIMIT 10
+SELECT * FROM (SELECT hostname, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS p95 FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, quantilesTDigestMerge(0.5, 0.95, 0.99)(origin_latency_q)[2] AS p95 FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY p95 DESC LIMIT 10
 ```
 
 :::
 
 ### Failing origins
 
-Hostnames with the most origin failures. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
+Hostnames with the most origin failures. Looks back 9600 hours, whatever the dashboard range. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
 
 - **Shows:** Bar gauge (ranked list).
 - **Data:** ClickHouse: `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 9600 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`, `hostname`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 1, orange from 1. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -218,26 +218,26 @@ Hostnames with the most origin failures. Follows the region, pop, edge, domain, 
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT hostname, sum(origin_errors) AS failures FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, sum(origin_errors) AS failures FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY failures DESC LIMIT 10
+SELECT * FROM (SELECT hostname, sum(origin_errors) AS failures FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname UNION ALL SELECT hostname, sum(origin_errors) AS failures FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) GROUP BY hostname) ORDER BY failures DESC LIMIT 10
 ```
 
 :::
 
 ### Status codes at the edge
 
-Response codes returned to clients. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Response codes returned to clients. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** Bar gauge (ranked list).
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No matching records** when the query returns nothing.
 
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code UNION ALL SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code UNION ALL SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code) ORDER BY requests DESC LIMIT 12
+SELECT * FROM (SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code UNION ALL SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code UNION ALL SELECT toString(status) AS code, sum(requests) AS requests FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY code) ORDER BY requests DESC LIMIT 12
 ```
 
 :::

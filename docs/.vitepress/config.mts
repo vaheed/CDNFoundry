@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname } from 'node:path'
 import { defineConfig, type HeadConfig } from 'vitepress'
 
-const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://vaheed.github.io/CDNFoundry').replace(/\/$/, '')
+const siteUrl = (process.env.DOCS_SITE_URL ?? 'https://cdnfoundry.github.io/CDNFoundry').replace(/\/$/, '')
 const siteBase = process.env.DOCS_BASE ?? '/CDNFoundry/'
 
 // The release these pages describe, from the root VERSION file, and every release note, newest first.
@@ -266,8 +266,10 @@ const operate = [
     text: 'Dated records and evidence',
     collapsed: true,
     items: [
+      { text: 'Performance audit, 10 December 2026', link: '/operations/performance-audit-2026-12-10' },
       { text: 'Assistant, 7 December 2026', link: '/operations/assistant-development-qualification' },
       { text: 'Security, 8 December 2026', link: '/operations/security-qualification-2026-12-08' },
+      { text: 'Staging, 10 December 2026', link: '/operations/staging-qualification-2026-12-10' },
       { text: 'Staging observation, 5 December 2026', link: '/operations/staging-observation-2026-12-05b' },
       { text: 'Staging, 5 December 2026', link: '/operations/staging-qualification-2026-12-05' },
       { text: 'Staging, 4 December 2026', link: '/operations/staging-qualification-2026-12-04' },
@@ -586,10 +588,10 @@ export default defineConfig({
       '/development/': community
     },
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/vaheed/CDNFoundry' }
+      { icon: 'github', link: 'https://github.com/CDNFoundry/CDNFoundry' }
     ],
     editLink: {
-      pattern: 'https://github.com/vaheed/CDNFoundry/edit/main/docs/:path',
+      pattern: 'https://github.com/CDNFoundry/CDNFoundry/edit/main/docs/:path',
       text: 'Edit this page on GitHub'
     },
     footer: {

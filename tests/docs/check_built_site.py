@@ -18,7 +18,7 @@ SITE_ORIGIN = "https://docs.invalid"
 CONFIGURED_BASE = os.environ.get("DOCS_BASE", "/CDNFoundry/").strip("/")
 SITE_BASE = f"/{CONFIGURED_BASE}/" if CONFIGURED_BASE else "/"
 PUBLIC_SITE_URL = os.environ.get(
-    "DOCS_SITE_URL", "https://vaheed.github.io/CDNFoundry"
+    "DOCS_SITE_URL", "https://cdnfoundry.github.io/CDNFoundry"
 ).rstrip("/")
 SOURCE_DOCS = ROOT / "docs"
 UNPUBLISHED_DOCUMENTS: set[str] = set()

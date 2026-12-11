@@ -136,7 +136,7 @@
       "targetBlank": true,
       "title": "Runbook",
       "type": "link",
-      "url": "https://vaheed.github.io/CDNFoundry/operations/runbooks#alerting-heartbeat"
+      "url": "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#alerting-heartbeat"
     }
   ],
   "panels": [

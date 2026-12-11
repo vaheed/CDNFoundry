@@ -17,15 +17,17 @@ use Throwable;
 /**
  * One bounded push for one destination: reads the domain's own rows after its cursor, sends them as plain NDJSON, and moves the
  * cursor only after the destination accepted the batch. A failure keeps the cursor and backs off. Idle destinations write nothing.
+ *
+ * Each run has a mark, its start less the ingest margin. The main pass reads rows after the cursor that ClickHouse held by the
+ * mark. The late pass reads rows at or behind the cursor that arrived between the previous run's mark and this one, as far back
+ * as the lookback; older ones, and any left when the run reaches its batch limit, are counted as missed. Every row therefore
+ * falls in exactly one pass of one run.
  */
 class PushDomainLogs implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
     private const ZERO_ID = '00000000-0000-0000-0000-000000000000';
-
-    /** Events newer than this are left for the next run, so a late insert is not skipped by the cursor. */
-    private const INGEST_MARGIN_SECONDS = 30;
 
     public int $tries = 1;
 
@@ -50,7 +52,8 @@ class PushDomainLogs implements ShouldBeUnique, ShouldQueue
             return;
         }
         $now = CarbonImmutable::now('UTC');
-        $until = $now->subSeconds(self::INGEST_MARGIN_SECONDS);
+        $mark = $now->subSeconds($settings->integer('log_push', 'ingest_margin_seconds'));
+        $lookback = $settings->integer('log_push', 'late_lookback_minutes');
         $batchRows = $settings->integer('log_push', 'batch_rows');
         $batches = $settings->integer('log_push', 'max_batches_per_run');
         $floor = $now->subDays($settings->integer('telemetry', 'raw_retention_days'));
@@ -65,15 +68,21 @@ class PushDomainLogs implements ShouldBeUnique, ShouldQueue
                     $cursors[$dataset] = $cursor;
                     $destination->forceFill(['cursors' => $cursors, 'last_gap_at' => $now])->save();
                 }
+                if (isset($cursor['mark'])) {
+                    $this->pushLate($destination, $store, $sender, $dataset, $cursor, CarbonImmutable::parse($cursor['mark'], 'UTC'), $mark, $lookback, $batchRows, $batches, $now);
+                }
+                // The late window up to this mark is done, so the next run starts after it whatever the main pass does.
+                $cursor['mark'] = $mark->format('Y-m-d H:i:s.v');
+                $cursors[$dataset] = $cursor;
+                $destination->forceFill(['cursors' => $cursors])->save();
                 for ($batch = 0; $batch < $batches; $batch++) {
-                    $rows = $store->after($dataset, $destination->domain_id, $cursor['at'], $cursor['id'], $until, $batchRows);
+                    $rows = $store->after($dataset, $destination->domain_id, $cursor['at'], $cursor['id'], $mark, $batchRows);
                     if ($rows === []) {
                         break;
                     }
-                    $body = $this->encode($rows, $dataset, $destination->truncate_client_ip);
-                    $sent = $sender->send($destination, $dataset, $body, (string) $rows[0]['event_id']);
+                    $sent = $this->deliver($destination, $sender, $dataset, $rows);
                     $last = $rows[count($rows) - 1];
-                    $cursor = ['at' => $last['occurred_at'], 'id' => $last['event_id']];
+                    $cursor = ['at' => $last['occurred_at'], 'id' => $last['event_id'], 'mark' => $cursor['mark']];
                     $cursors[$dataset] = $cursor;
                     $destination->forceFill([
                         'cursors' => $cursors, 'last_delivery_at' => $now, 'lag_seconds' => max(0, $now->diffInSeconds(CarbonImmutable::parse($last['occurred_at'], 'UTC'))),
@@ -88,6 +97,49 @@ class PushDomainLogs implements ShouldBeUnique, ShouldQueue
         } catch (Throwable $exception) {
             $this->recordFailure($destination, $exception, $settings, $now);
         }
+    }
+
+    /**
+     * Sends the rows that arrived after the cursor had passed them, up to the batch limit, and counts the ones it cannot send.
+     *
+     * @param  array{at: string, id: string, mark?: string}  $cursor
+     */
+    private function pushLate(LogPushDestination $destination, LogRowReader $store, LogPushSender $sender, string $dataset, array $cursor, CarbonImmutable $previousMark, CarbonImmutable $mark, int $lookback, int $batchRows, int $batches, CarbonImmutable $now): void
+    {
+        if (! $previousMark->lt($mark)) {
+            return;
+        }
+        $window = ['cursor_at' => $cursor['at'], 'cursor_id' => $cursor['id'], 'from' => CarbonImmutable::parse($cursor['at'], 'UTC')->subMinutes($lookback),
+            'previous_mark' => $previousMark, 'mark' => $mark];
+        $position = [$window['from']->subMillisecond()->format('Y-m-d H:i:s.v'), self::ZERO_ID];
+        $stoppedAt = null;
+        for ($batch = 0; $batch < $batches; $batch++) {
+            $rows = $store->late($dataset, $destination->domain_id, $window, $position[0], $position[1], $batchRows);
+            if ($rows === []) {
+                break;
+            }
+            $sent = $this->deliver($destination, $sender, $dataset, $rows);
+            $last = $rows[count($rows) - 1];
+            $position = [$last['occurred_at'], $last['event_id']];
+            $destination->forceFill([
+                'last_delivery_at' => $now, 'rows_pushed' => $destination->rows_pushed + count($rows), 'bytes_pushed' => $destination->bytes_pushed + $sent,
+                'consecutive_failures' => 0, 'last_error' => null,
+            ])->save();
+            if (count($rows) < $batchRows) {
+                break;
+            }
+            $stoppedAt = $batch === $batches - 1 ? $position : null;
+        }
+        $missed = $store->missedLate($dataset, $destination->domain_id, $window, $stoppedAt[0] ?? null, $stoppedAt[1] ?? null);
+        if ($missed > 0) {
+            $destination->forceFill(['missed_rows' => $destination->missed_rows + $missed, 'last_gap_at' => $now])->save();
+        }
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function deliver(LogPushDestination $destination, LogPushSender $sender, string $dataset, array $rows): int
+    {
+        return $sender->send($destination, $dataset, $this->encode($rows, $dataset, $destination->truncate_client_ip), (string) $rows[0]['event_id']);
     }
 
     /** A destination pushes only while the administrator switch is on and it is active. */

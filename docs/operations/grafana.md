@@ -93,9 +93,12 @@ query uses a metric nothing exports.
 | Control database | Read-only views of edges, cells, rollouts, purges, certificates, audit events, backups, and usage | Fleet state and audit |
 | Loki | Operational logs | Logs, request trace |
 
-Dashboards pick the ClickHouse rollup that fits the selected range: the
-1-minute rollup up to 48 hours, the hourly rollup up to 400 days, and the daily
-rollup beyond. Percentiles come from stored quantile states, so a 30-day p95 is
+Dashboards pick the ClickHouse rollup that fits the selected range and still
+holds its start: the 1-minute rollup for a range of up to 48 hours that starts
+in the last 48 hours, the hourly rollup up to 400 days, and the daily rollup
+beyond. The 48 hours follow the default **1-minute rollup retention**; with a
+shorter retention, a range that starts before it shows only the minutes still
+kept. Percentiles come from stored quantile states, so a 30-day p95 is
 a real percentile and not an average of averages. See
 [Platform settings](../reference/platform-settings.md#retention-tiers) for the
 retention of every tier.
@@ -278,6 +281,9 @@ data, never against production.
   containers** shows host figures.
 - Caddy's admin API is off by design, so Caddy has no metrics. Requests are
   counted at the application as `cdnfoundry_http_requests_total`.
+- `cdnfoundry_sweep_cycle_seconds`, how long the DNS drift check, the scheduled
+  origin checks, and revision pruning take to cover all of their items, is
+  scraped but has no panel yet.
 - DNS events carry no ASN, because DNSdist's dnstap does not include one. Edge
   events do.
 - The usage report is delivered through the API. There is no screen in the

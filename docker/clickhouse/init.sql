@@ -200,6 +200,18 @@ SOURCE(CLICKHOUSE(USER 'cdnf_dictionary' QUERY 'SELECT zone, domain_id FROM cdnf
 LAYOUT(COMPLEX_KEY_HASHED())
 LIFETIME(MIN 30 MAX 90);
 
+-- The domain of the longest served zone that contains the query name, from the same dictionary the DNS rollup uses, stored
+-- with each event when it is inserted. DNSdist's events carry no domain id, so without it a domain's raw DNS events could only
+-- be found by name. Parts stored before this column existed compute it when read, from today's dictionary.
+ALTER TABLE cdnf.dns_events
+    ADD COLUMN IF NOT EXISTS served_domain_id UInt64 MATERIALIZED dictGetOrDefault('cdnf.served_zone_dictionary', 'domain_id', tuple(arrayFirst(candidate -> dictHas('cdnf.served_zone_dictionary', tuple(candidate)), arrayMap(position -> arrayStringConcat(arraySlice(splitByChar('.', lower(trimRight(qname, '.'))), position), '.'), range(1, length(splitByChar('.', lower(trimRight(qname, '.')))) + 1)))), toUInt64(0));
+ALTER TABLE cdnf.dns_events
+    ADD INDEX IF NOT EXISTS served_domain served_domain_id TYPE set(256) GRANULARITY 4;
+
+-- When each raw event became readable, set by ClickHouse as the row is inserted; Log Push reads late rows by it.
+ALTER TABLE cdnf.edge_events ADD COLUMN IF NOT EXISTS ingested_at DateTime64(3, 'UTC') DEFAULT now64(3, 'UTC');
+ALTER TABLE cdnf.dns_events ADD COLUMN IF NOT EXISTS ingested_at DateTime64(3, 'UTC') DEFAULT now64(3, 'UTC');
+
 -- The rollup is keyed by the served zone and its domain, never by the queried name. A query name is
 -- matched to the longest served zone that is a suffix of it; a name inside no served zone (for
 -- example a REFUSED query for someone else's domain) falls into one bucket with an empty zone. A
@@ -452,6 +464,41 @@ SELECT toStartOfFiveMinutes(occurred_at) AS interval_start, domain_id, pop, regi
 FROM cdnf.edge_events
 WHERE event_type != 'tls'
 GROUP BY interval_start, domain_id, pop, region, edge_id;
+
+-- Usage counts what the cell counters count: allowed client requests, never a blocked request or any other event.
+CREATE TABLE IF NOT EXISTS cdnf.edge_usage_hourly
+(
+    interval_start DateTime('UTC'),
+    domain_id UInt64,
+    requests UInt64,
+    bytes_in UInt64,
+    bytes_out UInt64,
+    cache_hits UInt64
+)
+ENGINE = SummingMergeTree
+PARTITION BY toYYYYMM(interval_start)
+ORDER BY (domain_id, interval_start)
+TTL interval_start + INTERVAL 400 DAY DELETE;
+
+-- The first hour edge_usage_hourly holds in full; usage of an earlier hour is read from edge_hourly. A new database holds no
+-- earlier events, so it starts with the current hour.
+CREATE TABLE IF NOT EXISTS cdnf.edge_usage_hourly_start
+(
+    starts_at DateTime('UTC')
+)
+ENGINE = MergeTree
+ORDER BY tuple();
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS cdnf.edge_usage_hourly_mv TO cdnf.edge_usage_hourly DEFINER = cdnf SQL SECURITY DEFINER AS
+SELECT toStartOfHour(occurred_at) AS interval_start, domain_id, count() AS requests, sum(bytes_in) AS bytes_in,
+       sum(bytes_sent) AS bytes_out, countIf(cache_status = 'HIT') AS cache_hits
+FROM cdnf.edge_events
+WHERE event_type = 'request' AND security_action = 'allow'
+GROUP BY interval_start, domain_id;
+
+INSERT INTO cdnf.edge_usage_hourly_start
+SELECT toStartOfHour(now('UTC'))
+WHERE (SELECT count() FROM cdnf.edge_usage_hourly_start) = 0;
 
 -- Traffic volume with direction, kept small: download is bytes_sent (response including headers) and
 -- upload is bytes_in (the request length from the client). The key carries exactly the four views an

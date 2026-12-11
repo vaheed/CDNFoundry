@@ -294,11 +294,13 @@ jobs:
           fi
           cat /tmp/cdnfoundry-vector-startup.log
       - name: Qualify origin destination safety and IPv6 HTTP/TLS
-        run: python3 tests/e2e/origin_destinations.py --image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
+        run: python3 tests/e2e/origin_destinations.py --image ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci
       - name: Qualify request rules, security ordering, rewritten URL purge, and IPv6
-        run: python3 tests/e2e/request_rules.py --image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
+        run: python3 tests/e2e/request_rules.py --image ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci
       - name: Qualify edge serving without Vector DNS
-        run: python3 tests/e2e/edge_telemetry_startup.py --image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
+        run: python3 tests/e2e/edge_telemetry_startup.py --image ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci
+      - name: Qualify one request count across raw rows, rollups, analytics, export, Log Push and Grafana
+        run: python3 tests/e2e/telemetry_count_parity.py --edge-image ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci --core-image cdnfoundry/core:ci
       - name: Qualify compiled DNS services and telemetry outage serving
         run: |
           if ! sudo -E python3 tests/e2e/dns_images.py > /tmp/cdnfoundry-dns-images.log 2>&1; then
@@ -328,7 +330,7 @@ jobs:
       - name: Qualify patched Caddy with production configs and real TLS
         run: python3 tests/e2e/caddy_ingress.py --image caddy:2.11-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
       - name: Qualify uploaded certificate chains with real TLS clients
-        run: python3 tests/e2e/uploaded_tls.py --core-image cdnfoundry/core:ci --edge-image ghcr.io/vaheed/cdnfoundry-edge-runtime:ci
+        run: python3 tests/e2e/uploaded_tls.py --core-image cdnfoundry/core:ci --edge-image ghcr.io/cdnfoundry/cdnfoundry-edge-runtime:ci
       - name: Smoke-test the read-only core image
         shell: bash
         run: |
@@ -500,7 +502,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: |
             edge-agent/go.mod
@@ -559,13 +561,15 @@ jobs:
         run: make version-check
       - name: Check no screenshots are tracked
         run: make check-no-screenshots
+      - name: Check the benchmark result format, sanitizer, and gate arithmetic
+        run: python3 -m unittest tests/contract/test_benchmarks.py
       - name: Install documentation dependencies
         run: npm ci --prefix docs
       - name: Audit documentation dependencies
         run: npm audit --prefix docs --audit-level=high
       - name: Validate and build documentation
         env:
-          DOCS_SITE_URL: https://vaheed.github.io/CDNFoundry
+          DOCS_SITE_URL: https://cdnfoundry.github.io/CDNFoundry
           DOCS_BASE: /CDNFoundry/
         run: make docs-check
       - name: Upload GitHub Pages artifact
@@ -712,7 +716,7 @@ jobs:
           mkdir -p /tmp/cdnfoundry-trivy-cache
           first=true
           for component in "${images[@]}"; do
-            image="ghcr.io/vaheed/cdnfoundry-${component}"
+            image="ghcr.io/cdnfoundry/cdnfoundry-${component}"
             push_with_retry "${image}:${RELEASE}"
             # The load step also tags the Docker Hub name, which can sort first in RepoDigests.
             digest="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "${image}:${RELEASE}" | grep -m1 -F "${image}@")"
@@ -760,7 +764,7 @@ jobs:
             gcr.io/projectsigstore/cosign:v3.0.2@sha256:b29487e48205d875c324c79583e2806d9d269c0fa299e0861bbec023d8430c8b \
             sign-blob --yes --bundle /evidence/release-manifest.sigstore.json /evidence/release-manifest.json
           for component in "${images[@]}"; do
-            image="ghcr.io/vaheed/cdnfoundry-${component}"
+            image="ghcr.io/cdnfoundry/cdnfoundry-${component}"
             for alias in "${aliases[@]}"; do
               docker tag "${image}:${RELEASE}" "${image}:${alias}"
               push_with_retry "${image}:${alias}"
@@ -769,43 +773,43 @@ jobs:
       - name: Attest builder-generated SLSA provenance for core
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-core
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-core
           subject-digest: ${{ steps.publish.outputs.core }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for web
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-web
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-web
           subject-digest: ${{ steps.publish.outputs.web }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for edge-control
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-edge-control
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-edge-control
           subject-digest: ${{ steps.publish.outputs.edge_control }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for edge-runtime
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-edge-runtime
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-edge-runtime
           subject-digest: ${{ steps.publish.outputs.edge_runtime }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for edge-agent
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-edge-agent
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-edge-agent
           subject-digest: ${{ steps.publish.outputs.edge_agent }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for edge-gateway
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-edge-gateway
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-edge-gateway
           subject-digest: ${{ steps.publish.outputs.edge_gateway }}
           push-to-registry: true
       - name: Attest builder-generated SLSA provenance for mmdb-updater
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
-          subject-name: ghcr.io/vaheed/cdnfoundry-mmdb-updater
+          subject-name: ghcr.io/cdnfoundry/cdnfoundry-mmdb-updater
           subject-digest: ${{ steps.publish.outputs.mmdb_updater }}
           push-to-registry: true
       - name: Normalize release evidence permissions

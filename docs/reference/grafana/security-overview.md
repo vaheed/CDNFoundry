@@ -62,12 +62,12 @@ Grouped and ordered as on the dashboard. Each entry gives what the panel shows, 
 
 #### Blocked requests
 
-Requests the edge refused in the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Requests the edge refused in the selected range. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** One number.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 1, orange from 1. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -75,19 +75,19 @@ Requests the edge refused in the selected range. Follows the region, pop, edge, 
 ::: details Query
 
 ```sql
-SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
+SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sum(security_blocks) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
 ```
 
 :::
 
 #### WAF matches
 
-Requests the WAF matched in the selected range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Requests the WAF matched in the selected range. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** One number.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 1, orange from 1. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -95,7 +95,7 @@ Requests the WAF matched in the selected range. Follows the region, pop, edge, d
 ::: details Query
 
 ```sql
-SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
+SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) UNION ALL SELECT sumIf(requests, security_class = 'waf') AS waf FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain)
 ```
 
 :::
@@ -142,12 +142,12 @@ count(ALERTS{alertstate="firing",team="soc"}) or (0 * max(up))
 
 #### Security events by reason
 
-Security events by class: waf, block, cache abuse, emergency mode, and WAF body limit. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Security events by class: waf, block, cache abuse, emergency mode, and WAF body limit. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** Time series.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** requests per second.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No traffic** when the query returns nothing. Lines are joined across missing points, so a short gap in the data does not show as a gap.
 
@@ -156,7 +156,7 @@ Rate: each point is the count in its bucket divided by the seconds the point cov
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 60) AS events FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class UNION ALL SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 3600) AS events FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class UNION ALL SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 86400) AS events FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class) ORDER BY time
+SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 60) AS events FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class UNION ALL SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 3600) AS events FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class UNION ALL SELECT $__timeInterval(interval_start) AS time, if(security_class = '', 'not recorded', security_class) AS security_class, (sum(requests)) / greatest($__interval_s, 86400) AS events FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND security_class != '' GROUP BY time, security_class) ORDER BY time
 ```
 
 :::
@@ -184,12 +184,12 @@ sum by (pop) (cdnf:edge_security_events:rate5m{region=~"$region",pop=~"$pop",edg
 
 #### Top attacked domains
 
-Hostnames with the most blocked requests. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
+Hostnames with the most blocked requests. Looks back 9600 hours, whatever the dashboard range. Follows the region, pop, edge, domain, hostname filters; does not follow pool.
 
 - **Shows:** Bar gauge (ranked list).
 - **Data:** ClickHouse: `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** a plain number.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 9600 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`, `hostname`.
 - **When empty:** **No matching records** when the query returns nothing.
 - **Colors:** green below 1, orange from 1. The colors are a reading aid; an alert, not the color, decides whether someone is paged.
@@ -197,19 +197,19 @@ Hostnames with the most blocked requests. Follows the region, pop, edge, domain,
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT hostname, sum(security_blocks) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) AND security_blocks > 0 GROUP BY hostname UNION ALL SELECT hostname, sum(security_blocks) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) AND security_blocks > 0 GROUP BY hostname) ORDER BY blocked DESC LIMIT 10
+SELECT * FROM (SELECT hostname, sum(security_blocks) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) AND security_blocks > 0 GROUP BY hostname UNION ALL SELECT hostname, sum(security_blocks) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) AND $__conditionalAll(hostname IN (${hostname:singlequote}), $hostname) AND security_blocks > 0 GROUP BY hostname) ORDER BY blocked DESC LIMIT 10
 ```
 
 :::
 
 #### Blocks over time
 
-Blocked requests per second. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
+Blocked requests per second. Looks back 48 hours, whatever the dashboard range. Follows the region, pop, edge, domain filters; does not follow pool, hostname.
 
 - **Shows:** Time series.
 - **Data:** ClickHouse: `cdnf.edge_traffic_1m`, `cdnf.edge_traffic_hourly`, `cdnf.edge_traffic_daily`.
 - **Unit:** requests per second.
-- **Window:** the selected dashboard range.
+- **Window:** the selected dashboard range, capped at the last 48 hours.
 - **Filters:** `region`, `pop`, `edge`, `domain`.
 - **When empty:** **No traffic** when the query returns nothing. Lines are joined across missing points, so a short gap in the data does not show as a gap.
 
@@ -218,7 +218,7 @@ Rate: each point is the count in its bucket divided by the seconds the point cov
 ::: details Query
 
 ```sql
-SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 60) AS blocked FROM cdnf.edge_traffic_1m WHERE interval_start >= $__fromTime - INTERVAL 1 MINUTE AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 3600) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 172801 AND 34560000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 86400) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start <= $__toTime AND dateDiff('second', $__fromTime, $__toTime) BETWEEN 34560001 AND 10000000000 AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time) ORDER BY time
+SELECT * FROM (SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 60) AS blocked FROM cdnf.edge_traffic_1m WHERE interval_start >= toStartOfMinute($__fromTime) AND interval_start < $__toTime AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 3600) AS blocked FROM cdnf.edge_traffic_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time UNION ALL SELECT $__timeInterval(interval_start) AS time, (sum(security_blocks)) / greatest($__interval_s, 86400) AS blocked FROM cdnf.edge_traffic_daily WHERE interval_start >= toStartOfDay($__fromTime) AND interval_start < $__toTime AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 172800 AND $__fromTime >= now() - INTERVAL 48 HOUR) AND NOT (dateDiff('second', $__fromTime, $__toTime) BETWEEN 0 AND 34560000 AND $__fromTime >= now() - INTERVAL 9600 HOUR) AND $__conditionalAll(region IN (${region:singlequote}), $region) AND $__conditionalAll(pop IN (${pop:singlequote}), $pop) AND $__conditionalAll(edge_id IN (${edge:singlequote}), $edge) AND $__conditionalAll(domain_id IN (${domain:csv}), $domain) GROUP BY time) ORDER BY time
 ```
 
 :::

@@ -14,7 +14,7 @@
     x-init="$nextTick(() => foldToCurrentGroup())"
     x-on:livewire:navigated.window="$nextTick(() => foldToCurrentGroup())"
 >
-    <a href="https://vaheed.github.io/CDNFoundry/" target="_blank" rel="noopener" class="cdn-sidebar-link" data-testid="sidebar-docs-link">
+    <a href="https://cdnfoundry.github.io/CDNFoundry/" target="_blank" rel="noopener" class="cdn-sidebar-link" data-testid="sidebar-docs-link">
         <x-filament::icon icon="phosphor-book-open" class="size-4" aria-hidden="true" />
         Documentation
     </a>

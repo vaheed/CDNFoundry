@@ -8,7 +8,7 @@ groups:
         labels: { team: platform, severity: none, dashboard: cdnf-now }
         annotations:
           summary: Alerting pipeline heartbeat; it must always be firing
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#alerting-heartbeat
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#alerting-heartbeat
           dashboard_url: /d/cdnf-now
       # A silent PoP is reported, never withdrawn from DNS on that evidence alone.
       - alert: EdgeHeartbeatStale
@@ -17,7 +17,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-pop-fleet }
         annotations:
           summary: A registered edge has stopped sending heartbeats; DNS still publishes it
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#stale-edge-heartbeat
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#stale-edge-heartbeat
           dashboard_url: /d/cdnf-pop-fleet
       - alert: PoolServingLastPublishedSet
         expr: cdnfoundry_pool_dns_fail_static == 1
@@ -25,7 +25,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-pop-fleet }
         annotations:
           summary: Every endpoint of a pool looks unhealthy; DNS keeps the last published set
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#pool-serving-last-published-set
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#pool-serving-last-published-set
           dashboard_url: /d/cdnf-pop-fleet
       - alert: EdgeIdentityCertificateExpiring
         expr: cdnfoundry_edge_identity_expires_seconds < 30 * 86400
@@ -33,7 +33,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-pop-fleet }
         annotations:
           summary: An edge identity certificate expires within 30 days and has not been renewed
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-identity-certificate-expiring
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-identity-certificate-expiring
           dashboard_url: /d/cdnf-pop-fleet
       - alert: ControlPlaneMetricsUnavailable
         expr: up{job="cdnfoundry-control"} == 0
@@ -41,7 +41,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-control-plane }
         annotations:
           summary: CDNFoundry operational metrics are unavailable
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#control-plane-metrics-unavailable
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#control-plane-metrics-unavailable
           dashboard_url: /d/cdnf-control-plane
       - alert: CDNFoundryComponentUnhealthy
         expr: cdnfoundry_component_health == 0
@@ -49,7 +49,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
         annotations:
           summary: A CDNFoundry dependency or reconciliation component is degraded
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#component-unhealthy
           dashboard_url: /d/cdnf-control-plane
       - alert: CDNFoundryServingDimensionUnhealthy
         # The serving dimension answers "can traffic be served and its configuration delivered". It never counts a
@@ -59,7 +59,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-control-plane }
         annotations:
           summary: The serving components of the platform are unhealthy
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#component-unhealthy
           dashboard_url: /d/cdnf-control-plane
       - alert: CDNFoundryDnsDeploymentsDrifted
         expr: cdnfoundry_dns_deployments_drifted > 0
@@ -67,7 +67,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
         annotations:
           summary: DNS deployments are failing for platform reasons, not because of a customer's records
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#component-unhealthy
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#component-unhealthy
           dashboard_url: /d/cdnf-control-plane
       - alert: OriginProbesBacklogged
         # Active origin monitoring is on and a probe task has waited for an edge for ten minutes: the workers are saturated, down or
@@ -77,7 +77,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-origin-health }
         annotations:
           summary: Origin probe tasks are waiting for an edge and active origin health is going stale
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#origin-probes-backlogged
           dashboard_url: /d/cdnf-origin-health
       - alert: UsageCoverageIncomplete
         # An hour in which edges exist and no telemetry reached the control plane is stored as incomplete, never as zero usage.
@@ -86,7 +86,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Usage for one or more hours is incomplete because telemetry did not arrive; it is not final and is not zero
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-coverage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: UsageCountersDisagree
         # The cells' counters and the analytics path both measure usage. Rows where they differ by more than the tolerance are recorded, not resolved.
@@ -95,7 +95,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-counters
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-counters
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: UsageFinalizationStale
         # The finalizer builds every hour without coverage, hourly. A newest built hour older than three hours means it is not running.
@@ -104,7 +104,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
         annotations:
           summary: Usage finalization is behind by more than three hours
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#usage-coverage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-coverage
           dashboard_url: /d/cdnf-control-plane
       - alert: ControlBackupStale
         # The backups component turns degraded when no verified backup is newer than operations.backup_stale_hours,
@@ -114,7 +114,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-backups }
         annotations:
           summary: No recent verified control backup, or the backup repository failed its integrity check
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#backup-stale
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#backup-stale
           dashboard_url: /d/cdnf-backups
       - alert: CDNFoundryQueueBacklog
         expr: cdnfoundry_queue_depth > 1000 or cdnfoundry_queue_oldest_job_age_seconds > 900
@@ -122,7 +122,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
         annotations:
           summary: A bounded CDNFoundry worker lane has excessive depth or age
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#queue-backlog
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#queue-backlog
           dashboard_url: /d/cdnf-control-plane
       - alert: CDNFoundryFailedOperations
         expr: cdnfoundry_operations_failed_recent > 0
@@ -130,7 +130,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-control-plane }
         annotations:
           summary: CDNFoundry has failed operations requiring inspection
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#failed-operations
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#failed-operations
           dashboard_url: /d/cdnf-control-plane
       - alert: CDNFoundryCertificateExpiry
         expr: cdnfoundry_tls_certificates_expiring > 0
@@ -138,7 +138,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-tls-posture }
         annotations:
           summary: One or more active TLS certificates are inside the expiry alert window
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#certificate-expiry
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#certificate-expiry
           dashboard_url: /d/cdnf-tls-posture
       - alert: DNSDistUnavailable
         expr: up{job="dnsdist"} == 0
@@ -146,7 +146,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-dns-authoritative }
         annotations:
           summary: DNSdist authoritative ingress is unavailable
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
           dashboard_url: /d/cdnf-dns-authoritative
       - alert: EdgeGatewayUnready
         expr: cdnfoundry_edge_gateways_unready > 0
@@ -154,7 +154,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-pop-detail }
         annotations:
           summary: One or more enabled edge gateways are not ready
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure
           dashboard_url: /d/cdnf-pop-detail
       - alert: EdgeGatewayCandidateRejected
         expr: increase(cdnfoundry_edge_gateway_candidate_rejections_total[10m]) > 0
@@ -162,7 +162,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-pop-detail }
         annotations:
           summary: An edge gateway rejected a routing-map candidate and retained its last valid map
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#gateway-candidate-rejected
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#gateway-candidate-rejected
           dashboard_url: /d/cdnf-pop-detail
       - alert: EdgeGatewayErrors
         expr: increase(cdnfoundry_edge_gateway_errors_total[5m]) > 0
@@ -170,7 +170,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-pop-detail }
         annotations:
           summary: An edge gateway is reporting bounded connection or listener errors
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure
           dashboard_url: /d/cdnf-pop-detail
       - alert: DNSDistBackendUnavailable
         expr: dnsdist_server_status == 0
@@ -178,7 +178,7 @@ groups:
         labels: { team: noc, severity: critical, dashboard: cdnf-dns-authoritative }
         annotations:
           summary: DNSdist has marked an authoritative backend unavailable
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-cluster-failure
           dashboard_url: /d/cdnf-dns-authoritative
       - alert: HostClockUnsynchronized
         expr: node_timex_sync_status == 0
@@ -186,7 +186,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-hosts-containers }
         annotations:
           summary: A CDNFoundry host clock is not synchronized
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-clock
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-clock
           dashboard_url: /d/cdnf-hosts-containers
       - alert: HostClockDrift
         expr: abs(node_timex_offset_seconds) > 5
@@ -194,7 +194,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-hosts-containers }
         annotations:
           summary: A CDNFoundry host clock offset exceeds five seconds
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-clock
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-clock
           dashboard_url: /d/cdnf-hosts-containers
   - name: cdnfoundry-telemetry
     rules:
@@ -204,7 +204,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Loki operational-log storage is unavailable; traffic serving remains independent
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogCollectorUnavailable
         expr: up{job=~"operational-log-collector.*"} == 0
@@ -212,7 +212,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Prometheus cannot scrape an operational-log collector
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogsDropped
         expr: increase(vector_component_discarded_events_total{job=~"operational-log-collector.*",intentional!="true"}[5m]) > 0
@@ -220,7 +220,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: An operational-log collector dropped events after reaching a bound
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogDeliveryFailures
         expr: increase(vector_component_errors_total{job=~"operational-log-collector.*",component_id="loki"}[5m]) > 0
@@ -228,7 +228,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: An operational-log collector cannot deliver to Loki
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: OperationalLogBufferNearLimit
         expr: vector_buffer_size_bytes{job=~"operational-log-collector.*",component_id="loki"} / (vector_buffer_max_size_bytes{job=~"operational-log-collector.*",component_id="loki"} - 134217728) > 0.8
@@ -236,7 +236,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: An operational-log disk buffer is above 80 percent of the capacity it can use
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: LokiIngestionRejected
         expr: increase(loki_discarded_samples_total[5m]) > 0
@@ -244,7 +244,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-data-stores }
         annotations:
           summary: Loki rejected operational-log lines because an ingestion limit was reached
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-data-stores
       - alert: LokiCompactorRetentionStalled
         expr: (loki_compactor_apply_retention_last_successful_run_timestamp_seconds > 0 and time() - loki_compactor_apply_retention_last_successful_run_timestamp_seconds > 3600) or (loki_compactor_apply_retention_last_successful_run_timestamp_seconds == 0 and time() - process_start_time_seconds{job="loki"} > 3600)
@@ -252,7 +252,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-data-stores }
         annotations:
           summary: Loki compactor retention has not completed successfully for one hour
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#loki-or-operational-log-collector-outage
           dashboard_url: /d/cdnf-data-stores
       - alert: OperationalErrorLogSpike
         expr: sum by (service) (increase(cdnfoundry_operational_log_events{level=~"error|critical"}[5m])) > 20
@@ -260,7 +260,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-logs-explorer }
         annotations:
           summary: A service emitted more than 20 error logs in five minutes
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#operational-error-logs
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#operational-error-logs
           dashboard_url: /d/cdnf-logs-explorer
       - alert: OperationalCriticalServiceSilent
         expr: sum by (service) (increase(cdnfoundry_operational_log_events{service=~"core|edge-agent|edge-gateway|dnsdist|pdns-auth|loki"}[30m])) == 0 and sum by (service) (increase(cdnfoundry_operational_log_events{service=~"core|edge-agent|edge-gateway|dnsdist|pdns-auth|loki"}[30m] offset 30m)) > 0
@@ -268,7 +268,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-logs-explorer }
         annotations:
           summary: A previously active critical service has stopped emitting operational logs
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#operational-error-logs
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#operational-error-logs
           dashboard_url: /d/cdnf-logs-explorer
       - alert: LokiHostFilesystemPressure
         expr: 1 - node_filesystem_avail_bytes{job="node",mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{job="node",mountpoint="/",fstype!~"tmpfs|overlay"} > 0.8
@@ -276,7 +276,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-hosts-containers }
         annotations:
           summary: A host filesystem, including the bounded Loki volume host, is over 80 percent full
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-filesystem-pressure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-filesystem-pressure
           dashboard_url: /d/cdnf-hosts-containers
       - alert: LokiHostFilesystemCritical
         expr: 1 - node_filesystem_avail_bytes{job="node",mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{job="node",mountpoint="/",fstype!~"tmpfs|overlay"} > 0.9
@@ -284,7 +284,7 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-hosts-containers }
         annotations:
           summary: A host filesystem, including the bounded Loki volume host, is over 90 percent full
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#host-filesystem-pressure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#host-filesystem-pressure
           dashboard_url: /d/cdnf-hosts-containers
       - alert: TelemetryEventsDropped
         expr: increase(vector_component_discarded_events_total{intentional!="true"}[5m]) > 0
@@ -292,7 +292,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert)
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryDeliveryFailures
         expr: increase(vector_component_errors_total[5m]) > 0
@@ -300,7 +300,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Vector is failing to deliver telemetry
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       # A Vector disk buffer writes 128 MiB data files and never starts one that could pass its configured maximum, so it stops
       # accepting events once it holds the maximum minus 134217728 bytes: 896 MiB of the 1 GiB edge buffer, and only 128 MiB of the
@@ -312,7 +312,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: A Vector telemetry buffer is above 80 percent of the capacity it can use
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryBufferFull
         expr: vector_buffer_size_bytes{component_id=~"clickhouse_.*"} / (vector_buffer_max_size_bytes{component_id=~"clickhouse_.*"} - 134217728) > 0.98
@@ -320,7 +320,15 @@ groups:
         labels: { team: platform, severity: critical, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: A Vector telemetry buffer is full and is discarding new events without counting them
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryLogLinesLost
+        # Cells send log lines over UDP; a lost one is missing from analytics, request logs, and security views.
+        expr: delta(cdnf_telemetry_udp_receive_drops[5m]) > 0
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: A node's log pipeline lost access log lines because its receive buffer overflowed
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#log-lines-lost
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: TelemetryCollectorUnavailable
         expr: up{job="vector"} == 0
@@ -328,7 +336,7 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
         annotations:
           summary: Prometheus cannot scrape the Vector telemetry collector
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#clickhouse-or-vector-outage
           dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: EdgeMapStale
         expr: cdnfoundry_pool_endpoint_revision_mismatch == 1
@@ -336,7 +344,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-propagation }
         annotations:
           summary: An edge endpoint has not acknowledged its desired map
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#stale-edge-map-or-endpoint-mismatch
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#stale-edge-map-or-endpoint-mismatch
           dashboard_url: /d/cdnf-propagation
       - alert: CellRulesetDiffers
         expr: cdnfoundry_cell_ruleset_mismatch == 1
@@ -344,7 +352,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-propagation }
         annotations:
           summary: A cell runs a WAF engine or rule set that differs from the pinned version, or does not report it
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#cell-ruleset-differs
           dashboard_url: /d/cdnf-propagation
       - alert: EdgeCellCapacityPressure
         expr: cdnfoundry_cell_capacity_ratio >= 0.8
@@ -352,7 +360,7 @@ groups:
         labels: { team: noc, severity: warning, dashboard: cdnf-pop-detail }
         annotations:
           summary: A bounded edge-cell resource is nearing its limit
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#cell-cache-or-compression-pressure
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#cell-cache-or-compression-pressure
           dashboard_url: /d/cdnf-pop-detail
       - alert: FleetRolloutPaused
         expr: cdnfoundry_fleet_rollouts_paused > 0
@@ -360,5 +368,5 @@ groups:
         labels: { team: platform, severity: warning, dashboard: cdnf-fleet-rollouts }
         annotations:
           summary: A fleet rollout paused on a safety threshold
-          runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#paused-fleet-rollout
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#paused-fleet-rollout
           dashboard_url: /d/cdnf-fleet-rollouts

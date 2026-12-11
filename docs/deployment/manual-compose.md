@@ -88,7 +88,7 @@ issues certificates), MMDB updates (the GeoIP database), and origin access.
 Check out the same immutable revision on all three hosts:
 
 ```bash
-git clone https://github.com/vaheed/CDNFoundry.git /opt/cdnfoundry
+git clone https://github.com/CDNFoundry/CDNFoundry.git /opt/cdnfoundry
 cd /opt/cdnfoundry
 git checkout v2.0.0
 git rev-parse --verify HEAD
@@ -277,8 +277,8 @@ Set the same release and the same installation-wide secrets on all hosts:
 
 ```dotenv
 CDNF_RELEASE=v2.0.0
-CDNF_CORE_IMAGE=ghcr.io/vaheed/cdnfoundry-core@sha256:REPLACE_FROM_RELEASE_MANIFEST
-CDNF_WEB_IMAGE=ghcr.io/vaheed/cdnfoundry-web@sha256:REPLACE_FROM_RELEASE_MANIFEST
+CDNF_CORE_IMAGE=ghcr.io/cdnfoundry/cdnfoundry-core@sha256:REPLACE_FROM_RELEASE_MANIFEST
+CDNF_WEB_IMAGE=ghcr.io/cdnfoundry/cdnfoundry-web@sha256:REPLACE_FROM_RELEASE_MANIFEST
 # Set all seven CDNF_*_IMAGE entries from release-manifest.json in the same way.
 APP_KEY=base64:REPLACE_WITH_32_BYTE_BASE64_VALUE
 EDGE_ARTIFACT_SIGNING_KEY=REPLACE_WITH_UNIQUE_VALUE

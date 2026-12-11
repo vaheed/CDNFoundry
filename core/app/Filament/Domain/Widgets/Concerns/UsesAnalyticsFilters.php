@@ -17,29 +17,57 @@ trait UsesAnalyticsFilters
 {
     use InteractsWithPageFilters;
 
+    /**
+     * Every widget of one page render needs the same scope, range and series. They are worked out once per HTTP request and
+     * kept on the request, so they never outlive it and never pass from one user to another.
+     */
+    private function analyticsOncePerRequest(string $name, array $inputs, \Closure $compute): mixed
+    {
+        $key = 'analytics.'.$name.':'.md5(json_encode([auth()->id(), $inputs], JSON_THROW_ON_ERROR));
+        $attributes = request()->attributes;
+        if (! $attributes->has($key)) {
+            $attributes->set($key, $compute());
+        }
+
+        return $attributes->get($key);
+    }
+
     /** @return array{domains: list<Domain>, total: int, selected: bool} */
     protected function analyticsScope(): array
     {
         $selected = array_values(array_filter(array_map('intval', (array) ($this->pageFilters['domains'] ?? [])), fn (int $id): bool => $id > 0));
-        $query = AnalyticsFilterOptions::assignedDomains()->when($selected !== [], fn (Builder $query) => $query->whereKey($selected));
-        $total = (clone $query)->count();
 
-        return [
-            'domains' => $query->orderBy('name')->limit(AnalyticsStore::MAX_SCOPE_DOMAINS)->get()->all(),
-            'total' => $total,
-            'selected' => $selected !== [],
-        ];
+        return $this->analyticsOncePerRequest('scope', $selected, function () use ($selected): array {
+            $query = AnalyticsFilterOptions::assignedDomains()->when($selected !== [], fn (Builder $query) => $query->whereKey($selected));
+            $total = (clone $query)->count();
+
+            return [
+                'domains' => $query->orderBy('name')->limit(AnalyticsStore::MAX_SCOPE_DOMAINS)->get()->all(),
+                'total' => $total,
+                'selected' => $selected !== [],
+            ];
+        });
     }
 
     /** @return array{from: CarbonImmutable, to: CarbonImmutable, raw: false, bucket: string, error: ?string} */
     protected function analyticsRange(): array
     {
+        $filters = array_intersect_key($this->pageFilters ?? [], array_flip(['range', 'from', 'to', 'window_from', 'window_to']));
+
+        return $this->analyticsOncePerRequest('range', $filters, fn (): array => $this->resolveAnalyticsRange());
+    }
+
+    /** @return array{from: CarbonImmutable, to: CarbonImmutable, raw: false, bucket: string, error: ?string} */
+    private function resolveAnalyticsRange(): array
+    {
         $now = CarbonImmutable::now('UTC');
         $range = (string) ($this->pageFilters['range'] ?? '24h');
-        $result = fn (CarbonImmutable $from, CarbonImmutable $to, ?string $error = null): array => [
-            'from' => $from, 'to' => $to, 'raw' => false, 'error' => $error,
-            'bucket' => $from->diffInHours($to) > 7 * 24 ? 'day' : 'hour',
-        ];
+        // Every range is widened to the whole hours it overlaps, the rule the API and Grafana use too.
+        $result = function (CarbonImmutable $from, CarbonImmutable $to, ?string $error = null): array {
+            ['from' => $from, 'to' => $to] = AnalyticsStore::coveringHours($from, $to);
+
+            return ['from' => $from, 'to' => $to, 'raw' => false, 'error' => $error, 'bucket' => $from->diffInHours($to) > 7 * 24 ? 'day' : 'hour'];
+        };
         if ($range === 'window') {
             return $this->analyticsWindow($now, $result);
         }
@@ -159,6 +187,18 @@ trait UsesAnalyticsFilters
     {
         $scope = $this->analyticsScope();
         $range = $this->analyticsRange();
+        $inputs = [array_map(fn (Domain $domain): int => (int) $domain->getKey(), $scope['domains']), $range['from']->toIso8601String(), $range['to']->toIso8601String(), $range['bucket'], $this->analyticsDimensions()];
+
+        return $this->analyticsOncePerRequest('series', $inputs, fn (): array => $this->resolveAnalyticsSeries($scope, $range));
+    }
+
+    /**
+     * @param  array{domains: list<Domain>, total: int, selected: bool}  $scope
+     * @param  array{from: CarbonImmutable, to: CarbonImmutable, raw: false, bucket: string, error: ?string}  $range
+     * @return array{state: string, bucket: string, rows: list<array<string, mixed>>}
+     */
+    private function resolveAnalyticsSeries(array $scope, array $range): array
+    {
         if ($scope['domains'] === []) {
             return ['state' => 'no_data', 'bucket' => $range['bucket'], 'rows' => []];
         }

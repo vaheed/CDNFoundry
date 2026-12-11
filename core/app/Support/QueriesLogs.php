@@ -38,7 +38,8 @@ trait QueriesLogs
         $parameters = [...$this->parameters($range, $domain), ...$filters->parameters(), 'limit' => $limit + 1,
             'cursor_time' => $decoded['occurred_at'] ?? '9999-12-31 23:59:59.999', 'cursor_id' => $decoded['event_id'] ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff'];
         $columns = implode(', ', $internal ? [...self::LOG_COLUMNS, ...self::INTERNAL_LOG_COLUMNS] : self::LOG_COLUMNS);
-        $rows = $this->query("SELECT {$columns} FROM cdnf.edge_events WHERE {$this->logWhere($domain, $filters)} AND (occurred_at, event_id) < ({cursor_time:DateTime64}, {cursor_id:UUID}) ORDER BY occurred_at DESC, event_id DESC LIMIT {limit:UInt32}", $parameters);
+        // The plain time bound lets the (domain_id, occurred_at) key skip everything after the cursor; the tuple alone does not.
+        $rows = $this->query("SELECT {$columns} FROM cdnf.edge_events WHERE {$this->logWhere($domain, $filters)} AND occurred_at <= {cursor_time:DateTime64} AND (occurred_at, event_id) < ({cursor_time:DateTime64}, {cursor_id:UUID}) ORDER BY occurred_at DESC, event_id DESC LIMIT {limit:UInt32}", $parameters);
         $hasMore = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         foreach ($rows as &$row) {
@@ -48,6 +49,20 @@ trait QueriesLogs
         $last = end($rows);
 
         return ['items' => $rows, 'next_cursor' => $hasMore && is_array($last) ? $this->encodeCursor($last) : null];
+    }
+
+    /**
+     * The domains with matching requests in a window, in id order, so an export of every domain can read one domain's rows at
+     * a time along the table's key. Requests without a domain have id 0.
+     *
+     * @return list<int>
+     */
+    public function logDomainIds(array $range, LogFilters $filters, int $limit): array
+    {
+        $rows = $this->query("SELECT DISTINCT domain_id FROM cdnf.edge_events WHERE {$this->logWhere(null, $filters)} ORDER BY domain_id LIMIT {limit:UInt32}",
+            [...$this->parameters($range, null), ...$filters->parameters(), 'limit' => $limit]);
+
+        return array_map(fn (array $row): int => (int) $row['domain_id'], $rows);
     }
 
     /**

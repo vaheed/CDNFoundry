@@ -52,7 +52,7 @@ log collector.
 | `backend-e2e` | Full real development stack, migrations, cumulative Python non-UI E2E |
 | `scale-e2e` | Bounded control stack with a 500,000-zone, 1,000,000-record dataset and mutation qualification |
 | `go` | Go 1.26 formatting, vet, tests, build, origin probe qualification |
-| `docs` | Version consistency, no tracked screenshots, dependency audit, and `make docs-check` |
+| `docs` | Version consistency, no tracked screenshots, the benchmark result and gate unit tests, dependency audit, and `make docs-check` |
 | `deploy-docs` | Publish the documentation to GitHub Pages on `main` |
 | `publish-images` | Push, scan, sign, and attest the images, and write release evidence |
 
@@ -64,7 +64,7 @@ production site build.
 ## Published images
 
 Successful pushes to `main`, `dev`, and `v*` tags publish these images to
-`ghcr.io/vaheed/`:
+`ghcr.io/cdnfoundry/`:
 
 - `cdnfoundry-core`
 - `cdnfoundry-web`
@@ -104,7 +104,8 @@ default GitHub Pages project path.
 ## Documentation checks
 
 `make docs-check` runs, in order: a check that no tracked file names real staging addresses or domains (it reads the
-untracked `.stage` folder and `.stage/denylist.txt` when present, and prints only file and line), the design-token match with the product theme,
+untracked `.stage` folder and `.stage/denylist.txt` when present, and prints only file and line), a check that every committed
+benchmark result in `tests/benchmarks/baselines/` has the shared format and names no host, address or path, the design-token match with the product theme,
 the generated Fleet CLI reference check, the link and environment-key checks, every
 shell block marked `test`, the Markdown lint, the VitePress build, and the built-site
 check. Each step is a script under `tests/docs/` or `scripts/ci/`. Regenerate the Fleet CLI reference with

@@ -41,7 +41,7 @@ One edge host runs the cells, the gateway, the edge agent, DNS and the log shipp
 
 All of this is measured. Rules that follow from it:
 
-- **The host is the limit, not the cells.** With eight cells at the default 0.5 CPU or at 2 CPU each, the host served the same rate, and its CPU was 96 % busy either way. Size the host, then let the cells share it.
+- **The host is the limit, not the cells.** With eight cells at 0.5 CPU (the default when this was measured) or at 2 CPU each, the host served the same rate, and its CPU was 96 % busy either way. Size the host, then let the cells share it.
 - **WAF off: about 275 requests per second per vCPU. WAF on: about 80.** The WAF costs roughly 3.5 times the CPU of serving the same cached response.
 - **Past the limit, requests queue and time out.** The edge does not return errors; latency rises until clients give up. Plan to run at 60 % of these figures.
 - **Busy connections** here means connections that send requests back to back. Idle keep-alive connections cost much less, and their memory cost was not measured.
@@ -66,7 +66,7 @@ A cache MISS to a local origin is about 780 per CPU, and a 4 KB POST with the ba
 - **Large objects:** 1 MB to 100 MB files cost about a tenth of a core at 34 MB/s. The staging network could not go faster, so the cell's own limit was not reached.
 - **New TLS connections:** about 50 per second per client address, set by the gateway.
 - **Idle cell memory:** about 92 MiB with no domains, and a cell is ready about 2.3 seconds after it starts (measured 2026-11-21; it was 211 MiB and 7 seconds before).
-- **Domains:** 601 domains deployed at about 1.5 per second. The edge agent needs about 19 KB of memory per domain and a cell about 35 KB per domain per worker. Raise the agent's 256 MiB limit above about 10,000 domains per host, and give cells 2 GB with 4 workers at that scale (estimate).
+- **Domains:** 601 domains deployed at about 1.5 per second. The edge agent needs about 19 KB of memory per domain and a cell about 35 KB per domain per worker. The agent's default limit is 1 GiB and 1 CPU; raise it above about 10,000 domains per host, and give cells 2 GB with 4 workers at that scale (estimate).
 - **Swap:** none on edge hosts.
 - **Upload scanner (optional):** one per edge host. Add about 2 GiB of memory (2.0 GiB at its peak, while signatures reload) and its 1 CPU limit to the host. On a development host it scanned about 20 uploads of 1 MiB per second across 20 domains, with the scanner's CPU as the limit and the 1 CPU cell using up to 0.9 of its CPU; see [measured cost](../guides/upload-scanning.md#cost). The calculator does not include it.
 - **Large bodies with the WAF on:** inspecting one 1 MiB body takes about 1.3 CPU seconds; see [large request bodies](waf-verification-baseline.md#large-bodies).
@@ -103,7 +103,14 @@ What the staging measurements support:
 
 ## Edge at 50,000 domains
 
-Domain count was not measured on the edge. Size the edge by requests per second from the tables above, not by domains. Spread domains over cells; one domain stays on one cell per edge.
+Size the edge by requests per second from the tables above, not by domains. Spread domains over cells; one domain stays on one cell per edge.
+
+Domain count does set two limits today, measured on 2026-12-10:
+
+- A cell loads its whole runtime file in every worker. At 10,000 hostnames the file is about 59 MB and one worker spends about 1.2 CPU-seconds and 112 MiB loading it; the 64 MiB file limit holds about 10,900 TLS hostnames per cell.
+- The full snapshot an edge loads at enrollment has a 64 MiB limit, about 8,900 domains per edge. The edge agent needs about 9 CPU-seconds per activation at 10,000 domains, which its default limit of 1 CPU and 1 GiB allows.
+
+50,000 domains on one edge do not fit today. The measurements are in the [performance audit, 2026-12-10](performance-audit-2026-12-10.md), and the [roadmap](../roadmap.md#performance-and-scalability-programme) lists the proposed changes.
 
 ## Monitoring host
 
@@ -127,7 +134,7 @@ python3 scripts/sizing-calculator.py --peak-rps 600 --waf-share 0.5 --domains 10
 | `--dns-qps` | Peak DNS queries per second |
 | `--host-vcpu` | vCPU of each edge host, default 8 |
 | `--no-ha` | Leave out the spare host |
-| `--busiest-domain-rps` | Peak requests per second of your single busiest domain. The calculator says whether one cell per edge host can carry it at `--cell-cpus` (default 0.5) |
+| `--busiest-domain-rps` | Peak requests per second of your single busiest domain. The calculator says whether one cell per edge host can carry it at `--cell-cpus` (default 1) |
 | `--busiest-domain-waf-off` | The busiest domain has the WAF off |
 
 It adds the CPU for requests and DNS, divides by 60 % utilization, adds one spare host for high availability, and prints the edge hosts, memory, bandwidth, telemetry growth and the control plane size. The result is a planning figure for small cached objects. Large objects, a different CPU, or traffic from few client addresses change it.

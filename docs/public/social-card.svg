@@ -4,6 +4,10 @@
   <rect width="1200" height="630" fill="#081f2a"/>
   <circle cx="1040" cy="90" r="310" fill="#0f6f8f" opacity=".28"/>
   <circle cx="930" cy="560" r="260" fill="#1c9a7d" opacity=".18"/>
+  <g transform="translate(100 92) scale(1.375)">
+    <rect width="64" height="64" rx="14" fill="#0f5f7a"/>
+    <path d="M18 20h28v8H26v8h16v8H26v8h-8z" fill="#fff"/>
+  </g>
   <text x="96" y="280" fill="#fff" font-family="system-ui,sans-serif" font-size="88" font-weight="700">CDNFoundry</text>
   <text x="100" y="370" fill="#bce8f3" font-family="system-ui,sans-serif" font-size="42">Build and operate a private CDN</text>
   <text x="100" y="450" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="28">Companies · Hosting providers · ISPs</text>

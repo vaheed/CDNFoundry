@@ -7,6 +7,86 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-11
+
+### Changed
+
+- The repository moved to the CDNFoundry organization: source at github.com/CDNFoundry/CDNFoundry, documentation at
+  cdnfoundry.github.io/CDNFoundry, and the project contact <cdnfoundry@gmail.com>.
+- Release images publish to `ghcr.io/cdnfoundry/cdnfoundry-*`. Image labels, Fleet, the production environment
+  generator, the example environment file and the alert runbook links use the new addresses.
+
+### Added
+
+- The `Registry migration` workflow copies every tag of the releases published before the move, with their signature and
+  attestation tags, into the project registry without changing a digest or overwriting a tag.
+- The Fleet web page and the documentation social card show the project mark.
+
+### Security
+
+- Go 1.26.12 for the edge agent, gateway and GeoIP updater (net/http advisories GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052).
+- league/commonmark 2.10.11, for advisories published on 24 and 25 November 2026.
+
+## [2.5.2] - 2026-12-10
+
+### Fixed
+
+- A Fleet upgrade reloads or restarts every service that has not loaded its current files, including one that was already
+  stale before the upgrade, and applies the host network settings. The first such upgrade restarts these services once.
+- Access log lines are no longer dropped by a small receive buffer, and `TelemetryLogLinesLost` reports any that are.
+- The upload scanner's signature updater starts again after the update servers refuse it.
+- An origin update without a host answers `422` instead of `500`.
+- `CHAOS` queries are refused by DNSdist and no longer count against the DNS answer objective.
+
+### Security
+
+- DNSdist 2.1.4 (PowerDNS Security Advisory 2026-15).
+- Laravel 13.46.0 and Guzzle 8.7.0, for advisories published on 9 and 10 December 2026.
+
+## [2.5.1] - 2026-12-10
+
+### Added
+
+- Analytics and request logs accept up to 5,000 domains in one view (was 100).
+- Analytics responses state the window they counted (`effective_from`, `effective_to`) and its `resolution`. Every surface
+  counts each whole UTC hour a range touches, and ranges go up to 90 days.
+- Log Push sends DNS queries, sends rows that reach the log store late once, and counts the ones it cannot send; the
+  destination shows **Rows missed** for a day. Two settings, **Ingest margin** and **Late row lookback**, control it.
+- Request log exports run on their own `log_exports` queue lane, try a failed page again, are refused with
+  `export_storage_full` while stored exports are at 2 GiB, are closed after 10 minutes without progress, and say which
+  limit stopped a file and what part of the window it holds.
+- `EDGE_CACHE_MAX_SIZE` sets the disk that the cache areas of each cell share.
+- `EDGE_AGENT_CPUS`, `EDGE_AGENT_MEMORY`, `EDGE_GATEWAY_CPUS` and `EDGE_GATEWAY_MEMORY` set the edge agent and gateway
+  limits.
+- Fleet raises host network settings before the bootstrap and never lowers a value an operator raised.
+- Scheduled sweeps report how long they take to cover all of their items.
+
+### Changed
+
+- Production cells default to 1 CPU (was 0.5), the edge agent to 1 CPU and 1 GiB (was 0.25 and 256 MiB), and the edge
+  gateway to 2 CPUs and 1 GiB (was 1 and 256 MiB).
+- Cells do less work per request, reuse resolved origin addresses for the answer's TTL (at most 300 seconds) and recent
+  country and network lookups, and keep loopback connections to their origin server open.
+- The DNS drift check is sized to reach every deployment once a day.
+
+### Fixed
+
+- Cells now report failed TLS handshakes to telemetry. Before, no handshake failure from a real cell reached ClickHouse.
+- An export whose file could not be written completely now fails with `export_storage_failed` instead of succeeding with a
+  short file.
+- Grafana panels count the same rollup buckets for a range as the panel and the API.
+- Hourly usage counts allowed requests only, so blocked requests no longer show finalized usage as **Differs**.
+- Fleet restarts or reloads a running service whose mounted files changed after a full activation.
+- Revision pruning and scheduled origin checks now reach every domain and record.
+- A domain reconcile no longer reloads the domain's records and certificates, and the script sighting sync reads only
+  since its previous run.
+
+### Security
+
+- Carbon 3.15.2 (CVE-2026-140253) and Predis 3.8.0 (MONITOR parsing advisory). The remaining Predis advisory covers
+  Redis Cluster transactions only; CDNFoundry configures no cluster, so the dependency audit ignores it by id.
+
 ## [2.5.0] - 2026-12-09
 
 ### Added

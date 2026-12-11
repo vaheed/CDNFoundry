@@ -551,3 +551,72 @@ def test_an_edge_that_is_offline_before_the_rollout_stops_it_before_any_restart(
     out = engine(tmp_path, Offline()).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
     assert not out.ok and out.failed is not None and out.failed.startswith("pop-2:")
     assert out.rolled_back == []
+
+
+def test_a_full_activation_restarts_the_running_services_whose_files_changed(tmp_path: Path) -> None:
+    # Compose recreates a container only when its own configuration changes; Vector reads a bind-mounted pipeline at start, so a
+    # release that changes the pipeline must restart it, or the host keeps running the previous file (seen on a staging edge).
+    t = FakeTransport()
+    new = manifest("2.0.1", D2)
+    refresh = {"pop-1": [("prometheus", "reload", ("docker/prometheus/prometheus.yml",)), ("vector", "restart", ("docker/vector/vector.yaml",))]}
+    out = engine(tmp_path, t, refresh=lambda n: refresh.get(n, [])).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert out.ok
+    command = next(c for n, c in t.calls if n == "pop-1" and "{ ./start.sh; }" in c)
+    assert command.index("./start.sh") < command.index("kill -s HUP prometheus") < command.index("vector validate") < command.index("restart vector")
+    assert "ps --status running --services | grep -qx vector" in command, "a service the host does not run is left alone"
+    assert "/opt/cdnfoundry.loaded/vector" in command, "the host records what the service loaded"
+    assert any(n == "pop-1" and c == "sh -s" for n, c in t.calls), "an upgrade also applies the host network settings"
+    other = next(c for n, c in t.calls if n == "pop-2" and "{ ./start.sh; }" in c)
+    assert "restart vector" not in other and other.endswith("{ ./start.sh; }")
+
+
+def test_a_failed_full_activation_restarts_the_same_services_for_the_files_put_back(tmp_path: Path) -> None:
+    t = FakeTransport()
+    t.fail_activate.add("pop-1")
+    new = manifest("2.0.1", D2)
+    out = engine(tmp_path, t, refresh=lambda n: [("vector", "restart", ("docker/vector/vector.yaml",))]).apply(a.plan_upgrade(NODES, manifest("2.0.0", D1), new), new)
+    assert not out.ok and out.rolled_back == ["pop-1"]
+    rollback = [c for n, c in t.calls if n == "pop-1" and "/opt/cdnfoundry.previous" in c and ".next" not in c][-1]
+    assert rollback.index("./start.sh") < rollback.index("restart vector")
+
+
+FAKE_DOCKER = """#!/bin/sh
+case "$*" in
+  *"ps --status running --services"*) echo vector ;;
+  *"ps -q vector"*) cat "$STATE/id" ;;
+  *"restart vector"*) echo restart >> "$STATE/log" ;;
+esac
+"""
+
+
+def test_the_host_restarts_a_service_that_has_not_loaded_its_files_whatever_fleet_rendered_last(tmp_path: Path) -> None:
+    # A service that missed one restart kept its old file through every later upgrade, because the bundle Fleet rendered last
+    # already held the new file (seen on a staging edge, where Vector ran an eleven day old pipeline).
+    import os
+    import subprocess
+
+    host, state, bin_dir = tmp_path / "host", tmp_path / "state", tmp_path / "bin"
+    for directory in (host / "docker" / "vector", state, bin_dir):
+        directory.mkdir(parents=True)
+    (host / "docker" / "vector" / "vector.yaml").write_text("one")
+    (host / "start.sh").write_text('#!/bin/sh\n[ -f "$STATE/recreate" ] && echo new > "$STATE/id"; exit 0\n')
+    (bin_dir / "docker").write_text(FAKE_DOCKER)
+    for script in (host / "start.sh", bin_dir / "docker"):
+        script.chmod(0o755)
+    (state / "id").write_text("old\n")
+    inputs = [("vector", "restart", ("docker/vector/vector.yaml",))]
+    command = "set -e; cd " + str(host) + "".join(f" && {{ {c}; }}" for c in a.start_commands(inputs, str(tmp_path / "host.loaded")))
+
+    def restarts() -> int:
+        subprocess.run(["sh", "-c", command], check=True, env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STATE": str(state)})
+        return len((state / "log").read_text().splitlines()) if (state / "log").exists() else 0
+
+    assert restarts() == 1, "a running service with no record is restarted once"
+    assert restarts() == 1, "nothing changed"
+    (host / "docker" / "vector" / "vector.yaml").write_text("two")
+    assert restarts() == 2
+    (host / "docker" / "vector" / "vector.yaml").write_text("three")
+    (state / "recreate").write_text("")
+    assert restarts() == 2, "a container start.sh created has already read the file"
+    (state / "recreate").unlink()
+    assert restarts() == 2, "and it is recorded"

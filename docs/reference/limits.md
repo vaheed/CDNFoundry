@@ -37,6 +37,7 @@ their documented bounds.
 | Upload scanning | 10 paths per domain; 50 files and 8 MiB per request; 8 concurrent scans per cell, 4 per domain |
 | Security rules | 1,000 per domain, 500 per import, 5 conditions per rule, 100 values per list condition, 20 rate-limit rules (ceiling 50) |
 | Usage export | 10,000 rows |
+| Request log export | 100,000 requests and about 64 MiB per file; one unfinished export per account; 2 GiB for all stored files; files kept 24 hours |
 | TLS upload | 16 KiB leaf, 64 KiB chain, 16 KiB key. Keys: RSA 2048 to 4096 bits, or EC P-256 or P-384 |
 
 ## Queue lanes
@@ -50,9 +51,10 @@ their documented bounds.
 | `tls` | 2 | 128 MiB | 3 | 120 s |
 | `purge` | 1 | 128 MiB | 3 | 120 s |
 | `bulk_maintenance` | 1 | 192 MiB | 2 | 300 s |
+| `log_exports` | 1 | 192 MiB | 1 | 300 s |
 | `assistant` | 1 | 128 MiB | 1 | 45 s |
 
-Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. A service pool policy change waits up to 30 minutes for edge acknowledgements.
+Fleet-wide and pool-wide edge reconciliation runs on `bulk_maintenance`; a single domain's change runs on `edge`. Request log exports run one at a time on `log_exports`, so a long export never delays maintenance work. A service pool policy change waits up to 30 minutes for edge acknowledgements.
 
 Health marks a queue degraded when its depth is above 1,000 or its oldest job is older than 900 seconds.
 
@@ -95,6 +97,7 @@ Measured on a staging fleet from one client address:
 | More than 256 TLS connections from one address to the gateway | The connection is refused. Idle connections that send no request are closed after the header timeout (10 seconds in the standard profile). |
 | 20 escalating events (for example blocked attack requests) in a minute | `429` with `client_temporarily_blocked` for five minutes on that cell and domain, then it clears by itself. |
 | A request body above the domain's body limit | `413`. |
+| A flood of refused or served requests faster than the log pipeline reads them | Serving is unaffected, but some events are lost, so analytics and security views undercount. See the [10 December record](../operations/staging-qualification-2026-12-10.md#findings). |
 | A request whose body is not complete within the maximum request seconds, for example one sent a byte at a time | `408` with the reason `request_duration_exceeded`. |
 | One header field above 8 KB on HTTP/1.1, or about 16 KB on HTTP/2, or more than about 32 KB of headers in total | HTTP/1.1: `400`. HTTP/2: the connection is closed without a status. A request line above 8 KB answers `414`. |
 | Many concurrent uncached requests to a slow origin | `504` after the origin timeout; the cell stays up and cached objects keep answering. |
@@ -106,11 +109,17 @@ same limits.
 
 | Container | Memory | CPU | PID limit |
 | --- | ---: | ---: | ---: |
-| OpenResty cell (each of the eight slots) | 512 MiB | 0.5 | 128 |
-| Edge agent | 256 MiB | 0.25 | 64 |
+| OpenResty cell (each of the eight slots) | 512 MiB (`EDGE_CELL_MEMORY`) | 1 (`EDGE_CELL_CPUS`) | 128 |
+| Edge agent | 1 GiB (`EDGE_AGENT_MEMORY`) | 1 (`EDGE_AGENT_CPUS`) | 64 |
+| Edge gateway | 1 GiB (`EDGE_GATEWAY_MEMORY`) | 2 (`EDGE_GATEWAY_CPUS`) | 128 |
+
+A cell gets whole CPUs because a fractional limit pauses its single worker for the
+rest of each 100 ms scheduling period once it has used its share, which shows up as
+tens of milliseconds of added latency. The gateway's memory covers its default of
+8,192 connections: each relayed connection holds two 32 KiB buffers.
 
 Each cell caches on its own volume. Four cache areas bound the disk use of one
-cell:
+cell. These are the defaults:
 
 | Cache area | Maximum size | Key index memory |
 | --- | ---: | ---: |
@@ -118,6 +127,13 @@ cell:
 | `standard` | 1 GiB | 16 MiB |
 | `large` | 4 GiB | 32 MiB |
 | `streaming` | 8 GiB | 32 MiB |
+
+Set `EDGE_CACHE_MAX_SIZE` (from `1g` to `64t`) to give the four areas of every cell
+that much disk together, in the same 1 : 4 : 16 : 32 proportions. Key index memory
+grows with each area up to 32, 128, 64 and 64 MiB, which is shared memory inside
+the cell's memory limit: raise `EDGE_CELL_MEMORY` to at least `1g` when the cache is
+larger than about 50 GiB. Minimum free space and the inactive times stay as in the
+cache guide.
 
 The OpenResty runtime also reserves shared memory for limit state:
 
@@ -141,6 +157,7 @@ Attacker-controlled keys stay bounded in length and lifetime.
 | --- | --- |
 | Aggregate query range | 90 days |
 | Raw query range | 24 hours |
+| Domains in one Analytics or log view | 5,000 |
 | Vector batch, request and DNS sinks | 1,000 events or 2 seconds |
 | Vector batch, security sink | 500 events or 1 second |
 | Vector disk buffer, request sink | 1 GiB |

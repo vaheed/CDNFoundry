@@ -1,8 +1,10 @@
 # Security policy
 
 Report suspected vulnerabilities privately through
-[GitHub Security Advisories](https://github.com/vaheed/CDNFoundry/security/advisories/new).
-Do not open a public issue.
+[GitHub Security Advisories](https://github.com/CDNFoundry/CDNFoundry/security/advisories/new).
+Do not open a public issue. If you cannot use the advisory form, email
+<cdnfoundry@gmail.com> with the subject "Security report" and we will open a
+private advisory for you.
 
 Include the exact affected version, minimal reproduction, impact, topology, and
 sanitized evidence. Never include customer data, tokens, passwords, database

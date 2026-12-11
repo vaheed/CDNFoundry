@@ -147,7 +147,7 @@
       "targetBlank": true,
       "title": "Runbook",
       "type": "link",
-      "url": "https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure"
+      "url": "https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-or-cell-failure"
     }
   ],
   "panels": [

@@ -329,7 +329,7 @@ to production.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DOCS_SITE_URL` | `https://vaheed.github.io/CDNFoundry` | Canonical and sitemap origin |
+| `DOCS_SITE_URL` | `https://cdnfoundry.github.io/CDNFoundry` | Canonical and sitemap origin |
 | `DOCS_BASE` | `/CDNFoundry/` | VitePress deployment base path |
 
 Set both when deploying the static site under a different origin or path.
@@ -417,8 +417,13 @@ this fixture at a staging or production cell. These are not deployment settings.
 | `EDGE_NETWORK_SUBNET` | edge | Subnet of the private edge network. Compose requires it |
 | `EDGE_PROXY_PROTOCOL_TRUSTED_CIDRS` | cells | Networks whose PROXY protocol headers a cell honors. Production Compose sets it from `EDGE_NETWORK_SUBNET` |
 | `EDGE_USAGE_COUNTERS_DISABLED` | cells | `true` stops a cell counting usage. The cell keeps serving and reports no generation. Production Compose passes it to every cell and defaults it to `false` |
-| `EDGE_CELL_CPUS` | cells | CPU limit of each cell in production Compose. Default `0.5`. Each started CPU adds one nginx worker, up to eight. See [Hardware requirements](../operations/hardware-requirements.md) |
+| `EDGE_CELL_CPUS` | cells | CPU limit of each cell in production Compose. Default `1`. Use whole numbers: each CPU adds one nginx worker, up to eight, and a fraction only adds pauses. See [Hardware requirements](../operations/hardware-requirements.md) |
 | `EDGE_CELL_MEMORY` | cells | Memory limit of each cell in production Compose. Default `512m` |
+| `EDGE_CACHE_MAX_SIZE` | cells | Disk that the four cache areas of each cell share, for example `200g`, from `1g` to `64t`. Unset keeps the default sizes (13.25 GiB in all). A cell with an invalid value does not start. See [Limits](limits.md#standard-cell-resources) |
+| `EDGE_AGENT_CPUS` | edge agent | CPU limit of the edge agent in production Compose. Default `1` |
+| `EDGE_AGENT_MEMORY` | edge agent | Memory limit of the edge agent in production Compose. Default `1g` |
+| `EDGE_GATEWAY_CPUS` | edge gateway | CPU limit of the edge gateway in production Compose. Default `2` |
+| `EDGE_GATEWAY_MEMORY` | edge gateway | Memory limit of the edge gateway in production Compose. Default `1g`. Keep at least 80 KiB per connection allowed by `GATEWAY_MAX_CONNECTIONS` |
 | `UPLOAD_SCANNER_MEMORY` | `upload-scanner` | Memory limit of the upload scanner. Default `3g`; the signature database alone needs about 1 GiB |
 | `UPLOAD_SCANNER_CPUS` | `upload-scanner` | CPU limit of the upload scanner. Default `1` |
 | `EDGE_IPV6_RATE_PREFIX` | cells | How many leading bits of an IPv6 client address a cell counts a client under, from 32 to 128. Default `64`, the same grouping the gateway uses for connection slots. A value outside the range is logged and the default applies |

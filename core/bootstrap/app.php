@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\AnalyticsUnavailableException;
+use App\Exceptions\ExportStorageFullException;
 use App\Exceptions\UsageUnavailableException;
 use App\Http\Middleware\AttachRequestContext;
 use App\Http\Middleware\AuthenticateEdge;
@@ -73,6 +74,14 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return response()->json(['message' => 'Analytics are temporarily unavailable.', 'code' => 'analytics_unavailable', 'details' => (object) []], 503);
+        });
+        $exceptions->dontReport(ExportStorageFullException::class);
+        $exceptions->render(function (ExportStorageFullException $exception, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            return response()->json(['message' => $exception->getMessage(), 'code' => 'export_storage_full', 'details' => (object) []], 503);
         });
         $exceptions->dontReport(UsageUnavailableException::class);
         $exceptions->render(function (UsageUnavailableException $exception, Request $request) {

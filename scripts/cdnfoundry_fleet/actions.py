@@ -9,6 +9,7 @@ is idempotent on the node.
 from __future__ import annotations
 
 import json
+import shlex
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -16,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from . import impact
 from . import manifest as mf
 from .common import FleetError, atomic_json, load_json, utc_now
 from .progress import Tracker, plan_steps
@@ -29,7 +31,8 @@ ROLE_ORDER = ["dns", "dns-edge", "edge", "usage", "control", "monitoring"]
 REMOTE_ROOT = "/opt/cdnfoundry"
 # First starts pull images and run migrations, so activation and pre-pull get long, explicit bounds.
 LONG_STEP_SECONDS = 1800
-PREREQUISITES = Path(__file__).with_name('host-bootstrap.sh').read_bytes()
+# Network settings first: the bootstrap can end early when the host is already ready.
+PREREQUISITES = Path(__file__).with_name('host-tuning.sh').read_bytes() + Path(__file__).with_name('host-bootstrap.sh').read_bytes()
 
 
 COMPOSE = "docker compose --env-file .env.prod --profile '*'"
@@ -46,7 +49,9 @@ fi"""
 # Directories whose files other users must read (the same fix start.sh applies); the configuration of services that run as another user.
 RUNTIME_DIRS = ("docker", "generated")
 WAIT_ATTEMPTS = 15
-ONE_SHOT_SERVICES = frozenset({"migrate", "pdns-migrate", "clickhouse-migrate", "grafana-control-db-provision"})
+ONE_SHOT_SERVICES = impact.ONE_SHOT
+# Raises the host network settings (rmem_default among them) and is safe to run again; the bootstrap runs it as part of PREREQUISITES.
+HOST_TUNING = Path(__file__).with_name('host-tuning.sh').read_bytes()
 
 
 def sync_script(source: str, destination: str, *, keep_good_copy: bool) -> str:
@@ -134,6 +139,41 @@ def live_commands(items: list[tuple[str, str]]) -> list[str]:
     if ("origin-probe", "reconcile") in items:
         commands.append(ORIGIN_PROBE_ACTIVATION)
     return commands
+
+
+def _record(service: str, files: tuple[str, ...], record: str) -> tuple[str, str]:
+    """Shell that computes the digest of a service's files on the host, and shell that stores it as what the service has loaded."""
+    want = f"want=$(sha256sum -- {' '.join(shlex.quote(f) for f in files)} | sha256sum | cut -c1-64)"
+    return want, f'mkdir -p {record} && printf %s "$want" > {record}/{service}'
+
+
+def _variable(service: str) -> str:
+    return "before_" + service.replace("-", "_")
+
+
+def start_commands(inputs: list[tuple[str, str, tuple[str, ...]]], record: str) -> list[str]:
+    """What a full activation runs: start.sh, then a reload or restart of each service whose files are not the ones it loaded.
+
+    `docker compose up -d` recreates a container only when its Compose configuration changes, so a service that reads a bind-mounted
+    file at start (Vector's pipeline, Prometheus rules, DNSdist) keeps running the previous file until something restarts it. The host
+    itself records in `record` the digest of the files each service loaded. A comparison with the bundle Fleet rendered last would miss
+    a service that was already stale before it. A running service with no record, or with another digest, is reloaded or restarted. A
+    container that start.sh created has just read the files, so it is only recorded."""
+    commands = [f"{_variable(service)}=$({COMPOSE} ps -q {service} 2>/dev/null || true)" for service, _, _ in inputs]
+    commands.append("./start.sh")
+    for service, action, files in inputs:
+        want, store = _record(service, files, record)
+        steps = " && ".join(f"{{ {command}; }}" for command in live_commands([(service, action)]))
+        changed = f'[ "$({COMPOSE} ps -q {service})" = "${_variable(service)}" ] && [ "$(cat {record}/{service} 2>/dev/null)" != "$want" ]'
+        commands.append(f"if {COMPOSE} ps --status running --services | grep -qx {service}; then "
+                        f"{want}; if {changed}; then {steps}; fi && {store}; fi")
+    return commands
+
+
+def record_commands(items: list[tuple[str, str]], inputs: list[tuple[str, str, tuple[str, ...]]], record: str) -> list[str]:
+    """After a narrow activation: record what the services it reloaded or restarted have loaded."""
+    touched = {service for service, action in items if action in {"reload", "restart", "recreate"}}
+    return ["; ".join(_record(service, files, record)) for service, _, files in inputs if service in touched]
 
 
 def encode_live(items: list[tuple[str, str]]) -> str:
@@ -277,8 +317,11 @@ class Engine:
         verify: Callable[[str], tuple[bool, str]] | None = None,
         preflight: Callable[[str, dict[str, Any]], tuple[bool, str]] | None = None,
         archives: list[Path] | None = None,
+        refresh: Callable[[str], list[tuple[str, str, tuple[str, ...]]]] | None = None,
     ) -> None:
         self.preflight, self.archives = preflight, archives or []
+        # The (service, action, files) of each service of a node that reads bundle files only at start or reload (see start_commands).
+        self.refresh = refresh
         self.progress = progress
         self.verify = verify
         self.services = services or {}
@@ -291,6 +334,7 @@ class Engine:
         self._log: Callable[[str], None] = lambda _m: None
         self.prepared: set[str] = set()
         self.live: dict[str, list[tuple[str, str]] | None] = {}  # the services a node's narrow activation touched, for its rollback
+        self.refreshed: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {}  # the same list per activated node, for its rollback
 
     def journal_key(self, plan: Plan) -> str:
         """A resumed run may skip a step only for the same plan over the same bundle bytes: a re-rendered bundle must be uploaded again."""
@@ -576,8 +620,16 @@ class Engine:
             # atomically) and a change to files no service reads only updates the files. A live activation also reloads, restarts or
             # recreates the named services and nothing else: no migration and no other container is touched.
             items = decode_live(step.detail) if step.kind == "activate_live" else []
-            then = {"activate": ["./start.sh"], "activate_firewall": ["./firewall.sh"], "activate_files": [], "activate_live": live_commands(items)}[step.kind]
+            inputs = self.refresh(step.node) if self.refresh and step.kind in {"activate", "activate_live"} else []
+            record = f"{remote}.loaded"
+            then = {"activate": start_commands(inputs, record), "activate_firewall": ["./firewall.sh"], "activate_files": [],
+                    "activate_live": [*live_commands(items), *record_commands(items, inputs, record)]}[step.kind]
+            if step.kind == "activate":
+                tuned = self.t.run(target, "sh -s", stdin=HOST_TUNING, timeout=LONG_STEP_SECONDS)
+                if not tuned.ok:
+                    self._log(f"{step.node}: host network settings were not applied: {(tuned.stderr or tuned.stdout).strip()[-300:]}")
             self.live[step.node] = items if step.kind == "activate_live" else None
+            self.refreshed[step.node] = inputs
             command = (f"set -e; if [ -d {remote}.next ]; then {sync_script(remote + '.next', remote, keep_good_copy=True)}; rm -rf {remote}.next; fi; "
                        f"cd {remote}" + "".join(f" && {{ {c}; }}" for c in then))
             r = self._remote(step.node, target, command)
@@ -601,7 +653,10 @@ class Engine:
                 items = self.live.get(node)
                 # Put the previous files back in place, then undo only what the activation did: a narrow activation reloads or restarts
                 # the same services again, a full one starts the previous release.
-                again = " && ".join(f"{{ {c}; }}" for c in (live_commands(items) if items else ["./start.sh"]))
+                # The files put back differ from what the services recorded, so a full activation reloads or restarts them again.
+                inputs = self.refreshed.get(node, [])
+                commands = [*live_commands(items), *record_commands(items, inputs, f"{remote}.loaded")] if items else start_commands(inputs, f"{remote}.loaded")
+                again = " && ".join(f"{{ {c}; }}" for c in commands)
                 r = self.t.run(
                     target,
                     f"set -e; test -d {remote}.previous; {sync_script(remote + '.previous', remote, keep_good_copy=False)}; cd {remote} && {again}",

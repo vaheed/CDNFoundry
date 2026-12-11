@@ -78,9 +78,11 @@ Some panels do not follow the range. A panel's **Window** line in the reference
 says what it covers, for example "always the last 24h" or "the calendar month so
 far". Ranges also change which stored data a panel can read:
 
-- **Up to 48 hours:** traffic panels read the one-minute rollup.
-- **Longer ranges:** traffic panels read the hourly rollup, then the daily one,
-  so a line has fewer, wider points.
+- **Up to 48 hours, starting in the last 48 hours:** traffic panels read the
+  one-minute rollup.
+- **Longer ranges, or a range that starts earlier:** traffic panels read the
+  hourly rollup, then the daily one, so a line has fewer, wider points. A short
+  range from last week therefore still shows its traffic.
 - **Older than 7 days:** raw events, and the panels that list single requests,
   are gone. [Platform settings](../reference/platform-settings.md#retention-tiers)
   sets each retention.

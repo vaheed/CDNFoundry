@@ -352,7 +352,7 @@ def domain_comparison() -> dict:
 def volume(dimension: str, column: str) -> str:
     # A bar needs a text label: a numeric domain id would be read as a second value, and a full edge id is wider than the bar.
     label = {"domain_id": "concat('domain ', toString(domain_id))", "edge_id": "substring(toString(edge_id), 31)"}.get(dimension, dimension)
-    return (f"SELECT {label} AS {dimension}_label, sum({column}) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start <= $__toTime "
+    return (f"SELECT {label} AS {dimension}_label, sum({column}) AS bytes FROM cdnf.edge_volume_hourly WHERE interval_start >= toStartOfHour($__fromTime) AND interval_start < $__toTime "
             f"AND $__conditionalAll(domain_id IN (${{domain:csv}}), $domain) GROUP BY {dimension}_label ORDER BY bytes DESC LIMIT 10")
 
 

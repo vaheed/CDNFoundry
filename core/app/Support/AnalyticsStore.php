@@ -18,10 +18,20 @@ final class AnalyticsStore
 {
     use QueriesLogs;
 
-    /** Upper bound for one domain-set query (a user's portfolio), keeping the generated DNS scope small. */
-    public const MAX_SCOPE_DOMAINS = 100;
+    /**
+     * Upper bound for one domain-set query (a user's portfolio). Every scope is one clause on the domain id, so the bound only
+     * keeps the query parameters (ids, names and ownership dates) small enough to send.
+     */
+    public const MAX_SCOPE_DOMAINS = 5000;
 
-    private const AGGREGATE_MAX_DAYS = 90;
+    /** The longest rollup range, for the API and the panel alike. */
+    public const AGGREGATE_MAX_DAYS = 90;
+
+    /** A late row: at or behind the cursor, and ingested after the previous run's mark and by this run's. */
+    private const LATE_WINDOW = '(occurred_at, event_id) <= ({cursorAt:DateTime64(3)}, {cursorId:UUID}) AND ingested_at > {previousMark:DateTime64(3)} AND ingested_at <= {mark:DateTime64(3)}';
+
+    /** Today's owner of an hourly DNS row stored without a domain id, from the served zone it was counted under. */
+    private const LEGACY_ZONE_OWNER = "dictGetOrDefault('cdnf.served_zone_dictionary', 'domain_id', tuple(zone), toUInt64(0))";
 
     private const RAW_MAX_HOURS = 24;
 
@@ -93,7 +103,23 @@ final class AnalyticsStore
             throw ValidationException::withMessages(['from' => $raw ? 'Raw-log ranges must be positive and no longer than 24 hours.' : 'Analytics ranges must be positive and no longer than 90 days.']);
         }
 
-        return ['from' => $from, 'to' => $to, 'raw' => $raw];
+        return $raw ? ['from' => $from, 'to' => $to, 'raw' => $raw] : [...self::coveringHours($from, $to), 'raw' => $raw, 'requested_from' => $from, 'requested_to' => $to];
+    }
+
+    /**
+     * The one range rule for rollup reads: a range covers every whole hour that overlaps it. The start is rounded down to
+     * its hour and the end up to the next one, so the panel, the API and Grafana count the same buckets. Rollup queries
+     * read interval_start >= from AND interval_start < to. Raw-event reads keep exact times.
+     *
+     * @return array{from: CarbonImmutable, to: CarbonImmutable}
+     */
+    public static function coveringHours(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $from = $from->utc();
+        $to = $to->utc();
+        $end = $to->startOfHour();
+
+        return ['from' => $from->startOfHour(), 'to' => $end->equalTo($to) ? $end : $end->addHour()];
     }
 
     public function summary(Domain|array|null $domain, array $range, bool $includeDiagnostics = false): array
@@ -628,7 +654,11 @@ final class AnalyticsStore
             'domain_names' => '['.implode(',', array_map(fn (string $name): string => "'".str_replace("'", "\\'", $name)."'", $names)).']',
         ];
 
-        return $this->query("SELECT domain_id, sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, 0 AS dns_queries FROM cdnf.edge_hourly WHERE domain_id IN {domain_ids:Array(UInt64)} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY domain_id UNION ALL WITH {domain_names:Array(String)} AS names, {domain_ids:Array(UInt64)} AS ids SELECT arrayElement(ids, arrayFirstIndex(name -> zone = name OR endsWith(zone, concat('.', name)), names)) AS mapped_domain_id, 0, 0, 0, 0, sum(queries) FROM cdnf.dns_hourly WHERE arrayFirstIndex(name -> zone = name OR endsWith(zone, concat('.', name)), names) > 0 AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY mapped_domain_id", $parameters);
+        // Usage counts allowed client requests, as the cell counters do. edge_usage_hourly holds exactly those from the hour
+        // edge_usage_hourly_start names; an interval that starts earlier is read from edge_hourly, which also counts blocked requests.
+        $since = '(SELECT min(starts_at) FROM cdnf.edge_usage_hourly_start)';
+
+        return $this->query("SELECT domain_id, sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sum(cache_hits) AS cache_hits, 0 AS dns_queries FROM cdnf.edge_usage_hourly WHERE domain_id IN {domain_ids:Array(UInt64)} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} AND toDateTime({from:DateTime64}, 'UTC') >= {$since} GROUP BY domain_id UNION ALL SELECT domain_id, sum(requests) AS requests, sum(bytes_in) AS bytes_in, sum(bytes_out) AS bytes_out, sumIf(requests, cache_status = 'HIT') AS cache_hits, 0 AS dns_queries FROM cdnf.edge_hourly WHERE domain_id IN {domain_ids:Array(UInt64)} AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} AND toDateTime({from:DateTime64}, 'UTC') < {$since} GROUP BY domain_id UNION ALL WITH {domain_names:Array(String)} AS names, {domain_ids:Array(UInt64)} AS ids SELECT arrayElement(ids, arrayFirstIndex(name -> zone = name OR endsWith(zone, concat('.', name)), names)) AS mapped_domain_id, 0, 0, 0, 0, sum(queries) FROM cdnf.dns_hourly WHERE arrayFirstIndex(name -> zone = name OR endsWith(zone, concat('.', name)), names) > 0 AND interval_start >= {from:DateTime64} AND interval_start < {to:DateTime64} GROUP BY mapped_domain_id", $parameters);
     }
 
     /**
@@ -696,19 +726,62 @@ final class AnalyticsStore
     }
 
     /**
-     * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields and an
-     * integer domain id; events newer than `$until` are left for the next run so late-arriving inserts are not skipped.
+     * The next rows of one domain's dataset after a cursor, oldest first. The caller supplies only allowlisted fields, an
+     * allowlisted domain column and an integer domain id. Only rows ingested by `$mark` are read: a row ingested later is left
+     * for the late pass of a later run (lateRows), so each row is read by exactly one pass.
      *
      * @param  list<string>  $fields
      * @return list<array<string, mixed>>
      */
-    public function rowsAfter(string $table, string $condition, array $fields, int $domainId, string $afterAt, string $afterId, CarbonImmutable $until, int $limit): array
+    public function rowsAfter(string $table, string $condition, array $fields, string $domainColumn, int $domainId, string $afterAt, string $afterId, CarbonImmutable $mark, int $limit): array
     {
-        $columns = implode(', ', array_map(fn (string $field): string => $field, $fields));
+        $columns = implode(', ', $fields);
 
-        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE domain_id = {domain:UInt64} AND {$condition} "
-            .'AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) AND occurred_at <= {until:DateTime64(3)} ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
-            ['domain' => $domainId, 'afterAt' => $afterAt, 'afterId' => $afterId, 'until' => $until->format('Y-m-d H:i:s.v'), 'limit' => $limit]);
+        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} "
+            .'AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) AND occurred_at <= {mark:DateTime64(3)} AND ingested_at <= {mark:DateTime64(3)} '
+            .'ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
+            ['domain' => $domainId, 'afterAt' => $afterAt, 'afterId' => $afterId, 'mark' => $mark->format('Y-m-d H:i:s.v'), 'limit' => $limit]);
+    }
+
+    /**
+     * Rows that reached ClickHouse after the cursor had passed them: at or behind the cursor, no older than `$from`, and
+     * ingested after the previous run's mark and by this run's. Paged after (`$afterAt`, `$afterId`).
+     *
+     * @param  list<string>  $fields
+     * @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window
+     * @return list<array<string, mixed>>
+     */
+    public function lateRows(string $table, string $condition, array $fields, string $domainColumn, int $domainId, array $window, string $afterAt, string $afterId, int $limit): array
+    {
+        $columns = implode(', ', $fields);
+
+        return $this->query("SELECT toString(occurred_at) AS occurred_at, toString(event_id) AS event_id, {$columns} FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} "
+            .'AND '.self::LATE_WINDOW.' AND occurred_at >= {from:DateTime64(3)} AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}) '
+            .'ORDER BY occurred_at, event_id LIMIT {limit:UInt32}',
+            [...$this->lateParameters($domainId, $window), 'afterAt' => $afterAt, 'afterId' => $afterId, 'limit' => $limit]);
+    }
+
+    /**
+     * How many late rows of this window a run cannot send: those older than the lookback, and those after (`$afterAt`,
+     * `$afterId`) when the run stopped at its batch limit.
+     *
+     * @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window
+     */
+    public function countMissedLateRows(string $table, string $condition, string $domainColumn, int $domainId, array $window, ?string $afterAt, ?string $afterId): int
+    {
+        $unsent = $afterAt === null ? '0' : '(occurred_at >= {from:DateTime64(3)} AND (occurred_at, event_id) > ({afterAt:DateTime64(3)}, {afterId:UUID}))';
+        $rows = $this->query("SELECT count() AS missed FROM {$table} WHERE {$domainColumn} = {domain:UInt64} AND {$condition} AND ".self::LATE_WINDOW
+            ." AND (occurred_at < {from:DateTime64(3)} OR {$unsent})",
+            [...$this->lateParameters($domainId, $window), ...($afterAt === null ? [] : ['afterAt' => $afterAt, 'afterId' => $afterId])]);
+
+        return (int) ($rows[0]['missed'] ?? 0);
+    }
+
+    /** @param  array{cursor_at: string, cursor_id: string, from: CarbonImmutable, previous_mark: CarbonImmutable, mark: CarbonImmutable}  $window */
+    private function lateParameters(int $domainId, array $window): array
+    {
+        return ['domain' => $domainId, 'cursorAt' => $window['cursor_at'], 'cursorId' => $window['cursor_id'], 'from' => $window['from']->format('Y-m-d H:i:s.v'),
+            'previousMark' => $window['previous_mark']->format('Y-m-d H:i:s.v'), 'mark' => $window['mark']->format('Y-m-d H:i:s.v')];
     }
 
     /**
@@ -771,7 +844,10 @@ final class AnalyticsStore
         $finalizedUntil = CarbonImmutable::now('UTC')->subMinutes($delay);
 
         return [
-            'from' => $range['from']->toIso8601String(), 'to' => $range['to']->toIso8601String(), 'timezone' => 'UTC',
+            'from' => ($range['requested_from'] ?? $range['from'])->toIso8601String(), 'to' => ($range['requested_to'] ?? $range['to'])->toIso8601String(), 'timezone' => 'UTC',
+            // Rollups are read in whole hours (coveringHours); raw logs use the exact times.
+            'effective_from' => $range['from']->toIso8601String(), 'effective_to' => $range['to']->toIso8601String(),
+            'resolution' => ($range['raw'] ?? false) ? 'exact' : 'hour',
             'units' => ['bandwidth' => 'bytes', 'latency' => 'milliseconds'],
             'finalized_until' => $finalizedUntil->toIso8601String(), 'finalization_delay_minutes' => $delay,
             'partial' => $range['to']->isAfter($finalizedUntil), 'sampling' => 'none',
@@ -851,21 +927,6 @@ final class AnalyticsStore
     }
 
     /**
-     * DNS telemetry carries no domain id, so ownership comes from the queried
-     * zone. A tenant sees its own zone and subdomains, except names under
-     * another registered domain (current or deleted) and anything logged before
-     * the current owner's domain row existed.
-     */
-    private function dnsScope(string $timeColumn, bool $hourly, string $suffix = ''): string
-    {
-        $since = $hourly ? "toStartOfHour({owned_since{$suffix}:DateTime64})" : "{owned_since{$suffix}:DateTime64}";
-
-        return "((zone = {domain_name{$suffix}:String} OR endsWith(zone, concat('.', {domain_name{$suffix}:String}))) "
-            ."AND NOT arrayExists(child -> zone = child OR endsWith(zone, concat('.', child)), {excluded_zones{$suffix}:Array(String)}) "
-            ."AND {$timeColumn} >= {$since})";
-    }
-
-    /**
      * Edge events carry the domain id. A domain set (a user's domains) is bounded by MAX_SCOPE_DOMAINS.
      *
      * @param  Domain|array<int, Domain>|null  $domain
@@ -881,8 +942,14 @@ final class AnalyticsStore
     }
 
     /**
-     * DNS scope for one domain or a domain set: each domain keeps its own zone, nested-domain exclusions, and
-     * ownership start, so a set never widens what any single domain would show.
+     * DNS scope for one domain or a domain set, by domain id: one clause whatever the number of domains.
+     *
+     * The hourly rollup carries the domain the served-zone dictionary gave each query when it was stored, which is the longest
+     * served zone, so a nested registered domain keeps its own queries. Rows stored before that dictionary existed have no id;
+     * they are matched to today's owner of their served zone, and only from the time that owner's domain row was created. A
+     * domain set sends ids and dates only, never names, so even the largest set stays far below the ClickHouse URL limit. Raw DNS events carry the
+     * same served domain in served_domain_id; rows stored before that column existed take today's owner, so they too are
+     * limited to the time since the owner's domain row was created.
      *
      * @param  Domain|array<int, Domain>|null  $domain
      */
@@ -891,12 +958,20 @@ final class AnalyticsStore
         if ($domain === null) {
             return '1';
         }
-        if ($domain instanceof Domain) {
-            return $this->dnsScope($timeColumn, $hourly);
+        $single = $domain instanceof Domain;
+        if (! $single && $this->domainSet($domain) === []) {
+            return '0';
         }
-        $set = $this->domainSet($domain);
+        if ($hourly) {
+            return $single
+                ? '(domain_id = {domain_id:UInt64} OR (domain_id = 0 AND zone = {domain_name:String} AND interval_start >= toStartOfHour({owned_since:DateTime64})))'
+                : '(domain_id IN {domain_ids:Array(UInt64)} OR (domain_id = 0 AND indexOf({domain_ids:Array(UInt64)}, '.self::LEGACY_ZONE_OWNER.') > 0 '
+                    .'AND interval_start >= toStartOfHour(toDateTime(arrayElement({owned_since_list:Array(UInt64)}, indexOf({domain_ids:Array(UInt64)}, '.self::LEGACY_ZONE_OWNER.'))))))';
+        }
 
-        return $set === [] ? '0' : '('.implode(' OR ', array_map(fn (int $index): string => $this->dnsScope($timeColumn, $hourly, "_{$index}"), array_keys($set))).')';
+        return $single
+            ? "(served_domain_id = {domain_id:UInt64} AND {$timeColumn} >= {owned_since:DateTime64})"
+            : "(served_domain_id IN {domain_ids:Array(UInt64)} AND {$timeColumn} >= toDateTime(arrayElement({owned_since_list:Array(UInt64)}, indexOf({domain_ids:Array(UInt64)}, served_domain_id))))";
     }
 
     /**
@@ -918,14 +993,7 @@ final class AnalyticsStore
         if (is_array($domain)) {
             return $this->setParameters($range, $this->domainSet($domain));
         }
-        $dns = [];
-        if ($domain !== null) {
-            $children = Domain::withTrashed()->where('name', 'like', '%.'.addcslashes($domain->name, '%_\\'))->limit(1000)->pluck('name');
-            $dns = [
-                'excluded_zones' => '['.$children->map(fn (string $name): string => "'".str_replace(['\\', "'"], ['\\\\', "\\'"], $name)."'")->implode(',').']',
-                'owned_since' => ($domain->created_at ?? now())->clone()->utc()->format('Y-m-d H:i:s.u'),
-            ];
-        }
+        $dns = $domain === null ? [] : ['owned_since' => $this->ownedSince($domain)];
 
         return [...$dns, ...$this->baseParameters($range, $domain)];
     }
@@ -937,23 +1005,18 @@ final class AnalyticsStore
         if ($domains === []) {
             return $parameters;
         }
-        $names = array_map(fn (Domain $domain): string => $domain->name, $domains);
-        $children = Domain::withTrashed()
-            ->where(function ($query) use ($names): void {
-                foreach ($names as $name) {
-                    $query->orWhere('name', 'like', '%.'.addcslashes($name, '%_\\'));
-                }
-            })
-            ->limit(5000)->pluck('name');
         $parameters['domain_ids'] = '['.implode(',', array_map(fn (Domain $domain): int => (int) $domain->getKey(), $domains)).']';
-        foreach ($domains as $index => $domain) {
-            $nested = $children->filter(fn (string $child): bool => str_ends_with($child, '.'.$domain->name));
-            $parameters["domain_name_{$index}"] = $domain->name;
-            $parameters["excluded_zones_{$index}"] = '['.$nested->map(fn (string $name): string => "'".str_replace(['\\', "'"], ['\\\\', "\\'"], $name)."'")->implode(',').']';
-            $parameters["owned_since_{$index}"] = ($domain->created_at ?? now())->clone()->utc()->format('Y-m-d H:i:s.u');
-        }
+        // Unix seconds (domain rows are stored to the second). ClickHouse refuses one URL parameter of about 100 KB; at
+        // MAX_SCOPE_DOMAINS each list stays near half of that.
+        $parameters['owned_since_list'] = '['.implode(',', array_map(fn (Domain $domain): int => ($domain->created_at ?? now())->getTimestamp(), $domains)).']';
 
         return $parameters;
+    }
+
+    /** When the current owner's domain row was created: DNS rows from before then belong to an earlier owner of the name. */
+    private function ownedSince(Domain $domain): string
+    {
+        return ($domain->created_at ?? now())->clone()->utc()->format('Y-m-d H:i:s.u');
     }
 
     private function baseParameters(array $range, ?Domain $domain): array

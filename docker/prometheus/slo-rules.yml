@@ -127,7 +127,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge availability is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-availability-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-availability-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_availability
   - alert: SLOBurnEdgeAvailabilitySlow
     expr: slo:edge_availability:bad_ratio_rate6h > 6 * 0.001 and slo:edge_availability:bad_ratio_rate30m > 6 * 0.001
@@ -139,7 +139,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge availability is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-availability-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-availability-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_availability
   - alert: SLOBurnEdge5xxFast
     expr: slo:edge_5xx:bad_ratio_rate1h > 14.4 * 0.001 and slo:edge_5xx:bad_ratio_rate5m > 14.4 * 0.001
@@ -151,7 +151,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge 5xx ratio is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_5xx
   - alert: SLOBurnEdge5xxSlow
     expr: slo:edge_5xx:bad_ratio_rate6h > 6 * 0.001 and slo:edge_5xx:bad_ratio_rate30m > 6 * 0.001
@@ -163,7 +163,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge 5xx ratio is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-5xx-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_5xx
   - alert: SLOBurnEdgeLatencyFast
     expr: slo:edge_latency:bad_ratio_rate1h > 14.4 * 0.05 and slo:edge_latency:bad_ratio_rate5m > 14.4 * 0.05
@@ -175,7 +175,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge latency (95 percent under 500 ms) is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-latency-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-latency-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_latency
   - alert: SLOBurnEdgeLatencySlow
     expr: slo:edge_latency:bad_ratio_rate6h > 6 * 0.05 and slo:edge_latency:bad_ratio_rate30m > 6 * 0.05
@@ -187,7 +187,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Edge latency (95 percent under 500 ms) is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#edge-latency-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#edge-latency-burn
       dashboard_url: /d/cdnf-slos?var-slo=edge_latency
   - alert: SLOBurnPurgePropagationFast
     expr: slo:purge_propagation:bad_ratio_rate1h > 14.4 * 0.01 and slo:purge_propagation:bad_ratio_rate5m > 14.4 * 0.01
@@ -199,7 +199,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Purge propagation (applied within 30 s) is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#propagation-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#propagation-burn
       dashboard_url: /d/cdnf-slos?var-slo=purge_propagation
   - alert: SLOBurnPurgePropagationSlow
     expr: slo:purge_propagation:bad_ratio_rate6h > 6 * 0.01 and slo:purge_propagation:bad_ratio_rate30m > 6 * 0.01
@@ -211,7 +211,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Purge propagation (applied within 30 s) is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#propagation-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#propagation-burn
       dashboard_url: /d/cdnf-slos?var-slo=purge_propagation
   - alert: SLOBurnConfigPropagationFast
     expr: slo:config_propagation:bad_ratio_rate1h > 14.4 * 0.01 and slo:config_propagation:bad_ratio_rate5m > 14.4 * 0.01
@@ -223,7 +223,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Config propagation (applied within 120 s) is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#propagation-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#propagation-burn
       dashboard_url: /d/cdnf-slos?var-slo=config_propagation
   - alert: SLOBurnConfigPropagationSlow
     expr: slo:config_propagation:bad_ratio_rate6h > 6 * 0.01 and slo:config_propagation:bad_ratio_rate30m > 6 * 0.01
@@ -235,7 +235,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Config propagation (applied within 120 s) is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#propagation-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#propagation-burn
       dashboard_url: /d/cdnf-slos?var-slo=config_propagation
   - alert: SLOBurnDnsAnswerFast
     expr: slo:dns_answer:bad_ratio_rate1h > 14.4 * 0.001 and slo:dns_answer:bad_ratio_rate5m > 14.4 * 0.001
@@ -247,7 +247,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: DNS answer success is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-answer-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-answer-burn
       dashboard_url: /d/cdnf-slos?var-slo=dns_answer
   - alert: SLOBurnDnsAnswerSlow
     expr: slo:dns_answer:bad_ratio_rate6h > 6 * 0.001 and slo:dns_answer:bad_ratio_rate30m > 6 * 0.001
@@ -259,7 +259,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: DNS answer success is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#dns-answer-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#dns-answer-burn
       dashboard_url: /d/cdnf-slos?var-slo=dns_answer
   - alert: SLOBurnTelemetryDeliveryFast
     expr: slo:telemetry_delivery:bad_ratio_rate1h > 14.4 * 0.001 and slo:telemetry_delivery:bad_ratio_rate5m > 14.4 * 0.001
@@ -271,7 +271,7 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Telemetry delivery is burning its error budget 14.4 times too fast over 1h and 5m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#telemetry-delivery-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-delivery-burn
       dashboard_url: /d/cdnf-slos?var-slo=telemetry_delivery
   - alert: SLOBurnTelemetryDeliverySlow
     expr: slo:telemetry_delivery:bad_ratio_rate6h > 6 * 0.001 and slo:telemetry_delivery:bad_ratio_rate30m > 6 * 0.001
@@ -283,5 +283,5 @@ groups:
       dashboard: cdnf-slos
     annotations:
       summary: Telemetry delivery is burning its error budget 6 times too fast over 6h and 30m
-      runbook_url: https://vaheed.github.io/CDNFoundry/operations/runbooks#telemetry-delivery-burn
+      runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-delivery-burn
       dashboard_url: /d/cdnf-slos?var-slo=telemetry_delivery

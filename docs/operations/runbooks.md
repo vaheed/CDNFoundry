@@ -138,6 +138,14 @@ Never scan or delete a cache volume for a normal full purge.
 5. Confirm backlog drains without resource starvation.
 6. Record the telemetry-loss interval; do not invent missing usage.
 
+## Log lines lost {#log-lines-lost}
+
+**Open:** the Telemetry pipeline dashboard, then the node the alert names.
+
+**Likely causes:** A flood sent log lines faster than the node's log pipeline read them, or the host's receive buffer limit is still the kernel default.
+
+**First action:** On the node, run `sysctl net.core.rmem_max`. It must be 16777216; a Fleet upgrade sets it, and the pipeline reads it when it starts. If it is already set, the pipeline had too little CPU during the flood. Traffic and usage counters are counted in the cells and are not affected. Record the interval: the lost lines cannot be recovered.
+
 ## Loki or operational-log collector outage
 
 1. Confirm DNS, HTTP, edge activation, queues, and reconciliation continue; do
@@ -300,7 +308,7 @@ Every alert links here. To find a runbook from an alert's name, look it up in th
 
 **What it means:** each hourly usage row can hold two measurements. The analytics path (cells, Vector, ClickHouse) fills `requests`, `bytes_in`, `bytes_out` and `cache_hits`. The counter path (cells, edge agent, PostgreSQL) fills the `counted_*` columns from sequenced five-minute reports. When the counters cover the whole hour and agree within 1 percent the row becomes `reconciled`. When they differ the row keeps its analytics values, records the measured ratio in `reconciliation`, and stays `finalized`: nothing is resolved silently.
 
-**Likely causes:** a cell restart (its first bucket is partial and the bucket before it is lost), events dropped by a full telemetry buffer ([ClickHouse or Vector outage](#clickhouse-or-vector-outage)), a gateway or kernel refusal that only one path sees, or a retried delivery counted twice by the analytics path.
+**Likely causes:** a cell restart (its first bucket is partial and the bucket before it is lost), events dropped by a full telemetry buffer ([ClickHouse or Vector outage](#clickhouse-or-vector-outage)), a gateway or kernel refusal that only one path sees, or a retried delivery counted twice by the analytics path. Hours built before the `edge_usage_hourly` rollup existed read the general hourly rollup, which also counts blocked requests, so a domain with blocked requests in those hours shows the analytics value higher by exactly its blocked requests. A Vector that still runs a pipeline from before an upgrade can also write events into `edge_events` that the current pipeline keeps out (origin probe results, for example); restart that Vector.
 
 **First action:** read `reconciliation.differences` on the row. If `counter_state` is `partial` the counters cannot prove the hour and nothing was compared. `cdnfoundry_usage_counter_open_gaps` above zero for a long time means a producer never delivered some sequences; check the edge agent journal and the control plane reachability. Usage stays an operational measure, not an invoice-grade record.
 

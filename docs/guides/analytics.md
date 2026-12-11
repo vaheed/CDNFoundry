@@ -66,11 +66,15 @@ Open **Analytics and logs** in the domain panel, or call the endpoints under `/a
 - DNS query aggregates;
 - download and upload by edge, cell, and country (`/analytics/volume/edges`, `/cells`, `/countries`). The administrator API adds `/api/admin/analytics/volume/domains`. Download is the response sent to the client and upload is the request received, both counted at the cell. Origin-side traffic is not measured.
 
+### Which hours a range counts
+
+Totals, charts and breakdowns read hourly rollups, so a range counts every whole UTC hour it touches. The start is rounded down to its hour and the end up to the next hour. A range from 22:37 to 22:20 the next day counts 22:00 to 23:00 the next day, and a window from 20:10 to 20:50 counts the hour from 20:00. The page says so under **Time range**: **Totals count every whole UTC hour the range touches.** The API returns the times you asked for as `meta.from` and `meta.to`, and the hours it counted as `meta.effective_from` and `meta.effective_to`, with `meta.resolution` set to `hour`. Raw request logs, paths and top URLs keep the exact times, with `meta.resolution` set to `exact`. The comparison period has the same number of hours, just before. Grafana's traffic panels count the same buckets. The longest range is 90 days in the panel and the API.
+
 ### Click to filter
 
 Choosing a row filters the whole page by it. In **Status codes**, **Countries**, **Hostnames** and **Paths** each value is a button; choosing it adds a chip above the summary, and every chip has a button that removes it. **Clear all** removes them together. The filters are kept in the address, so a filtered view can be bookmarked or shared with someone who can see the same domains. A value in the address that is not valid (a status outside 100 to 599, a country that is not two letters, a hostname or path with unexpected characters) is ignored.
 
-Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 92 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
+Clicking a point on the traffic or responses chart narrows the range to that hour, or to that day on a chart of days, and the range reads **Selected period**. Remove the **Period** chip to go back to the last 24 hours. A selected period is at most 90 days and cannot start before analytics are kept. A chart point can only be chosen with a pointer; the same narrowing is available with the keyboard through the **Time range** and date fields.
 
 Not every number can be narrowed by every filter, and the page says so rather than showing unfiltered numbers as filtered:
 
@@ -92,7 +96,7 @@ A component that cannot apply an active filter shows a line naming it, such as *
 
 Notification channels can subscribe to **Server errors jumped** and **Response time jumped**. Every five minutes the platform compares the last five minutes of each domain with the hour before. A server error alert needs the 5xx share to reach the platform threshold (10% by default) and at least double its share in the hour before, over a minimum number of requests. A response time alert needs the P95 to be at least 100% above the hour before and at least 500 ms, with enough timed requests in both periods. Each condition sends one notification and none again while it lasts; it ends after 15 minutes without it. Administrators set the thresholds in [Platform settings](../reference/platform-settings.md#notifications). If ClickHouse is down the check is skipped and serving is unaffected.
 
-**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 100 domains in **Domains** to narrow it; the search lists only domains you may see.
+**Expected result:** the page opens on **Last 24 hours** for **All domains**, which adds up every domain assigned to you. Pick up to 5,000 domains in **Domains** to narrow it; the search lists only domains you may see. A user with more than 5,000 domains sees the first 5,000 by name, and the summary says so: **The first 5000 of N domains by name. Choose domains in the filter to see the others.**
 
 ### Response time
 
@@ -244,11 +248,18 @@ settings. Long-lived rollups hold neither field.
 
 ### DNS log ownership
 
-DNS events carry the queried zone, not a domain id. A domain user sees queries
-for their own zone and its subdomains, except names under another registered
-domain (including deleted ones), and only from the moment the current domain
-record was created. A new owner of a name never sees the previous owner's
-queries, and a parent zone never sees a child domain's queries.
+DNSdist's events carry no domain id. ClickHouse gives each DNS event the domain of
+the longest served zone that contains the queried name, as it stores the event
+(`served_domain_id`), from the same served-zone list the rollups use. A domain
+user sees the queries of their own zone and its subdomains, except names under
+another registered domain, which belong to that domain. Events stored before
+this column existed are matched with today's list and shown only from the moment
+the current domain record was created. A new owner of a name never sees the
+previous owner's queries, and a parent zone never sees a child domain's queries.
+The DNS totals and breakdowns read the hourly rollup by the same domain id. Hourly
+rows stored before the served-zone list existed have no domain id; they count for
+the domain whose name equals their zone, from the moment the current domain
+record was created.
 
 Raw ClickHouse tables keep data for seven days. Hourly aggregates keep it for 400 days
 and daily aggregates for three years. These times are set in the shipped ClickHouse
@@ -338,7 +349,12 @@ durable journal, and the control plane adds them into the `counted_*` columns
 `counted_mitigations`). The counter path never needs ClickHouse and adds no
 network call to a request. Both paths use the same definitions: requests are
 allowed requests, bytes in are the request length, bytes out are the bytes sent
-with headers, and a cache hit is a request answered from the edge cache.
+with headers, and a cache hit is a request answered from the edge cache. The
+analytics path reads them from the `edge_usage_hourly` rollup, which counts only
+allowed client requests. An hour that ended before that rollup was created (the
+upgrade that added it) is read from the general hourly rollup, which also counts
+blocked requests, so on such an hour the analytics values can be higher than the
+counters by the domain's blocked requests and the row shows Differs.
 
 A producer (one cell process) numbers its buckets from 1 in a generation that
 begins when the cell starts. The control plane keeps one ledger row per producer

@@ -143,6 +143,23 @@ def test_registry_lookup_reports_an_unpublished_image_clearly(monkeypatch: pytes
         release.registry_digest("core", "v9.9.9")
 
 
+def test_registry_lookup_asks_the_project_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.request
+
+    from cdnfoundry_fleet.common import ValidationError
+
+    asked: list[str] = []
+
+    def answer(request, *_a, **_k):
+        asked.append(request if isinstance(request, str) else request.full_url)
+        raise OSError("offline")
+
+    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    with pytest.raises(ValidationError, match="Could not reach the image registry"):
+        release.registry_digest("core", "v2.6.0")
+    assert asked == ["https://ghcr.io/token?scope=repository:cdnfoundry/cdnfoundry-core:pull"]
+
+
 def test_first_install_targets_the_release_chosen_at_setup_not_the_checkout_tag(tmp_path: Path) -> None:
     from cdnfoundry_fleet.engine import FleetEngine
     from cdnfoundry_fleet.state import FleetState
