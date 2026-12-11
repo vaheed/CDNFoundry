@@ -1,4 +1,4 @@
-import { h } from 'vue'
+import { defineAsyncComponent, h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import Card from './Card.vue'
 import CardGrid from './CardGrid.vue'
@@ -14,6 +14,8 @@ export default {
     return h(DefaultTheme.Layout, null, { 'doc-after': () => h(PageFeedback) })
   },
   enhanceApp({ app }) {
+    // Loaded only on the API reference page, so the other pages do not carry Scalar.
+    app.component('ApiReference', defineAsyncComponent(() => import('./ApiReference.vue')))
     app.component('Card', Card)
     app.component('CardGrid', CardGrid)
     app.component('DocTabs', DocTabs)
