@@ -96,6 +96,9 @@ An administrator's full-access token can call the administrator API
 (`/api/admin/...`). A token limited to some domains cannot, even for an
 administrator. Tokens last 90 days by default and at most 365; give each
 integration its own token with the narrowest access that works. Details: [API tokens](../../guides/users-and-access.md#api-tokens).
+**API reference**, at the top of the page, opens the
+[API reference](../../reference/api/explorer.md), where the administrator
+operations are grouped under **Administrator**.
 
 ## Audit logs
 

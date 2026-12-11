@@ -28,11 +28,16 @@ the checkout these pages were built from. Errors are described in
 [API errors](errors.md). To follow one change from a limited token to the edge,
 do the [API walkthrough](walkthrough.md).
 
-The generated contract covers routes, access requirements, common parameters,
-and response envelopes. It does not define every endpoint's full input schema.
-Use the feature guides for typed payload examples and validation limits. For
-redirects, rewrites, headers, cache rules, ordering, and presets, start with
-[Request rules](../../guides/request-rules.md) and its
+To browse every operation with its summary, parameters, request fields and response
+fields, open the [API reference](explorer.md). It renders the contract these pages were
+built with, in the documentation site itself, and sends no requests.
+
+The generated contract reads request fields and query parameters from each
+operation's validation rules and response fields from its API resource. A field
+computed at run time is not listed, and nested settings objects accept more keys
+than the contract names. Use the feature guides for typed payload examples and
+validation limits. For redirects, rewrites, headers, cache rules, ordering, and
+presets, start with [Request rules](../../guides/request-rules.md) and its
 [API shapes](../request-rules.md#api).
 
 ## Authentication
