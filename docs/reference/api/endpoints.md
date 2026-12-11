@@ -19,325 +19,325 @@ for authentication, pagination, response, and retry behaviour.
 
 ## Public endpoints
 
-| Method | Path | Bearer auth | Idempotency key | Operation ID |
+| Method | Path | Summary | Bearer auth | Idempotency key |
 | --- | --- | --- | --- | --- |
-| `POST` | `/auth/login` | No | No | `post.auth.login` |
-| `GET` | `/health` | No | No | `get.health` |
-| `GET` | `/nameservers` | No | No | `get.nameservers` |
-| `GET` | `/ready` | No | No | `get.ready` |
+| `POST` | `/auth/login` | Sign in and get a token | No | No |
+| `GET` | `/health` | Check that the API is up | No | No |
+| `GET` | `/nameservers` | Get the platform nameservers | No | No |
+| `GET` | `/ready` | Check that the API is ready | No | No |
 
 ## Account endpoints
 
-| Method | Path | Bearer auth | Idempotency key | Operation ID |
+| Method | Path | Summary | Bearer auth | Idempotency key |
 | --- | --- | --- | --- | --- |
-| `POST` | `/auth/logout` | Required | Supported | `post.auth.logout` |
-| `POST` | `/domains/{domain}/activate` | Required | Supported | `post.domains.domain.activate` |
-| `GET` | `/domains/{domain}/analytics/cache` | Required | No | `get.domains.domain.analytics.cache` |
-| `GET` | `/domains/{domain}/analytics/compression` | Required | No | `get.domains.domain.analytics.compression` |
-| `GET` | `/domains/{domain}/analytics/countries` | Required | No | `get.domains.domain.analytics.countries` |
-| `GET` | `/domains/{domain}/analytics/diagnosis` | Required | No | `get.domains.domain.analytics.diagnosis` |
-| `GET` | `/domains/{domain}/analytics/dns` | Required | No | `get.domains.domain.analytics.dns` |
-| `GET` | `/domains/{domain}/analytics/edges` | Required | No | `get.domains.domain.analytics.edges` |
-| `GET` | `/domains/{domain}/analytics/hostnames` | Required | No | `get.domains.domain.analytics.hostnames` |
-| `GET` | `/domains/{domain}/analytics/origin` | Required | No | `get.domains.domain.analytics.origin` |
-| `GET` | `/domains/{domain}/analytics/response-time` | Required | No | `get.domains.domain.analytics.response-time` |
-| `GET` | `/domains/{domain}/analytics/security/actions` | Required | No | `get.domains.domain.analytics.security.actions` |
-| `GET` | `/domains/{domain}/analytics/security/agents` | Required | No | `get.domains.domain.analytics.security.agents` |
-| `GET` | `/domains/{domain}/analytics/security/asns` | Required | No | `get.domains.domain.analytics.security.asns` |
-| `GET` | `/domains/{domain}/analytics/security/bands` | Required | No | `get.domains.domain.analytics.security.bands` |
-| `GET` | `/domains/{domain}/analytics/security/countries` | Required | No | `get.domains.domain.analytics.security.countries` |
-| `GET` | `/domains/{domain}/analytics/security/paths` | Required | No | `get.domains.domain.analytics.security.paths` |
-| `GET` | `/domains/{domain}/analytics/status-codes` | Required | No | `get.domains.domain.analytics.status-codes` |
-| `GET` | `/domains/{domain}/analytics/summary` | Required | No | `get.domains.domain.analytics.summary` |
-| `GET` | `/domains/{domain}/analytics/timeseries` | Required | No | `get.domains.domain.analytics.timeseries` |
-| `GET` | `/domains/{domain}/analytics/top-urls` | Required | No | `get.domains.domain.analytics.top-urls` |
-| `GET` | `/domains/{domain}/analytics/volume/cells` | Required | No | `get.domains.domain.analytics.volume.cells` |
-| `GET` | `/domains/{domain}/analytics/volume/countries` | Required | No | `get.domains.domain.analytics.volume.countries` |
-| `GET` | `/domains/{domain}/analytics/volume/edges` | Required | No | `get.domains.domain.analytics.volume.edges` |
-| `DELETE` | `/domains/{domain}/cache/development-mode` | Required | Supported | `delete.domains.domain.cache.development-mode` |
-| `POST` | `/domains/{domain}/cache/development-mode` | Required | Supported | `post.domains.domain.cache.development-mode` |
-| `GET` | `/domains/{domain}/cache/explain` | Required | No | `get.domains.domain.cache.explain` |
-| `GET` | `/domains/{domain}/cache/purges/{purge}` | Required | No | `get.domains.domain.cache.purges.purge` |
-| `GET` | `/domains/{domain}/cache/purges` | Required | No | `get.domains.domain.cache.purges` |
-| `POST` | `/domains/{domain}/cache/purge` | Required | Supported | `post.domains.domain.cache.purge` |
-| `GET` | `/domains/{domain}/cache` | Required | No | `get.domains.domain.cache` |
-| `PATCH` | `/domains/{domain}/cache` | Required | Supported | `patch.domains.domain.cache` |
-| `GET` | `/domains/{domain}/delivery-status` | Required | No | `get.domains.domain.delivery-status` |
-| `GET` | `/domains/{domain}/deployment` | Required | No | `get.domains.domain.deployment` |
-| `POST` | `/domains/{domain}/deploy` | Required | Supported | `post.domains.domain.deploy` |
-| `POST` | `/domains/{domain}/disable` | Required | Supported | `post.domains.domain.disable` |
-| `GET` | `/domains/{domain}/dns/deployment` | Required | No | `get.domains.domain.dns.deployment` |
-| `GET` | `/domains/{domain}/dns/export` | Required | No | `get.domains.domain.dns.export` |
-| `POST` | `/domains/{domain}/dns/import` | Required | Supported | `post.domains.domain.dns.import` |
-| `POST` | `/domains/{domain}/dns/reconcile` | Required | Supported | `post.domains.domain.dns.reconcile` |
-| `POST` | `/domains/{domain}/dns/records/bulk` | Required | Supported | `post.domains.domain.dns.records.bulk` |
-| `POST` | `/domains/{domain}/dns/records/{record}/geo/preview` | Required | No | `post.domains.domain.dns.records.record.geo.preview` |
-| `GET` | `/domains/{domain}/dns/records/{record}/geo` | Required | No | `get.domains.domain.dns.records.record.geo` |
-| `PUT` | `/domains/{domain}/dns/records/{record}/geo` | Required | Supported | `put.domains.domain.dns.records.record.geo` |
-| `GET` | `/domains/{domain}/dns/records/{record}/origin/health` | Required | No | `get.domains.domain.dns.records.record.origin.health` |
-| `POST` | `/domains/{domain}/dns/records/{record}/origin/test` | Required | Supported | `post.domains.domain.dns.records.record.origin.test` |
-| `GET` | `/domains/{domain}/dns/records/{record}/origin` | Required | No | `get.domains.domain.dns.records.record.origin` |
-| `PUT` | `/domains/{domain}/dns/records/{record}/origin` | Required | Supported | `put.domains.domain.dns.records.record.origin` |
-| `DELETE` | `/domains/{domain}/dns/records/{record}` | Required | Supported | `delete.domains.domain.dns.records.record` |
-| `GET` | `/domains/{domain}/dns/records/{record}` | Required | No | `get.domains.domain.dns.records.record` |
-| `PATCH` | `/domains/{domain}/dns/records/{record}` | Required | Supported | `patch.domains.domain.dns.records.record` |
-| `GET` | `/domains/{domain}/dns/records` | Required | No | `get.domains.domain.dns.records` |
-| `POST` | `/domains/{domain}/dns/records` | Required | Supported | `post.domains.domain.dns.records` |
-| `DELETE` | `/domains/{domain}/incident` | Required | Supported | `delete.domains.domain.incident` |
-| `GET` | `/domains/{domain}/incident` | Required | No | `get.domains.domain.incident` |
-| `POST` | `/domains/{domain}/incident` | Required | Supported | `post.domains.domain.incident` |
-| `POST` | `/domains/{domain}/log-push/{destination}/test` | Required | Supported | `post.domains.domain.log-push.destination.test` |
-| `DELETE` | `/domains/{domain}/log-push/{destination}` | Required | Supported | `delete.domains.domain.log-push.destination` |
-| `PATCH` | `/domains/{domain}/log-push/{destination}` | Required | Supported | `patch.domains.domain.log-push.destination` |
-| `GET` | `/domains/{domain}/log-push` | Required | No | `get.domains.domain.log-push` |
-| `POST` | `/domains/{domain}/log-push` | Required | Supported | `post.domains.domain.log-push` |
-| `GET` | `/domains/{domain}/logs/dns` | Required | No | `get.domains.domain.logs.dns` |
-| `GET` | `/domains/{domain}/logs/errors` | Required | No | `get.domains.domain.logs.errors` |
-| `POST` | `/domains/{domain}/logs/requests/exports` | Required | Supported | `post.domains.domain.logs.requests.exports` |
-| `GET` | `/domains/{domain}/logs/requests` | Required | No | `get.domains.domain.logs.requests` |
-| `GET` | `/domains/{domain}/logs/security` | Required | No | `get.domains.domain.logs.security` |
-| `GET` | `/domains/{domain}/proxy` | Required | No | `get.domains.domain.proxy` |
-| `PATCH` | `/domains/{domain}/proxy` | Required | Supported | `patch.domains.domain.proxy` |
-| `GET` | `/domains/{domain}/reputation-sharing` | Required | No | `get.domains.domain.reputation-sharing` |
-| `PUT` | `/domains/{domain}/reputation-sharing` | Required | Supported | `put.domains.domain.reputation-sharing` |
-| `PUT` | `/domains/{domain}/request-rules/order` | Required | Supported | `put.domains.domain.request-rules.order` |
-| `DELETE` | `/domains/{domain}/request-rules/presets/{preset}` | Required | Supported | `delete.domains.domain.request-rules.presets.preset` |
-| `PUT` | `/domains/{domain}/request-rules/presets/{preset}` | Required | Supported | `put.domains.domain.request-rules.presets.preset` |
-| `DELETE` | `/domains/{domain}/request-rules/{rule}` | Required | Supported | `delete.domains.domain.request-rules.rule` |
-| `PATCH` | `/domains/{domain}/request-rules/{rule}` | Required | Supported | `patch.domains.domain.request-rules.rule` |
-| `GET` | `/domains/{domain}/request-rules` | Required | No | `get.domains.domain.request-rules` |
-| `POST` | `/domains/{domain}/request-rules` | Required | Supported | `post.domains.domain.request-rules` |
-| `GET` | `/domains/{domain}/revisions` | Required | No | `get.domains.domain.revisions` |
-| `POST` | `/domains/{domain}/rollback` | Required | Supported | `post.domains.domain.rollback` |
-| `GET` | `/domains/{domain}/safe-upload` | Required | No | `get.domains.domain.safe-upload` |
-| `PATCH` | `/domains/{domain}/safe-upload` | Required | Supported | `patch.domains.domain.safe-upload` |
-| `DELETE` | `/domains/{domain}/security/ai-protection` | Required | Supported | `delete.domains.domain.security.ai-protection` |
-| `GET` | `/domains/{domain}/security/ai-protection` | Required | No | `get.domains.domain.security.ai-protection` |
-| `PUT` | `/domains/{domain}/security/ai-protection` | Required | Supported | `put.domains.domain.security.ai-protection` |
-| `DELETE` | `/domains/{domain}/security/alert` | Required | Supported | `delete.domains.domain.security.alert` |
-| `GET` | `/domains/{domain}/security/alert` | Required | No | `get.domains.domain.security.alert` |
-| `PUT` | `/domains/{domain}/security/alert` | Required | Supported | `put.domains.domain.security.alert` |
-| `DELETE` | `/domains/{domain}/security/api-schema` | Required | Supported | `delete.domains.domain.security.api-schema` |
-| `GET` | `/domains/{domain}/security/api-schema` | Required | No | `get.domains.domain.security.api-schema` |
-| `PUT` | `/domains/{domain}/security/api-schema` | Required | Supported | `put.domains.domain.security.api-schema` |
-| `GET` | `/domains/{domain}/security/client-keys` | Required | No | `get.domains.domain.security.client-keys` |
-| `POST` | `/domains/{domain}/security/client-side/scripts/approve` | Required | Supported | `post.domains.domain.security.client-side.scripts.approve` |
-| `POST` | `/domains/{domain}/security/client-side/scripts/{sighting}/approve` | Required | Supported | `post.domains.domain.security.client-side.scripts.sighting.approve` |
-| `GET` | `/domains/{domain}/security/client-side/scripts` | Required | No | `get.domains.domain.security.client-side.scripts` |
-| `DELETE` | `/domains/{domain}/security/client-side` | Required | Supported | `delete.domains.domain.security.client-side` |
-| `GET` | `/domains/{domain}/security/client-side` | Required | No | `get.domains.domain.security.client-side` |
-| `PUT` | `/domains/{domain}/security/client-side` | Required | Supported | `put.domains.domain.security.client-side` |
-| `DELETE` | `/domains/{domain}/security/credential-check` | Required | Supported | `delete.domains.domain.security.credential-check` |
-| `GET` | `/domains/{domain}/security/credential-check` | Required | No | `get.domains.domain.security.credential-check` |
-| `PUT` | `/domains/{domain}/security/credential-check` | Required | Supported | `put.domains.domain.security.credential-check` |
-| `GET` | `/domains/{domain}/security/ddos/events` | Required | No | `get.domains.domain.security.ddos.events` |
-| `GET` | `/domains/{domain}/security/ddos/status` | Required | No | `get.domains.domain.security.ddos.status` |
-| `GET` | `/domains/{domain}/security/ddos` | Required | No | `get.domains.domain.security.ddos` |
-| `PATCH` | `/domains/{domain}/security/ddos` | Required | Supported | `patch.domains.domain.security.ddos` |
-| `GET` | `/domains/{domain}/security/episodes` | Required | No | `get.domains.domain.security.episodes` |
-| `GET` | `/domains/{domain}/security/events` | Required | No | `get.domains.domain.security.events` |
-| `GET` | `/domains/{domain}/security/false-positive-candidates` | Required | No | `get.domains.domain.security.false-positive-candidates` |
-| `DELETE` | `/domains/{domain}/security/ip-lists/{name}` | Required | Supported | `delete.domains.domain.security.ip-lists.name` |
-| `GET` | `/domains/{domain}/security/ip-lists/{name}` | Required | No | `get.domains.domain.security.ip-lists.name` |
-| `PATCH` | `/domains/{domain}/security/ip-lists/{name}` | Required | Supported | `patch.domains.domain.security.ip-lists.name` |
-| `PUT` | `/domains/{domain}/security/ip-lists/{name}` | Required | Supported | `put.domains.domain.security.ip-lists.name` |
-| `GET` | `/domains/{domain}/security/ip-lists` | Required | No | `get.domains.domain.security.ip-lists` |
-| `DELETE` | `/domains/{domain}/security/jwt-validation` | Required | Supported | `delete.domains.domain.security.jwt-validation` |
-| `GET` | `/domains/{domain}/security/jwt-validation` | Required | No | `get.domains.domain.security.jwt-validation` |
-| `PUT` | `/domains/{domain}/security/jwt-validation` | Required | Supported | `put.domains.domain.security.jwt-validation` |
-| `GET` | `/domains/{domain}/security/mitigations` | Required | No | `get.domains.domain.security.mitigations` |
-| `GET` | `/domains/{domain}/security/platform-rulesets` | Required | No | `get.domains.domain.security.platform-rulesets` |
-| `DELETE` | `/domains/{domain}/security/presets/hotlink` | Required | Supported | `delete.domains.domain.security.presets.hotlink` |
-| `PUT` | `/domains/{domain}/security/presets/hotlink` | Required | Supported | `put.domains.domain.security.presets.hotlink` |
-| `DELETE` | `/domains/{domain}/security/presets/user-agent` | Required | Supported | `delete.domains.domain.security.presets.user-agent` |
-| `PUT` | `/domains/{domain}/security/presets/user-agent` | Required | Supported | `put.domains.domain.security.presets.user-agent` |
-| `GET` | `/domains/{domain}/security/presets` | Required | No | `get.domains.domain.security.presets` |
-| `POST` | `/domains/{domain}/security/rules/estimate` | Required | No | `post.domains.domain.security.rules.estimate` |
-| `POST` | `/domains/{domain}/security/rules/import` | Required | Supported | `post.domains.domain.security.rules.import` |
-| `PUT` | `/domains/{domain}/security/rules/order` | Required | Supported | `put.domains.domain.security.rules.order` |
-| `POST` | `/domains/{domain}/security/rules/preview` | Required | No | `post.domains.domain.security.rules.preview` |
-| `DELETE` | `/domains/{domain}/security/rules/{rule}` | Required | Supported | `delete.domains.domain.security.rules.rule` |
-| `PATCH` | `/domains/{domain}/security/rules/{rule}` | Required | Supported | `patch.domains.domain.security.rules.rule` |
-| `GET` | `/domains/{domain}/security/rules` | Required | No | `get.domains.domain.security.rules` |
-| `POST` | `/domains/{domain}/security/rules` | Required | Supported | `post.domains.domain.security.rules` |
-| `DELETE` | `/domains/{domain}/security/sensitive-data` | Required | Supported | `delete.domains.domain.security.sensitive-data` |
-| `GET` | `/domains/{domain}/security/sensitive-data` | Required | No | `get.domains.domain.security.sensitive-data` |
-| `PUT` | `/domains/{domain}/security/sensitive-data` | Required | Supported | `put.domains.domain.security.sensitive-data` |
-| `GET` | `/domains/{domain}/security` | Required | No | `get.domains.domain.security` |
-| `PATCH` | `/domains/{domain}/security` | Required | Supported | `patch.domains.domain.security` |
-| `GET` | `/domains/{domain}/status` | Required | No | `get.domains.domain.status` |
-| `DELETE` | `/domains/{domain}/tls/custom-certificate` | Required | Supported | `delete.domains.domain.tls.custom-certificate` |
-| `POST` | `/domains/{domain}/tls/reissue` | Required | Supported | `post.domains.domain.tls.reissue` |
-| `POST` | `/domains/{domain}/tls/renew` | Required | Supported | `post.domains.domain.tls.renew` |
-| `GET` | `/domains/{domain}/tls/status` | Required | No | `get.domains.domain.tls.status` |
-| `POST` | `/domains/{domain}/tls/upload` | Required | Supported | `post.domains.domain.tls.upload` |
-| `GET` | `/domains/{domain}/tls` | Required | No | `get.domains.domain.tls` |
-| `PATCH` | `/domains/{domain}/tls` | Required | Supported | `patch.domains.domain.tls` |
-| `GET` | `/domains/{domain}/usage/export` | Required | No | `get.domains.domain.usage.export` |
-| `GET` | `/domains/{domain}/usage` | Required | No | `get.domains.domain.usage` |
-| `POST` | `/domains/{domain}/verify-nameservers` | Required | Supported | `post.domains.domain.verify-nameservers` |
-| `DELETE` | `/domains/{domain}/waf/exclusions/{exclusion}` | Required | Supported | `delete.domains.domain.waf.exclusions.exclusion` |
-| `GET` | `/domains/{domain}/waf/exclusions` | Required | No | `get.domains.domain.waf.exclusions` |
-| `POST` | `/domains/{domain}/waf/exclusions` | Required | Supported | `post.domains.domain.waf.exclusions` |
-| `GET` | `/domains/{domain}/waf/rules` | Required | No | `get.domains.domain.waf.rules` |
-| `GET` | `/domains/{domain}/waf` | Required | No | `get.domains.domain.waf` |
-| `PATCH` | `/domains/{domain}/waf` | Required | Supported | `patch.domains.domain.waf` |
-| `DELETE` | `/domains/{domain}` | Required | Supported | `delete.domains.domain` |
-| `GET` | `/domains/{domain}` | Required | No | `get.domains.domain` |
-| `PATCH` | `/domains/{domain}` | Required | Supported | `patch.domains.domain` |
-| `GET` | `/domains` | Required | No | `get.domains` |
-| `POST` | `/domains` | Required | Supported | `post.domains` |
-| `GET` | `/log-exports/{operation}/download` | Required | No | `get.log-exports.operation.download` |
-| `PUT` | `/me/password` | Required | Supported | `put.me.password` |
-| `DELETE` | `/me/tokens/{token}` | Required | Supported | `delete.me.tokens.token` |
-| `GET` | `/me/tokens` | Required | No | `get.me.tokens` |
-| `POST` | `/me/tokens` | Required | Supported | `post.me.tokens` |
-| `GET` | `/me` | Required | No | `get.me` |
-| `PATCH` | `/me` | Required | Supported | `patch.me` |
-| `POST` | `/notification-channels/{channel}/resume` | Required | Supported | `post.notification-channels.channel.resume` |
-| `POST` | `/notification-channels/{channel}/test` | Required | Supported | `post.notification-channels.channel.test` |
-| `DELETE` | `/notification-channels/{channel}` | Required | Supported | `delete.notification-channels.channel` |
-| `GET` | `/notification-channels` | Required | No | `get.notification-channels` |
-| `POST` | `/notification-channels` | Required | Supported | `post.notification-channels` |
-| `GET` | `/operations/{operation}` | Required | No | `get.operations.operation` |
+| `POST` | `/auth/logout` | Sign out and revoke the current token | Required | Supported |
+| `POST` | `/domains/{domain}/activate` | Activate domain | Required | Supported |
+| `GET` | `/domains/{domain}/analytics/cache` | Get cache analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/compression` | Get compression analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/countries` | Get countries analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/diagnosis` | Get diagnosis analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/dns` | Get DNS analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/edges` | Get edges analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/hostnames` | Get hostnames analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/origin` | Get origin analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/response-time` | Get response time analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/actions` | Get security actions | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/agents` | Get security agents | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/asns` | Get security ASNs | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/bands` | Get security bands | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/countries` | Get security countries | Required | No |
+| `GET` | `/domains/{domain}/analytics/security/paths` | Get security paths | Required | No |
+| `GET` | `/domains/{domain}/analytics/status-codes` | Get status codes analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/summary` | Get summary analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/timeseries` | Get timeseries analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/top-urls` | Get top URLs analytics | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/cells` | Get cells volume | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/countries` | Get countries volume | Required | No |
+| `GET` | `/domains/{domain}/analytics/volume/edges` | Get edges volume | Required | No |
+| `DELETE` | `/domains/{domain}/cache/development-mode` | Turn off development mode | Required | Supported |
+| `POST` | `/domains/{domain}/cache/development-mode` | Turn on development mode | Required | Supported |
+| `GET` | `/domains/{domain}/cache/explain` | Explain how a URL is cached | Required | No |
+| `GET` | `/domains/{domain}/cache/purges/{purge}` | Get cache purge | Required | No |
+| `GET` | `/domains/{domain}/cache/purges` | List cache purges | Required | No |
+| `POST` | `/domains/{domain}/cache/purge` | Purge domain cache | Required | Supported |
+| `GET` | `/domains/{domain}/cache` | Get domain cache | Required | No |
+| `PATCH` | `/domains/{domain}/cache` | Update domain cache | Required | Supported |
+| `GET` | `/domains/{domain}/delivery-status` | Get domain delivery status | Required | No |
+| `GET` | `/domains/{domain}/deployment` | Get domain deployment | Required | No |
+| `POST` | `/domains/{domain}/deploy` | Deploy domain | Required | Supported |
+| `POST` | `/domains/{domain}/disable` | Disable domain | Required | Supported |
+| `GET` | `/domains/{domain}/dns/deployment` | Get DNS deployment | Required | No |
+| `GET` | `/domains/{domain}/dns/export` | Export DNS records as a zone file | Required | No |
+| `POST` | `/domains/{domain}/dns/import` | Import DNS records from a zone file | Required | Supported |
+| `POST` | `/domains/{domain}/dns/reconcile` | Reconcile domain DNS | Required | Supported |
+| `POST` | `/domains/{domain}/dns/records/bulk` | Change DNS records in bulk | Required | Supported |
+| `POST` | `/domains/{domain}/dns/records/{record}/geo/preview` | Preview Geo-DNS answers | Required | No |
+| `GET` | `/domains/{domain}/dns/records/{record}/geo` | Get Geo-DNS answers | Required | No |
+| `PUT` | `/domains/{domain}/dns/records/{record}/geo` | Replace Geo-DNS answers | Required | Supported |
+| `GET` | `/domains/{domain}/dns/records/{record}/origin/health` | Get origin health | Required | No |
+| `POST` | `/domains/{domain}/dns/records/{record}/origin/test` | Test the record origin | Required | Supported |
+| `GET` | `/domains/{domain}/dns/records/{record}/origin` | Get record origin | Required | No |
+| `PUT` | `/domains/{domain}/dns/records/{record}/origin` | Update record origin | Required | Supported |
+| `DELETE` | `/domains/{domain}/dns/records/{record}` | Delete DNS record | Required | Supported |
+| `GET` | `/domains/{domain}/dns/records/{record}` | Get DNS record | Required | No |
+| `PATCH` | `/domains/{domain}/dns/records/{record}` | Update DNS record | Required | Supported |
+| `GET` | `/domains/{domain}/dns/records` | List DNS records | Required | No |
+| `POST` | `/domains/{domain}/dns/records` | Create DNS record | Required | Supported |
+| `DELETE` | `/domains/{domain}/incident` | Delete domain incident | Required | Supported |
+| `GET` | `/domains/{domain}/incident` | Get domain incident | Required | No |
+| `POST` | `/domains/{domain}/incident` | Start domain incident | Required | Supported |
+| `POST` | `/domains/{domain}/log-push/{destination}/test` | Test domain log push | Required | Supported |
+| `DELETE` | `/domains/{domain}/log-push/{destination}` | Delete domain log push | Required | Supported |
+| `PATCH` | `/domains/{domain}/log-push/{destination}` | Update domain log push | Required | Supported |
+| `GET` | `/domains/{domain}/log-push` | List domain log push | Required | No |
+| `POST` | `/domains/{domain}/log-push` | Create domain log push | Required | Supported |
+| `GET` | `/domains/{domain}/logs/dns` | List dn logs | Required | No |
+| `GET` | `/domains/{domain}/logs/errors` | List error logs | Required | No |
+| `POST` | `/domains/{domain}/logs/requests/exports` | Export request logs | Required | Supported |
+| `GET` | `/domains/{domain}/logs/requests` | List request logs | Required | No |
+| `GET` | `/domains/{domain}/logs/security` | List security logs | Required | No |
+| `GET` | `/domains/{domain}/proxy` | Get domain proxy | Required | No |
+| `PATCH` | `/domains/{domain}/proxy` | Update domain proxy | Required | Supported |
+| `GET` | `/domains/{domain}/reputation-sharing` | Get domain reputation sharing | Required | No |
+| `PUT` | `/domains/{domain}/reputation-sharing` | Update domain reputation sharing | Required | Supported |
+| `PUT` | `/domains/{domain}/request-rules/order` | Update request rules order | Required | Supported |
+| `DELETE` | `/domains/{domain}/request-rules/presets/{preset}` | Delete request rules preset | Required | Supported |
+| `PUT` | `/domains/{domain}/request-rules/presets/{preset}` | Update request rules preset | Required | Supported |
+| `DELETE` | `/domains/{domain}/request-rules/{rule}` | Delete domain request rule | Required | Supported |
+| `PATCH` | `/domains/{domain}/request-rules/{rule}` | Update domain request rule | Required | Supported |
+| `GET` | `/domains/{domain}/request-rules` | List domain request rules | Required | No |
+| `POST` | `/domains/{domain}/request-rules` | Create domain request rule | Required | Supported |
+| `GET` | `/domains/{domain}/revisions` | Get domain revisions | Required | No |
+| `POST` | `/domains/{domain}/rollback` | Roll back domain to a revision | Required | Supported |
+| `GET` | `/domains/{domain}/safe-upload` | Get domain safe upload | Required | No |
+| `PATCH` | `/domains/{domain}/safe-upload` | Update domain safe upload | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/ai-protection` | Delete security AI protection | Required | Supported |
+| `GET` | `/domains/{domain}/security/ai-protection` | Get security AI protection | Required | No |
+| `PUT` | `/domains/{domain}/security/ai-protection` | Update security AI protection | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/alert` | Delete security alert | Required | Supported |
+| `GET` | `/domains/{domain}/security/alert` | Get security alert | Required | No |
+| `PUT` | `/domains/{domain}/security/alert` | Update security alert | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/api-schema` | Delete security API schema | Required | Supported |
+| `GET` | `/domains/{domain}/security/api-schema` | Get security API schema | Required | No |
+| `PUT` | `/domains/{domain}/security/api-schema` | Update security API schema | Required | Supported |
+| `GET` | `/domains/{domain}/security/client-keys` | List client key fields | Required | No |
+| `POST` | `/domains/{domain}/security/client-side/scripts/approve` | Approve client side scripts | Required | Supported |
+| `POST` | `/domains/{domain}/security/client-side/scripts/{sighting}/approve` | Approve client side script | Required | Supported |
+| `GET` | `/domains/{domain}/security/client-side/scripts` | Get client side scripts | Required | No |
+| `DELETE` | `/domains/{domain}/security/client-side` | Delete security client side | Required | Supported |
+| `GET` | `/domains/{domain}/security/client-side` | Get security client side | Required | No |
+| `PUT` | `/domains/{domain}/security/client-side` | Update security client side | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/credential-check` | Delete security credential check | Required | Supported |
+| `GET` | `/domains/{domain}/security/credential-check` | Get security credential check | Required | No |
+| `PUT` | `/domains/{domain}/security/credential-check` | Update security credential check | Required | Supported |
+| `GET` | `/domains/{domain}/security/ddos/events` | List DDoS events | Required | No |
+| `GET` | `/domains/{domain}/security/ddos/status` | Get DDoS status | Required | No |
+| `GET` | `/domains/{domain}/security/ddos` | Get DDoS settings | Required | No |
+| `PATCH` | `/domains/{domain}/security/ddos` | Update DDoS settings | Required | Supported |
+| `GET` | `/domains/{domain}/security/episodes` | List security episodes | Required | No |
+| `GET` | `/domains/{domain}/security/events` | List security events | Required | No |
+| `GET` | `/domains/{domain}/security/false-positive-candidates` | List possible false positives | Required | No |
+| `DELETE` | `/domains/{domain}/security/ip-lists/{name}` | Delete security IP list | Required | Supported |
+| `GET` | `/domains/{domain}/security/ip-lists/{name}` | Get security IP list | Required | No |
+| `PATCH` | `/domains/{domain}/security/ip-lists/{name}` | Update security IP list | Required | Supported |
+| `PUT` | `/domains/{domain}/security/ip-lists/{name}` | Update security IP list | Required | Supported |
+| `GET` | `/domains/{domain}/security/ip-lists` | List security IP lists | Required | No |
+| `DELETE` | `/domains/{domain}/security/jwt-validation` | Delete security JWT validation | Required | Supported |
+| `GET` | `/domains/{domain}/security/jwt-validation` | Get security JWT validation | Required | No |
+| `PUT` | `/domains/{domain}/security/jwt-validation` | Update security JWT validation | Required | Supported |
+| `GET` | `/domains/{domain}/security/mitigations` | List security mitigations | Required | No |
+| `GET` | `/domains/{domain}/security/platform-rulesets` | List platform rulesets for the domain | Required | No |
+| `DELETE` | `/domains/{domain}/security/presets/hotlink` | Delete presets hotlink | Required | Supported |
+| `PUT` | `/domains/{domain}/security/presets/hotlink` | Update presets hotlink | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/presets/user-agent` | Delete presets user agent | Required | Supported |
+| `PUT` | `/domains/{domain}/security/presets/user-agent` | Update presets user agent | Required | Supported |
+| `GET` | `/domains/{domain}/security/presets` | Get security presets | Required | No |
+| `POST` | `/domains/{domain}/security/rules/estimate` | Estimate a security rule | Required | No |
+| `POST` | `/domains/{domain}/security/rules/import` | Import security rules | Required | Supported |
+| `PUT` | `/domains/{domain}/security/rules/order` | Update rules order | Required | Supported |
+| `POST` | `/domains/{domain}/security/rules/preview` | Preview a security rule | Required | No |
+| `DELETE` | `/domains/{domain}/security/rules/{rule}` | Delete security rule | Required | Supported |
+| `PATCH` | `/domains/{domain}/security/rules/{rule}` | Update security rule | Required | Supported |
+| `GET` | `/domains/{domain}/security/rules` | Get security rules | Required | No |
+| `POST` | `/domains/{domain}/security/rules` | Create security rule | Required | Supported |
+| `DELETE` | `/domains/{domain}/security/sensitive-data` | Delete security sensitive data | Required | Supported |
+| `GET` | `/domains/{domain}/security/sensitive-data` | Get security sensitive data | Required | No |
+| `PUT` | `/domains/{domain}/security/sensitive-data` | Update security sensitive data | Required | Supported |
+| `GET` | `/domains/{domain}/security` | Get domain security | Required | No |
+| `PATCH` | `/domains/{domain}/security` | Update domain security | Required | Supported |
+| `GET` | `/domains/{domain}/status` | Get domain status | Required | No |
+| `DELETE` | `/domains/{domain}/tls/custom-certificate` | Delete TLS custom certificate | Required | Supported |
+| `POST` | `/domains/{domain}/tls/reissue` | Reissue domain TLS | Required | Supported |
+| `POST` | `/domains/{domain}/tls/renew` | Renew domain TLS | Required | Supported |
+| `GET` | `/domains/{domain}/tls/status` | Get TLS status | Required | No |
+| `POST` | `/domains/{domain}/tls/upload` | Upload domain TLS | Required | Supported |
+| `GET` | `/domains/{domain}/tls` | Get domain TLS | Required | No |
+| `PATCH` | `/domains/{domain}/tls` | Update domain TLS | Required | Supported |
+| `GET` | `/domains/{domain}/usage/export` | Export domain usage | Required | No |
+| `GET` | `/domains/{domain}/usage` | List domain usage | Required | No |
+| `POST` | `/domains/{domain}/verify-nameservers` | Check domain nameservers now | Required | Supported |
+| `DELETE` | `/domains/{domain}/waf/exclusions/{exclusion}` | Delete WAF exclusion | Required | Supported |
+| `GET` | `/domains/{domain}/waf/exclusions` | Get WAF exclusions | Required | No |
+| `POST` | `/domains/{domain}/waf/exclusions` | Create WAF exclusion | Required | Supported |
+| `GET` | `/domains/{domain}/waf/rules` | Get WAF rules | Required | No |
+| `GET` | `/domains/{domain}/waf` | Get domain WAF | Required | No |
+| `PATCH` | `/domains/{domain}/waf` | Update domain WAF | Required | Supported |
+| `DELETE` | `/domains/{domain}` | Delete domain | Required | Supported |
+| `GET` | `/domains/{domain}` | Get domain | Required | No |
+| `PATCH` | `/domains/{domain}` | Update domain | Required | Supported |
+| `GET` | `/domains` | List domains | Required | No |
+| `POST` | `/domains` | Create domain | Required | Supported |
+| `GET` | `/log-exports/{operation}/download` | Download a log export | Required | No |
+| `PUT` | `/me/password` | Change your password | Required | Supported |
+| `DELETE` | `/me/tokens/{token}` | Revoke an API token | Required | Supported |
+| `GET` | `/me/tokens` | List your API tokens | Required | No |
+| `POST` | `/me/tokens` | Create an API token | Required | Supported |
+| `GET` | `/me` | Get your account | Required | No |
+| `PATCH` | `/me` | Update your account | Required | Supported |
+| `POST` | `/notification-channels/{channel}/resume` | Resume notification channel | Required | Supported |
+| `POST` | `/notification-channels/{channel}/test` | Test notification channel | Required | Supported |
+| `DELETE` | `/notification-channels/{channel}` | Delete notification channel | Required | Supported |
+| `GET` | `/notification-channels` | List notification channels | Required | No |
+| `POST` | `/notification-channels` | Create notification channel | Required | Supported |
+| `GET` | `/operations/{operation}` | Get operation | Required | No |
 
 ## Administrator endpoints
 
-| Method | Path | Bearer auth | Idempotency key | Operation ID |
+| Method | Path | Summary | Bearer auth | Idempotency key |
 | --- | --- | --- | --- | --- |
-| `GET` | `/admin/analytics/compression` | Required | No | `get.admin.analytics.compression` |
-| `GET` | `/admin/analytics/dns` | Required | No | `get.admin.analytics.dns` |
-| `GET` | `/admin/analytics/response-time` | Required | No | `get.admin.analytics.response-time` |
-| `GET` | `/admin/analytics/summary` | Required | No | `get.admin.analytics.summary` |
-| `GET` | `/admin/analytics/traffic` | Required | No | `get.admin.analytics.traffic` |
-| `GET` | `/admin/analytics/volume/cells` | Required | No | `get.admin.analytics.volume.cells` |
-| `GET` | `/admin/analytics/volume/countries` | Required | No | `get.admin.analytics.volume.countries` |
-| `GET` | `/admin/analytics/volume/domains` | Required | No | `get.admin.analytics.volume.domains` |
-| `GET` | `/admin/analytics/volume/edges` | Required | No | `get.admin.analytics.volume.edges` |
-| `GET` | `/admin/audit-logs` | Required | No | `get.admin.audit-logs` |
-| `POST` | `/admin/backups/{backup}/restore` | Required | Supported | `post.admin.backups.backup.restore` |
-| `DELETE` | `/admin/backups/{backup}` | Required | Supported | `delete.admin.backups.backup` |
-| `GET` | `/admin/backups/{backup}` | Required | No | `get.admin.backups.backup` |
-| `GET` | `/admin/backups` | Required | No | `get.admin.backups` |
-| `POST` | `/admin/backups` | Required | Supported | `post.admin.backups` |
-| `POST` | `/admin/challenge-keys/rotate` | Required | Supported | `post.admin.challenge-keys.rotate` |
-| `POST` | `/admin/challenge-keys/{keyId}/revoke` | Required | Supported | `post.admin.challenge-keys.keyId.revoke` |
-| `GET` | `/admin/challenge-keys` | Required | No | `get.admin.challenge-keys` |
-| `GET` | `/admin/client-reputation` | Required | No | `get.admin.client-reputation` |
-| `POST` | `/admin/dns/clusters/{cluster}/disable` | Required | Supported | `post.admin.dns.clusters.cluster.disable` |
-| `POST` | `/admin/dns/clusters/{cluster}/enable` | Required | Supported | `post.admin.dns.clusters.cluster.enable` |
-| `POST` | `/admin/dns/clusters/{cluster}/test` | Required | Supported | `post.admin.dns.clusters.cluster.test` |
-| `GET` | `/admin/dns/clusters/{cluster}` | Required | No | `get.admin.dns.clusters.cluster` |
-| `PATCH` | `/admin/dns/clusters/{cluster}` | Required | Supported | `patch.admin.dns.clusters.cluster` |
-| `GET` | `/admin/dns/clusters` | Required | No | `get.admin.dns.clusters` |
-| `POST` | `/admin/dns/clusters` | Required | Supported | `post.admin.dns.clusters` |
-| `GET` | `/admin/dns/deployments` | Required | No | `get.admin.dns.deployments` |
-| `GET` | `/admin/dns/failed-deployments` | Required | No | `get.admin.dns.failed-deployments` |
-| `POST` | `/admin/dns/reconcile` | Required | Supported | `post.admin.dns.reconcile` |
-| `POST` | `/admin/domains/{domain}/force-verify` | Required | Supported | `post.admin.domains.domain.force-verify` |
-| `GET` | `/admin/domains/{domain}/isolation` | Required | No | `get.admin.domains.domain.isolation` |
-| `PATCH` | `/admin/domains/{domain}/isolation` | Required | Supported | `patch.admin.domains.domain.isolation` |
-| `POST` | `/admin/domains/{domain}/move` | Required | Supported | `post.admin.domains.domain.move` |
-| `POST` | `/admin/domains/{domain}/quarantine` | Required | Supported | `post.admin.domains.domain.quarantine` |
-| `POST` | `/admin/domains/{domain}/return-to-normal` | Required | Supported | `post.admin.domains.domain.return-to-normal` |
-| `DELETE` | `/admin/domains/{domain}/users/{user}` | Required | Supported | `delete.admin.domains.domain.users.user` |
-| `GET` | `/admin/domains/{domain}/users` | Required | No | `get.admin.domains.domain.users` |
-| `POST` | `/admin/domains/{domain}/users` | Required | Supported | `post.admin.domains.domain.users` |
-| `POST` | `/admin/edge-cells/{cell}/drain` | Required | Supported | `post.admin.edge-cells.cell.drain` |
-| `POST` | `/admin/edge-cells/{cell}/restart` | Required | Supported | `post.admin.edge-cells.cell.restart` |
-| `POST` | `/admin/edge-cells/{cell}/undrain` | Required | Supported | `post.admin.edge-cells.cell.undrain` |
-| `GET` | `/admin/edge-cells/{cell}` | Required | No | `get.admin.edge-cells.cell` |
-| `GET` | `/admin/edge-cells` | Required | No | `get.admin.edge-cells` |
-| `POST` | `/admin/edge-deployments/reconcile` | Required | Supported | `post.admin.edge-deployments.reconcile` |
-| `GET` | `/admin/edge-deployments` | Required | No | `get.admin.edge-deployments` |
-| `DELETE` | `/admin/edge-pools/{pool}/cells/{cell}` | Required | Supported | `delete.admin.edge-pools.pool.cells.cell` |
-| `PUT` | `/admin/edge-pools/{pool}/cells/{cell}` | Required | Supported | `put.admin.edge-pools.pool.cells.cell` |
-| `POST` | `/admin/edge-pools/{pool}/disable` | Required | Supported | `post.admin.edge-pools.pool.disable` |
-| `POST` | `/admin/edge-pools/{pool}/edges/{edge}/endpoint` | Required | Supported | `post.admin.edge-pools.pool.edges.edge.endpoint` |
-| `POST` | `/admin/edge-pools/{pool}/enable` | Required | Supported | `post.admin.edge-pools.pool.enable` |
-| `DELETE` | `/admin/edge-pools/{pool}/endpoints/{endpoint}` | Required | Supported | `delete.admin.edge-pools.pool.endpoints.endpoint` |
-| `PATCH` | `/admin/edge-pools/{pool}/endpoints/{endpoint}` | Required | Supported | `patch.admin.edge-pools.pool.endpoints.endpoint` |
-| `DELETE` | `/admin/edge-pools/{pool}/maintenance` | Required | Supported | `delete.admin.edge-pools.pool.maintenance` |
-| `POST` | `/admin/edge-pools/{pool}/maintenance` | Required | Supported | `post.admin.edge-pools.pool.maintenance` |
-| `POST` | `/admin/edge-pools/{pool}/restore` | Required | Supported | `post.admin.edge-pools.pool.restore` |
-| `POST` | `/admin/edge-pools/{pool}/withdraw` | Required | Supported | `post.admin.edge-pools.pool.withdraw` |
-| `DELETE` | `/admin/edge-pools/{pool}` | Required | Supported | `delete.admin.edge-pools.pool` |
-| `GET` | `/admin/edge-pools/{pool}` | Required | No | `get.admin.edge-pools.pool` |
-| `PATCH` | `/admin/edge-pools/{pool}` | Required | Supported | `patch.admin.edge-pools.pool` |
-| `GET` | `/admin/edge-pools` | Required | No | `get.admin.edge-pools` |
-| `POST` | `/admin/edge-pools` | Required | Supported | `post.admin.edge-pools` |
-| `GET` | `/admin/edge-routing` | Required | No | `get.admin.edge-routing` |
-| `POST` | `/admin/edges/{edge}/disable` | Required | Supported | `post.admin.edges.edge.disable` |
-| `POST` | `/admin/edges/{edge}/drain` | Required | Supported | `post.admin.edges.edge.drain` |
-| `POST` | `/admin/edges/{edge}/enable` | Required | Supported | `post.admin.edges.edge.enable` |
-| `POST` | `/admin/edges/{edge}/rotate-identity` | Required | Supported | `post.admin.edges.edge.rotate-identity` |
-| `POST` | `/admin/edges/{edge}/undrain` | Required | Supported | `post.admin.edges.edge.undrain` |
-| `DELETE` | `/admin/edges/{edge}` | Required | Supported | `delete.admin.edges.edge` |
-| `GET` | `/admin/edges/{edge}` | Required | No | `get.admin.edges.edge` |
-| `PATCH` | `/admin/edges/{edge}` | Required | Supported | `patch.admin.edges.edge` |
-| `GET` | `/admin/edges` | Required | No | `get.admin.edges` |
-| `POST` | `/admin/edges` | Required | Supported | `post.admin.edges` |
-| `GET` | `/admin/fleet/releases` | Required | No | `get.admin.fleet.releases` |
-| `POST` | `/admin/fleet/releases` | Required | Supported | `post.admin.fleet.releases` |
-| `POST` | `/admin/fleet/rollouts/{rollout}/resume` | Required | Supported | `post.admin.fleet.rollouts.rollout.resume` |
-| `POST` | `/admin/fleet/rollouts/{rollout}/rollback` | Required | Supported | `post.admin.fleet.rollouts.rollout.rollback` |
-| `GET` | `/admin/fleet/rollouts/{rollout}` | Required | No | `get.admin.fleet.rollouts.rollout` |
-| `GET` | `/admin/fleet/rollouts` | Required | No | `get.admin.fleet.rollouts` |
-| `POST` | `/admin/fleet/rollouts` | Required | Supported | `post.admin.fleet.rollouts` |
-| `POST` | `/admin/jobs/failed/{job}/retry` | Required | Supported | `post.admin.jobs.failed.job.retry` |
-| `DELETE` | `/admin/jobs/failed/{job}` | Required | Supported | `delete.admin.jobs.failed.job` |
-| `GET` | `/admin/jobs/failed` | Required | No | `get.admin.jobs.failed` |
-| `GET` | `/admin/logs/edges` | Required | No | `get.admin.logs.edges` |
-| `GET` | `/admin/logs/errors` | Required | No | `get.admin.logs.errors` |
-| `POST` | `/admin/logs/requests/exports` | Required | Supported | `post.admin.logs.requests.exports` |
-| `GET` | `/admin/logs/requests` | Required | No | `get.admin.logs.requests` |
-| `GET` | `/admin/logs/security` | Required | No | `get.admin.logs.security` |
-| `POST` | `/admin/notification-channels/{channel}/resume` | Required | Supported | `post.admin.notification-channels.channel.resume` |
-| `POST` | `/admin/notification-channels/{channel}/test` | Required | Supported | `post.admin.notification-channels.channel.test` |
-| `DELETE` | `/admin/notification-channels/{channel}` | Required | Supported | `delete.admin.notification-channels.channel` |
-| `GET` | `/admin/notification-channels` | Required | No | `get.admin.notification-channels` |
-| `POST` | `/admin/notification-channels` | Required | Supported | `post.admin.notification-channels` |
-| `POST` | `/admin/operations/{operation}/acknowledge` | Required | Supported | `post.admin.operations.operation.acknowledge` |
-| `POST` | `/admin/operations/{operation}/retry` | Required | Supported | `post.admin.operations.operation.retry` |
-| `GET` | `/admin/operations/{operation}` | Required | No | `get.admin.operations.operation` |
-| `GET` | `/admin/operations` | Required | No | `get.admin.operations` |
-| `DELETE` | `/admin/platform-rulesets/{ruleset}/rules/{rule}` | Required | Supported | `delete.admin.platform-rulesets.ruleset.rules.rule` |
-| `PATCH` | `/admin/platform-rulesets/{ruleset}/rules/{rule}` | Required | Supported | `patch.admin.platform-rulesets.ruleset.rules.rule` |
-| `GET` | `/admin/platform-rulesets/{ruleset}/rules` | Required | No | `get.admin.platform-rulesets.ruleset.rules` |
-| `POST` | `/admin/platform-rulesets/{ruleset}/rules` | Required | Supported | `post.admin.platform-rulesets.ruleset.rules` |
-| `DELETE` | `/admin/platform-rulesets/{ruleset}` | Required | Supported | `delete.admin.platform-rulesets.ruleset` |
-| `GET` | `/admin/platform-rulesets/{ruleset}` | Required | No | `get.admin.platform-rulesets.ruleset` |
-| `PATCH` | `/admin/platform-rulesets/{ruleset}` | Required | Supported | `patch.admin.platform-rulesets.ruleset` |
-| `GET` | `/admin/platform-rulesets` | Required | No | `get.admin.platform-rulesets` |
-| `POST` | `/admin/platform-rulesets` | Required | Supported | `post.admin.platform-rulesets` |
-| `POST` | `/admin/reconcile/{scope}` | Required | Supported | `post.admin.reconcile.scope` |
-| `GET` | `/admin/reports/{report}/download` | Required | No | `get.admin.reports.report.download` |
-| `GET` | `/admin/reports` | Required | No | `get.admin.reports` |
-| `GET` | `/admin/system/components` | Required | No | `get.admin.system.components` |
-| `GET` | `/admin/system/health` | Required | No | `get.admin.system.health` |
-| `POST` | `/admin/system/settings/dns/validate` | Required | Supported | `post.admin.system.settings.dns.validate` |
-| `GET` | `/admin/system/settings/dns` | Required | No | `get.admin.system.settings.dns` |
-| `PATCH` | `/admin/system/settings/dns` | Required | Supported | `patch.admin.system.settings.dns` |
-| `GET` | `/admin/system/settings/{group}` | Required | No | `get.admin.system.settings.group` |
-| `PATCH` | `/admin/system/settings/{group}` | Required | Supported | `patch.admin.system.settings.group` |
-| `GET` | `/admin/system/settings` | Required | No | `get.admin.system.settings` |
-| `PATCH` | `/admin/system/settings` | Required | Supported | `patch.admin.system.settings` |
-| `GET` | `/admin/system/status` | Required | No | `get.admin.system.status` |
-| `GET` | `/admin/system/topology` | Required | No | `get.admin.system.topology` |
-| `POST` | `/admin/updates/{update}/cancel` | Required | Supported | `post.admin.updates.update.cancel` |
-| `GET` | `/admin/updates` | Required | No | `get.admin.updates` |
-| `POST` | `/admin/updates` | Required | Supported | `post.admin.updates` |
-| `GET` | `/admin/usage/export` | Required | No | `get.admin.usage.export` |
-| `POST` | `/admin/usage/rebuild` | Required | Supported | `post.admin.usage.rebuild` |
-| `GET` | `/admin/usage` | Required | No | `get.admin.usage` |
-| `POST` | `/admin/users/{user}/disable` | Required | Supported | `post.admin.users.user.disable` |
-| `GET` | `/admin/users/{user}/domains` | Required | No | `get.admin.users.user.domains` |
-| `POST` | `/admin/users/{user}/enable` | Required | Supported | `post.admin.users.user.enable` |
-| `DELETE` | `/admin/users/{user}` | Required | Supported | `delete.admin.users.user` |
-| `GET` | `/admin/users/{user}` | Required | No | `get.admin.users.user` |
-| `PATCH` | `/admin/users/{user}` | Required | Supported | `patch.admin.users.user` |
-| `GET` | `/admin/users` | Required | No | `get.admin.users` |
-| `POST` | `/admin/users` | Required | Supported | `post.admin.users` |
+| `GET` | `/admin/analytics/compression` | Get compression analytics | Required | No |
+| `GET` | `/admin/analytics/dns` | Get DNS analytics | Required | No |
+| `GET` | `/admin/analytics/response-time` | Get response time analytics | Required | No |
+| `GET` | `/admin/analytics/summary` | Get summary analytics | Required | No |
+| `GET` | `/admin/analytics/traffic` | Get traffic analytics | Required | No |
+| `GET` | `/admin/analytics/volume/cells` | Get cells volume | Required | No |
+| `GET` | `/admin/analytics/volume/countries` | Get countries volume | Required | No |
+| `GET` | `/admin/analytics/volume/domains` | Get domains volume | Required | No |
+| `GET` | `/admin/analytics/volume/edges` | Get edges volume | Required | No |
+| `GET` | `/admin/audit-logs` | Get audit logs | Required | No |
+| `POST` | `/admin/backups/{backup}/restore` | Restore backup | Required | Supported |
+| `DELETE` | `/admin/backups/{backup}` | Delete backup | Required | Supported |
+| `GET` | `/admin/backups/{backup}` | Get backup | Required | No |
+| `GET` | `/admin/backups` | List backups | Required | No |
+| `POST` | `/admin/backups` | Create backup | Required | Supported |
+| `POST` | `/admin/challenge-keys/rotate` | Rotate challenge keys | Required | Supported |
+| `POST` | `/admin/challenge-keys/{keyId}/revoke` | Revoke challenge key | Required | Supported |
+| `GET` | `/admin/challenge-keys` | List challenge keys | Required | No |
+| `GET` | `/admin/client-reputation` | List client reputation | Required | No |
+| `POST` | `/admin/dns/clusters/{cluster}/disable` | Disable DNS cluster | Required | Supported |
+| `POST` | `/admin/dns/clusters/{cluster}/enable` | Enable DNS cluster | Required | Supported |
+| `POST` | `/admin/dns/clusters/{cluster}/test` | Test DNS cluster | Required | Supported |
+| `GET` | `/admin/dns/clusters/{cluster}` | Get DNS cluster | Required | No |
+| `PATCH` | `/admin/dns/clusters/{cluster}` | Update DNS cluster | Required | Supported |
+| `GET` | `/admin/dns/clusters` | List DNS clusters | Required | No |
+| `POST` | `/admin/dns/clusters` | Create DNS cluster | Required | Supported |
+| `GET` | `/admin/dns/deployments` | Get DNS deployments | Required | No |
+| `GET` | `/admin/dns/failed-deployments` | Get DNS failed deployments | Required | No |
+| `POST` | `/admin/dns/reconcile` | Reconcile DNS | Required | Supported |
+| `POST` | `/admin/domains/{domain}/force-verify` | Mark domain nameservers verified | Required | Supported |
+| `GET` | `/admin/domains/{domain}/isolation` | Get domain isolation | Required | No |
+| `PATCH` | `/admin/domains/{domain}/isolation` | Update domain isolation | Required | Supported |
+| `POST` | `/admin/domains/{domain}/move` | Move domain | Required | Supported |
+| `POST` | `/admin/domains/{domain}/quarantine` | Quarantine domain | Required | Supported |
+| `POST` | `/admin/domains/{domain}/return-to-normal` | Return domain to its normal pool | Required | Supported |
+| `DELETE` | `/admin/domains/{domain}/users/{user}` | Delete domain user | Required | Supported |
+| `GET` | `/admin/domains/{domain}/users` | List domain users | Required | No |
+| `POST` | `/admin/domains/{domain}/users` | Create domain user | Required | Supported |
+| `POST` | `/admin/edge-cells/{cell}/drain` | Drain edge cell | Required | Supported |
+| `POST` | `/admin/edge-cells/{cell}/restart` | Restart edge cell | Required | Supported |
+| `POST` | `/admin/edge-cells/{cell}/undrain` | Undrain edge cell | Required | Supported |
+| `GET` | `/admin/edge-cells/{cell}` | Get edge cell | Required | No |
+| `GET` | `/admin/edge-cells` | Get edge cells | Required | No |
+| `POST` | `/admin/edge-deployments/reconcile` | Reconcile edge deployments | Required | Supported |
+| `GET` | `/admin/edge-deployments` | Get edge deployments | Required | No |
+| `DELETE` | `/admin/edge-pools/{pool}/cells/{cell}` | Delete edge pool cell | Required | Supported |
+| `PUT` | `/admin/edge-pools/{pool}/cells/{cell}` | Update edge pool cell | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/disable` | Disable edge pool | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/edges/{edge}/endpoint` | Add an edge endpoint to a pool | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/enable` | Enable edge pool | Required | Supported |
+| `DELETE` | `/admin/edge-pools/{pool}/endpoints/{endpoint}` | Delete edge pool endpoint | Required | Supported |
+| `PATCH` | `/admin/edge-pools/{pool}/endpoints/{endpoint}` | Update edge pool endpoint | Required | Supported |
+| `DELETE` | `/admin/edge-pools/{pool}/maintenance` | End pool maintenance | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/maintenance` | Start pool maintenance | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/restore` | Restore edge pool | Required | Supported |
+| `POST` | `/admin/edge-pools/{pool}/withdraw` | Withdraw edge pool | Required | Supported |
+| `DELETE` | `/admin/edge-pools/{pool}` | Delete edge pool | Required | Supported |
+| `GET` | `/admin/edge-pools/{pool}` | Get edge pool | Required | No |
+| `PATCH` | `/admin/edge-pools/{pool}` | Update edge pool | Required | Supported |
+| `GET` | `/admin/edge-pools` | List edge pools | Required | No |
+| `POST` | `/admin/edge-pools` | Create edge pool | Required | Supported |
+| `GET` | `/admin/edge-routing` | Get edge routing | Required | No |
+| `POST` | `/admin/edges/{edge}/disable` | Disable edge | Required | Supported |
+| `POST` | `/admin/edges/{edge}/drain` | Drain edge | Required | Supported |
+| `POST` | `/admin/edges/{edge}/enable` | Enable edge | Required | Supported |
+| `POST` | `/admin/edges/{edge}/rotate-identity` | Rotate edge identity | Required | Supported |
+| `POST` | `/admin/edges/{edge}/undrain` | Undrain edge | Required | Supported |
+| `DELETE` | `/admin/edges/{edge}` | Delete edge | Required | Supported |
+| `GET` | `/admin/edges/{edge}` | Get edge | Required | No |
+| `PATCH` | `/admin/edges/{edge}` | Update edge | Required | Supported |
+| `GET` | `/admin/edges` | List edges | Required | No |
+| `POST` | `/admin/edges` | Create edge | Required | Supported |
+| `GET` | `/admin/fleet/releases` | List Fleet releases | Required | No |
+| `POST` | `/admin/fleet/releases` | Record a Fleet release | Required | Supported |
+| `POST` | `/admin/fleet/rollouts/{rollout}/resume` | Resume fleet rollout | Required | Supported |
+| `POST` | `/admin/fleet/rollouts/{rollout}/rollback` | Roll back a Fleet rollout | Required | Supported |
+| `GET` | `/admin/fleet/rollouts/{rollout}` | Get fleet rollout | Required | No |
+| `GET` | `/admin/fleet/rollouts` | List fleet rollouts | Required | No |
+| `POST` | `/admin/fleet/rollouts` | Create fleet rollout | Required | Supported |
+| `POST` | `/admin/jobs/failed/{job}/retry` | Retry a failed job | Required | Supported |
+| `DELETE` | `/admin/jobs/failed/{job}` | Delete a failed job | Required | Supported |
+| `GET` | `/admin/jobs/failed` | List failed jobs | Required | No |
+| `GET` | `/admin/logs/edges` | List edge logs | Required | No |
+| `GET` | `/admin/logs/errors` | List error logs | Required | No |
+| `POST` | `/admin/logs/requests/exports` | Export platform request logs | Required | Supported |
+| `GET` | `/admin/logs/requests` | List request logs | Required | No |
+| `GET` | `/admin/logs/security` | List security logs | Required | No |
+| `POST` | `/admin/notification-channels/{channel}/resume` | Resume notification channel | Required | Supported |
+| `POST` | `/admin/notification-channels/{channel}/test` | Test notification channel | Required | Supported |
+| `DELETE` | `/admin/notification-channels/{channel}` | Delete notification channel | Required | Supported |
+| `GET` | `/admin/notification-channels` | List notification channels | Required | No |
+| `POST` | `/admin/notification-channels` | Create notification channel | Required | Supported |
+| `POST` | `/admin/operations/{operation}/acknowledge` | Acknowledge operation | Required | Supported |
+| `POST` | `/admin/operations/{operation}/retry` | Retry operation | Required | Supported |
+| `GET` | `/admin/operations/{operation}` | Get operation | Required | No |
+| `GET` | `/admin/operations` | List operations | Required | No |
+| `DELETE` | `/admin/platform-rulesets/{ruleset}/rules/{rule}` | Delete platform ruleset rule | Required | Supported |
+| `PATCH` | `/admin/platform-rulesets/{ruleset}/rules/{rule}` | Update platform ruleset rule | Required | Supported |
+| `GET` | `/admin/platform-rulesets/{ruleset}/rules` | Get platform ruleset rules | Required | No |
+| `POST` | `/admin/platform-rulesets/{ruleset}/rules` | Create platform ruleset rule | Required | Supported |
+| `DELETE` | `/admin/platform-rulesets/{ruleset}` | Delete platform ruleset | Required | Supported |
+| `GET` | `/admin/platform-rulesets/{ruleset}` | Get platform ruleset | Required | No |
+| `PATCH` | `/admin/platform-rulesets/{ruleset}` | Update platform ruleset | Required | Supported |
+| `GET` | `/admin/platform-rulesets` | List platform rulesets | Required | No |
+| `POST` | `/admin/platform-rulesets` | Create platform ruleset | Required | Supported |
+| `POST` | `/admin/reconcile/{scope}` | Reconcile a runtime scope | Required | Supported |
+| `GET` | `/admin/reports/{report}/download` | Download a report | Required | No |
+| `GET` | `/admin/reports` | List reports | Required | No |
+| `GET` | `/admin/system/components` | Get component health | Required | No |
+| `GET` | `/admin/system/health` | Get platform health | Required | No |
+| `POST` | `/admin/system/settings/dns/validate` | Validate settings DNS | Required | Supported |
+| `GET` | `/admin/system/settings/dns` | Get settings DNS | Required | No |
+| `PATCH` | `/admin/system/settings/dns` | Update settings DNS | Required | Supported |
+| `GET` | `/admin/system/settings/{group}` | Get system setting | Required | No |
+| `PATCH` | `/admin/system/settings/{group}` | Update system setting | Required | Supported |
+| `GET` | `/admin/system/settings` | List system settings | Required | No |
+| `PATCH` | `/admin/system/settings` | Update system settings | Required | Supported |
+| `GET` | `/admin/system/status` | Get platform status | Required | No |
+| `GET` | `/admin/system/topology` | Get system topology | Required | No |
+| `POST` | `/admin/updates/{update}/cancel` | Cancel update | Required | Supported |
+| `GET` | `/admin/updates` | List updates | Required | No |
+| `POST` | `/admin/updates` | Create update | Required | Supported |
+| `GET` | `/admin/usage/export` | Export platform usage | Required | No |
+| `POST` | `/admin/usage/rebuild` | Rebuild usage | Required | Supported |
+| `GET` | `/admin/usage` | List usage | Required | No |
+| `POST` | `/admin/users/{user}/disable` | Disable user | Required | Supported |
+| `GET` | `/admin/users/{user}/domains` | List user domains | Required | No |
+| `POST` | `/admin/users/{user}/enable` | Enable user | Required | Supported |
+| `DELETE` | `/admin/users/{user}` | Delete user | Required | Supported |
+| `GET` | `/admin/users/{user}` | Get user | Required | No |
+| `PATCH` | `/admin/users/{user}` | Update user | Required | Supported |
+| `GET` | `/admin/users` | List users | Required | No |
+| `POST` | `/admin/users` | Create user | Required | Supported |
 
 Download the machine-readable
 [OpenAPI 3.1 contract on dev](https://raw.githubusercontent.com/CDNFoundry/CDNFoundry/dev/docs/public/openapi.json).
