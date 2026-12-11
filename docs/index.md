@@ -4,9 +4,8 @@ title: Self-hosted private CDN software
 description: Run your own CDN with authoritative DNS, edge delivery, TLS, caching, security, and analytics on servers you control.
 keywords: private CDN software, self-hosted CDN, ISP CDN, on-premises CDN, authoritative DNS, edge caching, PowerDNS, DNSdist, OpenResty, Laravel CDN
 hero:
-  name: CDNFoundry
-  text: A CDN you run on your own servers
-  tagline: Free and open source under the Apache 2.0 license. DNS, HTTPS delivery, caching, and analytics stay on servers you control.
+  text: Open-source<br>CDN, DNS, WAF<br>for your own servers
+  tagline: Free under the Apache 2.0 license. DNS, HTTPS delivery, caching, and analytics stay on servers you control.
   actions:
     - theme: brand
       text: Choose your starting point
