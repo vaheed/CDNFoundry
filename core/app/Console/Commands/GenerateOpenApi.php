@@ -367,16 +367,17 @@ class GenerateOpenApi extends Command
         foreach (['Public', 'Account', 'Administrator'] as $group) {
             $lines[] = "## {$group} endpoints";
             $lines[] = '';
-            $lines[] = '| Method | Path | Summary | Bearer auth | Idempotency key |';
-            $lines[] = '| --- | --- | --- | --- | --- |';
+            $lines[] = '| Method | Path | Summary | Bearer auth | Idempotency key | Operation ID |';
+            $lines[] = '| --- | --- | --- | --- | --- | --- |';
             foreach (array_filter($catalog, fn (array $endpoint): bool => $endpoint['group'] === $group) as $endpoint) {
                 $lines[] = sprintf(
-                    '| `%s` | `%s` | %s | %s | %s |',
+                    '| `%s` | `%s` | %s | %s | %s | `%s` |',
                     $endpoint['method'],
                     $endpoint['path'],
                     str_replace('|', '\\|', $endpoint['summary']),
                     $endpoint['authenticated'] ? 'Required' : 'No',
                     $endpoint['idempotent'] ? 'Supported' : 'No',
+                    $endpoint['operation_id'],
                 );
             }
             $lines[] = '';
