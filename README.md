@@ -22,7 +22,7 @@ Website: <https://cdnfoundry.github.io/>. Documentation: <https://cdnfoundry.git
 | **Admin panel** | Run the platform: pools, PoPs, DNS, users, settings, audit, and removal of retired edges |
 | **Domain panel** | Customers manage their domains: DNS, origins, TLS, cache, security, analytics |
 | **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates; it keeps a session context and a history of past questions |
-| **API** | Automate domain and platform operations with policy-scoped tokens |
+| **API** | Automate domain and platform operations with policy-scoped tokens, described by an OpenAPI 3.1 contract and a browsable API reference |
 | **Fleet CLI and Fleet web** | Install, upgrade, back up, and roll back hosts over SSH, from the command line or a local web page |
 | **Grafana** | Dashboards in role-based folders for operations, security, support, and business, with alerts and runbooks |
 | **DNS and edge runtime** | DNSdist and PowerDNS for DNS, and bounded OpenResty cells for HTTP and HTTPS, with cache, purge, WAF, and compression |
@@ -179,7 +179,7 @@ The [documentation](https://cdnfoundry.github.io/CDNFoundry/) is organized by wh
 - **Investigating traffic?** [Analytics](https://cdnfoundry.github.io/CDNFoundry/guides/analytics) and [Request logs](https://cdnfoundry.github.io/CDNFoundry/guides/logs).
 - **Scanning uploads or updating security components?** [Upload scanning](https://cdnfoundry.github.io/CDNFoundry/guides/upload-scanning) and [Security updates](https://cdnfoundry.github.io/CDNFoundry/operations/security-updates).
 - **Changing request behavior?** [Request rules](docs/guides/request-rules.md): redirects, rewrites, headers, and cache rules.
-- **Automating or developing?** [API reference](https://cdnfoundry.github.io/CDNFoundry/reference/api/), [developer setup](https://cdnfoundry.github.io/CDNFoundry/development/), and [testing](https://cdnfoundry.github.io/CDNFoundry/development/testing).
+- **Automating or developing?** [API reference](https://cdnfoundry.github.io/CDNFoundry/reference/api/explorer), [API conventions](https://cdnfoundry.github.io/CDNFoundry/reference/api/), [developer setup](https://cdnfoundry.github.io/CDNFoundry/development/), and [testing](https://cdnfoundry.github.io/CDNFoundry/development/testing).
 
 Version-specific compatibility belongs in the
 [upgrade guide](https://cdnfoundry.github.io/CDNFoundry/deployment/upgrade) and
