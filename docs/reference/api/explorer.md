@@ -7,4 +7,6 @@ aside: false
 outline: false
 ---
 
+# API reference {.cdnf-sr-only}
+
 <ApiReference />

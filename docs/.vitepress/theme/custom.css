@@ -567,3 +567,9 @@ html.cdnf-diagram-open {
   padding: 0 1.5rem;
   color: var(--cdn-text-default);
 }
+
+/* Scalar dims its search placeholder below 4.5:1 on the light background. */
+.cdnf-api .sidebar-search-placeholder {
+  color: var(--cdn-text-subtle);
+  opacity: 1;
+}
