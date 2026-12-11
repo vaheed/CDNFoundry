@@ -303,7 +303,7 @@ Each finding uses the same fields:
   - **Invariant:** runtime DNS never calls Laravel or an external GeoIP API.
 - **Effort and risk:** S, low risk. Packet caches must include ECS in the cache key; check whether a DNSdist packet cache is enabled. Roll back by configuration.
 - **Verify:**
-  - **Agent-owned:** `dig +subnet=<IR prefix>` against dev DNSdist returns the override.
+  - **Agent-owned:** `dig +subnet=<SG prefix>` against dev DNSdist returns the override.
   - **Owner-run:** real public resolvers through actual delegation.
 
 #### A7 — Every edge and DNS node holds the ClickHouse administrator credential

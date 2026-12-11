@@ -61,7 +61,7 @@ SUPPORTED_CUSTOM_CONTAINERS = {
     "warning",
 }
 ENDPOINT_ROW = re.compile(
-    r"^\| `(?P<method>[A-Z]+)` \| `(?P<path>/[^`]+)` \| "
+    r"^\| `(?P<method>[A-Z]+)` \| `(?P<path>/[^`]+)` \| [^|\n]+ \| "
     r"(?:Required|No) \| (?:Supported|No) \| `(?P<operation>[^`]+)` \|$",
     re.MULTILINE,
 )

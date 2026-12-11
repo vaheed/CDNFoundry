@@ -52,6 +52,12 @@ traffic that fills your uplink. Use your network provider for that.
 On your servers. PostgreSQL holds desired state and ClickHouse holds telemetry.
 The platform does not send customer traffic or telemetry to an outside service.
 
+## Can I get paid support?
+
+Yes. The CDNFoundry team offers paid support for teams that run CDNFoundry in production. Email
+<cdnfoundry@gmail.com> to talk about your setup. Community help is available through
+[GitHub issues](https://github.com/CDNFoundry/CDNFoundry/issues).
+
 ## How do I report a security problem?
 
 Follow [Report a vulnerability](../security/reporting.md).

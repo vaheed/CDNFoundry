@@ -157,6 +157,18 @@ class FilamentWorkflowTest extends TestCase
         $this->assertSame(User::MAX_ACTIVE_TOKENS, $user->tokens()->count());
     }
 
+    public function test_api_tokens_page_links_to_the_api_reference_in_both_panels(): void
+    {
+        $this->actingAs(User::factory()->create(['type' => 'admin']));
+        foreach (['app', 'admin'] as $panel) {
+            Filament::setCurrentPanel(Filament::getPanel($panel));
+            Livewire::test(ApiTokens::class)
+                ->assertActionExists('apiReference')
+                ->assertActionHasUrl('apiReference', ApiTokens::API_REFERENCE_URL)
+                ->assertActionShouldOpenUrlInNewTab('apiReference');
+        }
+    }
+
     public function test_panel_token_issuance_rolls_back_when_audit_write_fails(): void
     {
         $user = User::factory()->create();

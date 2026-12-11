@@ -118,6 +118,26 @@ Further findings:
 The repository fixes findings 2, 4, 6 and 7 and these three. None of the fixes is on staging until the next release is
 deployed.
 
+## Short re-checks on release 2.5.2
+
+Run on 10 December after the upgrade. They are not a qualification, and the list below still applies to what they did
+not cover.
+
+| Check | Result |
+| --- | --- |
+| Versions, containers, monitoring | Release 2.5.2 everywhere, containers healthy, 29 scrape targets up, DNSdist 2.1.4. |
+| PoP network settings | Applied by the upgrade. No UDP drops seen. |
+| Purge | URL and full purge: a short bypass, then cache hits again. |
+| Origin fault | New requests answered `502`, cached objects kept serving, recovery in about 7 s. The origin was restored unchanged. |
+| Upload scanner | A standard antivirus test file refused with `403` on both PoPs, a clean file passed, then set back to Off. |
+| Request log export | Succeeded with 251 rows, not truncated. |
+| Analytics | API totals equal to the raw events. |
+| DNS node loss | One PoP stopped: the other kept answering. Recovered. |
+| Protocol limits | `ANY` over UDP truncated, a 40 KB header refused. |
+
+The scanner signature updater was still inside the update server's cool-down, so the stale signature alert was firing.
+Panels were not checked in a browser.
+
 ## Not verified
 
 - HTTP/3, IPv6 (the fleet has none), DNSSEC (not enabled on the test zones).

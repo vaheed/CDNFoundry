@@ -89,11 +89,15 @@ Use the documentation components instead of plain Markdown where they fit. The a
   seeded demo stack: `tests/browser/specs/docs-handbook.spec.ts` takes every
   handbook screen and writes what each screen offers (menu, headings, tabs,
   buttons, columns, fields) to `tests/browser/review/documentation/inventory`,
-  to check the handbook against. Run it with `CDNF_BROWSER_ASSISTANT=true`
-  and `CDNF_BROWSER_UPDATE_DOCS=1`, both desktop projects on one stack
+  to check the handbook against. Run it with `CDNF_BROWSER_ASSISTANT=true`,
+  `CDNF_BROWSER_ANALYTICS_DATA=true`, and `CDNF_BROWSER_UPDATE_DOCS=1`, both
+  desktop projects on one stack
   (`tests/browser/run.sh specs/docs-handbook.spec.ts --project=light-desktop
   --project=dark-desktop`), so the assistant screens exist and the dark run
-  finds the demo domain the light run adds. Grafana captures come from
+  finds the demo domain the light run adds. `CDNF_BROWSER_ANALYTICS_DATA=true`
+  makes the stack's ClickHouse stand-in answer every analytics query with
+  deterministic rows, so analytics cards and charts show data instead of
+  **Unavailable**; the suite itself runs without it to test partial analytics. Grafana captures come from
   `tests/browser/grafana/docs-screenshots.spec.ts`, which reads the scenes that
   `scripts/ci/generate_grafana_reference.py` lists; Fleet has its own spec.
   Refresh relevant captures when their documented screens change. Never add or

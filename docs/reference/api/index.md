@@ -17,8 +17,8 @@ installed version at the bottom.
 
 | You want | Contract |
 | --- | --- |
-| The latest release | [OpenAPI 3.1 for v2.6.0](https://raw.githubusercontent.com/CDNFoundry/CDNFoundry/v2.6.0/docs/public/openapi.json) |
-| An older release | The same address with your tag in place of `v2.6.0` |
+| The latest release | [OpenAPI 3.1 for v2.6.1](https://raw.githubusercontent.com/CDNFoundry/CDNFoundry/v2.6.1/docs/public/openapi.json) |
+| An older release | The same address with your tag in place of `v2.6.1` |
 | Unreleased work | [The `dev` branch contract](https://raw.githubusercontent.com/CDNFoundry/CDNFoundry/dev/docs/public/openapi.json), which can differ from any release |
 
 The control API is rooted at `/api`. The admin and domain panels use the same
@@ -28,11 +28,16 @@ the checkout these pages were built from. Errors are described in
 [API errors](errors.md). To follow one change from a limited token to the edge,
 do the [API walkthrough](walkthrough.md).
 
-The generated contract covers routes, access requirements, common parameters,
-and response envelopes. It does not define every endpoint's full input schema.
-Use the feature guides for typed payload examples and validation limits. For
-redirects, rewrites, headers, cache rules, ordering, and presets, start with
-[Request rules](../../guides/request-rules.md) and its
+To browse every operation with its summary, parameters, request fields and response
+fields, open the [API reference](explorer.md). It renders the contract these pages were
+built with, in the documentation site itself, and sends no requests.
+
+The generated contract reads request fields and query parameters from each
+operation's validation rules and response fields from its API resource. A field
+computed at run time is not listed, and nested settings objects accept more keys
+than the contract names. Use the feature guides for typed payload examples and
+validation limits. For redirects, rewrites, headers, cache rules, ordering, and
+presets, start with [Request rules](../../guides/request-rules.md) and its
 [API shapes](../request-rules.md#api).
 
 ## Authentication

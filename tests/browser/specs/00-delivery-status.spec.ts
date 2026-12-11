@@ -26,7 +26,7 @@ test('an administrator sees which edges have not applied the latest change', asy
     await expect(card).toContainText('1 of 3 edges updated');
     await expect(card).toContainText('edge-frankfurt-a (not reporting)');
     await expect(card).toContainText('edge-with-a-very-long-point-of-presence-name (not reporting)');
-    await expect(card).not.toContainText('edge-tehran');
+    await expect(card).not.toContainText('edge-singapore');
     await expect(card).toContainText('Check the edges that stopped reporting.');
     await expectNoSidewaysScroll(page);
     await expectAccessible(page);
@@ -39,7 +39,7 @@ test('a domain user sees progress and the next step without edge names', async (
     await expect(card).toContainText('1 of 3 edges updated');
     await expect(card).toContainText('No action needed while the change spreads.');
     await expect(card).not.toContainText('Waiting for');
-    await expect(card).not.toContainText(/edge-(tehran|frankfurt|with)/);
+    await expect(card).not.toContainText(/edge-(singapore|frankfurt|with)/);
     await expectNoSidewaysScroll(page);
     await expectAccessible(page);
     await expect(card).toHaveScreenshot('delivery-status-user.png');
@@ -69,5 +69,5 @@ test('a domain user does not see pool, cell or edge names in the delivery card',
     for (const label of ['Pool', 'Cells', 'Target cells', 'DNS target']) {
         await expect(delivery.getByText(label, { exact: true })).toHaveCount(0);
     }
-    await expect(delivery).not.toContainText(/cell-0\d|edge-(tehran|frankfurt|with)/);
+    await expect(delivery).not.toContainText(/cell-0\d|edge-(singapore|frankfurt|with)/);
 });

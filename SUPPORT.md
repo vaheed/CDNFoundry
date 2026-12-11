@@ -8,9 +8,12 @@
   logs and reproduction steps.
 - **Security vulnerabilities:** do not open a public issue; follow
   [SECURITY.md](SECURITY.md).
+- **Paid support:** the CDNFoundry team offers paid support for teams that run
+  CDNFoundry in production. Email <cdnfoundry@gmail.com> to talk about your
+  setup.
 - **Other contact:** email <cdnfoundry@gmail.com> for questions that do not fit an
   issue. Do not send secrets, customer data or exploit details by email.
 
-Supported: the latest 2.x release, deployed from scratch as documented. This
-is community, best-effort support with no SLA. Never post secrets, customer
-data, tokens or private keys.
+Supported: the latest 2.x release, deployed from scratch as documented.
+Community help through issues is best effort, with no SLA. Never post secrets,
+customer data, tokens or private keys.

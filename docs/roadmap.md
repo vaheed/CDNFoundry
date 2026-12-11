@@ -834,15 +834,16 @@ before the next starts.
 #### Foundations status
 
 `implemented` means the code and documentation are committed; `done` means the item's own tests ran in this pass too.
-The milestone is **not complete**: PERF-5, PERF-40 and PERF-44 are open, and its exit condition on the benchmark host
-is not measured. Release 2.5.1 runs on staging and is not qualified; see the
+The milestone is **not complete**: PERF-5 and PERF-40 are open. Its exit condition was measured on the benchmark host
+on 11 December and is not met: cached CPU per request is 280 to 310 µs with a 1-CPU cell and 344 to 497 µs from 1 to 32
+workers, above 250 µs, and a cell at saturation is throttled. Release 2.5.1 runs on staging and is not qualified; see the
 [10 December record](operations/staging-qualification-2026-12-10.md). The defects it found are fixed in release 2.5.2,
 which staging runs since 10 December. Short post-upgrade checks passed; this is not a qualification. PERF-35 stays proposed.
 
 | Item | Status | Commits | Qualification |
 | --- | --- | --- | --- |
 | PERF-1 | done | `b2bcc1d3` | Fleet and sizing calculator tests passed. Not measured: no throttled periods and first byte at 60 % load |
-| PERF-5 | in progress | `d301c1fe`..`90322c17` | Security suites passed (10 of 10). Median CPU per cached request on a loaded 32-core host: 391 µs at 1 worker, 375 at 4, 407 at 8 (the production cap) and 480 at 16, so growth at 16 is 23 %, above the 10 % target. 32 workers not run, and Lua time not measured again |
+| PERF-5 | in progress | `d301c1fe`..`90322c17` | Security suites passed (10 of 10). Benchmark host with the dev stack stopped, 11 December, median of 5 runs of CPU per cached request: 384 µs at 1 worker, 344 at 4, 377 at 8 (the production cap), 426 at 16 and 497 at 32. Growth from 1 to 32 workers is 29 %, above the 10 % target; at 32 workers the load generator competed for CPUs. The target of 250 µs for the exit condition is not met. Throttled periods were seen at 1 to 16 workers. Lua time not measured again |
 | PERF-7 | done | `9d32f8f7`, `e2a39443` | `openresty_runtime.py` and `origin_destinations.py` passed |
 | PERF-8 (keep-alive) | done | `f994bb94` | `openresty_runtime.py` passed. Not measured: miss CPU below 500 µs |
 | PERF-13 | done | `d6404a09`, `7219c0da` | `cache_area_sizes.py` and the Fleet tests passed |
@@ -854,7 +855,7 @@ which staging runs since 10 December. Short post-upgrade checks passed; this is 
 | PERF-41 | done | `ab4d08b3`, `9275513b`..`696fab12` | `AnalyticsPageCostTest`, `ReconcileEdgeDomainCostTest`; Analytics render from 39 to 9 PostgreSQL queries |
 | PERF-42 | done | `357984c3`..`174bd138` | `LogPushTest`, `LogPushPanelTest`, `log_push.py` on the dev stack, `log-push.spec.ts` in all four browser projects |
 | PERF-43 | done | `c5e6f3d5`..`eb276c19` | `telemetry_count_parity.py`: 60 requests equal on 13 surfaces across a ClickHouse outage, IPv4 and IPv6. Found and fixed: cells never delivered failed TLS handshakes (no resolver for Lua sockets) |
-| PERF-44 | in progress | `3322536c`..`f81d5b6e` | Harness and contract tests in `make contract-check` passed. Blocked on a quiet benchmark host for the sanitized baselines and the 10-run self-check |
+| PERF-44 | done | `3322536c`..`f81d5b6e`, `8b1a9974`, `cc39118c` | Contract tests passed. On the benchmark host, ten gate runs of an unchanged commit passed 10 of 10 (`hit` and `miss`, 7 runs a side), and a candidate with 17 % more CPU per cached request failed. The first attempt let 25 % pass: containers now get their own CPUs and the spread is the interquartile range. Sanitized baselines are committed |
 
 ### Target metrics
 

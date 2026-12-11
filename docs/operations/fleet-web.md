@@ -132,6 +132,8 @@ choose **Continue the installation**.
 Every long action (install, upgrade, config, check, rollback, backup, secret rotation, and
 reading hardware) opens one action page.
 
+<Screenshot name="fleet-rolling-upgrade" alt="A rolling upgrade on its action page: the steps of each host from prepull to gate, ticked with their times, one step running, the progress bar, and the action log." />
+
 - **Tasks.** Every step is listed up front, grouped by host, and ticked as it finishes:
   waiting, running, done, failed, or already done in an earlier run, with the time each
   step took.
@@ -169,7 +171,7 @@ groups the nodes by role: Control, DNS, Edge, and Telemetry.
 
 **Expected result:** every dot in the diagram turns green, and **Needs attention**
 says "Every check passed." A failed check appears there as a line such as
-`pop-tehran-a: <check name>`.
+`pop-singapore-a: <check name>`.
 
 **If it fails:** fix the first line in **Needs attention**, then run the check again.
 Before the first check, the box says nothing has been checked in this session.

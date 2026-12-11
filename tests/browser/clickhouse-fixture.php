@@ -66,9 +66,11 @@ function fixture_rows(string $sql, array $params): array
     preg_match('/LIMIT\s+(\d+)/i', $sql, $limit);
     $limit = (int) ($limit[1] ?? 100);
 
+    // Request log charts bucket by a Unix timestamp step of their own; the other charts use whole hours or days.
+    $unixBuckets = stripos($sql, 'intDiv(toUnixTimestamp(occurred_at)') !== false;
     if (in_array('bucket', $columns, true)) {
         $daily = stripos($sql, 'toStartOfDay') !== false;
-        $step = $daily ? 86400 : 3600;
+        $step = $unixBuckets ? max(1, (int) ($params['step'] ?? 60)) : ($daily ? 86400 : 3600);
         $start = intdiv($from->getTimestamp(), $step) * $step;
         $keys = range($start, $to->getTimestamp(), $step);
     } elseif ($events) {
@@ -83,7 +85,7 @@ function fixture_rows(string $sql, array $params): array
     foreach (array_slice($keys, 0, $limit) as $index => $key) {
         $row = [];
         foreach ($columns as $column) {
-            $row[$column] = fixture_value($column, $index, $key, $domainIds, $to);
+            $row[$column] = $column === 'bucket' && $unixBuckets ? $key : fixture_value($column, $index, $key, $domainIds, $to);
         }
         $rows[] = $row;
     }
@@ -107,7 +109,7 @@ function fixture_value(string $column, int $index, int $key, array $domainIds, D
         'method' => ['GET', 'GET', 'POST', 'HEAD'][$index % 4],
         'status' => [200, 304, 404, 502, 200, 403, 500, 301][$index % 8],
         'cache_status' => ['HIT', 'MISS', 'BYPASS', 'EXPIRED', 'STALE'][$index % 5],
-        'country' => ['DE', 'US', 'IR', 'FR', 'GB', 'NL', 'JP', 'BR', 'IN', 'CA'][$index % 10],
+        'country' => ['DE', 'US', 'SG', 'FR', 'GB', 'NL', 'JP', 'BR', 'IN', 'CA'][$index % 10],
         'continent' => ['EU', 'NA', 'AS', 'EU', 'EU', 'EU', 'AS', 'SA', 'AS', 'NA'][$index % 10],
         'edge_id' => sprintf('edge-%02d-fra', $index % 5 + 1),
         'qtype' => ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SOA', 'CAA', 'SRV', 'HTTPS', 'PTR', 'DS', 'DNSKEY', 'NAPTR'][$index % 14],
@@ -128,6 +130,8 @@ function fixture_value(string $column, int $index, int $key, array $domainIds, D
         'average_ms', 'average_latency_ms', 'origin_latency_ms' => 40 + ($index * 37) % 900,
         'requests', 'queries', 'failures', 'samples', 'reqs', 'request_count' => $wave(1800),
         'cache_hits' => $wave(1100),
+        'cache_requests' => $wave(60), 'origin_requests' => $wave(26), 'blocked_requests' => $wave(4), 'edge_requests' => $wave(2),
+        'successful' => (int) round($wave(1800) * 0.995),
         'requests_4xx' => $wave(90), 'requests_5xx' => $wave(14), 'origin_errors', 'errors', 'security_blocks', 'blocked' => $wave(9),
         'dns_queries' => $wave(5200),
         default => str_contains($column, 'bytes') || str_contains($column, 'sum') ? $wave(48_000_000) : $wave(120),

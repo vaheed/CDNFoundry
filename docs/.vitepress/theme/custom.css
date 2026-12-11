@@ -521,3 +521,55 @@ html.cdnf-diagram-open {
 .VPNavBarMenuGroup.active .button {
   color: var(--cdn-text-strong);
 }
+
+/* The API reference page: Scalar mapped onto the CDNFoundry tokens, so it follows the documentation theme in light
+   and dark mode. Scalar's own rules live in a cascade layer, so these unlayered values win. */
+.cdnf-api,
+.cdnf-api .light-mode,
+.cdnf-api .dark-mode {
+  --scalar-font: var(--font-family);
+  --scalar-font-code: var(--cdn-code-font);
+  --scalar-background-1: var(--vp-c-bg);
+  --scalar-background-2: var(--cdn-elevated);
+  --scalar-background-3: var(--cdn-fill);
+  --scalar-background-accent: var(--cdn-tint);
+  --scalar-color-1: var(--cdn-text-strong);
+  --scalar-color-2: var(--cdn-text-default);
+  --scalar-color-3: var(--cdn-text-subtle);
+  --scalar-color-accent: var(--cdn-link);
+  --scalar-color-green: var(--cdn-success-text);
+  --scalar-color-red: var(--cdn-danger-text);
+  --scalar-color-yellow: var(--cdn-warning-text);
+  --scalar-color-orange: var(--cdn-warning-text);
+  --scalar-color-blue: var(--cdn-link);
+  --scalar-border-color: var(--cdn-line);
+  --scalar-button-1: var(--cdn-brand);
+  --scalar-button-1-hover: var(--cdn-brand-hover);
+  --scalar-button-1-color: var(--cdn-on-fill);
+  --scalar-radius: var(--cdn-radius-md);
+  --scalar-radius-lg: var(--cdn-radius-lg);
+  --scalar-radius-xl: var(--cdn-radius-xl);
+  --scalar-sidebar-background-1: var(--vp-c-bg);
+  --scalar-sidebar-color-1: var(--cdn-text-strong);
+  --scalar-sidebar-color-2: var(--cdn-text-subtle);
+  --scalar-sidebar-color-active: var(--cdn-text-strong);
+  --scalar-sidebar-item-active-background: var(--cdn-tint);
+  --scalar-sidebar-item-hover-background: var(--cdn-fill-hover);
+  --scalar-sidebar-border-color: var(--cdn-line);
+  --scalar-sidebar-search-background: var(--cdn-control);
+  --scalar-sidebar-search-border-color: var(--cdn-line);
+  --scalar-custom-header-height: var(--vp-nav-height);
+}
+
+.cdnf-api-failed {
+  max-width: 48rem;
+  margin: 3rem auto;
+  padding: 0 1.5rem;
+  color: var(--cdn-text-default);
+}
+
+/* Scalar dims its search placeholder below 4.5:1 on the light background. */
+.cdnf-api .sidebar-search-placeholder {
+  color: var(--cdn-text-subtle);
+  opacity: 1;
+}

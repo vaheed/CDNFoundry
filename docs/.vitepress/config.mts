@@ -326,6 +326,7 @@ const reference = [
   {
     text: 'API reference',
     items: [
+      { text: 'Browse the API', link: '/reference/api/explorer' },
       { text: 'API conventions', link: '/reference/api/' },
       { text: 'Walkthrough', link: '/reference/api/walkthrough' },
       { text: 'Endpoint catalog', link: '/reference/api/endpoints' },

@@ -140,8 +140,8 @@ Set `CDNF_BROWSER_REVIEW=1` to write review screenshots to `tests/browser/review
 Set `CDNF_BROWSER_TRACE=1` to retain a Playwright trace when a panel test fails.
 Documentation captures also go under `tests/browser/review/documentation/` during qualification,
 so running the suite preserves the checkout's release identity. To regenerate the published
-documentation images, run `CDNF_BROWSER_UPDATE_DOCS=1 bash tests/browser/run.sh docs-screenshots.spec.ts docs-domain-features.spec.ts`
-and review the resulting image changes.
+documentation images, follow [Screenshots](../contributing/documentation.md) in the documentation guide
+(`docs-handbook.spec.ts` with `CDNF_BROWSER_UPDATE_DOCS=1`) and review the resulting image changes.
 
 The fleet web page and Grafana have their own browser suites: `tests/browser/run-fleet.sh` and `tests/browser/run-grafana.sh`. Their documentation captures use the same review directory and require `CDNF_BROWSER_UPDATE_DOCS=1` to publish. Each suite has a separate test-results directory. The Grafana suite needs a development or staging stack seeded with `make dev-observability-seed`.
 

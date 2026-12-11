@@ -9,6 +9,7 @@
     },
     "MD033": {
       "allowed_elements": [
+        "ApiReference",
         "Badge",
         "Card",
         "CardGrid",

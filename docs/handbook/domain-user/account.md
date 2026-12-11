@@ -30,8 +30,12 @@ scope: see the [Admin handbook](../admin/security-and-access.md#api-tokens).
 A token can do only what you can do, and only on your domains. **Revoke** ends
 it at once. The list shows when each token ends. Disabling your account revokes
 every token. Use a token as `Authorization: Bearer <token>`; see the
-[API reference](../../reference/api/index.md) and
+[API conventions](../../reference/api/index.md) and
 [API tokens](../../guides/users-and-access.md#api-tokens).
+
+**API reference**, at the top of the page, opens the
+[API reference](../../reference/api/explorer.md) in a new tab. It lists every
+operation with its parameters, request fields, and response fields.
 
 ## Notifications
 

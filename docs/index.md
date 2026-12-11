@@ -4,9 +4,8 @@ title: Self-hosted private CDN software
 description: Run your own CDN with authoritative DNS, edge delivery, TLS, caching, security, and analytics on servers you control.
 keywords: private CDN software, self-hosted CDN, ISP CDN, on-premises CDN, authoritative DNS, edge caching, PowerDNS, DNSdist, OpenResty, Laravel CDN
 hero:
-  name: CDNFoundry
-  text: A CDN you run on your own servers
-  tagline: Free and open source under the Apache 2.0 license. DNS, HTTPS delivery, caching, and analytics stay on servers you control.
+  text: Open-source<br>CDN, DNS, WAF<br>for your own servers
+  tagline: Free under the Apache 2.0 license. DNS, HTTPS delivery, caching, and analytics stay on servers you control.
   actions:
     - theme: brand
       text: Choose your starting point
@@ -46,12 +45,15 @@ the [reference](reference/index.md), and
 | Cache and security | URL purge and full purge, per-client limits, and a managed web application firewall (WAF). |
 | Analytics | Logs and usage in ClickHouse, and Grafana dashboards for operators. |
 
-## What it does not do
+## Run it your way
 
-CDNFoundry is not a hosted service. You run it. It also cannot stop a
-volumetric attack that fills your uplink. See the [FAQ](getting-started/faq.md) and the
-[private CDN design guide](getting-started/private-cdn-design.md) for the
-trade-offs.
+CDNFoundry runs on your servers, and you choose where each PoP goes. The CDNFoundry team offers
+paid support when you want help; email <cdnfoundry@gmail.com>. Community help is available through
+[GitHub issues](https://github.com/CDNFoundry/CDNFoundry/issues).
+
+Every security control works within set resource limits. For attacks larger than your uplink, add
+protection from your network provider. The [FAQ](getting-started/faq.md) and the
+[private CDN design guide](getting-started/private-cdn-design.md) explain how to plan for both.
 
 ## Support CDNFoundry
 

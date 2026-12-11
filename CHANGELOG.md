@@ -7,6 +7,20 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-12
+
+### Added
+
+- An API reference page in the documentation renders the OpenAPI contract with a bundled Scalar viewer that sends no
+  requests.
+- The API tokens page in both panels links to the API reference.
+
+### Changed
+
+- The OpenAPI contract gives each operation a summary, a tag, request fields and query parameters from its validation
+  rules, and response fields from its API resource.
+- The documentation and README describe paid support from the CDNFoundry team.
+
 ## [2.6.0] - 2026-12-11
 
 ### Changed

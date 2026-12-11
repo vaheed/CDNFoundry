@@ -108,7 +108,7 @@ if (config('assistant.panel_conversations')) {
 }
 
 $clusters = [
-    DnsCluster::query()->create(['name' => 'dns-primary', 'location' => 'Tehran', 'enabled' => true, 'api_url' => 'http://dns-primary.test', 'api_key' => 'secret-1', 'nameservers' => ['ns1.cdnf.test', 'ns2.cdnf.test'], 'last_health_status' => 'healthy']),
+    DnsCluster::query()->create(['name' => 'dns-primary', 'location' => 'Singapore', 'enabled' => true, 'api_url' => 'http://dns-primary.test', 'api_key' => 'secret-1', 'nameservers' => ['ns1.cdnf.test', 'ns2.cdnf.test'], 'last_health_status' => 'healthy']),
     DnsCluster::query()->create(['name' => 'dns-secondary-with-a-long-name', 'location' => 'Frankfurt', 'enabled' => false, 'api_url' => 'http://dns-secondary.test', 'api_key' => 'secret-2', 'nameservers' => ['ns3.cdnf.test', 'ns4.cdnf.test'], 'last_health_status' => 'unhealthy']),
 ];
 $shared = EdgePool::query()->where('kind', 'shared')->orderBy('id')->first()
@@ -116,9 +116,9 @@ $shared = EdgePool::query()->where('kind', 'shared')->orderBy('id')->first()
 $shared->update(['upload_scan_capable' => true]);
 $reserved = EdgePool::query()->create(['name' => 'quarantine-pool-for-suspicious-traffic', 'kind' => 'reserved', 'enabled' => true]);
 $edges = [];
-foreach (['edge-tehran-a', 'edge-tehran-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
+foreach (['edge-singapore-a', 'edge-singapore-b', 'edge-frankfurt-a', 'edge-with-a-very-long-point-of-presence-name'] as $i => $edgeName) {
     $edge = Edge::query()->create([
-        'name' => $edgeName, 'country_code' => $i < 2 ? 'IR' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
+        'name' => $edgeName, 'country_code' => $i < 2 ? 'SG' : 'DE', 'continent_code' => $i < 2 ? 'AS' : 'EU',
         'registered_at' => now(), 'last_heartbeat_at' => $i >= 2 ? now()->subDays(2) : now(),
         // One working scanner, one that does not answer, and two edges that report none.
         'capacity' => match ($i) {
@@ -190,7 +190,7 @@ foreach (['observed', 'pending', 'disabled'] as $healthName) {
         OriginHealth::record($healthRecord, 'primary', 'active', ['status' => 'unhealthy', 'scope' => 'regional', 'at' => now()->toIso8601String(),
             'checksum' => OriginHealth::checksum($origin), 'regions' => [
                 ['group' => 'Frankfurt', 'state' => 'healthy', 'at' => now()->subSeconds(30)->toIso8601String(), 'address_family' => 4, 'latency_ms' => 0],
-                ['group' => 'Tehran', 'state' => 'unhealthy', 'at' => now()->subMinute()->toIso8601String(), 'address_family' => 6, 'latency_ms' => 5000],
+                ['group' => 'Tokyo', 'state' => 'unhealthy', 'at' => now()->subMinute()->toIso8601String(), 'address_family' => 6, 'latency_ms' => 5000],
                 ['group' => 'London', 'state' => 'healthy', 'at' => now()->subDay()->toIso8601String(), 'address_family' => 4, 'latency_ms' => 24],
                 ['group' => 'Singapore-with-a-long-probe-group-name-for-layout-testing', 'state' => 'unknown', 'address_family' => 6],
             ]]);
@@ -199,7 +199,7 @@ foreach (['observed', 'pending', 'disabled'] as $healthName) {
 
 $showcase->dnsRecords()->create(DnsRecordData::validate([
     'type' => 'A', 'name' => 'geo-routed', 'ttl' => 60, 'mode' => 'geo_dns',
-    'geo' => ['default' => ['203.0.113.10'], 'countries' => ['IR' => ['203.0.113.30'], 'GB' => ['203.0.113.40']], 'continents' => ['EU' => ['203.0.113.20']]],
+    'geo' => ['default' => ['203.0.113.10'], 'countries' => ['SG' => ['203.0.113.30'], 'GB' => ['203.0.113.40']], 'continents' => ['EU' => ['203.0.113.20']]],
 ], $showcase->name));
 
 DomainEdgePlacement::query()->create(['domain_id' => $showcase->id, 'active_pool_id' => $shared->id, 'desired_revision' => 100, 'state' => 'active']);

@@ -7,7 +7,7 @@
 [![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-00add8.svg)](edge-agent/go.mod)
 [![Documentation website](https://img.shields.io/badge/docs-VitePress-1c9a7d.svg)](https://cdnfoundry.github.io/CDNFoundry/)
 
-CDNFoundry is an open-source, self-hosted CDN and authoritative DNS platform.
+CDNFoundry is an open-source, self-hosted CDN, authoritative DNS, and WAF platform.
 Run it on your own servers to deliver content closer to your visitors. Authoritative DNS, HTTPS delivery, certificates, cache, and logs stay on
 infrastructure you control. The optional panel assistant uses an endpoint you configure. It is for ISPs, hosting providers, enterprises, and
 anyone who must keep traffic and data on their own network.
@@ -22,7 +22,7 @@ Website: <https://cdnfoundry.github.io/>. Documentation: <https://cdnfoundry.git
 | **Admin panel** | Run the platform: pools, PoPs, DNS, users, settings, audit, and removal of retired edges |
 | **Domain panel** | Customers manage their domains: DNS, origins, TLS, cache, security, analytics |
 | **Assistant** | Ask about documentation, platform health, or assigned domains, including their traffic and certificates; it keeps a session context and a history of past questions |
-| **API** | Automate domain and platform operations with policy-scoped tokens |
+| **API** | Automate domain and platform operations with policy-scoped tokens, described by an OpenAPI 3.1 contract and a browsable API reference |
 | **Fleet CLI and Fleet web** | Install, upgrade, back up, and roll back hosts over SSH, from the command line or a local web page |
 | **Grafana** | Dashboards in role-based folders for operations, security, support, and business, with alerts and runbooks |
 | **DNS and edge runtime** | DNSdist and PowerDNS for DNS, and bounded OpenResty cells for HTTP and HTTPS, with cache, purge, WAF, and compression |
@@ -49,7 +49,8 @@ network provider when an attack exceeds its capacity. See the
 
 Open a domain to review its DNS, origin, TLS, cache, and security settings.
 
-![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png)
+![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/light/app-domain-overview.png#gh-light-mode-only)
+![An open domain with its status and configuration sections in the domain panel, using seeded test data.](docs/public/screenshots/dark/app-domain-overview.png#gh-dark-mode-only)
 
 The [Domain User handbook](https://cdnfoundry.github.io/CDNFoundry/handbook/domain-user/)
 and the [Admin handbook](https://cdnfoundry.github.io/CDNFoundry/handbook/admin/) walk
@@ -89,19 +90,18 @@ for the DNS, HTTP, configuration, and telemetry paths.
 
 ## How it compares
 
-| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
+| | CDNFoundry | Hosted CDNs (Cloudflare, CloudFront, Fastly, Akamai, bunny.net, Gcore, Azure Front Door, Google Cloud CDN) | Open source caches (Varnish, Traffic Server, Nginx, Caddy) | Private CDN platforms (OpenResty Edge, CDNCA) |
 | --- | --- | --- | --- | --- |
 | A complete CDN: DNS, panel, API, certificates, analytics | Yes | Yes | No, caching components | A control plane; DNS and the rest vary |
 | Runs on your own servers | Yes | No | Yes | Yes |
 | Source code | Apache-2.0, all of it | Closed | Open source | Closed, or open core |
 | Traffic and logs stay on your network | Yes | No | Yes | Yes |
 | Free to use | Yes | Free plans with limits | Yes | Paid or paid features |
-| A global network of PoPs included | No, you build the PoPs | Yes | No | No |
-| Programmable edge, HTTP/3, DNSSEC | No | Varies by vendor | Varies | Varies |
+| Points of presence | Yours, in the regions you choose | The vendor's network | Yours | Yours |
 
 Apache Traffic Control, the best-known open source CDN control plane, was discontinued in 2025. CDNFoundry gives you the
 control and the privacy, and you supply the servers. Read the
-[full comparison](https://cdnfoundry.github.io/CDNFoundry/concepts/compared-with-other-cdns), including what it does not do and its sources.
+[full comparison](https://cdnfoundry.github.io/CDNFoundry/concepts/compared-with-other-cdns), including when another option fits better, and its sources.
 
 ## Start here
 
@@ -136,7 +136,8 @@ Fleet web is a local page that installs and manages your hosts. It runs on your 
 computer (Windows, macOS, or Linux). Install Git, OpenSSH, and Python first
 (Python 3.10 to 3.13; 3.12 or 3.13 is recommended).
 
-![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/fleet-web-rolling-upgrade.png)
+![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/light/fleet-rolling-upgrade.png#gh-light-mode-only)
+![A rolling upgrade in Fleet web: per-host steps from prepull to gate, with a live, filterable log.](docs/public/screenshots/dark/fleet-rolling-upgrade.png#gh-dark-mode-only)
 
 ```sh
 git clone https://github.com/CDNFoundry/CDNFoundry.git
@@ -178,7 +179,7 @@ The [documentation](https://cdnfoundry.github.io/CDNFoundry/) is organized by wh
 - **Investigating traffic?** [Analytics](https://cdnfoundry.github.io/CDNFoundry/guides/analytics) and [Request logs](https://cdnfoundry.github.io/CDNFoundry/guides/logs).
 - **Scanning uploads or updating security components?** [Upload scanning](https://cdnfoundry.github.io/CDNFoundry/guides/upload-scanning) and [Security updates](https://cdnfoundry.github.io/CDNFoundry/operations/security-updates).
 - **Changing request behavior?** [Request rules](docs/guides/request-rules.md): redirects, rewrites, headers, and cache rules.
-- **Automating or developing?** [API reference](https://cdnfoundry.github.io/CDNFoundry/reference/api/), [developer setup](https://cdnfoundry.github.io/CDNFoundry/development/), and [testing](https://cdnfoundry.github.io/CDNFoundry/development/testing).
+- **Automating or developing?** [API reference](https://cdnfoundry.github.io/CDNFoundry/reference/api/explorer), [API conventions](https://cdnfoundry.github.io/CDNFoundry/reference/api/), [developer setup](https://cdnfoundry.github.io/CDNFoundry/development/), and [testing](https://cdnfoundry.github.io/CDNFoundry/development/testing).
 
 Version-specific compatibility belongs in the
 [upgrade guide](https://cdnfoundry.github.io/CDNFoundry/deployment/upgrade) and
@@ -190,7 +191,7 @@ Found a bug or have a question? [Open an issue](https://github.com/CDNFoundry/CD
 
 To change the code, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. Report
 security problems as described in [SECURITY.md](SECURITY.md). Follow the
-[code of conduct](CODE_OF_CONDUCT.md). For anything that does not fit an issue, email <cdnfoundry@gmail.com>.
+[code of conduct](CODE_OF_CONDUCT.md). For paid support, or anything that does not fit an issue, email <cdnfoundry@gmail.com>.
 
 ## Support CDNFoundry
 

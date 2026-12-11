@@ -173,7 +173,7 @@ Platform rulesets cannot use a domain's list.
 
 #### `country` and `continent`
 
-From the edge's own location database, never an outside service. Countries are two-letter codes (`DE`, `IR`, `US`);
+From the edge's own location database, never an outside service. Countries are two-letter codes (`DE`, `SG`, `US`);
 continents are `AF`, `AN`, `AS`, `EU`, `NA`, `OC`, and `SA`. The panel offers a searchable list by name. Operators: `equals`,
 `not_equals`, `in_list`, `not_in_list`. A visitor whose location is unknown matches only `not_equals`.
 

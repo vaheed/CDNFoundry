@@ -9,7 +9,7 @@ import { expectAccessible } from '../specs/helpers';
 const pages = [
     ['overview', '/'], ['nodes', '/nodes'], ['inventory', '/inventory'], ['security', '/security'], ['upgrade', '/upgrade'], ['config', '/config'],
     ['rollback', '/rollback'], ['backups', '/backups'], ['ha', '/ha'], ['secrets', '/secrets'], ['history', '/history'],
-    ['node-detail', '/nodes/pop-tehran-a'],
+    ['node-detail', '/nodes/pop-singapore-a'],
 ] as const;
 
 function collect(page: Page): string[] {
@@ -120,7 +120,7 @@ test('the nodes page shows the one Fleet public key to copy to a host before add
 });
 
 test('node page shows the plan with the PoP enrollment step and asks for its location', async ({ page }) => {
-    await page.goto('/nodes/pop-tehran-a');
+    await page.goto('/nodes/pop-singapore-a');
     await expect(page.getByRole('listitem').filter({ hasText: 'enroll' })).toBeVisible();
     await expect(page.getByLabel('Country code')).toHaveValue('US');
     await expect(page.getByRole('button', { name: 'Install and start this node' })).toBeEnabled();
@@ -216,8 +216,8 @@ test('inventory asks for a first read and the nodes page lists the live columns'
 
 test('every topology host links to its page', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: /^pop-tehran-a, / }).click();
-    await expect(page).toHaveURL(/\/nodes\/pop-tehran-a$/);
+    await page.getByRole('link', { name: /^pop-singapore-a, / }).click();
+    await expect(page).toHaveURL(/\/nodes\/pop-singapore-a$/);
     await expect(page.getByRole('heading', { name: 'Hardware and system' })).toBeVisible();
 });
 
@@ -262,7 +262,7 @@ test('management networks take several CIDRs and are added and removed one at a 
 });
 
 test('recovery offers the fleet and one host, and reports missing saved keys', async ({ page }) => {
-    await page.goto('/nodes/pop-tehran-a');
+    await page.goto('/nodes/pop-singapore-a');
     await expect(page.getByRole('button', { name: 'Recover this host', exact: true })).toBeEnabled();
     await expectAccessible(page);
     await noHorizontalOverflow(page);
