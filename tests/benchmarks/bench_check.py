@@ -11,7 +11,7 @@ minute on the host hits both. Per case and metric the gate compares medians and 
 more than the larger of 10 % and twice the baseline's spread (benchlib.gate). The raw result goes to storage/benchmarks/
 (outside git); --update-baseline also writes the sanitized candidate result to tests/benchmarks/baselines/.
 
-Run it on the benchmark host named in docs/development/benchmarks.md, never on a shared CI runner.
+Run it on the benchmark host named in docs/development/testing.md, never on a shared CI runner.
 """
 from __future__ import annotations
 
@@ -32,12 +32,13 @@ HARNESS = "edge_cell"
 HARNESS_VERSION = 1
 BASELINE_IMAGE = "cdnfoundry/edge-runtime:bench-baseline"
 CANDIDATE_IMAGE = "cdnfoundry/edge-runtime:bench-candidate"
+DEFAULT_RUNS = 7
 # Each case is one row of the audit's cell table. Metrics: CPU per request (lower is better) and requests per second.
 CASES = {
-    "hit": ["--waf", "off", "--cpus", "1", "--connections", "32"],
-    "miss": ["--waf", "off", "--cpus", "1", "--connections", "16", "--no-cache"],
-    "hit-rules": ["--waf", "off", "--cpus", "1", "--connections", "32", "--request-rules", "50", "--security-rules", "50"],
-    "hit-waf": ["--waf", "balanced", "--cpus", "1", "--connections", "32"],
+    "hit": ["--waf", "off", "--cpus", "1", "--connections", "32", "--pin"],
+    "miss": ["--waf", "off", "--cpus", "1", "--connections", "16", "--no-cache", "--pin"],
+    "hit-rules": ["--waf", "off", "--cpus", "1", "--connections", "32", "--request-rules", "50", "--security-rules", "50", "--pin"],
+    "hit-waf": ["--waf", "balanced", "--cpus", "1", "--connections", "32", "--pin"],
 }
 METRICS = {"cell_cpu_us_per_request": True, "rps": False}  # name -> lower is better
 
@@ -83,7 +84,7 @@ def self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--baseline", default="origin/dev", help="git reference of the baseline (default origin/dev)")
-    parser.add_argument("--runs", type=int, default=benchlib.MINIMUM_RUNS)
+    parser.add_argument("--runs", type=int, default=DEFAULT_RUNS, help="runs of each side per case (default %(default)s)")
     parser.add_argument("--duration", type=int, default=20)
     parser.add_argument("--case", action="append", choices=sorted(CASES), help="run only these cases (default hit and miss)")
     parser.add_argument("--skip-build", action="store_true", help="reuse the two images already built")

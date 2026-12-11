@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import pathlib
 import platform
@@ -270,6 +271,18 @@ dictionary:incr(keys[7], ngx.var.cdn_security_action ~= "allow" and 1 or 0)
 """
 
 
+def pinned_cpus(cell: float, load: float) -> dict[str, str]:
+    """Separate CPUs per container, taken in order. A quota alone lets a container move between CPUs and NUMA nodes
+    during a run, which makes CPU per request differ by a fifth between runs of one build."""
+    available = sorted(os.sched_getaffinity(0))[1:]  # CPU 0 keeps the host's own work
+    pins = {}
+    for role, count in (("cell", math.ceil(cell)), ("load", math.ceil(load)), ("origin", 4), ("sink", 1)):
+        if count > len(available):
+            raise RuntimeError("--pin needs more CPUs than this host has")
+        pins[role], available = ",".join(str(cpu) for cpu in available[:count]), available[count:]
+    return pins
+
+
 def bench_server_config(source: pathlib.Path, accounting_domains: int = 0) -> str:
     text = source.read_text()
     text, rate = re.subn(r"zone=client_requests:10m rate=100r/s;", "zone=client_requests:10m rate=1000000r/s;", text)
@@ -313,9 +326,11 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
         item.chmod(0o644)
     srv.chmod(0o755)
     (directory / "origin.conf").write_text(ORIGIN_CONF)
-    run("docker", "run", "-d", "--name", ORIGIN, "--network", NETWORK, "--cpus", "4",
+    pins = pinned_cpus(args.cpus, args.loadgen_cpus) if args.pin else {}
+    pin = lambda role: ["--cpuset-cpus", pins[role]] if pins else []
+    run("docker", "run", "-d", "--name", ORIGIN, "--network", NETWORK, "--cpus", "4", *pin("origin"),
         "-v", f"{srv}:/srv:ro", "-v", f"{directory / 'origin.conf'}:/etc/nginx/conf.d/default.conf:ro", ORIGIN_IMAGE)
-    run("docker", "run", "-d", "--name", SINK_CONTAINER, "--network-alias", SINK, "--network", NETWORK, "--cpus", "1",
+    run("docker", "run", "-d", "--name", SINK_CONTAINER, "--network-alias", SINK, "--network", NETWORK, "--cpus", "1", *pin("sink"),
         "alpine:3.22", "sh", "-c", "exec nc -lku -p 9000 > /dev/null")
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", f"/CN={hostnames[0]}",
         "-addext", "subjectAltName=" + ",".join(f"DNS:{host}" for host in hostnames),
@@ -343,7 +358,7 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
     directory.chmod(0o755)
     command = [
         "docker", "run", "-d", "--name", CELL, "--network", NETWORK,
-        "--cpus", str(args.cpus), "--memory", args.memory, "--pids-limit", "256", "--ulimit", "nofile=65536:65536",
+        "--cpus", str(args.cpus), *pin("cell"), "--memory", args.memory, "--pids-limit", "256", "--ulimit", "nofile=65536:65536",
         "--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=3",
         "-e", "EDGE_CELL_NAME=bench", "-e", "EDGE_RUNTIME_FILE=/runtime/active.json",
         "-e", "EDGE_STATUS_TOKEN=bench-only", "-e", "EDGE_PROXY_PROTOCOL_TRUSTED_CIDRS=192.168.250.0/24",
@@ -368,7 +383,7 @@ def start(args: argparse.Namespace, directory: pathlib.Path, hostnames: list[str
     if nginx_conf:
         command += ["-v", f"{nginx_conf}:/usr/local/openresty/nginx/conf/nginx.conf:ro"]
     run(*command, args.image)
-    run("docker", "run", "-d", "--name", "cdnf-bench-load", "--network", NETWORK, "--cpus", str(args.loadgen_cpus),
+    run("docker", "run", "-d", "--name", "cdnf-bench-load", "--network", NETWORK, "--cpus", str(args.loadgen_cpus), *pin("load"),
         "--entrypoint", "sleep", LOADGEN_IMAGE, "infinity")
     subprocess.run(["docker", "exec", "-i", "cdnf-bench-load", "sh", "-c", "cat > /bench.lua"], input=WRK_SCRIPT, text=True, check=True)
     subprocess.run(["docker", "exec", "-i", "cdnf-bench-load", "sh", "-c", "cat > /paced_load.py"],
@@ -482,6 +497,7 @@ def main() -> None:
     parser.add_argument("--waf", choices=sorted(WAF_PROFILES), default="off")
     parser.add_argument("--cpus", type=float, default=1.0)
     parser.add_argument("--memory", default="1g")
+    parser.add_argument("--pin", action="store_true", help="give the cell, load generator, origin and sink their own CPUs")
     parser.add_argument("--connections", type=int, default=64)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--loadgen-cpus", type=float, default=6)
