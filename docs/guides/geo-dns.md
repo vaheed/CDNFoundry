@@ -31,11 +31,11 @@ flowchart TD
     end
 ```
 
-For example, with country `IR`, continent `EU`, and default answer sets:
+For example, with country `SG`, continent `EU`, and default answer sets:
 
 | Classified request | Selected set | Reason |
 | --- | --- | --- |
-| Country `IR`, continent `AS` | `IR` country answers | Country is most specific |
+| Country `SG`, continent `AS` | `SG` country answers | Country is most specific |
 | Country `FR`, continent `EU` | `EU` continent answers | No `FR` override exists |
 | Unknown country and continent | Default answers | Classification is unavailable |
 | Country `US`, continent `NA`, with neither override | Default answers | No configured match exists |
@@ -118,7 +118,7 @@ The platform checks the whole candidate in one transaction. It raises the domain
 <template #tab-2>
 
 Create the record with the ordinary DNS-record endpoint. This example
-returns an Iran-specific address, a Europe address for other European
+returns a Singapore-specific address, a Europe address for European
 countries, and the default everywhere else:
 
 ```http
@@ -135,7 +135,7 @@ Idempotency-Key: 810ddb0a-fc60-47b7-8c40-eb4d62ae87bd
   "geo": {
     "default": ["203.0.113.10"],
     "countries": {
-      "IR": ["203.0.113.30"]
+      "SG": ["203.0.113.30"]
     },
     "continents": {
       "EU": ["203.0.113.20"]

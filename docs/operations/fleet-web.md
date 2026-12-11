@@ -169,7 +169,7 @@ groups the nodes by role: Control, DNS, Edge, and Telemetry.
 
 **Expected result:** every dot in the diagram turns green, and **Needs attention**
 says "Every check passed." A failed check appears there as a line such as
-`pop-tehran-a: <check name>`.
+`pop-singapore-a: <check name>`.
 
 **If it fails:** fix the first line in **Needs attention**, then run the check again.
 Before the first check, the box says nothing has been checked in this session.

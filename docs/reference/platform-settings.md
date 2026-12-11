@@ -112,7 +112,7 @@ page on a deployed platform. Production fleet qualification is still open.
 
 | Field | Default | Allowed |
 | --- | --- | --- |
-| `timezone` | `UTC` | IANA timezone, such as `Asia/Tehran` |
+| `timezone` | `UTC` | IANA timezone, such as `Asia/Singapore` |
 
 The administrator picks one display timezone for both panels. It applies to
 date and time fields, tables, charts, and analytics views. API timestamps,
