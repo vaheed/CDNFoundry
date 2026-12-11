@@ -1,0 +1,57 @@
+{
+  "environment": {
+    "commit": "cc39118c367f69aca582df264a8d1d4834641f35",
+    "cpu_model": "Intel(R) Xeon(R) CPU E5-2697 v4 @ 2.30GHz",
+    "docker": "29.1.3",
+    "image_digest": "sha256:692a032c07b271071682aa70e1f6af0a741bfe7c33a51d4741e8cfb23ec136e7",
+    "kernel": "6.8.0-151-generic",
+    "logical_cpus": 32
+  },
+  "harness": "edge_cell",
+  "harness_version": 1,
+  "parameters": {
+    "arguments": [
+      "--waf",
+      "off",
+      "--cpus",
+      "1",
+      "--connections",
+      "16",
+      "--no-cache",
+      "--pin"
+    ],
+    "case": "miss",
+    "duration_s": 20
+  },
+  "runs": [
+    {
+      "cell_cpu_us_per_request": 492.0,
+      "rps": 2032.1
+    },
+    {
+      "cell_cpu_us_per_request": 492.0,
+      "rps": 2032.6
+    },
+    {
+      "cell_cpu_us_per_request": 506.6,
+      "rps": 1973.9
+    },
+    {
+      "cell_cpu_us_per_request": 501.8,
+      "rps": 1992.0
+    },
+    {
+      "cell_cpu_us_per_request": 500.7,
+      "rps": 1997.0
+    },
+    {
+      "cell_cpu_us_per_request": 519.2,
+      "rps": 1925.1
+    },
+    {
+      "cell_cpu_us_per_request": 531.5,
+      "rps": 1881.1
+    }
+  ],
+  "schema_version": 1
+}
