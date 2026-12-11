@@ -1,7 +1,7 @@
 ---
 title: CDNFoundry compared with other CDNs
 description: How CDNFoundry differs from hosted CDN services and from open source building blocks, with what each option does and does not give you.
-keywords: CDN comparison, Cloudflare alternative, self-hosted CDN, open source CDN, Varnish, Apache Traffic Server, CloudFront, Fastly, Akamai, bunny.net
+keywords: CDN comparison, Cloudflare alternative, self-hosted CDN, open source CDN, Varnish, Apache Traffic Server, CloudFront, Fastly, Akamai, bunny.net, Gcore, Azure Front Door, Google Cloud CDN
 ---
 
 # CDNFoundry compared with other CDNs
@@ -17,7 +17,8 @@ Where a vendor does not publish a fact, this page says so and does not guess.
 
 ## The short version
 
-- A **hosted CDN** (Cloudflare, Amazon CloudFront, Fastly, Akamai, bunny.net) is a service. The vendor owns the servers
+- A **hosted CDN** (Cloudflare, Amazon CloudFront, Fastly, Akamai, bunny.net, Gcore, Azure Front Door, Google Cloud
+  CDN) is a service. The vendor owns the servers
   and the network, and you pay for use. You do not control where traffic and logs are processed.
 - An **open source component** (Varnish Cache, Apache Traffic Server, Nginx) is one piece, usually a caching proxy. You
   still need DNS, certificates, a control panel, analytics, placement and upgrades.
@@ -44,16 +45,16 @@ Where a vendor does not publish a fact, this page says so and does not guess.
 
 ## Hosted CDN services
 
-| | Cloudflare | Amazon CloudFront | Fastly | Akamai | bunny.net |
-| --- | --- | --- | --- | --- | --- |
-| Model | Hosted service | Hosted service on AWS | Hosted service | Hosted service, enterprise contracts | Hosted service |
-| Free or entry plan | Yes: a Free plan with unmetered DDoS protection, universal SSL and a global CDN | Yes: a Free flat-rate plan with a monthly allowance, plus pay-as-you-go | Yes: a free usage tier, with limits | No public rate card; deals are negotiated | A free trial, then pay-as-you-go per GB with a monthly minimum and no contract |
-| Pricing is public | Yes, for the standard plans | Yes | Partly: the WAF is sales-only | No | Yes |
-| Web application firewall | Yes: a limited managed ruleset and custom rules on Free, more on paid plans | Yes: AWS WAF, bundled in the flat-rate plans | Yes: Next-Gen WAF, contact sales | Yes: sold as a security product | Offered as a separate product |
-| DDoS protection | Yes, on all plans | Yes, bundled in the flat-rate plans | Offered | Offered | Offered |
-| Programmable edge | Yes | Yes | Yes: VCL and Compute | Yes: EdgeWorkers | Yes |
-| You can self-host it | No | No | No | No | No |
-| Data and logs processed by | The vendor | The vendor | The vendor | The vendor | The vendor |
+| | Cloudflare | Amazon CloudFront | Fastly | Akamai | bunny.net | Gcore | Azure Front Door | Google Cloud CDN |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Model | Hosted service | Hosted service on AWS | Hosted service | Hosted service, enterprise contracts | Hosted service | Hosted service | Hosted service on Azure | Hosted service on Google Cloud |
+| Free or entry plan | Yes: a Free plan with unmetered DDoS protection, universal SSL and a global CDN | Yes: a Free flat-rate plan with a monthly allowance, plus pay-as-you-go | Yes: a free usage tier, with limits | No public rate card; deals are negotiated | A free trial, then pay-as-you-go per GB with a monthly minimum and no contract | The first 1 TB a month free, then pay-as-you-go per GB | No free tier: Standard from $35 a month plus usage; Premium from $330 a month | Pay per use |
+| Pricing is public | Yes, for the standard plans | Yes | Partly: the WAF is sales-only | No | Yes | Yes | Yes | Yes for Cloud CDN; Media CDN is quoted by sales |
+| Web application firewall | Yes: a limited managed ruleset and custom rules on Free, more on paid plans | Yes: AWS WAF, bundled in the flat-rate plans | Yes: Next-Gen WAF, contact sales | Yes: sold as a security product | Offered as a separate product | Offered | Custom rules on Standard; managed rule sets and bot protection on Premium | Cloud Armor, billed separately |
+| DDoS protection | Yes, on all plans | Yes, bundled in the flat-rate plans | Offered | Offered | Offered | Offered | Included at the edge; more on Premium | Through Cloud Armor |
+| Programmable edge | Yes | Yes | Yes: VCL and Compute | Yes: EdgeWorkers | Yes | Yes: FastEdge | Edge Actions, in public preview; a rules engine without code | Service Extensions plugins (WebAssembly) |
+| You can self-host it | No | No | No | No | No | No | No | No |
+| Data and logs processed by | The vendor | The vendor | The vendor | The vendor | The vendor | The vendor | The vendor | The vendor |
 
 ## Open source building blocks
 
@@ -154,6 +155,12 @@ Checked on 9 December 2026.
 - Akamai: [Ion product brief](https://www.akamai.com/us/en/multimedia/documents/product-brief/akamai-ion-product-brief.pdf).
   Akamai does not publish a rate card.
 - bunny.net: [CDN pricing](https://bunny.net/pricing/cdn/)
+- Gcore, Azure Front Door and Google Cloud CDN, checked on 11 December 2026: [Gcore pay-as-you-go CDN](https://gcore.com/developers/pay-as-you-go-cdn),
+  [Gcore FastEdge](https://gcore.com/developers/fastedge-pay-as-you-go),
+  [Azure Front Door pricing](https://learn.microsoft.com/azure/frontdoor/understanding-pricing),
+  [Azure Front Door edge actions](https://learn.microsoft.com/azure/frontdoor/edge-actions),
+  [Cloud CDN pricing](https://cloud.google.com/cdn/pricing), [Cloud Armor pricing](https://cloud.google.com/armor/pricing),
+  [Service Extensions plugins](https://docs.cloud.google.com/service-extensions/docs/plugins-overview)
 - Varnish: [Varnish Cache and Varnish Enterprise](https://docs.varnish-software.com/book/what-is-varnish/varnish-cache-and-varnish-enterprise/)
 - Private CDN platforms: [OpenResty Edge](https://blog.openresty.com/en/edge-cdn-benefit/),
   [CDNCA](https://caddy.community/t/cdnca-an-open-source-control-plane-for-running-your-own-cdn-nodes/34027)
