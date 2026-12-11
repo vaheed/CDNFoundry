@@ -37,3 +37,9 @@ class BrowserIsolationTest(unittest.TestCase):
         options = set(vendor[0].split(":", 1)[1].split(","))
         self.assertIn("rw", options)
         self.assertTrue(any(option.startswith("size=") for option in options))
+
+    def test_rich_analytics_rows_are_opt_in_for_documentation_captures(self):
+        compose = (ROOT / "compose.browser.yml").read_text()
+        stub = (ROOT / "tests/browser/clickhouse-stub.php").read_text()
+        self.assertIn("CDNF_BROWSER_ANALYTICS_DATA: ${CDNF_BROWSER_ANALYTICS_DATA:-false}", compose)
+        self.assertIn("getenv('CDNF_BROWSER_ANALYTICS_DATA') === 'true'", stub)

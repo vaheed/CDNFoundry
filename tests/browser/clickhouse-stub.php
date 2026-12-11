@@ -4,6 +4,14 @@
 // (long values, IPv6, an unknown rule) and honors the country, score, and request id filters. Every other query is
 // refused with a query error so browsers can show partial analytics without poisoning the shared outage cache.
 
+// Documentation captures (CDNF_BROWSER_ANALYTICS_DATA=true) show analytics screens with data: every query gets the rich
+// deterministic rows of clickhouse-fixture.php instead of the refusals the suite uses to test partial analytics.
+if (getenv('CDNF_BROWSER_ANALYTICS_DATA') === 'true') {
+    require __DIR__.'/clickhouse-fixture.php';
+
+    return;
+}
+
 $sql = (string) file_get_contents('php://input');
 if (getenv('CDNF_BROWSER_ASSISTANT_LIVE') === 'true' && isset($_GET['param_domain_id'])) {
     if (str_contains($sql, 'AS responses_502')) {
