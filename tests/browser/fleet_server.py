@@ -26,7 +26,7 @@ NODES = [
     ("control-1", "control", "203.0.113.10", None),
     ("dns-1", "dns", "203.0.113.20", "2001:db8::20"),
     ("dns-2", "dns", "203.0.113.21", None),
-    ("pop-tehran-a", "edge", "203.0.113.30", None),
+    ("pop-singapore-a", "edge", "203.0.113.30", None),
     ("pop-frankfurt-with-a-very-long-point-of-presence-name", "edge", "203.0.113.31", "2001:db8::31"),
     ("monitoring-1", "monitoring", "203.0.113.40", None),
 ]

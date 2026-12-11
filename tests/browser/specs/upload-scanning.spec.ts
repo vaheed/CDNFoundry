@@ -49,7 +49,7 @@ test('a blocking path is saved and shown on the overview', async ({ page }) => {
 
 test('an edge that offers upload scanning shows its scanner health', async ({ page }) => {
     await signIn(page, 'admin', 'admin@browser.test', adminPassword);
-    for (const [edge, state, version] of [['edge-tehran-a', 'Ready', '1.4.7'], ['edge-tehran-b', 'Unavailable', 'Not reported']]) {
+    for (const [edge, state, version] of [['edge-singapore-a', 'Ready', '1.4.7'], ['edge-singapore-b', 'Unavailable', 'Not reported']]) {
         await page.goto('/admin/edges');
         await page.getByRole('row').filter({ hasText: edge }).getByRole('link').first().click();
         await settle(page);

@@ -107,7 +107,7 @@ function fixture_value(string $column, int $index, int $key, array $domainIds, D
         'method' => ['GET', 'GET', 'POST', 'HEAD'][$index % 4],
         'status' => [200, 304, 404, 502, 200, 403, 500, 301][$index % 8],
         'cache_status' => ['HIT', 'MISS', 'BYPASS', 'EXPIRED', 'STALE'][$index % 5],
-        'country' => ['DE', 'US', 'IR', 'FR', 'GB', 'NL', 'JP', 'BR', 'IN', 'CA'][$index % 10],
+        'country' => ['DE', 'US', 'SG', 'FR', 'GB', 'NL', 'JP', 'BR', 'IN', 'CA'][$index % 10],
         'continent' => ['EU', 'NA', 'AS', 'EU', 'EU', 'EU', 'AS', 'SA', 'AS', 'NA'][$index % 10],
         'edge_id' => sprintf('edge-%02d-fra', $index % 5 + 1),
         'qtype' => ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SOA', 'CAA', 'SRV', 'HTTPS', 'PTR', 'DS', 'DNSKEY', 'NAPTR'][$index % 14],
