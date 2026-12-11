@@ -23,3 +23,16 @@ for (const [name, path] of scenes) {
         await page.screenshot({ path: `${output}/${scheme}/fleet-${name}.png` });
     });
 }
+
+// Runs last: it starts an action that holds the fixture's write lock until the server stops.
+test('documentation screenshot fleet rolling upgrade', async ({ page }, info) => {
+    test.skip(!info.project.name.endsWith('-desktop'), 'documentation screenshots use the desktop width');
+    const scheme = info.project.name.startsWith('dark') ? 'dark' : 'light';
+    await page.goto('/fixture/rolling-upgrade');
+    await page.getByRole('link', { name: 'Open the rolling upgrade' }).click();
+    await expect(page.getByTestId('job-state')).toContainText('Running');
+    await expect(page.locator('[data-step][data-state="running"]')).toHaveCount(1);
+    await page.waitForLoadState('load');
+    mkdirSync(`${output}/${scheme}`, { recursive: true });
+    await page.screenshot({ path: `${output}/${scheme}/fleet-rolling-upgrade.png` });
+});
