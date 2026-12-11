@@ -22,6 +22,17 @@ class GenerateOpenApi extends Command
 
     /** Summaries the path and method names cannot express, by method and path. */
     private const SUMMARIES = [
+        'GET /domains/{domain}/logs/dns' => 'List DNS query logs', 'PUT /domains/{domain}/request-rules/presets/{preset}' => 'Apply a request rule preset',
+        'DELETE /domains/{domain}/request-rules/presets/{preset}' => 'Remove a request rule preset',
+        'GET /admin/analytics/volume/cells' => 'Get traffic volume by cell', 'GET /admin/analytics/volume/countries' => 'Get traffic volume by country',
+        'GET /admin/analytics/volume/domains' => 'Get traffic volume by domain', 'GET /admin/analytics/volume/edges' => 'Get traffic volume by edge',
+        'GET /domains/{domain}/analytics/volume/cells' => 'Get traffic volume by cell', 'GET /domains/{domain}/analytics/volume/countries' => 'Get traffic volume by country',
+        'GET /domains/{domain}/analytics/volume/edges' => 'Get traffic volume by edge',
+        'GET /admin/fleet/rollouts' => 'List Fleet rollouts', 'POST /admin/fleet/rollouts' => 'Start a Fleet rollout', 'GET /admin/fleet/rollouts/{rollout}' => 'Get a Fleet rollout',
+        'POST /admin/fleet/rollouts/{rollout}/resume' => 'Resume a Fleet rollout',
+        'GET /admin/system/settings/dns' => 'Get the platform DNS settings', 'PATCH /admin/system/settings/dns' => 'Update the platform DNS settings',
+        'POST /admin/system/settings/dns/validate' => 'Validate the platform DNS settings',
+        'GET /admin/updates' => 'List security update requests', 'POST /admin/updates' => 'Request a security update', 'POST /admin/updates/{update}/cancel' => 'Cancel a security update request',
         'POST /auth/login' => 'Sign in and get a token', 'POST /auth/logout' => 'Sign out and revoke the current token',
         'GET /me' => 'Get your account', 'PATCH /me' => 'Update your account', 'PUT /me/password' => 'Change your password',
         'GET /me/tokens' => 'List your API tokens', 'POST /me/tokens' => 'Create an API token', 'DELETE /me/tokens/{token}' => 'Revoke an API token',
@@ -64,12 +75,43 @@ class GenerateOpenApi extends Command
     ];
 
     /** Administrator tags by the first segment after /admin; names differ from the account tags so each is unique. */
+    private const TAG_DESCRIPTIONS = [
+        'Authentication' => 'Sign in, manage your account, and create or revoke API tokens.',
+        'Service status' => 'Check that the API is up and read the platform nameservers.',
+        'Domains' => 'Create, activate, deploy and roll back the domains assigned to you.',
+        'DNS' => 'Records, Geo-DNS answers, origins, zone files and DNS deployments.',
+        'Analytics' => 'Traffic, cache, response time and DNS analytics for a domain.',
+        'Logs' => 'Request, error and DNS logs, exports, and log push destinations.',
+        'Cache' => 'Cache settings, development mode, URL lookups and purges.',
+        'TLS' => 'Managed and uploaded certificates and their status.',
+        'Request rules' => 'Redirects, rewrites, header changes and cache rules, with presets.',
+        'Security' => 'Firewall, WAF, rate limits, challenges, upload scanning and incident controls.',
+        'Notifications' => 'Where your alerts are sent.',
+        'Operations' => 'Follow the asynchronous work a change started.',
+        'Platform analytics' => 'Traffic and usage across every domain, edge and cell.',
+        'Platform logs' => 'Request, error, security and edge logs across the platform.',
+        'Audit log' => 'Who changed what, and when.',
+        'DNS clusters' => 'DNS clusters, their tests and their deployments.',
+        'All domains' => 'Placement, isolation, quarantine and users of any domain.',
+        'Edges' => 'Edges, their cells, deployments and routing.',
+        'Edge pools' => 'Pools of edges and cells that serve domains.',
+        'Users' => 'Accounts, their type, and the domains they can reach.',
+        'Platform operations' => 'Operations and failed jobs across the platform.',
+        'Backups' => 'Create, inspect and restore control plane backups.',
+        'System' => 'Platform health and system settings.',
+        'Fleet' => 'Release records and rollouts that Fleet runs.',
+        'Security updates' => 'Requests for Fleet to apply a security update.',
+        'Platform rulesets' => 'Rulesets that apply to every domain.',
+        'Platform security' => 'Challenge keys and client reputation.',
+        'Platform notifications' => 'Where platform alerts are sent.',
+    ];
+
     private const ADMIN_TAGS = [
         'analytics' => 'Platform analytics', 'usage' => 'Platform analytics', 'reports' => 'Platform analytics', 'logs' => 'Platform logs', 'audit-logs' => 'Audit log',
         'dns' => 'DNS clusters', 'domains' => 'All domains', 'reconcile' => 'All domains', 'edges' => 'Edges', 'edge-cells' => 'Edges', 'edge-deployments' => 'Edges',
         'edge-routing' => 'Edges', 'edge-pools' => 'Edge pools', 'users' => 'Users', 'operations' => 'Platform operations', 'jobs' => 'Platform operations',
         'backups' => 'Backups', 'system' => 'System', 'fleet' => 'Fleet', 'updates' => 'Security updates', 'platform-rulesets' => 'Platform rulesets',
-        'challenge-keys' => 'Security', 'client-reputation' => 'Security', 'notification-channels' => 'Platform notifications',
+        'challenge-keys' => 'Platform security', 'client-reputation' => 'Platform security', 'notification-channels' => 'Platform notifications',
     ];
 
     public function handle(): int
@@ -374,7 +416,7 @@ class GenerateOpenApi extends Command
         $tags = [];
         foreach ([self::ACCOUNT_TAGS, self::ADMIN_TAGS] as $index => $map) {
             foreach (array_unique($map) as $tag) {
-                $tags[] = ['name' => $tag, 'description' => $index === 0 ? 'Endpoints for any account, limited to its assigned domains.' : 'Administrator endpoints under /admin.'];
+                $tags[] = ['name' => $tag, 'description' => self::TAG_DESCRIPTIONS[$tag] ?? ''];
             }
         }
 
