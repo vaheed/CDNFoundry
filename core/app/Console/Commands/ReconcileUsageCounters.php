@@ -20,11 +20,16 @@ class ReconcileUsageCounters extends Command
     {
         $hours = max(1, min(168, (int) $this->option('hours')));
         $last = CarbonImmutable::now('UTC')->subMinutes(UsageCounterReconciler::GRACE_MINUTES)->startOfHour()->subHour();
-        $judged = $reconciled = $disagreements = $partial = 0;
+        $judged = $reconciled = $disagreements = $partial = $awaiting = 0;
         for ($index = 0; $index < $hours; $index++) {
             $summary = UsageCounterReconciler::hour($last->subHours($index));
             if ($summary === null) {
                 break;
+            }
+            if ($summary['state'] === 'awaiting_analytics') {
+                $awaiting++;
+
+                continue;
             }
             $judged++;
             $partial += $summary['state'] === 'partial' ? 1 : 0;
@@ -42,7 +47,7 @@ class ReconcileUsageCounters extends Command
             $pruned += UsageCounterProducer::query()->whereIn('edge_id', $chunk)->delete();
         }
         UsageDatabase::table('usage_counter_unattributed')->where('interval_start', '<', $cutoff)->delete();
-        $this->info("Judged {$judged} hours: {$reconciled} reconciled rows, {$disagreements} disagreements, {$partial} partial hours; pruned {$pruned} ledger rows.");
+        $this->info("Judged {$judged} hours: {$reconciled} reconciled rows, {$disagreements} disagreements, {$partial} partial hours, {$awaiting} awaiting analytics; pruned {$pruned} ledger rows.");
 
         return self::SUCCESS;
     }

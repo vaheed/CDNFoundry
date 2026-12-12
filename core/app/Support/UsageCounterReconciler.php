@@ -27,9 +27,20 @@ final class UsageCounterReconciler
     /** Minutes after an hour ends before it is judged: a cell closes its last bucket, the agent pulls, and the heartbeat delivers. */
     public const GRACE_MINUTES = 20;
 
+    /**
+     * Minutes after an hour ends by which the analytics build has normally run. `cdnf:usage:finalize` builds an hour at twenty
+     * past the hour after next, so until then an unbuilt hour is waiting for analytics, not missing it: judging it earlier filled
+     * the row from the counters, and the analytics build then recorded its own first values as a late-telemetry correction.
+     */
+    public const ANALYTICS_BUILD_MINUTES = 120;
+
     private const COMPARED = ['requests' => 'requests', 'bytes_in' => 'bytes_in', 'bytes_out' => 'bytes_out', 'cache_hits' => 'cache_hits'];
 
-    /** @return array{state: string, rows: int, reconciled: int, disagreements: int, supplied: int}|null null when no counter ever reported */
+    /**
+     * The summary's state is `awaiting_analytics` for an hour the analytics build has not reached yet, which is left untouched.
+     *
+     * @return array{state: string, rows: int, reconciled: int, disagreements: int, supplied: int}|null null when no counter ever reported
+     */
     public static function hour(CarbonImmutable $hour): ?array
     {
         $start = $hour->getTimestamp();
@@ -37,9 +48,14 @@ final class UsageCounterReconciler
         if (! UsageCounterProducer::query()->where('kind', 'cell')->exists()) {
             return null;
         }
+        $coverage = UsageCoverage::query()->where('interval_start', $hour)->value('status');
+        if ($coverage === null && now()->lt($hour->addHour()->addMinutes(self::ANALYTICS_BUILD_MINUTES))) {
+            return ['state' => 'awaiting_analytics', 'rows' => 0, 'reconciled' => 0, 'disagreements' => 0, 'supplied' => 0];
+        }
         $state = self::complete($start, $end) ? 'complete' : 'partial';
         $summary = ['state' => $state, 'rows' => 0, 'reconciled' => 0, 'disagreements' => 0, 'supplied' => 0];
-        $analyticsMissing = UsageCoverage::query()->where('interval_start', $hour)->where('status', 'incomplete')->exists();
+        // Incomplete coverage, or no build long after the hour should have been built, means the analytics path has nothing.
+        $analyticsMissing = $coverage !== 'finalized';
 
         UsageRollup::query()->where('granularity', 'hour')->where('interval_start', $hour)->orderBy('id')->chunkById(500, function (Collection $rows) use ($state, $analyticsMissing, &$summary): void {
             foreach ($rows as $row) {
