@@ -130,9 +130,12 @@ def isolated_store(user: str = 'cdnf', password: str = PASSWORD):
     def query(sql: str) -> str:
         return run('docker', 'exec', name, 'clickhouse-client', '--user', 'cdnf', '--password', PASSWORD, '--query', sql).stdout.strip()
 
+    # Checks that need another account run clickhouse-client in this container themselves.
+    query.container = name  # type: ignore[attr-defined]
+
     def tinker(code: str) -> str:
         return run('docker', 'exec', '-e', f'CLICKHOUSE_URL=http://{name}:8123', '-e', f'CLICKHOUSE_USER={user}',
-                   '-e', f'CLICKHOUSE_PASSWORD={password}', app, 'php', 'artisan', 'tinker', '--execute', PRELUDE + code).stdout
+                   '-e', f'CLICKHOUSE_PASSWORD={password}', '-e', 'CLICKHOUSE_ZONES_PASSWORD=isolated-zones', app, 'php', 'artisan', 'tinker', '--execute', PRELUDE + code).stdout
 
     run('docker', 'network', 'create', '--internal', name)
     try:
