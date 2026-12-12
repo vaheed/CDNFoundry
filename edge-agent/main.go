@@ -37,7 +37,7 @@ import (
 	"time"
 )
 
-var version = "2.6.2"
+var version = "2.6.3"
 
 const (
 	generationMismatchGrace       = 15 * time.Second
