@@ -136,7 +136,7 @@ Requests that moved to a backup origin in the last 1 hour (not the dashboard ran
 ::: details Query
 
 ```sql
-SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND origin_transition != 'none'
+SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND event_type = 'request' AND origin_transition NOT IN ('none', '')
 ```
 
 :::
@@ -258,7 +258,7 @@ Requests per minute that moved between primary and backup origin. Fleet-wide: it
 ::: details Query
 
 ```sql
-SELECT toStartOfInterval(occurred_at, INTERVAL 5 minute) AS time, origin_transition, count() AS events FROM cdnf.edge_events WHERE $__timeFilter(occurred_at) AND origin_transition != 'none' GROUP BY time, origin_transition ORDER BY time
+SELECT toStartOfInterval(occurred_at, INTERVAL 5 minute) AS time, origin_transition, count() AS events FROM cdnf.edge_events WHERE $__timeFilter(occurred_at) AND event_type = 'request' AND origin_transition NOT IN ('none', '') GROUP BY time, origin_transition ORDER BY time
 ```
 
 :::
