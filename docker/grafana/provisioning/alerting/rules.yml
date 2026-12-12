@@ -223,7 +223,7 @@ groups:
         editorType: sql
         format: 0
         queryType: timeSeries
-        rawSql: SELECT now() AS time, toString(domain_id) AS domain_id, pop, count() AS value FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 5 MINUTE AND origin_transition != 'none' GROUP BY domain_id, pop
+        rawSql: SELECT now() AS time, toString(domain_id) AS domain_id, pop, count() AS value FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 5 MINUTE AND event_type = 'request' AND origin_transition NOT IN ('none', '') GROUP BY domain_id, pop
         refId: A
         intervalMs: 1000
         maxDataPoints: 43200

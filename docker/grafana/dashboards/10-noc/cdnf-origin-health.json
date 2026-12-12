@@ -467,7 +467,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND origin_transition != 'none'",
+          "rawSql": "SELECT count() AS events FROM cdnf.edge_events WHERE occurred_at > now() - INTERVAL 1 HOUR AND event_type = 'request' AND origin_transition NOT IN ('none', '')",
           "refId": "A"
         }
       ],
@@ -960,7 +960,7 @@
           "editorType": "sql",
           "format": 0,
           "queryType": "timeSeries",
-          "rawSql": "SELECT toStartOfInterval(occurred_at, INTERVAL 5 minute) AS time, origin_transition, count() AS events FROM cdnf.edge_events WHERE $__timeFilter(occurred_at) AND origin_transition != 'none' GROUP BY time, origin_transition ORDER BY time",
+          "rawSql": "SELECT toStartOfInterval(occurred_at, INTERVAL 5 minute) AS time, origin_transition, count() AS events FROM cdnf.edge_events WHERE $__timeFilter(occurred_at) AND event_type = 'request' AND origin_transition NOT IN ('none', '') GROUP BY time, origin_transition ORDER BY time",
           "refId": "A"
         }
       ],
