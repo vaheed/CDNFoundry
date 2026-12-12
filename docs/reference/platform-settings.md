@@ -157,6 +157,7 @@ queues no edge operation. It does not change the timezone of an external Grafana
 | `daily_retention_days` | 1,095 | 365–3,650 |
 | `prometheus_retention_days` | 30 | 7–365 |
 | `loki_retention_days` | 14 | 1–90 |
+| `disk_minimum_free_percent` | 15 | 5–50 |
 | `finalization_delay_minutes` | 15 | 5–1,440 |
 | `ipv4_mask_bits` | 24 | 8–32 |
 | `ipv6_mask_bits` | 48 | 16–64 |
@@ -165,6 +166,18 @@ The masking and finalization fields are active application policy.
 `finalization_delay_minutes` labels intervals newer than the delay as
 provisional. The mask fields set how many leading bits of a client address stay
 visible in normal views and exports.
+
+`disk_minimum_free_percent` is the emergency bound beside retention. Every five
+minutes `cdnf:telemetry:enforce-disk-budget` reads free space on the ClickHouse
+disk, counting parts already waiting for removal. When it is under this share,
+the oldest telemetry partitions are dropped until free space is 5 points above
+it. ClickHouse's own logs go first, then raw events and the 1-minute rollups,
+then the hourly rollups, then the daily rollups. Today's raw events and the
+current and previous month of every rollup are never dropped, because the usage
+build and 95th-percentile billing read them. Finalized usage in PostgreSQL is not
+affected. The free space is that of the whole filesystem ClickHouse writes to, so
+other files filling the host also shorten telemetry history. See
+[Telemetry disk budget](../operations/runbooks.md#telemetry-disk-budget).
 
 The shipped ClickHouse schema has fixed TTLs (time-to-live deletion rules).
 Changing a retention value does not migrate ClickHouse tables, Prometheus, or

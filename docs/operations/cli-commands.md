@@ -58,6 +58,7 @@ docker compose -f compose.dev.yml run --rm core php artisan cdnf:api:openapi --c
 | `cdnf:history:prune {--batch=5000}` | Permanently deletes one bounded batch each of finished edge tasks, finished cache purges, finished certificate orders (never the newest of a domain), and domain-name holds 30 days past their reclaim date. | Daily at 03:35 |
 | `cdnf:log-exports:prune` | Deletes request log export files past their 24 hour retention and partial files left by an export that did not finish, and marks those exports as no longer available. | Hourly |
 | `cdnf:usage:compact {--periods=40}` | Sums hourly usage older than `usage_hourly_retention_days` into daily rows, and daily usage older than `usage_daily_retention_days` into monthly rows. Totals are unchanged and each period is one transaction. | Daily at 03:45 |
+| `cdnf:telemetry:enforce-disk-budget` | Reads free space on the ClickHouse disk. When it is under `disk_minimum_free_percent`, drops whole partitions, oldest first, until free space is 5 points above the minimum, at most 100 per run. Order: ClickHouse's own logs, raw events and 1-minute rollups, hourly rollups, then daily rollups. Today's raw events and the current and previous month of every rollup are never dropped. Each drop is logged as `telemetry_partition_dropped`. | Every five minutes |
 | `cdnf:usage:copy {--verify} {--chunk=1000}` | Copies the usage tables from the control database to the dedicated usage database in chunks and verifies row counts and totals. With `--verify` it only compares both databases and changes nothing. Rerunning it is safe. | No |
 | `cdnf:updates {action} {id?} {--status=} {--release=} {--manifest=} {--detail=} {--ruleset=} {--image=} {--hosts=} {--data=}` | Used by Fleet. `list` prints the unfinished security update requests as JSON; `report` records what Fleet did with one; `available` records the newest upstream releases Fleet read. It never deploys anything. | No |
 | `cdnf:usage:migrate` | Migrates the dedicated usage database when `USAGE_DB_HOST` is set; with usage on the control database it reports that there is nothing to migrate. | No |
@@ -204,6 +205,7 @@ or internal non-command work, which is intentionally not renamed here.
 | `cdnf:notifications:security-mitigations` | Every minute | Notify when a domain's mitigated requests reach its alert |
 | `cdnf:notifications:origin-errors` | Every five minutes | Notify on origin error spikes |
 | `cdnf:notifications:traffic-jumps` | Every five minutes | Notify on server error and response time jumps |
+| `cdnf:telemetry:enforce-disk-budget` | Every five minutes | Drop the oldest telemetry when the ClickHouse disk runs low |
 | `cdnf:security:expire-incidents` | Every minute | End finished incident profiles |
 | `cdnf:log-push:dispatch` | Every minute | Queue due log pushes |
 | `cdnf:log-exports:prune` | Hourly | Delete expired request log export files |
