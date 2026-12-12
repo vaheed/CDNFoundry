@@ -7,6 +7,32 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.6.3] - 2026-12-12
+
+### Added
+
+- `cdnf:telemetry:enforce-disk-budget` runs every five minutes. When free space on the ClickHouse disk falls under the
+  new `telemetry.disk_minimum_free_percent` setting (default 15), it drops the oldest telemetry partitions until free
+  space is five points higher: ClickHouse's own logs first, then raw events and 1-minute rollups, then hourly and then
+  daily rollups. Today's raw events and the current and previous month of every rollup are kept.
+- Metrics for the disk budget and the alerts `TelemetryDroppedForDiskSpace`, `TelemetryDiskBudgetExhausted` and
+  `TelemetryDiskBudgetNotChecked`.
+- A refused analytics query is logged as `analytics_query_refused` with its ClickHouse error code.
+
+### Fixed
+
+- Origin error notifications (`origin.errors_high`) were never sent: ClickHouse refused the query under the reader's
+  `prefer_column_name_to_alias` setting, and the command took the refusal for an outage.
+- `OriginFailover` fired on every PoP all the time. Edge telemetry stored an empty origin transition instead of `none`,
+  and the rule and the Origin health panels counted it.
+- Hourly usage rows with DNS traffic ended `corrected` (late telemetry) instead of `reconciled`. The reconciler judged an
+  hour before the analytics build had run and filled it from the counters, which do not count DNS queries.
+- Plain-text log lines (nginx error logs, logfmt, PostgreSQL and ClamAV) reach Loki with their level instead of `info`.
+- Edge heartbeats are no longer written to a temporary file and logged as a warning at edge-control.
+- Alertmanager runs without gossip clustering, which overflowed its queue with no peers.
+- A PHP container start no longer fails when a compiled view is renamed during the storage ownership pass.
+- A ClickHouse migration drops the system logs that are turned off and the renamed copies upgrades leave behind.
+
 ## [2.6.2] - 2026-12-12
 
 ### Changed

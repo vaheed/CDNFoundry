@@ -136,6 +136,21 @@ are coming from a release older than 2.3.0.
   ClickHouse user grants.
 - **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
 
+## From 2.6.2 to 2.6.3 {#from-2-6-2}
+
+- **Fleet:** upgrade the Fleet checkout first, then roll out the release as usual.
+- **Database:** one control database migration adds `disk_minimum_free_percent` (15) to the telemetry settings. A
+  ClickHouse migration drops the system log tables that `system-logs.xml` turns off and the copies ClickHouse renamed
+  during earlier upgrades. Nothing reads them; on a fleet that ran older releases this frees disk space.
+- **ClickHouse accounts:** the control-plane writer (`cdnf_zones`) gains read access to disk space and part sizes, and
+  may drop partitions of the telemetry tables and of ClickHouse's own logs. No password changes.
+- **Behavior:** when free space on the ClickHouse disk is under the minimum, the oldest telemetry is dropped. Check
+  free space on the ClickHouse host before the upgrade: a disk already under 15 percent free loses its oldest telemetry
+  within five minutes of the upgrade. Raise or lower the minimum in **Platform settings**, under Telemetry retention
+  and privacy. See [Telemetry disk budget](../operations/runbooks.md#telemetry-disk-budget).
+- **Usage:** hourly rows built before the upgrade that show `corrected` only because DNS queries were added keep that
+  status. New hours become `reconciled` when the counters agree.
+
 ## From 2.6.1 to 2.6.2 {#from-2-6-1}
 
 - **Fleet:** upgrade the Fleet checkout first, then roll out the release as usual.
