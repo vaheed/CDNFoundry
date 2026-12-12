@@ -47,9 +47,17 @@ transforms:
       service = string(.label."com.docker.compose.service") ?? string(.container_name) ?? "unknown"
       service = replace(service, r'^/', "")
       level = downcase(string(parsed.level) ?? string(parsed.level_name) ?? "info")
+      if parse_error {
+        # Plain-text lines carry their level in the format of their program: the nginx error log ("[warn]"), logfmt
+        # ("level=warn", Grafana's "lvl=eror"), and PostgreSQL or ClamAV ("ERROR:"). Without this every one of them was info.
+        found = parse_regex(raw, r'^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \[(?P<level>[a-z]+)\]') ??
+          parse_regex(raw, r'(?:^|\s)(?:level|lvl)="?(?P<level>[A-Za-z]+)') ??
+          parse_regex(raw, r'(?:^|\s)(?P<level>PANIC|FATAL|ERROR|WARNING):') ?? {}
+        level = downcase(string(found.level) ?? "info")
+      }
       if includes(["warn", "warning"], level) { level = "warning" }
-      if includes(["err", "error"], level) { level = "error" }
-      if includes(["fatal", "panic", "emergency", "alert", "critical"], level) { level = "critical" }
+      if includes(["err", "eror", "error"], level) { level = "error" }
+      if includes(["fatal", "panic", "emerg", "emergency", "alert", "crit", "critical"], level) { level = "critical" }
       if !includes(["debug", "info", "notice", "warning", "error", "critical"], level) { level = "info" }
 
       message = string(parsed.message) ?? string(parsed.msg) ?? raw
@@ -215,6 +223,51 @@ tests:
               assert_eq!(.parse_error, true)
               assert_eq!(.message, "plain third-party failure")
               assert_eq!(.service, "pdns-auth")
+
+  - name: read_the_level_of_plain_text_lines
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '2026/12/12 16:51:02 [warn] 22#22: *1 a client request body is buffered to a temporary file'
+          container_name: edge-control
+          label:
+            com.docker.compose.service: edge-control
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '2026/12/12 16:35:11 [crit] 31#31: *2 open() failed'
+          container_name: web
+          label:
+            com.docker.compose.service: web
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '2026-12-12 13:28:27.010 UTC [77] ERROR:  relation "missing" does not exist'
+          container_name: control-db
+          label:
+            com.docker.compose.service: control-db
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: 'logger=ngalert t=2026-12-12T16:51:02Z lvl=eror msg="failed to evaluate"'
+          container_name: grafana
+          label:
+            com.docker.compose.service: grafana
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: 'plain third-party line with no level'
+          container_name: pdns-auth
+          label:
+            com.docker.compose.service: pdns-auth
+    outputs:
+      - extract_from: redact
+        conditions:
+          - type: vrl
+            source: |-
+              expected = {"edge-control": "warning", "web": "critical", "control-db": "error", "grafana": "error", "pdns-auth": "info"}
+              assert_eq!(.level, get!(expected, [string!(.service)]))
 
   - name: redact_database_url_query_and_command_secrets
     inputs:
