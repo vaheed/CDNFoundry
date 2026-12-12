@@ -4,7 +4,9 @@ set -eu
 # Database migrations are deliberately not run here. Deployments invoke
 # `php artisan migrate --force` through the explicit migrate service.
 mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
-chown -R www-data:www-data storage
+# Storage is shared: another container may rename a compiled view while this walks it, and chown then fails on
+# the vanished name, which `set -e` would turn into a failed start. One retry walks the settled tree.
+chown -R www-data:www-data storage 2>/dev/null || chown -R www-data:www-data storage
 
 if [ "${1:-}" = "php-fpm" ]; then
     # The master runs as www-data, which cannot reopen the root-owned log pipe through /proc/self/fd/2, so the
