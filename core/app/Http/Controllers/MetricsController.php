@@ -27,9 +27,11 @@ use App\Support\OriginMonitoring;
 use App\Support\PlatformSettings;
 use App\Support\RulesetPins;
 use App\Support\SystemHealth;
+use App\Support\TelemetryDiskBudget;
 use App\Support\UsageDatabase;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -143,6 +145,24 @@ class MetricsController extends Controller
                 $lines[] = '# TYPE cdnfoundry_usage_coverage_age_seconds gauge';
                 $lines[] = 'cdnfoundry_usage_coverage_age_seconds '.max(0, (int) CarbonImmutable::parse($newestCoverage)->diffInSeconds(now(), true));
             }
+        }
+        $disk = Cache::get(TelemetryDiskBudget::STATE_KEY);
+        if (is_array($disk)) {
+            $lines[] = '# HELP cdnfoundry_telemetry_disk_free_ratio Free share of the ClickHouse disk, counting parts waiting for removal, at the last disk budget check.';
+            $lines[] = '# TYPE cdnfoundry_telemetry_disk_free_ratio gauge';
+            $lines[] = 'cdnfoundry_telemetry_disk_free_ratio '.(float) $disk['free_ratio'];
+            $lines[] = '# HELP cdnfoundry_telemetry_disk_minimum_free_ratio The free share under which the oldest telemetry partitions are dropped.';
+            $lines[] = '# TYPE cdnfoundry_telemetry_disk_minimum_free_ratio gauge';
+            $lines[] = 'cdnfoundry_telemetry_disk_minimum_free_ratio '.(float) $disk['minimum_ratio'];
+            $lines[] = '# HELP cdnfoundry_telemetry_partitions_dropped_total Telemetry partitions dropped because the ClickHouse disk was low on free space.';
+            $lines[] = '# TYPE cdnfoundry_telemetry_partitions_dropped_total counter';
+            $lines[] = 'cdnfoundry_telemetry_partitions_dropped_total '.(int) $disk['dropped_total'];
+            $lines[] = '# HELP cdnfoundry_telemetry_disk_budget_exhausted 1 when free space is under the minimum and only the kept floor of telemetry is left.';
+            $lines[] = '# TYPE cdnfoundry_telemetry_disk_budget_exhausted gauge';
+            $lines[] = 'cdnfoundry_telemetry_disk_budget_exhausted '.($disk['exhausted'] ? 1 : 0);
+            $lines[] = '# HELP cdnfoundry_telemetry_disk_check_age_seconds Time since the last disk budget check that reached ClickHouse.';
+            $lines[] = '# TYPE cdnfoundry_telemetry_disk_check_age_seconds gauge';
+            $lines[] = 'cdnfoundry_telemetry_disk_check_age_seconds '.max(0, now()->getTimestamp() - (int) $disk['checked_at']);
         }
         $lines[] = 'cdnfoundry_edges_stale '.Edge::query()->where('enabled', true)->where(fn ($query) => $query->whereNull('last_heartbeat_at')->orWhere('last_heartbeat_at', '<', now()->subSeconds(app(PlatformSettings::class)->integer('edge_runtime', 'heartbeat_fresh_seconds'))))->count();
         $enabledEdges = Edge::query()->where('enabled', true)->get(['capacity']);
