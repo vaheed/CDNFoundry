@@ -13,4 +13,6 @@ case "$url" in
 esac
 umask 077
 printf '%s' "$url" > /tmp/alert-receiver-url
-exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager "$@"
+# One Alertmanager per fleet and no peers: an empty cluster address turns gossip off. With it on and nobody to send
+# to, its message queue filled past 4096 and it logged dropped messages every fifteen minutes.
+exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager --cluster.listen-address= "$@"
