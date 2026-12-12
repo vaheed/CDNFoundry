@@ -66,6 +66,8 @@ The filters at the top of the dashboard. A panel that does not use a variable ig
 
 Besides the seven standard variables, the page adds **Service**, **Level**, and **Host** (from Loki labels) and text boxes for **Domain ID**, **Edge ID**, **Cell**, **Request ID**, **Operation ID**, **Task ID**, **Revision**, **Event type**, and **Free text**. The identifier boxes match fields inside the structured log line, not labels, so an empty box matches every line.
 
+The level of a JSON line is its `level` field. A plain-text line gets the level its program writes: `[warn]` or `[error]` in an nginx error log, `level=` or `lvl=` in logfmt (Grafana, Loki, Prometheus), and `ERROR:` or `WARNING:` from PostgreSQL and ClamAV. Any other line is `info`.
+
 ## Panels
 
 Grouped and ordered as on the dashboard. Each entry gives what the panel shows, where its data comes from, and what an empty panel means. Open **Query** to see exactly what Grafana runs.
