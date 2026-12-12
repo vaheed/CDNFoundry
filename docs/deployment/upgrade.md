@@ -136,6 +136,13 @@ are coming from a release older than 2.3.0.
   ClickHouse user grants.
 - **Totals:** a range now counts every whole UTC hour it touches, so a total can differ from the one 2.5.0 showed.
 
+## From 2.6.1 to 2.6.2 {#from-2-6-1}
+
+- **Fleet:** upgrade the Fleet checkout first, then roll out the release as usual.
+- **Database:** no migration is new.
+- **Runtime:** no setting, endpoint or runtime behavior changes. The release exists to publish the 2.6.1 code under a
+  signed tag that GitHub verifies; check it with `git tag -v v2.6.2` after `git fetch --tags`.
+
 ## From 2.6.0 to 2.6.1 {#from-2-6-0}
 
 - **Fleet:** upgrade the Fleet checkout first, then roll out the release as usual.

@@ -7,6 +7,14 @@ single source of truth; `make version-check` enforces it.
 
 ## [Unreleased]
 
+## [2.6.2] - 2026-12-12
+
+### Changed
+
+- Release tags are signed annotated tags that GitHub shows as verified. The CI publish job refuses a lightweight or
+  unverified tag before it pushes any image or creates the GitHub release. The 2.6.0 and 2.6.1 tags were pushed
+  unsigned; 2.6.2 carries the same code as 2.6.1 under a verified tag.
+
 ## [2.6.1] - 2026-12-12
 
 ### Added

@@ -608,6 +608,24 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Refuse a release tag that GitHub does not show as verified
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          read -r kind sha < <(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type + " " + .object.sha')
+          if [[ "${kind}" != "tag" ]]; then
+            echo "${TAG} is a lightweight tag; release tags must be signed annotated tags (git tag -s)." >&2
+            exit 1
+          fi
+          read -r verified reason < <(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq '"\(.verification.verified) \(.verification.reason)"')
+          if [[ "${verified}" != "true" ]]; then
+            echo "${TAG} is not verified by GitHub (${reason}); sign it with a key registered as a signing key and push it again." >&2
+            exit 1
+          fi
+          echo "${TAG} is a signed tag that GitHub verifies."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prepare disposable runner space for source image builds
         run: bash scripts/prepare-image-runner.sh

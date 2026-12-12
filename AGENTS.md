@@ -108,6 +108,8 @@ Before every push, run and pass:
 
 Report the result of each check. A failing check blocks the push; report it rather than pushing around it.
 
+Every release tag is a signed annotated tag that GitHub shows as **Verified**. Create it with `git tag -s vX.Y.Z -m "CDNFoundry vX.Y.Z"` on the merge commit in `main`, using the owner's registered signing key, never `git tag -a` or a lightweight tag. Check it with `git tag -v vX.Y.Z` before pushing it, and after pushing confirm that `gh api repos/CDNFoundry/CDNFoundry/git/tags/<tag object SHA>` reports `verification.verified: true`. The `publish-images` CI job refuses an unverified tag, so no images or GitHub release are published from it. Never move or re-sign a pushed tag; an unverified release is replaced by a new signed patch release.
+
 Before opening a pull request into `main`, update the root `README.md` so every section (the introduction, What you get, Pick your setup, Install with Fleet web, Read the docs, Report a bug or contribute, License, and any section added later) matches the behavior being merged. Rewrite outdated sections, add sections for new user-facing capability, and remove statements that are no longer true. The README update is its own `docs:` commit on the branch before the pull request is opened.
 
 An owner-admitted increment is complete after implementation, current operator and user documentation, passing agent-owned automated and real-runtime tests, and passing browser tests where applicable. Record implementation, documentation, automated and runtime qualification, and browser results separately. An unavailable UI fails the current checkpoint.
