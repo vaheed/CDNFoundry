@@ -33,6 +33,10 @@ single source of truth; `make version-check` enforces it.
 - A PHP container start no longer fails when a compiled view is renamed during the storage ownership pass.
 - A ClickHouse migration drops the system logs that are turned off and the renamed copies upgrades leave behind.
 
+### Security
+
+- laravel/pint, a development tool, is updated to 1.32.3 for an advisory about writing files outside the project.
+
 ## [2.6.2] - 2026-12-12
 
 ### Changed
