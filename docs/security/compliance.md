@@ -42,7 +42,7 @@ Check them against the standard your auditor uses.
 | Encryption in transit | CC6.7 | 8.20, 8.24 | Edge agents use short-lived mutual TLS client certificates. Internal services stay on private networks. | [Security model](index.md) |
 | Change management | CC8.1 | 8.32 | Every runtime change is written as desired state with a revision, then applied by a background job that validates it and keeps the previous valid state if it fails. Fleet deploys only signed, digest-pinned releases. | [Fleet rollouts](../operations/fleet-rollouts.md) |
 | Software supply chain | CC8.1, CC9.2 | 5.19, 5.21, 8.30 | CI signs every image, attaches an SPDX SBOM and SLSA provenance, and scans it. Upstream images are pinned by digest. Dependency updates are automated. | [Software supply-chain verification](../operations/software-supply-chain.md) |
-| Vulnerability management | CC7.1 | 8.8 | Reports go through private GitHub Security Advisories. Fixes ship as signed security releases. The repository publishes an OpenSSF Scorecard result. | [Report a vulnerability](reporting.md), [Security updates](../operations/security-updates.md) |
+| Vulnerability management | CC7.1 | 8.8 | Reports go through private GitHub Security Advisories. Fixes ship as signed security releases. The project holds the OpenSSF Best Practices passing badge and publishes an OpenSSF Scorecard result. | [Report a vulnerability](reporting.md), [Security updates](../operations/security-updates.md) |
 | Monitoring and alerting | CC7.2 | 8.16 | Prometheus alerts cover service health, backups, certificates, and the telemetry pipeline. Grafana shows access and audit activity. | [Alerts](../reference/alerts.md), [Monitoring](../operations/monitoring.md) |
 | Backup and recovery | A1.2, A1.3 | 8.13, 5.30 | The scheduler keeps 14 daily, 8 weekly, and 6 monthly snapshots and checks repository integrity every week. An alert fires when the newest verified backup is too old. | [Backup and recovery](../operations/backup-and-recovery.md) |
 | Hardening | CC6.6, CC6.8 | 8.9, 8.20 | Containers drop all capabilities, set `no-new-privileges`, and have memory limits. A CI policy check rejects privileged services and Docker socket mounts. | [Deployment hardening](hardening.md#containers-and-images) |
@@ -71,6 +71,10 @@ them in your records of processing and set retention to match your policy.
 An independent security review has a published scope and evidence pack. See
 [External security review scope](../operations/external-security-review-scope.md).
 When the review is done, its report and the list of fixes will be linked here.
+
+CDNFoundry holds the OpenSSF Best Practices **passing** badge. The answers and
+evidence for each criterion are public at
+[bestpractices.dev](https://www.bestpractices.dev/projects/18072).
 
 The OpenSSF Scorecard result for the repository is public at
 [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/CDNFoundry/CDNFoundry).
