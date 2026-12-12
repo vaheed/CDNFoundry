@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "CDNFoundry Control Plane API",
-        "version": "2.6.1",
+        "version": "2.6.2",
         "description": "The control-plane API of a CDNFoundry installation. Every domain and platform task in the panels is available here, under the same policies.\n\nAuthenticate with a bearer token created on the **API tokens** page of either panel. A domain user's token reaches only the domains assigned to that account; an administrator's token also reaches the `/admin` endpoints.\n\nMutations accept an `Idempotency-Key` header. Work that changes DNS, edges, certificates, or the cache answers `202 Accepted` with an operation to follow. Lists use cursor pagination. Errors carry a stable `code`.\n\nRequest fields come from the validation rules in the code and response fields from its API resources. A field that is computed at run time is not listed; the conventions page explains the shared rules.",
         "license": {
             "name": "Apache-2.0",
