@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/CDNFoundry/CDNFoundry/actions/workflows/ci.yml/badge.svg)](https://github.com/CDNFoundry/CDNFoundry/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/CDNFoundry/CDNFoundry?display_name=tag)](https://github.com/CDNFoundry/CDNFoundry/releases)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18072/badge)](https://www.bestpractices.dev/projects/18072)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-0f6f8f.svg)](LICENSE)
 [![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-777bb4.svg)](core/composer.json)
 [![Go 1.24+](https://img.shields.io/badge/Go-1.24%2B-00add8.svg)](edge-agent/go.mod)
