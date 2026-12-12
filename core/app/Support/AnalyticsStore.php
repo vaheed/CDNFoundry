@@ -11,6 +11,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -691,10 +692,14 @@ final class AnalyticsStore
             ['from' => $from->format('Y-m-d H:i:s.u'), 'to' => $to->format('Y-m-d H:i:s.u')]);
     }
 
-    /** @return list<array{domain_id: int|string, requests: int|string, origin_errors: int|string}> */
+    /**
+     * Every query runs with prefer_column_name_to_alias, so HAVING and ORDER BY name the sums: the aliases share the column names.
+     *
+     * @return list<array{domain_id: int|string, requests: int|string, origin_errors: int|string}>
+     */
     public function originErrorsByDomain(CarbonImmutable $from, CarbonImmutable $to, int $minimumRequests): array
     {
-        return $this->query('SELECT domain_id, sum(requests) AS requests, sum(origin_errors) AS origin_errors FROM cdnf.edge_traffic_1m WHERE interval_start >= {from:DateTime} AND interval_start < {to:DateTime} AND domain_id != 0 GROUP BY domain_id HAVING requests >= {minimum:UInt64} AND origin_errors > 0 ORDER BY origin_errors DESC LIMIT 1000',
+        return $this->query('SELECT domain_id, sum(requests) AS requests, sum(origin_errors) AS origin_errors FROM cdnf.edge_traffic_1m WHERE interval_start >= {from:DateTime} AND interval_start < {to:DateTime} AND domain_id != 0 GROUP BY domain_id HAVING sum(requests) >= {minimum:UInt64} AND sum(origin_errors) > 0 ORDER BY sum(origin_errors) DESC LIMIT 1000',
             ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s'), 'minimum' => $minimumRequests]);
     }
 
@@ -892,6 +897,11 @@ final class AnalyticsStore
         if (! $response->successful()) {
             if (in_array($response->status(), [502, 503, 504], true)) {
                 $this->rememberOutage($failureKey);
+            } else {
+                // A refused query is a defect in the query, not an outage: record the ClickHouse error code so it is found.
+                // The message is left out because it repeats the query with its parameter values.
+                preg_match('/Code: (\d+)\..*\(([A-Z][A-Z_]+)\) \(version /s', $response->body(), $error);
+                Log::warning('ClickHouse refused an analytics query', ['event' => 'analytics_query_refused', 'error_code' => 'clickhouse_'.($error[1] ?? $response->status()).'_'.strtolower($error[2] ?? 'unknown')]);
             }
 
             throw new AnalyticsUnavailableException;
