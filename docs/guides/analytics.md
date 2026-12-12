@@ -366,7 +366,11 @@ first bucket is partial. Counts for a domain the platform does not know, or for
 an hour already summed into a day, are kept as unattributed and are never added
 to a domain.
 
-`cdnf:usage:reconcile` judges every ended hour twenty minutes after it ends. The
+`cdnf:usage:reconcile` runs at minute 35 and judges each ended hour once the
+analytics build has run for it (`cdnf:usage:finalize` builds an hour at twenty
+past the hour after next). An hour that is still unbuilt two hours after it ends
+is judged anyway, as an hour the analytics path has nothing for. Before then the
+row stays `provisional`. The
 counters **cover** an hour only when every cell that reported has all twelve of
 its buckets with no gap, no lost or partial interval, and no enabled edge that was
 alive during the hour is silent. The result is stored on each row as
@@ -376,7 +380,7 @@ alive during the hour is silent. The result is stored on each row as
 | --- | --- |
 | `agreed` | The counters cover the hour and every compared value is within 1 percent of the analytics value. A `finalized` row becomes `reconciled`. |
 | `disagreed` | The counters cover the hour and a value differs by more than 1 percent. The row keeps its analytics values, records each ratio, and raises the `UsageCountersDisagree` alert. Nothing is resolved silently. |
-| `counted` | The counters cover the hour and the analytics path has nothing for it (telemetry was lost). The counters supply the values and the row says so. |
+| `counted` | The counters cover the hour and the analytics path has nothing for it (telemetry was lost, or the build had not run two hours after the hour ended). The counters supply the values and the row says so. The counters do not count DNS queries, so such a row has none; a later analytics build that adds them is recorded as a correction. |
 | `partial` | The counters cannot prove the hour. Nothing was compared and no value was filled from them: missing data is never a zero and never an estimate. |
 
 What these measurements do not give you: delivery is at least once and ingestion
