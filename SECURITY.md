@@ -22,5 +22,6 @@ raw telemetry.
 There is no fixed response SLA. Operators should deploy immutable, verified
 releases and qualify security updates promptly.
 
-See the full [security reporting guide](docs/security/reporting.md) and
-[deployment hardening](docs/security/hardening.md).
+See the full [security reporting guide](docs/security/reporting.md),
+[deployment hardening](docs/security/hardening.md), and the
+[compliance evidence](docs/security/compliance.md) for SOC 2 and ISO 27001 reviews.

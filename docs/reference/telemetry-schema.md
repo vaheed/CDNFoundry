@@ -34,7 +34,7 @@ from the collector's own settings and never reads them from the event.
 | `origin_latency_ms` | nullable unsigned integer |
 | `origin_error`, `tls_error` | bounded strings, 256 characters |
 | `origin_role` | `primary` or `backup` (8 characters) |
-| `origin_transition` | stable reason, 32 characters |
+| `origin_transition` | stable reason, 32 characters; `none` when the request stayed on its origin, and on TLS events. Rows written by older collectors can hold an empty value instead, so the failover views and the `OriginFailover` alert count neither |
 | `security_action` | low-cardinality string, 24 characters |
 | `security_reason` | low-cardinality string, 64 characters |
 | `request_rule` | Up to eight comma-separated `redirect:id`, `rewrite:id`, `header:id`, or `cache:id` entries; at most 256 characters. Empty when no rule acted or the value failed validation |

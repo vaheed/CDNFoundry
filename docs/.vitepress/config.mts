@@ -352,6 +352,7 @@ const architecture = [
     items: [
       { text: 'Security model', link: '/security/' },
       { text: 'Deployment hardening', link: '/security/hardening' },
+      { text: 'Compliance evidence', link: '/security/compliance' },
       { text: 'Report a vulnerability', link: '/security/reporting' }
     ]
   }

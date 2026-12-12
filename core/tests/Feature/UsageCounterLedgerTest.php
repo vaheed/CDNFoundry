@@ -7,6 +7,7 @@ use App\Jobs\BuildUsageRollups;
 use App\Models\Domain;
 use App\Models\Edge;
 use App\Models\UsageCounterProducer;
+use App\Models\UsageCoverage;
 use App\Models\UsageRollup;
 use App\Models\User;
 use App\Support\AnalyticsStore;
@@ -210,6 +211,8 @@ class UsageCounterLedgerTest extends TestCase
     private function analyticsRow(Domain $domain, int $requests, int $bytesIn, int $bytesOut, int $hits): UsageRollup
     {
         $hour = CarbonImmutable::createFromTimestampUTC(self::BASE);
+        // An analytics value exists only after the build, which records the hour's coverage.
+        UsageCoverage::query()->updateOrCreate(['interval_start' => $hour], ['interval_end' => $hour->addHour(), 'status' => 'finalized', 'built_at' => now(), 'domains_with_traffic' => 1]);
 
         return UsageRollup::query()->updateOrCreate(['domain_id' => $domain->id, 'interval_start' => $hour, 'granularity' => 'hour'], [
             'interval_end' => $hour->addHour(), 'requests' => $requests, 'bytes_in' => $bytesIn, 'bytes_out' => $bytesOut, 'cache_hits' => $hits,
@@ -284,6 +287,56 @@ class UsageCounterLedgerTest extends TestCase
         $this->assertSame(1, $summary['supplied']);
         $this->assertSame([40, 4000, 10, 'finalized'], [$row->requests, $row->bytes_out, $row->cache_hits, $row->status]);
         $this->assertSame(['counted', 'counters', 'unavailable'], [$row->reconciliation['state'], $row->reconciliation['source'], $row->reconciliation['analytics']]);
+    }
+
+    public function test_an_hour_the_analytics_build_has_not_reached_yet_is_not_judged(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('waiting.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 7, 'bi' => 70, 'bo' => 700]]);
+        $hour = CarbonImmutable::createFromTimestampUTC(self::BASE);
+        $this->travelTo($hour->addMinutes(95));
+
+        $summary = UsageCounterReconciler::hour($hour);
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame('awaiting_analytics', $summary['state']);
+        $this->assertSame(['provisional', 0, null], [$row->status, $row->requests, $row->reconciliation]);
+    }
+
+    public function test_the_scheduled_order_finalizes_then_reconciles_without_a_false_correction(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('order.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 7, 'bi' => 70, 'bo' => 700]]);
+        $hour = CarbonImmutable::createFromTimestampUTC(self::BASE);
+        // The counters do not count DNS queries, so a row they filled would differ from the analytics build in dns_queries alone.
+        Http::fake([config('services.clickhouse.url').'*' => fn () => Http::response(json_encode(['domain_id' => $domain->id, 'requests' => 7, 'bytes_in' => 70, 'bytes_out' => 700, 'cache_hits' => 0, 'dns_queries' => 52]))]);
+
+        $this->travelTo($hour->addMinutes(95));
+        $this->artisan('cdnf:usage:reconcile', ['--hours' => 1])->assertSuccessful();
+        $this->travelTo($hour->addMinutes(140));
+        (new BuildUsageRollups($hour->toIso8601String(), $hour->addHour()->toIso8601String()))->handle(app(AnalyticsStore::class));
+        $this->travelTo($hour->addMinutes(155));
+        $this->artisan('cdnf:usage:reconcile', ['--hours' => 2])->assertSuccessful();
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame(['reconciled', 'agreed', 52], [$row->status, $row->reconciliation['state'], $row->dns_queries]);
+        $this->assertNull($row->corrections, 'the first analytics build is not a correction');
+    }
+
+    public function test_counters_supply_an_hour_whose_analytics_build_is_overdue(): void
+    {
+        $edge = $this->edge();
+        $domain = $this->domain('overdue.example');
+        $this->coverHour($edge, [(string) $domain->id => ['r' => 7, 'bi' => 70, 'bo' => 700]]);
+        $hour = CarbonImmutable::createFromTimestampUTC(self::BASE);
+        $this->travelTo($hour->addHour()->addMinutes(UsageCounterReconciler::ANALYTICS_BUILD_MINUTES + 15));
+
+        UsageCounterReconciler::hour($hour);
+
+        $row = UsageRollup::query()->where('domain_id', $domain->id)->sole();
+        $this->assertSame([7, 'finalized', 'counted'], [$row->requests, $row->status, $row->reconciliation['state']]);
     }
 
     public function test_incomplete_counters_never_supply_values_and_a_restart_in_the_hour_is_partial(): void

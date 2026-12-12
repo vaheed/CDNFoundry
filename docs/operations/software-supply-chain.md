@@ -202,6 +202,20 @@ can advance. The release SBOM, image digest, scan, and provenance record the
 actual result; rebuilding is expected to be functionally equivalent, not
 necessarily byte-for-byte identical.
 
+## OpenSSF Scorecard
+
+The `OpenSSF Scorecard` workflow (`.github/workflows/scorecard.yml`) checks the
+repository against the OpenSSF Scorecard checks: pinned actions, branch
+protection, token permissions, signed releases, dependency updates, and others. It
+runs on every push to `main`, every Monday, and when branch protection changes.
+Scorecard publishes only from the default branch, so a change on `dev` shows up
+after the next merge to `main`.
+
+The workflow uploads the findings to the repository's **Security → Code scanning**
+tab and publishes the score to the public Scorecard API. Read the current result at
+[scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/CDNFoundry/CDNFoundry).
+The workflow has read access to the repository and changes nothing in it.
+
 ## Compromise response and rollback
 
 If a dependency, workflow, action, or image is suspected:

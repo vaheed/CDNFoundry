@@ -19,7 +19,7 @@ that exist.
 - **Dashboard** is the Grafana dashboard that shows the cause. See
   [Grafana by team](../operations/grafana-by-team.md).
 
-There are 91 alerts.
+There are 94 alerts.
 
 ## Team: noc
 
@@ -74,6 +74,7 @@ There are 91 alerts.
 | `SLOBurnPurgePropagationFast` | critical | 2m | Purge propagation (applied within 30 s) is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#propagation-burn) | SLOs |
 | `SLOBurnTelemetryDeliveryFast` | critical | 2m | Telemetry delivery is burning its error budget 14.4 times too fast over 1h and 5m | [Runbook](../operations/runbooks.md#telemetry-delivery-burn) | SLOs |
 | `TelemetryBufferFull` | critical | 30s | A Vector telemetry buffer is full and is discarding new events without counting them | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `TelemetryDiskBudgetExhausted` | critical | 10m | The ClickHouse disk is low on free space and no telemetry older than the kept floor is left to drop | [Runbook](../operations/runbooks.md#telemetry-disk-budget) | Telemetry pipeline |
 | `CDNFoundryComponentUnhealthy` | warning | 5m | A CDNFoundry dependency or reconciliation component is degraded | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `CDNFoundryDnsDeploymentsDrifted` | warning | 10m | DNS deployments are failing for platform reasons, not because of a customer's records | [Runbook](../operations/runbooks.md#component-unhealthy) | Control plane |
 | `CDNFoundryFailedOperations` | warning | 1m | CDNFoundry has failed operations requiring inspection | [Runbook](../operations/runbooks.md#failed-operations) | Control plane |
@@ -103,6 +104,8 @@ There are 91 alerts.
 | `TelemetryBufferNearLimit` | warning | 1m | A Vector telemetry buffer is above 80 percent of the capacity it can use | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryCollectorUnavailable` | warning | 2m | Prometheus cannot scrape the Vector telemetry collector | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryDeliveryFailures` | warning | 2m | Vector is failing to deliver telemetry | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
+| `TelemetryDiskBudgetNotChecked` | warning | 15m | The ClickHouse disk has not been checked for free space for over an hour, so old telemetry would not be dropped if it filled | [Runbook](../operations/runbooks.md#telemetry-disk-budget) | Telemetry pipeline |
+| `TelemetryDroppedForDiskSpace` | warning | Immediately | The oldest telemetry was dropped to keep free space on the ClickHouse disk; analytics history is shorter than its retention | [Runbook](../operations/runbooks.md#telemetry-disk-budget) | Telemetry pipeline |
 | `TelemetryEventsDropped` | warning | 1m | Vector dropped telemetry it was not told to drop (a bounded buffer, a limit, or a line it could not convert) | [Runbook](../operations/runbooks.md#clickhouse-or-vector-outage) | Telemetry pipeline |
 | `TelemetryLogLinesLost` | warning | Immediately | A node's log pipeline lost access log lines because its receive buffer overflowed | [Runbook](../operations/runbooks.md#log-lines-lost) | Telemetry pipeline |
 | `UpdateDeploymentFailed` | warning | 5m | Fleet reported that a requested update failed to deploy | [Runbook](../operations/runbooks.md#update-failed) | Security overview |

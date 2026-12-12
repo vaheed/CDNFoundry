@@ -7,7 +7,8 @@ description: How CDNFoundry separates identities, secrets, and trust zones, who 
 
 This page explains who and what is trusted in a CDNFoundry deployment, and where
 each secret lives. Read it before you plan access, backups, or key rotation. To
-lock down a host, go to [Deployment hardening](hardening.md).
+lock down a host, go to [Deployment hardening](hardening.md). For the SOC 2 and
+ISO 27001 control mapping, see [Security and compliance evidence](compliance.md).
 
 CDNFoundry keeps these identities and secrets apart: management users, edge
 identities, runtime status tokens, artifact signing, service TLS, database

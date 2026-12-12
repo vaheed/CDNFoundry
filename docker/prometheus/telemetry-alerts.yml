@@ -97,6 +97,32 @@ groups:
           summary: The counter path and the analytics path disagree on usage for one or more hours; usage stays an operational measure
           runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#usage-counters
           dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryDroppedForDiskSpace
+        # cdnf:telemetry:enforce-disk-budget dropped the oldest telemetry partitions because the ClickHouse disk fell under its free-space minimum.
+        expr: increase(cdnfoundry_telemetry_partitions_dropped_total[1h]) > 0
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: The oldest telemetry was dropped to keep free space on the ClickHouse disk; analytics history is shorter than its retention
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryDiskBudgetExhausted
+        # Free space is still under the minimum and only the kept floor (today's raw events, the current and previous month of rollups) is left.
+        expr: cdnfoundry_telemetry_disk_budget_exhausted == 1
+        for: 10m
+        labels: { team: platform, severity: critical, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: The ClickHouse disk is low on free space and no telemetry older than the kept floor is left to drop
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+          dashboard_url: /d/cdnf-telemetry-pipeline
+      - alert: TelemetryDiskBudgetNotChecked
+        # The check runs every five minutes; it records nothing while ClickHouse cannot be reached.
+        expr: cdnfoundry_telemetry_disk_check_age_seconds > 3600
+        for: 15m
+        labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+        annotations:
+          summary: The ClickHouse disk has not been checked for free space for over an hour, so old telemetry would not be dropped if it filled
+          runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+          dashboard_url: /d/cdnf-telemetry-pipeline
       - alert: UsageFinalizationStale
         # The finalizer builds every hour without coverage, hourly. A newest built hour older than three hours means it is not running.
         expr: cdnfoundry_usage_coverage_age_seconds > 10800

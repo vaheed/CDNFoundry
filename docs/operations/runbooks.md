@@ -368,7 +368,24 @@ The Logs explorer also holds one saved template for each class of event (errors,
 
 **Likely causes:** Docker volumes, Loki, or ClickHouse data fill the root filesystem.
 
-**First action:** Find the volume that grew (Hosts and containers). Add disk or lower the retention setting. Never delete a named volume.
+**First action:** Find the volume that grew (Hosts and containers). Add disk or lower the retention setting. Never delete a named volume. On the ClickHouse host, the oldest telemetry is dropped on its own once free space falls under `disk_minimum_free_percent`; see [Telemetry disk budget](#telemetry-disk-budget).
+
+## Telemetry disk budget {#telemetry-disk-budget}
+
+**Alerts:** `TelemetryDroppedForDiskSpace`, `TelemetryDiskBudgetExhausted`, `TelemetryDiskBudgetNotChecked`.
+
+**Open:** Telemetry pipeline, and Hosts and containers for the ClickHouse host.
+
+**What it means:** free space on the ClickHouse disk fell under `disk_minimum_free_percent` (Platform settings, Telemetry retention and privacy), so `cdnf:telemetry:enforce-disk-budget` dropped the oldest telemetry partitions. Analytics and logs now reach back less far than their retention. Serving is not affected, and finalized usage in PostgreSQL is kept. **Exhausted** means only the kept floor is left (today's raw events and the current and previous month of rollups) and the disk is still short. **Not checked** means the command has not reached ClickHouse for over an hour.
+
+**First action:**
+
+1. Find what fills the disk on Hosts and containers. The budget measures the whole filesystem, so Docker images, Loki, Prometheus or backups can be the cause and telemetry pays for them.
+2. Read the dropped partitions in the Logs explorer: event `telemetry_partition_dropped`, with the table and partition in `error_code`.
+3. Add disk, move the cause, or lower a retention setting. Never delete a named volume.
+4. For **Not checked**, follow [ClickHouse or Vector outage](#clickhouse-or-vector-outage) and check that the scheduler runs.
+
+**Expected result:** free space is above the minimum, no partition is dropped in the next hour, and the alerts clear.
 
 ## 5xx ratio high {#edge-5xx-ratio-high}
 

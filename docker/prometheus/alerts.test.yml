@@ -570,3 +570,46 @@ tests:
         summary: More than 10 percent of requests that reached an origin failed there
         runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#origin-failure
         dashboard_url: /d/cdnf-origin-health
+# A disk budget run that drops partitions warns; free space still short with only the kept floor left is critical.
+- interval: 1m
+  input_series:
+  - series: cdnfoundry_telemetry_partitions_dropped_total
+    values: 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+  - series: cdnfoundry_telemetry_disk_budget_exhausted
+    values: 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+  - series: cdnfoundry_telemetry_disk_check_age_seconds
+    values: 60+0x80 4000+0x30
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: TelemetryDroppedForDiskSpace
+    exp_alerts:
+    - exp_labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+      exp_annotations:
+        summary: The oldest telemetry was dropped to keep free space on the ClickHouse disk; analytics history is shorter than its retention
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+        dashboard_url: /d/cdnf-telemetry-pipeline
+  - eval_time: 2m
+    alertname: TelemetryDroppedForDiskSpace
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: TelemetryDiskBudgetExhausted
+    exp_alerts: []
+  - eval_time: 14m
+    alertname: TelemetryDiskBudgetExhausted
+    exp_alerts:
+    - exp_labels: { team: platform, severity: critical, dashboard: cdnf-telemetry-pipeline }
+      exp_annotations:
+        summary: The ClickHouse disk is low on free space and no telemetry older than the kept floor is left to drop
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+        dashboard_url: /d/cdnf-telemetry-pipeline
+  - eval_time: 60m
+    alertname: TelemetryDiskBudgetNotChecked
+    exp_alerts: []
+  - eval_time: 98m
+    alertname: TelemetryDiskBudgetNotChecked
+    exp_alerts:
+    - exp_labels: { team: platform, severity: warning, dashboard: cdnf-telemetry-pipeline }
+      exp_annotations:
+        summary: The ClickHouse disk has not been checked for free space for over an hour, so old telemetry would not be dropped if it filled
+        runbook_url: https://cdnfoundry.github.io/CDNFoundry/operations/runbooks#telemetry-disk-budget
+        dashboard_url: /d/cdnf-telemetry-pipeline

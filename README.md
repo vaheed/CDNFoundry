@@ -39,6 +39,7 @@ Website: <https://cdnfoundry.github.io/>. Documentation: <https://cdnfoundry.git
 - **Geolocation:** signed IPFire country and ASN data refreshed daily, with custom MMDB sources supported.
 - **Visibility:** domain analytics with response time percentiles (P50, P95, P99), a previous-period comparison, click-to-filter, and a cache and origin diagnosis. A Request logs page searches individual requests with typed filters and exports them as CSV or NDJSON in a background job; an administrator can turn it off. Alerts fire on jumps in server errors and response time. Redacted logs, revision acknowledgements, and operation status complete the picture.
 - **Data placement:** usage history and the control database can each run in the fleet or on a PostgreSQL server you operate.
+- **Bounded storage:** telemetry expires by retention, and when the ClickHouse disk runs low the oldest telemetry is dropped first, so telemetry gives up space before other data does.
 
 Application controls have resource limits. Protect the uplink through your
 network provider when an attack exceeds its capacity. See the

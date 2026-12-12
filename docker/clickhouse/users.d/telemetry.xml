@@ -37,7 +37,10 @@
         <query>GRANT dictGet ON cdnf.served_zone_dictionary</query>
       </grants>
     </cdnf_ingest>
-    <!-- Laravel publishes served zones and platform-wide assistant usage here. These are its only insert grants. -->
+    <!-- The control-plane writer. Laravel publishes served zones and platform-wide assistant usage here (its only insert
+         grants), and cdnf:telemetry:enforce-disk-budget reads the disk and drops the oldest partitions when free space runs
+         low. ClickHouse checks ALTER DELETE for DROP PARTITION, so that is the grant, on these tables and ClickHouse's own logs only;
+         it cannot read their rows, truncate them, or touch any other table. -->
     <cdnf_zones>
       <password from_env="CLICKHOUSE_ZONES_PASSWORD" />
       <profile>cdnf_ingest</profile>
@@ -47,6 +50,27 @@
       <grants>
         <query>GRANT INSERT ON cdnf.served_zones</query>
         <query>GRANT INSERT ON cdnf.assistant_usage_daily</query>
+        <query>GRANT SELECT(name, free_space, total_space) ON system.disks</query>
+        <query>GRANT SELECT(database, table, partition_id, bytes_on_disk, active, disk_name) ON system.parts</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_events</query>
+        <query>GRANT ALTER DELETE ON cdnf.dns_events</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_traffic_1m</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_volume_1m</query>
+        <query>GRANT ALTER DELETE ON cdnf.dns_traffic_1m</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.security_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.rule_matches_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.dns_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.dns_top_names</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_traffic_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_usage_5m</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_usage_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_volume_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.tls_failures_hourly</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_daily</query>
+        <query>GRANT ALTER DELETE ON cdnf.dns_daily</query>
+        <query>GRANT ALTER DELETE ON cdnf.edge_traffic_daily</query>
+        <query>GRANT ALTER DELETE ON system.*</query>
       </grants>
     </cdnf_zones>
     <!-- Used only by the served-zone dictionary, from inside this server: no password, no network access. -->

@@ -20,6 +20,8 @@ The dashboard opens with auto-refresh off: its panels run over twenty Loki queri
 
 Besides the seven standard variables, the page adds **Service**, **Level**, and **Host** (from Loki labels) and text boxes for **Domain ID**, **Edge ID**, **Cell**, **Request ID**, **Operation ID**, **Task ID**, **Revision**, **Event type**, and **Free text**. The identifier boxes match fields inside the structured log line, not labels, so an empty box matches every line.
 
+The level of a JSON line is its `level` field. A plain-text line gets the level its program writes: `[warn]` or `[error]` in an nginx error log, `level=` or `lvl=` in logfmt (Grafana, Loki, Prometheus), and `ERROR:` or `WARNING:` from PostgreSQL and ClamAV. Any other line is `info`.
+
 ## Empty panels
 
 Log panels show **No data** when no line matched in the range. Before reading that as quiet, check **Log volume by level**: if it is empty too, Loki received nothing, and the [Loki outage runbook](../../operations/runbooks.md#loki-or-operational-log-collector-outage) applies. Log panels return at most 200 lines; narrow the range or the filters to see older lines.

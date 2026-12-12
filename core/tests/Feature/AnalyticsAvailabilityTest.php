@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -81,6 +82,19 @@ class AnalyticsAvailabilityTest extends TestCase
             $this->assertSame([], $store->aggregate(null, $range, 'cache'));
         }
         Http::assertSentCount(2);
+    }
+
+    public function test_a_refused_query_logs_the_clickhouse_error_code_without_the_query(): void
+    {
+        Log::spy();
+        Http::fakeSequence()->push("Code: 215. DB::Exception: Column `cdnf.edge_traffic_1m.requests` is not under aggregate function. In query SELECT domain_id FROM cdnf.edge_traffic_1m WHERE hostname = 'private.example' (NOT_AN_AGGREGATE) (version 26.8.7.19 (official build))", 404);
+        try {
+            app(AnalyticsStore::class)->originErrorsByDomain(CarbonImmutable::now()->subMinutes(5), CarbonImmutable::now(), 100);
+            $this->fail('A refused query must stay unavailable to its caller.');
+        } catch (AnalyticsUnavailableException) {
+            Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'ClickHouse refused an analytics query'
+                && $context === ['event' => 'analytics_query_refused', 'error_code' => 'clickhouse_215_not_an_aggregate']);
+        }
     }
 
     public function test_one_store_failure_is_remembered_across_widgets_and_retried_after_a_short_window(): void
