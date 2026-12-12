@@ -54,12 +54,28 @@ log collector.
 | `go` | Go 1.26 formatting, vet, tests, build, origin probe qualification |
 | `docs` | Version consistency, no tracked screenshots, the benchmark result and gate unit tests, dependency audit, and `make docs-check` |
 | `deploy-docs` | Publish the documentation to GitHub Pages on `main` |
-| `publish-images` | Push, scan, sign, and attest the images, and write release evidence |
+| `publish-images` | Refuse an unverified release tag, then push, scan, sign, and attest the images, and write release evidence |
 
 `publish-images` and `deploy-docs` run after `core`, `compose`, `backend-e2e`,
 `scale-e2e`, `go`, and `docs` pass. The `docs` job checks Markdown, duplicate
 headings, local pages and anchors, OpenAPI and catalog consistency, and the
 production site build.
+
+## Release tags
+
+A release tag must be a signed annotated tag that GitHub verifies. Tag the merge commit in `main` with the registered
+signing key and check the signature before you push it:
+
+```sh
+git tag -s vX.Y.Z -m "CDNFoundry vX.Y.Z"
+git tag -v vX.Y.Z
+git push origin vX.Y.Z
+```
+
+The first step of `publish-images` reads the tag from the GitHub API. It stops the run, before any image is pushed
+and before the GitHub release is created, when the tag is lightweight or `verification.verified` is not `true`. The
+log names the reason GitHub gives, such as `unsigned` or `unknown_key`. A pushed tag is never moved or signed again:
+publish a new patch release with a signed tag instead.
 
 ## Published images
 
